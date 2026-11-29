@@ -1,0 +1,414 @@
+# The Tarol language, version 2
+
+Tarol describes an event-sourced business system: its contexts, aggregates, commands, reads, access and screens. A deterministic
+generator turns the model into the code a person would write for [Tarol-Net](https://github.com/CLorat/Tarol-Net) and
+[Tarol-Svelte](https://github.com/CLorat/Tarol-Svelte). Whatever the model can't say is a **hole**: a typed signature that the
+generator declares and a person (or an AI) implements in a file of their own. The model's tests then check the holes.
+
+This page is the reference. Every construct names what it generates. The example `examples/rentals/model` uses all of them,
+and `examples/rentals/net` shows the result.
+
+- [1. Files](#1-files)
+- [2. Values and enums](#2-values-and-enums)
+- [3. Aggregates](#3-aggregates)
+- [4. Errors](#4-errors)
+- [5. Commands](#5-commands)
+- [6. Reads](#6-reads)
+- [7. Access](#7-access)
+- [8. Rules](#8-rules)
+- [9. Tests](#9-tests)
+- [10. Screens](#10-screens)
+- [11. Expressions](#11-expressions)
+- [12. Types](#12-types)
+- [13. What the generator owns](#13-what-the-generator-owns)
+- [14. Not yet in the language](#14-not-yet-in-the-language)
+
+## 1. Files
+
+```tarol
+/// Riders rent a bike at a station, return it and pay for the ride.
+context Rentals {
+  tenancy perTenant            // perTenant (default) | global
+  namespace "Rentals"          // the C# namespace; default: the context's name
+  routePrefix "/api"           // prefix of the default routes; default: none
+  term Rider "A registered person who rents bikes"
+}
+```
+
+- **Context.** A file starts with `context <Name>`, then holds any number of declarations. Every file of a context names it. One of them may carry the context block shown above.
+- **Layout.** The folder layout is free. The example keeps one file per aggregate with its commands and reads.
+- **Whitespace and comments.** Whitespace and line breaks are not significant. `//` is a comment. `///` is documentation, which the generator carries into the code as `<summary>`.
+- **Keywords as names.** Keywords may be used as names where the position tells them apart (`version: Int`, `min(a, b)`). The exceptions are the path roots `input`, `event`, `now`, `currentUser` and `today`.
+- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`.
+
+## 2. Values and enums
+
+```tarol
+value BikeCode: String (length 1..20) en "Bike" de "Rad"
+value Euro: Decimal (min 0, scale 2)
+enum DamageKind: Flat en "Flat tyre" de "Platter", Brakes, Other
+```
+
+A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] string Value)` in `Shared/BikeCode.Value.cs`. Tarol.Validations generates `Create`, its rules and JSON for it. The rules reach the browser as `x-tarol-rules`.
+
+| Constraint | Tarol.Validations |
+|---|---|
+| `length 1..20`, `length <= 20` | `[Length(1, 20)]`, `[Length(Max = 20)]` |
+| `range 1..5` | `[Range(1, 5)]` |
+| `min 0`, `max 100` | `[Range(Min = 0)]`, `[Range(Max = 100)]` |
+| `scale 2` | `[Scale(2)]` |
+| `count 1..50` | `[Count(1, 50)]` |
+| `pattern "^\d{5}$"` | `[Pattern(...)]` |
+| `email`, `notEmpty` | `[Email]`, `[NotEmpty]` |
+
+An `enum` becomes a C# enum written as its names (`JsonStringEnumConverter`). The texts after a member are its labels (§10).
+
+## 3. Aggregates
+
+```tarol
+aggregate Rental {
+  retention 3650 d               // [Retention(Days = 3650)]: deleted that long after its last event
+  rider: User
+  bike: BikeCode
+  returnedAt: DateTime?
+  note: Text? pii                // [PersonalData]: sealed with the subject's key, null once erased
+
+  states Active initial, Overdue, Returned
+
+  entity Damage in damages {     // EntitySet<Damage> Damages; Damage : Entity<Rental, Damage>
+    kind: DamageKind
+    event Reported creates { kind: DamageKind }       // : Created
+  }
+
+  event Started { rider: User  bike: BikeCode  note: Text? pii  -> Active }
+  event Returned { returnedAt: DateTime  -> Returned }
+
+  invariant returnedHasAmount: state != Returned or amountDue != null raises InconsistentRental
+  error InconsistentRental conflict en "The rental is inconsistent."
+}
+```
+
+**State.** Each field becomes a property `{ get; private set; }` of `partial class Rental : AggregateRoot<Rental>`.
+
+- `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
+- `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state.
+- The `[To]` edges of the lifecycle are the union of the commands' `transitions`. No edge is written by hand, so the generated lifecycle and the commands can't disagree.
+
+**Events say what changed.** An event is a record nested in its aggregate or entity. Its `On` handler is generated by one rule:
+
+- it assigns every event field to the state field **of the same name**;
+- with `-> State` it also sets `State`.
+
+The checks hold this rule together:
+
+- an event field must have the type of its state field;
+- it must carry `pii` exactly when its state field does;
+- only the root's events move its state.
+
+State is therefore changed only in `On`, as Tarol-Net requires (TPRM013/014), and replay can't fail. A field that no event sets stays at its default.
+
+**Invariants** become `[Invariant] private Result Name() => condition ? Result.Success() : Error.Conflict(code)`. They run before every commit.
+
+## 4. Errors
+
+```tarol
+error ReturnTooEarly conflict en "Too early." de "Zu früh."
+error NotYourRental forbidden code "Rental.NotYours"
+```
+
+- **Where errors live.** An error belongs to its aggregate (declared inside it) or to its context (declared at the top).
+- **Its code** is `<Aggregate or Context>.<Name>` (`Rental.ReturnTooEarly`) unless `code` gives one.
+- **What it generates.** The codes become `public const string` in `<Owner>Errors` (`RentalErrors.ReturnTooEarly`). The texts become catalogue entries keyed by the code, which is how tarol-design looks up a server's code.
+
+The kind chooses the Tarol.Results factory and the HTTP status:
+
+| Kind | Factory | HTTP |
+|---|---|---|
+| `conflict` | `Error.Conflict(code)` | 409 |
+| `forbidden` | `Error.Forbidden(code)` | 403 |
+| `notFound` | `Error.NotFound(code)` | 404 |
+| `unprocessable` | `Error.UnprocessableEntity(code)` | 422 |
+| `confirm` | `Error.ConfirmationRequired(code, …)`; a guard that raises it passes once the caller confirmed (`Tarol-Confirm`) | 409 with `confirm` |
+
+## 5. Commands
+
+```tarol
+/// The rider docks the bike; the ride is priced.
+command ReturnBike on Rental {
+  route POST "/rentals/{rental}/return"      // optional; see the default routes below
+  transitions Active, Overdue -> Returned
+  guard notInTheSameMinute: now > startedAt + 1 min raises ReturnTooEarly
+  emits Returned {
+    returnedAt <- now
+    amountDue <- ridePrice(now - startedAt)
+  }
+}
+
+command StartRental creates Rental {
+  bike: BikeCode
+  note: Text?
+  emits Started { rider <- currentUser  bike <- input.bike  startedAt <- now  note <- input.note }
+}
+```
+
+**The kind of command:**
+
+- `creates A` becomes `ICreation<A>`, with a static factory `A.StartRental(…)`.
+- `on A` becomes `IChange<A>`, with a behaviour method `a.ReturnBike(…)`.
+- `on A orStart` becomes `IChange<A>, IOrStart<A>` for a `perTenant` aggregate. It starts the aggregate on its first change: a generated `Start` raises `Started`.
+
+**Fields** are the input, as members of the change record (`IValidatable`). The aggregate's id comes first for `on`.
+
+**The behaviour** is generated in this order:
+
+1. The from-state check of `transitions`: `RequireTransitionTo`, or an explicit check when the command allows fewer from-states than the lifecycle.
+2. Each guard, in order. A failing guard returns its error.
+3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
+
+**Value objects in mappings.** A value computed into a value-object field goes through `X.Create(…)`, and its violation is returned.
+
+**Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
+
+**Other members:**
+
+| Member | Generates |
+|---|---|
+| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`; the behaviour receives the `Child` |
+| `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
+| `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
+| `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
+| `label en "…"` | the command's text in the UI catalogue |
+
+**Default routes**, with `routePrefix` before each:
+
+| Command | Route |
+|---|---|
+| creation | `POST /<aggregates>` |
+| change | `POST /<aggregates>/{<aggregate>}/<command-in-kebab-case>` |
+| change of a `perTenant` aggregate | `POST /<aggregates>/<command>` |
+
+Idempotency is Tarol-Net's protocol (`Idempotency-Key`). A command needs no request-id field.
+
+## 6. Reads
+
+```tarol
+view RentalDetails of Rental { shows all }          // or: shows rider, bike, state, damages
+list MyRentals of Rental {
+  route GET "/my/rentals"
+  columns bike, startedAt sort descending default, returnedAt, state
+  forCaller rider            // [FromClaim("sub")]: the caller's own rows
+  filter state
+}
+```
+
+**Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
+
+- `shows all` lists every field, the state and the entities. An entity becomes a nested item record.
+- A view that shows personal data is `Sensitive = true` (an access log).
+- An absent value is `Option<T>`.
+- `restricted` makes `Restricted = true`, readable only through an explicit grant.
+
+**Lists.** A `list` becomes three things:
+
+- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`.
+- a `Sort` enum.
+- an `IQuery<MyRentalsRow>` with `[Endpoint("GET …")]`. Its route defaults to `GET /<list-in-kebab-case>`.
+
+Columns in a row:
+
+- A column is scalar: a value object is stored as its base value, and an absent value as `null`.
+- A sort column must be required and not personal data.
+- `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
+
+**Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`).
+
+## 7. Access
+
+```tarol
+role Rider claim "rider" en "Rider" {
+  can execute StartRental
+  can execute ReturnBike, ReportDamage where rider == currentUser raises NotYourRental
+  can read Rental where rider == currentUser
+}
+```
+
+- **The role map.** A role becomes `roles.Role("rider").May<StartRental>()…` in `<Context>Security.Map`. `can read Rental` becomes `May<Read<Rental>>()`, and `can read <View or List>` becomes `MayRead<A, V>()`. The claim defaults to the role's name in kebab case.
+- **Row rules.** A `where` becomes a row rule `ChangeHandler<ReturnBike, Rental>`. It denies with the `raises` error (`Auth.Forbidden` without one) unless one of two things holds: the caller holds a role that grants the command without condition, or the caller holds a role whose condition holds. The rules are registered by `services.Add<Context>Rules()`.
+- **What a `where` may read.** It reads the aggregate's fields and `currentUser`. It reads no input and no clock.
+- **Ungranted entries.** `tarol check` reports a command with an HTTP entry that no role may run, and a read no role may read. Tarol-Net would refuse to start such a host in Development.
+
+## 8. Rules
+
+```tarol
+rule isLongRide(duration: Duration) -> Bool = duration > 8 h { example (9 h) -> true }
+rule ridePrice(duration: Duration) -> Decimal implemented in code { example (31 min) -> 1 }
+```
+
+- **Formula.** A rule with a formula becomes `public static bool IsLongRide(TimeSpan duration) => …` in `<Context>Rules`.
+- **Code.** A rule `implemented in code` becomes `public static partial decimal RidePrice(TimeSpan duration);`, a hole. The build fails (CS8795) until someone writes it.
+- **Examples.** Every `example` becomes a test of the rule (`<Context>RulesExamples`), whether the rule is a formula or code.
+
+## 9. Tests
+
+```tarol
+test ReturnPricesTheRide {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> ride
+  when ReturnBike on ride by rita at 2026-11-02T12:00
+  then emits Returned { amountDue <- 6 }
+  then state Returned of ride
+}
+```
+
+A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It runs Tarol-Net's real change pipeline on an in-memory store (`ChangeTest`), and the stored state goes through the generated JSON.
+
+**Given and when.** `given` must succeed. `when` is checked by the `then` lines that follow it.
+
+| Part | Meaning |
+|---|---|
+| `on <binding>` | the aggregate to act on; the latest created one of that type when left out |
+| `by <user>` | the actor `Actor.User(…)` |
+| `at <time>` | the clock |
+| `-> <binding>` | names the created aggregate |
+| `{ field <- value }` | the input; a literal, an enum member, or a binding |
+
+**Then:**
+
+| Line | Checks |
+|---|---|
+| `then ok` | the command succeeded |
+| `then error <Error>` | it answered that error |
+| `then error "<code>"` | it answered that code (for the framework's own codes, such as `"RentalState.NotAllowed"`) |
+| `then emits <Event> { field <- value }` | exactly one such event, with these values |
+| `then state <State> [of <binding>]` | the aggregate's state |
+
+The tests don't check access yet: the pipeline runs without a principal.
+
+## 10. Screens
+
+```tarol
+screen MyRentalsScreen {
+  route "/rentals"
+  title en "My rentals" de "Meine Ausleihen"
+  shows MyRentals, RentalDetails
+  actions StartRental, ReturnBike, ReportDamage
+  navigation group "Admin"           // or: navigation hidden
+}
+```
+
+The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
+
+| File | Content |
+|---|---|
+| `tarol-ui.json` | the manifest: screens, their reads and actions, who may open them, the access map |
+| `screens.ts` | the screens; `navigation(roles)` (the ones a caller may open); `actions(screen, roles)` |
+| `access.ts` | `access[op][role]`, either `'always'` or `'when'` (a row condition the server checks); `may(op, roles)` to show or hide an action. The server still decides |
+| `messages.ts` | one catalogue per language |
+
+The catalogue keys in `messages.ts`:
+
+| Text | Key |
+|---|---|
+| error | its code |
+| screen | `screen.<Name>` |
+| command | `command.<Name>` |
+| command input, aggregate field | `field.<Command or Aggregate>.<field>` (the field's label, else its value's) |
+| state | `state.<Aggregate>.<State>` |
+| enum member | `enum.<Enum>.<Member>` |
+| role | `role.<Name>` |
+
+Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# type, and `requests.<camelCase>`. A test checks that every name exists in the generated client.
+
+## 11. Expressions
+
+Expressions appear in guards, invariants, `where`, rule formulas and mappings.
+
+- **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
+- **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
+- **Literals:**
+
+  | Literal | Example | C# |
+  |---|---|---|
+  | number | `30`, `2.5` | `30`, `2.5m` |
+  | duration | `30 min`, `1 d`, `2 h`, `5 s`, `100 ms` | `TimeSpan.From…` |
+  | text | `"…"` | string |
+  | boolean, null | `true`, `false`, `null` | as written |
+  | date | `2026-11-02` | `new DateOnly(…)` |
+  | date-time | `2026-11-02T10:00` (UTC) | `new DateTimeOffset(…)` |
+
+**Names:**
+
+| Name | Means | In a behaviour | In a row rule |
+|---|---|---|---|
+| `field` | the aggregate's (or entity's) state | `Field` | `rental.Field` |
+| `state` | the aggregate's state | `State` | `rental.State` |
+| `Active` (a state) | a state value | `RentalState.Active` | |
+| `Flat`, `DamageKind.Flat` | an enum member | `DamageKind.Flat` | |
+| `input.x` | the command's input | the parameter `x` | — |
+| `event.x`, `event.stream` | the reacted-to event, its stream id | `e.X`, `recorded.StreamId` | — |
+| `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
+| `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
+
+**Typing rules:**
+
+- Arithmetic follows the types: `DateTime - DateTime` is a `Duration`, `DateTime + Duration` is a `DateTime`, and `Int / Int` is a `Decimal`.
+- An optional value can only be compared with `null` (`x != null` becomes `X.IsSome`). It takes part in no arithmetic.
+- A condition is negated as a person would write it: a failing `a > b` guard becomes `if (a <= b) return …`.
+
+## 12. Types
+
+`String`, `Text`, `Int`, `Long`, `Decimal`, `Bool`, `Date`, `DateTime`, `Time`, `Duration`, `Guid`, `User` (the actor's subject, a string), a
+value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
+
+| Model | C# in state, events, inputs and views | C# in a projection row |
+|---|---|---|
+| `T?` | `Option<T>` | `T?` |
+| `T? pii` | `T?` (a view: `Option<T>`) | `T?`, `[PersonalData]` |
+| value object `V` | `V` | its base value (`string`, `decimal`) |
+| `A` (aggregate) | `Id<A>` | — |
+
+## 13. What the generator owns
+
+`tarol generate <project>` reads `tarol.json`:
+
+```json
+{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol" }
+```
+
+It writes three things:
+
+- `<net>/<Context>/`, the context's project;
+- `<net>/<Context>.Tests/`, with the model's tests and the rules' examples;
+- the UI files.
+
+**Which files it owns.** Every folder it writes carries `tarol.generated.json`, the files it owns with their hashes. The generator:
+
+- never touches another file;
+- refuses to overwrite a file edited by hand, and moves nothing that is in the way (`--force` overrides both);
+- removes the files it no longer generates;
+- with `--check`, writes nothing and fails on any difference (for CI).
+
+It also prints each hole with its signature.
+
+**Files of your own.** The project files (`.csproj`), the host and the holes (`*.Code.cs`) are yours. The generator never writes them.
+
+The output is deterministic: the same model gives the same bytes. The C# is the code the Tarol-Net skills describe, in the
+layout of `tarol-application-layout`:
+
+- one folder per aggregate;
+- files named `Name.Role.cs`;
+- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root.
+
+## 14. Not yet in the language
+
+Planned, in the order of `docs/roadmap.md`:
+
+- cross-context contracts and messaging (`[Publishes]`/`[Consumes]`);
+- sagas;
+- notifications and effects;
+- external systems;
+- search;
+- event versions with upcasts checked against the last released model;
+- access in the model's tests;
+- reading another aggregate's fields in expressions (`child.status`);
+- unique constraints (Tarol-Net lookups);
+- per-tenant time zones (`localNow`).

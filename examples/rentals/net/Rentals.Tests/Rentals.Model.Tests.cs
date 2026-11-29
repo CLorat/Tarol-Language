@@ -80,6 +80,21 @@ public sealed class RentalsModelTests
         Assert.Equal(DamageKind.Brakes, reported2.Kind);
     }
 
+    /// <summary>An unlisted kind of damage asks the rider to confirm it.</summary>
+    [Fact]
+    public async Task OtherDamageIsConfirmed()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), Option.None), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReportDamage(rental, DamageKind.Other, Option.None), Actor.User("rita"));
+        Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error UnspecificDamage");
+        Assert.Equal(RentalErrors.UnspecificDamage, Assert.IsType<Error>(violation2).Code);
+    }
+
     /// <summary>No damage report after the return.</summary>
     [Fact]
     public async Task NoDamageAfterReturn()
@@ -93,7 +108,7 @@ public sealed class RentalsModelTests
         var outcome2 = await test.When(new ReturnBike(rental), Actor.User("rita"));
         Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
         test.At(new DateTimeOffset(2026, 11, 2, 11, 30, 0, TimeSpan.Zero));
-        var outcome3 = await test.When(new ReportDamage(rental, DamageKind.Other, Option.None), Actor.User("rita"));
+        var outcome3 = await test.When(new ReportDamage(rental, DamageKind.Flat, Option.None), Actor.User("rita"));
         Assert.True(outcome3.Result.TryGetValue(out Violation? violation3), "expected the error DamageAfterReturn");
         Assert.Equal(RentalErrors.DamageAfterReturn, Assert.IsType<Error>(violation3).Code);
     }

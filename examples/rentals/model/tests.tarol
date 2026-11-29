@@ -30,11 +30,18 @@ test DamageWhileOut {
   then emits Damage.Reported { kind <- Brakes }
 }
 
+/// An unlisted kind of damage asks the rider to confirm it.
+test OtherDamageIsConfirmed {
+  given StartRental { bike <- "B-7" } by rita at 2026-11-02T10:00
+  when ReportDamage { kind <- Other } by rita at 2026-11-02T10:30
+  then error UnspecificDamage
+}
+
 /// No damage report after the return.
 test NoDamageAfterReturn {
   given StartRental { bike <- "B-7" } by rita at 2026-11-02T10:00
   given ReturnBike by rita at 2026-11-02T11:00
-  when ReportDamage { kind <- Other } by rita at 2026-11-02T11:30
+  when ReportDamage { kind <- Flat } by rita at 2026-11-02T11:30
   then error DamageAfterReturn
 }
 

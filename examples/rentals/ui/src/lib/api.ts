@@ -120,7 +120,7 @@ export type RentalDetailsCode = "Auth.Forbidden" | "Rental.NotFound";
 export type RentalSettingsViewCode = "Auth.Forbidden" | "RentalSettings.NotFound";
 
 /** The codes ReportDamage answers with, as the backend declares them (x-tarol-errors). */
-export type ReportDamageCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.DamageAfterReturn" | "Rental.NotFound" | "Stream.VersionConflict";
+export type ReportDamageCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.DamageAfterReturn" | "Rental.NotFound" | "Rental.UnspecificDamage" | "Stream.VersionConflict";
 
 /** The input of ReportDamage. */
 export type ReportDamageInput = { readonly rental: RentalId } & ReportDamage;
@@ -205,7 +205,7 @@ export const errors = {
   myRentals: ["Auth.Forbidden", "Projection.Building"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound"],
-  reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.DamageAfterReturn", "Rental.NotFound", "Stream.VersionConflict"],
+  reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.DamageAfterReturn", "Rental.NotFound", "Rental.UnspecificDamage", "Stream.VersionConflict"],
   returnBike: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.NotFound", "Rental.ReturnTooEarly", "Stream.VersionConflict"],
   settleInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.NotFound", "Stream.VersionConflict"],
   startRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],

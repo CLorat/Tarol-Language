@@ -83,6 +83,7 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
 }
 
 const baseOf = (t: ir.TypeIR): string => t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : t.kind === 'enum' ? `enum:${t.name}` : t.kind;
+const texts = (t: string) => t === 'String' || t === 'Text';
 const isNumeric = (t: string) => t === 'Int' || t === 'Long' || t === 'Decimal';
 
 export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: string } {
@@ -138,7 +139,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 case 'and': case 'or':
                     return x === 'Bool' && y === 'Bool' ? { type: b('Bool') } : { error: `${e.op} needs two conditions` };
                 case '==': case '!=':
-                    if (x === y || x === 'Null' || y === 'Null' || (isNumeric(x) && isNumeric(y))
+                    if (x !== 'Null' && y !== 'Null' && optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: compare an optional value with null` };
+                    if (x === y || x === 'Null' || y === 'Null' || (isNumeric(x) && isNumeric(y)) || (texts(x) && texts(y))
                         || ((x === 'User' || x === 'String') && (y === 'User' || y === 'String'))) return { type: b('Bool') };
                     return { error: `compares ${typeText(l.type)} with ${typeText(r.type)}` };
                 case '<': case '<=': case '>': case '>=':

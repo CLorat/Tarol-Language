@@ -1,0 +1,91 @@
+---
+name: tarol-model
+description: >-
+  Use when writing or changing a Tarol model (.tarol files, language version 2) from which Tarol-Net and Tarol-Svelte code is
+  generated: aggregates, events, commands, guards, views, lists, roles, rules, tests, screens. Covers the syntax, what each
+  construct generates and the diagnostics of `tarol check`. Do not hand-edit generated files or write the C# instead of the model.
+---
+# Writing a Tarol model
+
+## Rules
+
+1. **Every file starts with `context <Name>`.** Declare values, enums, aggregates, errors, commands, views, lists, roles, rules, tests and screens below it, in any order.
+2. **An event says what changed.** Its fields are applied to the state fields of the same name; `-> State` moves the state. Give each event field exactly the type of its state field, and `pii` when the state field has it.
+3. **A command decides.** It runs in this order:
+   1. `transitions From -> To` checks the from-state.
+   2. Each `guard name: condition raises Error` runs, in order.
+   3. `emits Event { field <- expression }` gives every required event field a value.
+
+   - `creates A` makes a new aggregate. In a creating command, read `input.x`, not state.
+   - `on A` changes an existing one.
+   - `on A orStart` changes the tenant's one, starting it first; `A` must be `perTenant`.
+4. **Only events move the state.** Every `transitions … -> S` needs an emitted event with `-> S`. The lifecycle's edges are the commands' transitions.
+5. **Access is declared, never coded.**
+   - Write `can execute C` and `can read A` in roles.
+   - Add `where <condition on the aggregate and currentUser> raises E` for row rules.
+   - Every command with an HTTP entry needs a role. Otherwise make it `internal` (jobs, reactions, sagas run it).
+6. **Optional values** are `T?`. Compare them only with `null`. Personal data is `pii` and must be optional.
+7. **Holes.** What the model can't say is `implemented in code` (a rule, a guard, a whole command); the generator prints the signature to implement in a `*.Code.cs` file. Give every rule `example`s; they become tests.
+8. **Test the model.** Write `test` blocks. Their lines are:
+   - `given C { … } by user at 2026-01-01T10:00 -> binding`
+   - `when C on binding`
+   - `then emits E { … }`, `then error E`, `then state S`, `then ok`
+
+   They run through Tarol-Net's pipeline.
+
+## Example
+
+```tarol
+context Library
+
+value Title: String (length 1..200) en "Title" de "Titel"
+
+aggregate Loan {
+  reader: User
+  title: Title
+  dueAt: DateTime
+  states Lent initial, Returned
+  event Lent { reader: User  title: Title  dueAt: DateTime  -> Lent }
+  event Returned { -> Returned }
+  error TooLate conflict en "The loan is overdue; see the desk." de "Die Ausleihe ist überfällig; bitte an die Theke."
+}
+
+command LendBook creates Loan {
+  title: Title
+  emits Lent { reader <- currentUser  title <- input.title  dueAt <- now + 28 d }
+}
+
+command ReturnBook on Loan {
+  transitions Lent -> Returned
+  guard inTime: now <= dueAt + 30 d raises TooLate
+  emits Returned { }
+}
+
+list MyLoans of Loan { columns title, dueAt sort default, state  forCaller reader }
+
+role Reader { can execute LendBook  can execute ReturnBook where reader == currentUser  can read Loan where reader == currentUser }
+
+test ReturnInTime {
+  given LendBook { title <- "Dune" } by ada at 2026-03-01T10:00 -> loan
+  when ReturnBook on loan by ada at 2026-03-20T10:00
+  then state Returned
+}
+```
+
+## Common mistakes
+
+| Mistake | `tarol check` says |
+|---|---|
+| `note: Text pii` | personal data must be optional (note: Text?) |
+| an event field typed differently from its state field | `Loan.Lent.dueAt is Date but the state field is DateTime` |
+| `transitions Lent -> Returned` but no event `-> Returned` | `ReturnBook transitions to Returned, but none of its events moves there` |
+| an event field left out of `emits` | `Lent.dueAt has no value (dueAt <- …)` |
+| reading state in a creating command | `title: a creating command has no state yet; use input.title` |
+| `note == "x"` on an optional field | `compare an optional value with null` |
+| a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
+| a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
+
+## Generated code
+
+`tarol generate <project>` writes the C# into `<net>/<Context>/`, the tests into `<net>/<Context>.Tests/` and the UI files. It owns
+exactly the files listed in each `tarol.generated.json`. Never edit them: change the model, or implement a hole in a file of your own.

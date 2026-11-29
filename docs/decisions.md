@@ -1,0 +1,90 @@
+# Decisions
+
+## The owner's decisions (Nov 29, 2026)
+
+The review [Tarol-Core `docs/working/framework-fit-review.md`](https://github.com/CLorat/Tarol-Core/blob/claude/tarol-language-framework-review-qr3g37/docs/working/framework-fit-review.md)
+asked nine questions (its §7). The owner's answer: *"Go with your recommendation."* The owner also said:
+
+- the generator may write code as a person would write it by hand;
+- the language is remodelled to fit the frameworks, and the frameworks are extended so that as much as possible is generated;
+- the language and its generators live here, in Tarol-Language.
+
+| # | Question | Decision |
+|---|---|---|
+| L-1 | Paradigm | Generate what the model decides. Hand-write only the holes, which the model names with typed signatures; the model's tests check the holes. |
+| L-2 | Generator | A TypeScript CLI that writes committed C# and TypeScript source, not a Roslyn generator that reads `.tarol` files. |
+| L-3 | Vocabulary | Keep `command`. Split Core's `query` into `view` and `list` here; `row` and `search` are planned. |
+| L-4 | Error codes | Tarol-Net's form `<Aggregate or Context>.<Name>`, derived from the name; an explicit `code` is allowed. |
+| L-5 | Harness for .NET | Generated xUnit tests through Tarol-Net's `ChangeTest`. Structural checks are planned as Roslyn analyzers. |
+| L-6 | UI | A UI manifest and default components from schemas. Screens a person may edit are scaffolded once, never regenerated. |
+| L-7 | Across contexts | Only published events and published queries; a direct load across contexts is a structural error (planned with contracts). |
+| L-8 | Event evolution | Every event versioned against the last released model; a breaking change is refused without an upcast (planned before the first production context). |
+| L-9 | Repository | Tarol-Language, with generator packages beside the language. |
+
+## Design decisions of version 2
+
+These decisions were taken while building the generator. Each is the most reasonable reading of the decisions above, and each
+is open to the owner. Each entry gives its reason.
+
+### Events
+
+- **D-1 An event applies its same-name fields.** An event's fields are assigned to the state fields of the same name, and `-> State` sets the state.
+  - Why: this is what a person writes in `On` nine times out of ten, and it keeps `On` free of logic (TPRM014). It replaces Core's `set` lines in commands, which put state changes in the command instead of the event.
+  - Checks: the types must match, and so must `pii`.
+  - Not yet: a field computed from several event fields in `On`. Today that needs an event field of its own.
+- **D-2 The lifecycle's edges are the commands' transitions.** No `[To]` is written by hand, so the commands and the lifecycle can't disagree. A command that allows fewer from-states than the lifecycle gets an explicit check; otherwise `RequireTransitionTo`.
+
+### Files and syntax
+
+- **D-3 Several declarations per file, whitespace not significant.** Core allowed one artifact per file and made line breaks significant, for its edit UI with stable ids. Without that UI, files grouped by aggregate read better, and the grammar is simpler.
+  - Ids (`#abc…`) are dropped. They return if the edit UI comes back.
+
+### Commands
+
+- **D-4 `internal` commands.** A command without an HTTP entry is declared `internal`. A reaction or a schedule implies it.
+  - `tarol check` reports an entry no role grants, as Tarol-Net's host would at start (VA-3); the example's host found the first one.
+- **D-5 Default routes from names.** `POST /<aggregates>[/{id}]/<command>` and `GET /<aggregates>/{id}`, so a model needs no HTTP unless it wants other routes.
+  - `route` overrides.
+  - Tarol-Net binds route values to members of the same name, so `{rental}` is the `Rental` id member.
+- **D-6 Idempotency is the protocol's.** Tarol-Net deduplicates by `Idempotency-Key`, so a command has no request-id field and no `idempotencyKey`, unlike Core.
+
+### Types
+
+- **D-7 Absent values.**
+
+  | Where | Written as |
+  |---|---|
+  | state, events, inputs, views | `Option<T>` (Tarol-Net's rule) |
+  | personal data in state and events | `T?` (TPRM030) |
+  | projection rows | `T?` (a nullable scalar is a column) |
+  | personal data in views | `Option<T>`: a view isn't stored, and `T?` of a value object clashes with `T` in OpenAPI (framework change N-3) |
+
+- **D-8 Value objects in rows are their base value.** A column must be a scalar to be filtered or sorted, so `BikeCode` is stored as `string` in a row.
+
+### Access
+
+- **D-9 Lists and conditional reads.** Tarol-Net runs row rules on views, not on lists. So when any role reads an aggregate under a `where`, every list of that aggregate is `Restricted`, and only these roles get `MayRead<A, List>()`:
+  - roles that read without condition;
+  - roles whose condition is exactly the list's `forCaller`.
+
+  This closes a leak that hand-written code could easily open: a role allowed only its own rentals reading every row of a staff list.
+- **D-10 A row rule denies unless some grant holds.** One rule per command or read:
+  - it denies with the grant's `raises` error, or `Auth.Forbidden`;
+  - unless the caller has a role that grants without condition, or a role whose condition holds.
+
+  Tarol-Net's "a grant and no deny" then gives exactly the model's meaning.
+
+### Generated files
+
+- **D-11 Generated files are plain `Name.Role.cs`, with no `<auto-generated>` mark and no `.g.cs` suffix.** Either mark would switch Tarol-Net's analyzers off for that code; they should check generated code as they check hand-written code.
+  - `tarol.generated.json` lists what the generator owns, with hashes.
+- **D-12 Holes are partial members.** A missing implementation is a compile error (CS8795), not a runtime surprise. `tarol generate` prints each signature.
+
+### UI
+
+- **D-13 UI texts are keyed by code or role.** An error's text is keyed by its code, as tarol-design looks up server codes. Other texts have stable keys (`field.<Owner>.<name>`, `state.<Aggregate>.<State>`, …).
+- **D-14 The UI names operations as the client does.** It uses the C# type, which is the OpenAPI operationId, and `requests.<camelCase>`, which tarol-codegen exports. A test checks every name against the generated client.
+
+### Licence
+
+- **D-15** The repository is `UNLICENSED` like Tarol-Core until the owner decides. Tarol-Net and Tarol-Svelte are AGPL-3.0-only with a commercial licence.

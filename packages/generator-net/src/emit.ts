@@ -90,7 +90,7 @@ export class NetGenerator {
     }
     private raise(e: ErrorRef, args = ''): string {
         const err = this.error(e);
-        return err.kind === 'confirm' ? `${errorFactory.confirm}(${this.errorCode(e)}, [${args}])` : `${errorFactory[err.kind]}(${this.errorCode(e)})`;
+        return err.kind === 'confirm' ? `${errorFactory.confirm}(${this.errorCode(e)}, new Dictionary<string, string>(${args}))` : `${errorFactory[err.kind]}(${this.errorCode(e)})`;
     }
 
     generate(): NetOutput {

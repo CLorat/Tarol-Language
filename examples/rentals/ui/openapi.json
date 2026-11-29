@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:32813"
+      "url": "http://127.0.0.1:36461"
     }
   ],
   "paths": {
@@ -1034,6 +1034,7 @@
           "Idempotency.KeyReused",
           "Rental.DamageAfterReturn",
           "Rental.NotFound",
+          "Rental.UnspecificDamage",
           "Stream.VersionConflict"
         ]
       }

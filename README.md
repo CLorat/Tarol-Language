@@ -1,0 +1,99 @@
+# Tarol Language
+
+The Tarol language, version 2, and its deterministic generators. You describe an event-sourced business system in `.tarol` files: its contexts, aggregates, commands, reads, access, tests and screens. From that model `tarol generate` writes the code a person would write by hand for
+
+- [Tarol-Net](https://github.com/CLorat/Tarol-Net), the .NET 11 framework (C# that Tarol-Net's own source generators expand);
+- [Tarol-Svelte](https://github.com/CLorat/Tarol-Svelte), its browser side (screens, access, texts beside the client that `tarol-codegen` generates).
+
+What the model can't say is a **hole**: the generator declares its typed signature, and a person or an AI implements it. The model's tests then check the holes. Version 1 of the language, the prototype, is [Tarol-Core](https://github.com/CLorat/Tarol-Core); [docs/from-core.md](docs/from-core.md) says what changed.
+
+```tarol
+context Rentals
+
+aggregate Rental {
+  rider: User
+  startedAt: DateTime
+  states Active initial, Returned
+  event Started { rider: User  startedAt: DateTime  -> Active }
+  event Returned { -> Returned }
+}
+
+command StartRental creates Rental {
+  emits Started { rider <- currentUser  startedAt <- now }
+}
+
+command ReturnBike on Rental {
+  transitions Active -> Returned
+  emits Returned { }
+}
+
+role Rider { can execute StartRental, ReturnBike  can read Rental }
+```
+
+From this the generator writes:
+
+- the aggregate with its lifecycle, events and `On` handlers;
+- the behaviour methods;
+- the change records with their HTTP endpoints;
+- the role map;
+- the JSON context.
+
+All of it follows the Tarol-Net skills, in `Name.Role.cs` files. The full reference is [docs/language.md](docs/language.md).
+
+## The example
+
+[`examples/rentals`](examples/rentals) is a bike rental. It has:
+
+| Part | Content |
+|---|---|
+| model | 3 aggregates, an entity, 7 commands, a reaction, 2 views, 2 lists, 2 roles with row rules, a tenant's settings, 8 model tests, 3 screens |
+| generated C# | 37 files in `net/Rentals` |
+| generated tests | 13, in `net/Rentals.Tests` |
+| generated UI files | 4, in `ui/src/lib/tarol` |
+
+It is also checked against the frameworks:
+
+- It builds against Tarol-Net with warnings as errors, and every Tarol-Net generator and analyzer runs over the generated code.
+- The 13 generated tests pass through Tarol-Net's change pipeline.
+- The host serves the OpenAPI document. `tarol-codegen` turns that document into `ui/src/lib/api.ts`, and a test checks that every operation the screens and the access map name exists there.
+
+## Use
+
+Node 22 and npm, plus .NET SDK 11 for the C# checks.
+
+```bash
+npm install
+npm test                                             # parser, checks, generators: examples match their committed output
+npm run tarol -- check examples/rentals              # the model's diagnostics
+npm run tarol -- generate examples/rentals           # write the generated files (--check: fail if stale, for CI)
+eng/verify-net.sh examples/rentals [feed]            # build the C# and run the generated tests
+eng/client.sh examples/rentals ../Tarol-Svelte       # OpenAPI from the host, then tarol-codegen → ui/src/lib/api.ts
+```
+
+The Tarol packages come from the owner's GitHub Packages feed. Without access to that feed, pack a Tarol-Net checkout into a folder and pass it to `eng/verify-net.sh` as `feed`:
+
+```bash
+dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.10 -o <feed>
+```
+
+The example needs a Tarol-Net that includes `d2090c7`: value objects only a view shows get their OpenAPI schema.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `packages/language` | the grammar (Langium), the model (`ir.ts`), the checks (`build.ts`), the types of expressions (`typing.ts`) |
+| `packages/generator-net` | the C# generator (`emit.ts`), C# names, types and expressions (`csharp.ts`), the tests from the model (`tests.ts`) |
+| `packages/generator-ui` | screens, access and texts for Tarol-Svelte |
+| `packages/cli` | `tarol check` and `tarol generate`; the generated-files manifest (`files.ts`) |
+| `examples/` | models with their generated and hand-written code |
+| `docs/` | the language reference, the decisions, what the frameworks need, the roadmap |
+| `skills/tarol-model` | the skill for agents writing a model |
+
+## Documents
+
+- [docs/language.md](docs/language.md): the reference.
+- [docs/decisions.md](docs/decisions.md): the owner's decisions and the design decisions behind version 2.
+- [docs/framework-changes.md](docs/framework-changes.md): what Tarol-Net and Tarol-Svelte need, found by generating against them, with status.
+- [docs/roadmap.md](docs/roadmap.md): what comes next.
+- [docs/from-core.md](docs/from-core.md): from the prototype to version 2.

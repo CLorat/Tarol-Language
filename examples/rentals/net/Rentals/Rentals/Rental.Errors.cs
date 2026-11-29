@@ -16,6 +16,9 @@ public static class RentalErrors
     /// <summary>Damage can only be reported while the bike is out.</summary>
     public const string DamageAfterReturn = "Rental.DamageAfterReturn";
 
+    /// <summary>None of the listed kinds fits?</summary>
+    public const string UnspecificDamage = "Rental.UnspecificDamage";
+
     /// <summary>This is not your rental.</summary>
     public const string NotYourRental = "Rental.NotYourRental";
 }

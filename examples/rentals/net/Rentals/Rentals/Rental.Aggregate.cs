@@ -34,9 +34,11 @@ public partial class Rental : AggregateRoot<Rental>
     }
 
     /// <summary>The rider reports a damage while the bike is out.</summary>
-    public Result ReportDamage(DamageKind kind, Option<Description> description, DateTimeOffset now)
+    public Result ReportDamage(DamageKind kind, Option<Description> description, bool specificConfirmed, DateTimeOffset now)
     {
         if (State is not (RentalState.Active or RentalState.Overdue)) return Error.Conflict(RentalErrors.DamageAfterReturn);
+        /// <summary>"Other" is asked once more: the rider confirms that no listed kind fits.</summary>
+        if (kind == DamageKind.Other && !specificConfirmed) return Error.ConfirmationRequired(RentalErrors.UnspecificDamage, new Dictionary<string, string>());
         Raise(new Damage.Reported(kind, description.ToNullable(), now));
         return Result.Success();
     }

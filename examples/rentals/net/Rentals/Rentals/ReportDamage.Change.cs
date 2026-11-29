@@ -5,5 +5,5 @@ namespace Rentals;
 [Endpoint("POST /rentals/{rental}/report-damage")]
 public sealed partial record ReportDamage(Id<Rental> Rental, DamageKind Kind, Option<Description> Description) : IChange<Rental>, IValidatable
 {
-    public Result Execute(Rental rental, ChangeContext context) => rental.ReportDamage(Kind, Description, context.Now);
+    public Result Execute(Rental rental, ChangeContext context) => rental.ReportDamage(Kind, Description, context.Confirmed(RentalErrors.UnspecificDamage), context.Now);
 }

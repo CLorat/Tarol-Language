@@ -48,6 +48,7 @@ aggregate Rental {
   error NotYetOverdue conflict en "The rental is not overdue yet." de "Die Ausleihe ist noch nicht überfällig."
   error ReturnTooEarly conflict en "A bike can't be returned in the minute it was taken." de "Ein Rad kann nicht in der Minute der Ausleihe zurückgegeben werden."
   error DamageAfterReturn conflict en "Damage can only be reported while the bike is out." de "Schäden können nur während der Ausleihe gemeldet werden."
+  error UnspecificDamage confirm en "None of the listed kinds fits?" de "Passt keine der genannten Arten?"
   error NotYourRental forbidden en "This is not your rental." de "Das ist nicht deine Ausleihe."
 }
 
@@ -81,6 +82,8 @@ command ReportDamage on Rental {
   kind: DamageKind
   description: Description?
   guard bikeIsOut: state in (Active, Overdue) raises DamageAfterReturn
+  /// "Other" is asked once more: the rider confirms that no listed kind fits.
+  guard specific: input.kind != Other raises UnspecificDamage
 
   emits Damage.Reported {
     kind <- input.kind
