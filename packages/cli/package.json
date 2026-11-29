@@ -1,0 +1,11 @@
+{
+  "name": "@tarol/cli",
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "tarol": "./src/main.ts" },
+  "exports": { ".": "./src/files.ts" },
+  "types": "./src/files.ts",
+  "dependencies": { "@tarol/language": "0.1.0", "@tarol/generator-net": "0.1.0", "@tarol/generator-ui": "0.1.0" }
+}

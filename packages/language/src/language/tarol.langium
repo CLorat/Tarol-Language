@@ -1,0 +1,347 @@
+// Tarol language v2: the grammar (docs/language.md).
+// A file starts with its context, then holds any number of declarations. Whitespace and line breaks are not
+// significant; `//` starts a comment, `///` a doc comment that the generators carry into the code.
+grammar Tarol
+
+entry File:
+    docs+=DOC* 'context' context=ID body=ContextBody?
+    declarations+=Declaration*;
+
+// The one context block of a context (in any of its files): tenancy, deployment settings, glossary.
+ContextBody:
+    '{' (statements+=ContextStatement)* '}';
+
+ContextStatement:
+    {infer TenancyStmt} 'tenancy' mode=('perTenant' | 'global')
+    | {infer NamespaceStmt} 'namespace' value=STRING
+    | {infer RoutePrefixStmt} 'routePrefix' value=STRING
+    | {infer SettingDecl} docs+=DOC* 'setting' name=ID ':' type=TypeRef ('=' default=Literal)?
+    | {infer TermDecl} docs+=DOC* 'term' name=ID text=STRING;
+
+Declaration:
+    ValueDecl | EnumDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
+    | ScreenDecl | TestDecl;
+
+// Anything a type position can name.
+type Typeable = ValueDecl | EnumDecl | AggregateDecl | EntityDecl;
+
+// ---- values and enums -------------------------------------------------------------------------------------
+
+// value Title: String (length 3..80)  -> readonly partial record struct Title([Length(3, 80)] string Value)
+ValueDecl:
+    docs+=DOC* 'value' name=ID ':' base=BuiltinType ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
+    labels=Labels?;
+
+// enum DamageKind: Flat, Brake, Other
+EnumDecl:
+    docs+=DOC* 'enum' name=ID ':' members+=EnumMember (',' members+=EnumMember)*;
+
+EnumMember:
+    name=ID labels=Labels?;
+
+BuiltinType returns string:
+    'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 'Date' | 'DateTime' | 'Time' | 'Duration' | 'Guid';
+
+Constraint:
+    {infer LengthConstraint} 'length' (min=INT '..' max=INT | '<=' max=INT)
+    | {infer RangeConstraint} 'range' min=NumberText '..' max=NumberText
+    | {infer MinConstraint} 'min' value=NumberText
+    | {infer MaxConstraint} 'max' value=NumberText
+    | {infer ScaleConstraint} 'scale' digits=INT
+    | {infer CountConstraint} 'count' min=INT '..' max=INT
+    | {infer PatternConstraint} 'pattern' pattern=STRING
+    | {infer KeywordConstraint} keyword=('email' | 'notEmpty');
+
+NumberText returns string:
+    '-'? (INT | DECIMAL);
+
+// ---- aggregates -------------------------------------------------------------------------------------------
+
+// aggregate Rental { fields, states, entities, events, invariants, errors }
+AggregateDecl:
+    docs+=DOC* 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
+
+AggregateMember:
+    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl;
+
+// states Active initial, Overdue, Returned
+StatesDecl:
+    'states' states+=StateDecl (',' states+=StateDecl)*;
+
+StateDecl:
+    name=ID (initial?='initial')? labels=Labels?;
+
+// retention 3650 d (whole days): the stream is deleted that many days after its last event ([Retention(Days)]).
+RetentionDecl:
+    'retention' duration=DURATION;
+
+// key child, month: the stream id is derived from these fields (Id<T>.Derive).
+KeyDecl:
+    'key' fields+=Name (',' fields+=Name)*;
+
+// entity Damage in damages { … }: a child entity with its own events, held in an EntitySet.
+EntityDecl:
+    docs+=DOC* 'entity' name=ID 'in' collection=ID '{' (members+=EntityMember)* '}';
+
+EntityMember:
+    Field | EventDecl | InvariantDecl;
+
+// field = name ":" type [ "pii" ] [ label ]
+Field:
+    docs+=DOC* name=Name ':' type=TypeRef ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
+    (pii?='pii')? labels=Labels?;
+
+// type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
+TypeRef:
+    (builtin=BuiltinTypeOrUser | ref=[Typeable:QualifiedName] | list?='List' '<' element=TypeRef '>') (optional?='?')?;
+
+BuiltinTypeOrUser returns string:
+    BuiltinType | 'User';
+
+// event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
+// In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
+EventDecl:
+    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? '{' (fields+=Field)*
+    ('->' to=ID)? '}';
+
+// invariant name: condition raises Error
+InvariantDecl:
+    docs+=DOC* 'invariant' name=ID ':' condition=Expression 'raises' error=[ErrorDecl:QualifiedName];
+
+// ---- errors -----------------------------------------------------------------------------------------------
+
+// error BikeAlreadyRented conflict { en "…" de "…" }; its code is <Aggregate or Context>.<Name> unless `code` says otherwise.
+ErrorDecl:
+    docs+=DOC* 'error' name=ID kind=ErrorKind ('code' code=STRING)? labels=Labels?;
+
+ErrorKind returns string:
+    'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm';
+
+// ---- commands ---------------------------------------------------------------------------------------------
+
+// command X creates A | on A [orStart] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
+CommandDecl:
+    docs+=DOC* 'command' name=ID (creates?='creates' | 'on') aggregate=[AggregateDecl:QualifiedName] (orStart?='orStart')?
+    (code?='implemented' 'in' 'code')?
+    '{' (members+=CommandMember)* '}';
+
+CommandMember:
+    Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl;
+
+RouteDecl:
+    'route' verb=('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') path=STRING;
+
+// reads Child at input.child: another aggregate, read-only, for the decision ([Read] Id<Child>).
+ReadDecl:
+    'reads' aggregate=[AggregateDecl:QualifiedName] 'at' path=Path (optional?='optional')?;
+
+// transitions Active, Overdue -> Returned (the command's from-states, checked before its guards)
+TransitionsDecl:
+    'transitions' from+=ID (',' from+=ID)* '->' to=ID;
+
+// guard name: condition raises Error, or: guard name implemented in code raises Error
+GuardDecl:
+    docs+=DOC* 'guard' name=ID (':' condition=Expression | code?='implemented' 'in' 'code') 'raises' error=[ErrorDecl:QualifiedName];
+
+// emits Returned { field <- expression }; for an entity's event: emits Damage.Reported { … } (creates) or
+// emits Damage.Removed at input.damage (an existing entity)
+EmitDecl:
+    'emits' event=EventPath ('at' at=Path)? '{' (mappings+=Mapping)* '}';
+
+EventPath returns string:
+    ID ('.' ID)?;
+
+Mapping:
+    field=Name '<-' value=Expression;
+
+// reactsTo Rental.Returned { input <- expression }: a reaction to an own event ([OnEvent<T>]).
+ReactsToDecl:
+    'reactsTo' event=QualifiedName ('after' due=Name)? '{' (mappings+=Mapping)* '}';
+
+// schedule "0 2 * * *" zone "Europe/Berlin": a scheduled change ([Scheduled]).
+ScheduleDecl:
+    'schedule' cron=STRING ('zone' zone=STRING)? (perTenant?='perTenant')?;
+
+LabelDecl:
+    'label' labels=Labels;
+
+// ---- reads ------------------------------------------------------------------------------------------------
+
+// view RentalDetails of Rental { route; shows fields | all }
+ViewDecl:
+    docs+=DOC* 'view' name=ID 'of' aggregate=[AggregateDecl:QualifiedName] (restricted?='restricted')?
+    '{' (members+=ViewMember)* '}';
+
+ViewMember:
+    RouteDecl | ShowsDecl | LabelDecl;
+
+ShowsDecl:
+    'shows' (all?='all' | fields+=Name (',' fields+=Name)*);
+
+// list MyRentals of Rental { columns; sort; filter; forCaller; version }
+ListDecl:
+    docs+=DOC* 'list' name=ID 'of' aggregate=[AggregateDecl:QualifiedName] ('version' version=INT)?
+    '{' (members+=ListMember)* '}';
+
+ListMember:
+    RouteDecl | ColumnsDecl | FilterDecl | ForCallerDecl | LabelDecl;
+
+ColumnsDecl:
+    'columns' columns+=Column (',' columns+=Column)*;
+
+Column:
+    name=Name (sort?='sort' (descending?='descending')? (default?='default')?)?;
+
+FilterDecl:
+    'filter' fields+=Name (',' fields+=Name)*;
+
+// forCaller rider: only the caller's rows ([FromClaim("sub")]); the column holds the actor id.
+ForCallerDecl:
+    'forCaller' field=Name;
+
+// ---- access -----------------------------------------------------------------------------------------------
+
+// role Rider { claim "rider"; can execute A, B where condition; can read Rental where condition }
+RoleDecl:
+    docs+=DOC* 'role' name=ID ('claim' claim=STRING)? labels=Labels? '{' (grants+=Grant)* '}';
+
+Grant:
+    'can' action=('execute' | 'read') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
+    ('where' condition=Expression ('raises' error=[ErrorDecl:QualifiedName])?)?;
+
+type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl;
+
+// ---- rules ------------------------------------------------------------------------------------------------
+
+// rule ridePrice(duration: Duration) -> Decimal = expression | implemented in code { example (…) -> … }
+RuleDecl:
+    docs+=DOC* 'rule' name=ID '(' (params+=Param (',' params+=Param)*)? ')' '->' returns=TypeRef
+    ('=' formula=Expression | code?='implemented' 'in' 'code')
+    ('{' (examples+=Example)* '}')?;
+
+Param:
+    name=Name ':' type=TypeRef;
+
+Example:
+    'example' '(' (args+=Literal (',' args+=Literal)*)? ')' '->' result=Literal;
+
+// ---- UI ---------------------------------------------------------------------------------------------------
+
+// screen MyRentalsScreen { route "/rentals"; title en "…"; shows MyRentals; actions StartRental, ReturnBike }
+ScreenDecl:
+    docs+=DOC* 'screen' name=ID '{' (members+=ScreenMember)* '}';
+
+ScreenMember:
+    {infer ScreenRoute} 'route' path=STRING
+    | {infer ScreenTitle} 'title' labels=Labels
+    | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
+    | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
+    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING);
+
+type Readable = ViewDecl | ListDecl;
+
+// ---- tests ----------------------------------------------------------------------------------------------
+
+// test Name { given …; when …; then … }: run through Tarol-Net's pipeline (ChangeTest) by the generated tests.
+TestDecl:
+    docs+=DOC* 'test' name=ID '{' (steps+=TestStep)* '}';
+
+TestStep:
+    {infer GivenStep} 'given' command=[CommandDecl:QualifiedName] input=TestInput? TestRun
+    | {infer WhenStep} 'when' command=[CommandDecl:QualifiedName] input=TestInput? TestRun
+    | {infer ThenEmits} 'then' 'emits' event=EventPath input=TestInput?
+    | {infer ThenError} 'then' 'error' (error=[ErrorDecl:QualifiedName] | code=STRING)
+    | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
+    | {infer ThenOk} 'then' 'ok';
+
+fragment TestRun:
+    ('on' target=ID)? ('by' user=ID)? ('at' time=(DATETIME | DATE))? ('->' bind=ID)?;
+
+TestInput:
+    '{' (values+=TestValue)* '}';
+
+TestValue:
+    field=Name '<-' (literal=Literal | binding=ID);
+
+// ---- labels -----------------------------------------------------------------------------------------------
+
+// en "Bike" de "Rad": one text per language (two lowercase letters).
+Labels:
+    texts+=Label+;
+
+Label:
+    lang=LANG text=STRING;
+
+LANG returns string:
+    'en' | 'de' | 'fr' | 'it' | 'es' | 'nl';
+
+// ---- expressions ------------------------------------------------------------------------------------------
+
+Expression:
+    OrExpression;
+
+OrExpression infers Expression:
+    AndExpression ({infer BinaryExpression.left=current} op='or' right=AndExpression)*;
+
+AndExpression infers Expression:
+    NotExpression ({infer BinaryExpression.left=current} op='and' right=NotExpression)*;
+
+NotExpression infers Expression:
+    {infer NotExpression} 'not' operand=NotExpression | Comparison;
+
+Comparison infers Expression:
+    Additive ({infer BinaryExpression.left=current} op=('==' | '!=' | '<' | '<=' | '>' | '>=') right=Additive)?;
+
+Additive infers Expression:
+    Multiplicative ({infer BinaryExpression.left=current} op=('+' | '-') right=Multiplicative)*;
+
+Multiplicative infers Expression:
+    Primary ({infer BinaryExpression.left=current} op=('*' | '/') right=Primary)*;
+
+Primary infers Expression:
+    '(' Expression ')' | Call | InExpression | PathExpression | LiteralExpression;
+
+Call:
+    function=Name '(' (args+=Expression (',' args+=Expression)*)? ')';
+
+// state in Active, Overdue
+InExpression:
+    'state' 'in' '(' states+=ID (',' states+=ID)* ')';
+
+PathExpression:
+    path=Path;
+
+LiteralExpression:
+    literal=Literal;
+
+Literal:
+    value=(INT | DECIMAL | DURATION | STRING | 'true' | 'false' | 'null' | DATETIME | DATE);
+
+// input.bike, event.amountDue, now, currentUser, startedAt, state
+Path returns string:
+    PathHead ('.' Name)*;
+
+PathHead returns string:
+    Name | 'input' | 'event' | 'now' | 'currentUser' | 'today';
+
+// A name may be any of these keywords: the position tells them apart (version: Int, min(a, b)).
+Name returns string:
+    ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
+    | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting';
+
+QualifiedName returns string:
+    ID ('.' ID)*;
+
+// ---- lexical elements -------------------------------------------------------------------------------------
+
+hidden terminal WS: /\s+/;
+terminal DOC: /\/\/\/[^\r\n]*/;
+hidden terminal SL_COMMENT: /\/\/(?!\/)[^\r\n]*/;
+terminal STRING: /"(\\["\\nt]|[^"\\\r\n])*"/;
+terminal DATETIME: /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+terminal DATE: /\d{4}-\d{2}-\d{2}/;
+terminal DURATION: /\d+ ?(ms|s|min|h|d)(?![A-Za-z0-9])/;
+terminal DECIMAL: /\d+\.\d+/;
+terminal INT: /\d+/;
+terminal ID: /[A-Za-z_][A-Za-z0-9_]*/;

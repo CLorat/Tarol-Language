@@ -1,0 +1,6 @@
+node_modules/
+out/
+packages/language/src/language/generated/
+examples/*/net/**/bin/
+examples/*/net/**/obj/
+*.received.*

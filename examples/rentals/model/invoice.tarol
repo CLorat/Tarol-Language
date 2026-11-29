@@ -1,0 +1,42 @@
+context Rentals
+
+/// The invoice of a returned rental.
+aggregate Invoice {
+  rental: Rental
+  amount: Euro
+  paid: Bool
+
+  states Open initial, Paid
+
+  event Issued {
+    rental: Rental
+    amount: Euro
+    -> Open
+  }
+  event Settled {
+    paid: Bool
+    -> Paid
+  }
+}
+
+/// Every returned rental is invoiced.
+command IssueInvoice creates Invoice {
+  rental: Rental
+  amount: Euro
+
+  reactsTo Rental.Returned {
+    rental <- event.stream
+    amount <- event.amountDue
+  }
+  emits Issued {
+    rental <- input.rental
+    amount <- input.amount
+  }
+}
+
+command SettleInvoice on Invoice {
+  transitions Open -> Paid
+  emits Settled {
+    paid <- true
+  }
+}

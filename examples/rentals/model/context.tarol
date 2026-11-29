@@ -1,0 +1,25 @@
+/// Riders rent a bike at a station, return it and pay for the ride.
+context Rentals {
+  tenancy perTenant
+  term Rider "A registered person who rents bikes; owns their own rentals"
+  term Rental "One ride of one bike by one rider, from start to payment"
+}
+
+value BikeCode: String (length 1..20) en "Bike" de "Rad"
+value Euro: Decimal (min 0, scale 2)
+value Description: Text (length 1..2000) en "Description" de "Beschreibung"
+
+enum DamageKind: Flat en "Flat tyre" de "Platter", Brakes en "Brakes" de "Bremsen", Other en "Other" de "Sonstiges"
+
+/// Ride price from its duration: the first 30 minutes are free, then 1 EUR per started 15 minutes.
+rule ridePrice(duration: Duration) -> Decimal implemented in code {
+  example (10 min) -> 0
+  example (31 min) -> 1
+  example (2 h) -> 6
+}
+
+/// A ride longer than this is a long ride.
+rule isLongRide(duration: Duration) -> Bool = duration > 8 h {
+  example (9 h) -> true
+  example (1 h) -> false
+}

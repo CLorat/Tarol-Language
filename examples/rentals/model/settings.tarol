@@ -1,0 +1,28 @@
+context Rentals
+
+/// The tenant's rental settings: one per tenant.
+aggregate RentalSettings perTenant {
+  overdueAfter: Duration
+  damageWindow: Duration
+
+  event Changed {
+    overdueAfter: Duration
+    damageWindow: Duration
+  }
+}
+
+command ChangeRentalSettings on RentalSettings orStart {
+  route PUT "/settings/rentals"
+  overdueAfter: Duration
+  damageWindow: Duration
+
+  emits Changed {
+    overdueAfter <- input.overdueAfter
+    damageWindow <- input.damageWindow
+  }
+}
+
+view RentalSettingsView of RentalSettings {
+  route GET "/settings/rentals"
+  shows overdueAfter, damageWindow
+}

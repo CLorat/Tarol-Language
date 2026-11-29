@@ -1,0 +1,23 @@
+context Rentals
+
+screen MyRentalsScreen {
+  route "/rentals"
+  title en "My rentals" de "Meine Ausleihen"
+  shows MyRentals, RentalDetails
+  actions StartRental, ReturnBike, ReportDamage
+}
+
+screen StationScreen {
+  route "/station"
+  title en "Station" de "Station"
+  shows StationRentals, RentalDetails
+  actions ReturnBike, ReportDamage
+}
+
+screen SettingsScreen {
+  route "/settings"
+  title en "Settings" de "Einstellungen"
+  shows RentalSettingsView
+  actions ChangeRentalSettings
+  navigation group "Admin"
+}

@@ -1,0 +1,250 @@
+// The model as plain data: what the generators read. Built from the parsed files by build.ts; nothing here refers to
+// Langium, so a generator never walks the syntax tree.
+
+export type Builtin = 'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 'Date' | 'DateTime' | 'Time' | 'Duration'
+    | 'Guid' | 'User';
+
+export type TypeIR =
+    | { kind: 'builtin', name: Builtin, optional: boolean }
+    | { kind: 'value', name: string, base: Builtin, optional: boolean }
+    | { kind: 'enum', name: string, optional: boolean }
+    | { kind: 'id', aggregate: string, context: string, optional: boolean }
+    | { kind: 'list', element: TypeIR, optional: boolean };
+
+export type Labels = Record<string, string>;
+
+export type ConstraintIR =
+    | { kind: 'length', min?: number, max: number }
+    | { kind: 'range', min: string, max: string }
+    | { kind: 'min', value: string }
+    | { kind: 'max', value: string }
+    | { kind: 'scale', digits: number }
+    | { kind: 'count', min: number, max: number }
+    | { kind: 'pattern', pattern: string }
+    | { kind: 'email' }
+    | { kind: 'notEmpty' };
+
+export interface FieldIR {
+    name: string;
+    type: TypeIR;
+    pii: boolean;
+    constraints: ConstraintIR[];
+    labels: Labels;
+    docs: string[];
+}
+
+export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[] }
+export interface EnumIR { name: string, members: { name: string, labels: Labels }[], docs: string[] }
+
+export interface EventIR {
+    name: string;
+    /** The entity the event targets, or undefined for the root. */
+    entity?: string;
+    role?: 'creates' | 'deletes';
+    version: number;
+    fields: FieldIR[];
+    /** The state the event moves its aggregate to. */
+    to?: string;
+    docs: string[];
+}
+
+export interface InvariantIR { name: string, condition: ExprIR, error: ErrorRef, docs: string[] }
+
+export interface EntityIR {
+    name: string;
+    collection: string;
+    fields: FieldIR[];
+    events: EventIR[];
+    invariants: InvariantIR[];
+    docs: string[];
+}
+
+export interface StateIR { name: string, initial: boolean, labels: Labels }
+
+export interface AggregateIR {
+    name: string;
+    perTenant: boolean;
+    retentionDays?: number;
+    key: string[];
+    fields: FieldIR[];
+    states: StateIR[];
+    entities: EntityIR[];
+    events: EventIR[];
+    invariants: InvariantIR[];
+    docs: string[];
+}
+
+export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm';
+
+export interface ErrorIR {
+    name: string;
+    /** The aggregate it is declared in, or undefined for a context-level error. */
+    aggregate?: string;
+    code: string;
+    kind: ErrorKind;
+    labels: Labels;
+    docs: string[];
+}
+
+export interface ErrorRef { context: string, aggregate?: string, name: string }
+
+export interface GuardIR { name: string, condition?: ExprIR, inCode: boolean, error: ErrorRef, docs: string[] }
+
+export interface MappingIR { field: string, value: ExprIR }
+
+export interface EmitIR {
+    event: string;
+    entity?: string;
+    /** For an entity's event other than its creation: the path naming the entity (input.damage). */
+    at?: ExprIR;
+    mappings: MappingIR[];
+}
+
+export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
+
+export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean }
+
+export interface CommandIR {
+    name: string;
+    aggregate: string;
+    kind: 'create' | 'change' | 'orStart';
+    /** The behaviour is written by hand (a hole). */
+    inCode: boolean;
+    inputs: FieldIR[];
+    route?: RouteIR;
+    reads: ReadIR[];
+    transitions?: { from: string[], to: string };
+    guards: GuardIR[];
+    emits: EmitIR[];
+    reactsTo?: { aggregate: string, event: string, due?: string, mappings: MappingIR[] };
+    schedule?: { cron: string, zone?: string, perTenant: boolean };
+    labels: Labels;
+    docs: string[];
+}
+
+export interface ViewIR {
+    name: string;
+    aggregate: string;
+    restricted: boolean;
+    route?: RouteIR;
+    /** The aggregate's fields it shows; `all` lists every field, the state and the entities. */
+    fields: string[];
+    labels: Labels;
+    docs: string[];
+}
+
+export interface ColumnIR { name: string, sort: boolean, descending: boolean, defaultSort: boolean }
+
+export interface ListIR {
+    name: string;
+    aggregate: string;
+    version: number;
+    route?: RouteIR;
+    columns: ColumnIR[];
+    filters: string[];
+    forCaller?: string;
+    labels: Labels;
+    docs: string[];
+}
+
+export interface GrantIR {
+    action: 'execute' | 'read';
+    targets: { kind: 'command' | 'aggregate' | 'view' | 'list', name: string }[];
+    condition?: ExprIR;
+    /** The error a failed condition answers; Auth.Forbidden without one. */
+    error?: ErrorRef;
+}
+
+export interface RoleIR { name: string, claim: string, labels: Labels, grants: GrantIR[], docs: string[] }
+
+export interface RuleIR {
+    name: string;
+    params: { name: string, type: TypeIR }[];
+    returns: TypeIR;
+    formula?: ExprIR;
+    inCode: boolean;
+    examples: { args: LiteralIR[], result: LiteralIR }[];
+    docs: string[];
+}
+
+export interface ScreenIR {
+    name: string;
+    route: string;
+    title: Labels;
+    shows: { kind: 'view' | 'list', name: string }[];
+    actions: string[];
+    navigation: { hidden: boolean, group?: string };
+    docs: string[];
+}
+
+export interface TestRunIR {
+    command: string;
+    values: { field: string, literal?: LiteralIR, binding?: string }[];
+    target?: string;
+    user?: string;
+    time?: string;
+    bind?: string;
+}
+
+export type TestStepIR =
+    | ({ kind: 'given' | 'when' } & TestRunIR)
+    | { kind: 'emits', event: string, entity?: string, values: { field: string, literal?: LiteralIR, binding?: string }[] }
+    | { kind: 'error', error?: ErrorRef, code?: string }
+    | { kind: 'state', state: string, target?: string }
+    | { kind: 'ok' };
+
+export interface TestIR { name: string, steps: TestStepIR[], docs: string[] }
+
+export interface SettingIR { name: string, type: TypeIR, default?: LiteralIR, docs: string[] }
+
+export interface ContextIR {
+    name: string;
+    namespace: string;
+    tenancy: 'perTenant' | 'global';
+    routePrefix?: string;
+    docs: string[];
+    terms: { name: string, text: string }[];
+    settings: SettingIR[];
+    values: ValueIR[];
+    enums: EnumIR[];
+    aggregates: AggregateIR[];
+    errors: ErrorIR[];
+    commands: CommandIR[];
+    views: ViewIR[];
+    lists: ListIR[];
+    roles: RoleIR[];
+    rules: RuleIR[];
+    screens: ScreenIR[];
+    tests: TestIR[];
+}
+
+export interface ModelIR { contexts: ContextIR[] }
+
+// ---- expressions ----
+
+export type LiteralIR =
+    | { kind: 'int', value: string }
+    | { kind: 'decimal', value: string }
+    | { kind: 'duration', value: string, ms: number }
+    | { kind: 'string', value: string }
+    | { kind: 'bool', value: boolean }
+    | { kind: 'null' }
+    | { kind: 'date', value: string }
+    | { kind: 'datetime', value: string };
+
+export type ExprIR =
+    | { kind: 'binary', op: '==' | '!=' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*' | '/' | 'and' | 'or', left: ExprIR, right: ExprIR }
+    | { kind: 'not', operand: ExprIR }
+    | { kind: 'call', fn: string, args: ExprIR[] }
+    | { kind: 'stateIn', states: string[] }
+    | { kind: 'path', head: string, segments: string[] }
+    | { kind: 'literal', literal: LiteralIR };
+
+export const isOptional = (t: TypeIR) => t.optional;
+export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });
+export const typeText = (t: TypeIR): string => {
+    const base = t.kind === 'builtin' ? t.name : t.kind === 'value' || t.kind === 'enum' ? t.name
+        : t.kind === 'id' ? t.aggregate : `List<${typeText(t.element)}>`;
+    return base + (t.optional ? '?' : '');
+};
+export const sameType = (a: TypeIR, b: TypeIR) => typeText(required(a)) === typeText(required(b));

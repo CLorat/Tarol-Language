@@ -1,0 +1,458 @@
+// From parsed files to the IR (ir.ts), with the checks a generator relies on. A diagnostic names its file and line.
+import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
+import * as ast from './language/generated/ast.js';
+import type * as ir from './ir.js';
+import { required, sameType, typeText } from './ir.js';
+import { typeOf, type Scope } from './typing.js';
+
+export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
+
+export class Diagnostics {
+    readonly items: Diagnostic[] = [];
+    constructor(private readonly fileOf: (node: AstNode) => string) {}
+    error(node: AstNode, message: string) { this.add('error', node, message); }
+    warning(node: AstNode, message: string) { this.add('warning', node, message); }
+    private add(severity: Diagnostic['severity'], node: AstNode, message: string) {
+        this.items.push({ severity, message, file: this.fileOf(node), line: (node.$cstNode?.range.start.line ?? 0) + 1 });
+    }
+    get errors() { return this.items.filter(d => d.severity === 'error'); }
+}
+
+const labels = (l: ast.Labels | undefined): ir.Labels => Object.fromEntries((l?.texts ?? []).map(t => [t.lang, unquote(t.text)]));
+const unquote = (s: string) => (s.startsWith('"') ? JSON.parse(s) as string : s);
+const docs = (d: string[] | undefined) => (d ?? []).map(x => x.replace(/^\/\/\/ ?/, ''));
+
+export function durationMs(text: string): number {
+    const m = /^(\d+) ?(ms|s|min|h|d)$/.exec(text);
+    if (!m) throw new Error(`bad duration ${text}`);
+    const n = Number(m[1]);
+    return n * { ms: 1, s: 1000, min: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 'ms'];
+}
+
+export function literal(l: ast.Literal): ir.LiteralIR {
+    const v = l.$cstNode?.text ?? String(l.value);
+    if (v === 'true' || v === 'false') return { kind: 'bool', value: v === 'true' };
+    if (v === 'null') return { kind: 'null' };
+    if (v.startsWith('"')) return { kind: 'string', value: unquote(v) };
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return { kind: 'date', value: v };
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return { kind: 'datetime', value: v };
+    if (/^\d+ ?(ms|s|min|h|d)$/.test(v)) return { kind: 'duration', value: v, ms: durationMs(v) };
+    if (v.includes('.')) return { kind: 'decimal', value: v };
+    return { kind: 'int', value: v };
+}
+
+export function expression(e: ast.Expression): ir.ExprIR {
+    if (ast.isBinaryExpression(e)) return { kind: 'binary', op: e.op as never, left: expression(e.left), right: expression(e.right) };
+    if (ast.isNotExpression(e)) return { kind: 'not', operand: expression(e.operand) };
+    if (ast.isCall(e)) return { kind: 'call', fn: e.function, args: e.args.map(expression) };
+    if (ast.isInExpression(e)) return { kind: 'stateIn', states: e.states };
+    if (ast.isPathExpression(e)) {
+        const [head, ...segments] = e.path.split('.');
+        return { kind: 'path', head: head!, segments };
+    }
+    if (ast.isLiteralExpression(e)) return { kind: 'literal', literal: literal(e.literal) };
+    throw new Error(`unknown expression ${(e as AstNode).$type}`);
+}
+
+const constraint = (c: ast.Constraint): ir.ConstraintIR => {
+    if (ast.isLengthConstraint(c)) return { kind: 'length', min: c.min === undefined ? undefined : Number(c.min), max: Number(c.max) };
+    if (ast.isRangeConstraint(c)) return { kind: 'range', min: c.min, max: c.max };
+    if (ast.isMinConstraint(c)) return { kind: 'min', value: c.value };
+    if (ast.isMaxConstraint(c)) return { kind: 'max', value: c.value };
+    if (ast.isScaleConstraint(c)) return { kind: 'scale', digits: Number(c.digits) };
+    if (ast.isCountConstraint(c)) return { kind: 'count', min: Number(c.min), max: Number(c.max) };
+    if (ast.isPatternConstraint(c)) return { kind: 'pattern', pattern: unquote(c.pattern) };
+    return { kind: (c as ast.KeywordConstraint).keyword } as ir.ConstraintIR;
+};
+
+const contextOf = (node: AstNode) => AstUtils.getContainerOfType(node, ast.isFile)!.context;
+
+function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
+    const optional = t.optional;
+    if (t.list) return { kind: 'list', element: type(t.element!, d), optional };
+    if (t.builtin) return { kind: 'builtin', name: t.builtin as ir.Builtin, optional };
+    const target = t.ref?.ref;
+    if (!target) {
+        d.error(t, `unknown type ${t.ref?.$refText}`);
+        return { kind: 'builtin', name: 'String', optional };
+    }
+    if (ast.isValueDecl(target)) return { kind: 'value', name: target.name, base: target.base as ir.Builtin, optional };
+    if (ast.isEnumDecl(target)) return { kind: 'enum', name: target.name, optional };
+    if (ast.isAggregateDecl(target)) return { kind: 'id', aggregate: target.name, context: contextOf(target), optional };
+    d.error(t, `${target.name} is an entity: refer to it through its aggregate`);
+    return { kind: 'builtin', name: 'Guid', optional };
+}
+
+function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
+    const t = type(f.type, d);
+    if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
+    return { name: f.name, type: t, pii: f.pii, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs) };
+}
+
+function route(r: ast.RouteDecl | undefined): ir.RouteIR | undefined {
+    return r ? { verb: r.verb as ir.RouteIR['verb'], path: unquote(r.path) } : undefined;
+}
+
+function errorRef(ref: { ref?: ast.ErrorDecl, $refText: string }, node: AstNode, d: Diagnostics): ir.ErrorRef {
+    const e = ref.ref;
+    if (!e) {
+        d.error(node, `unknown error ${ref.$refText}`);
+        return { context: contextOf(node), name: ref.$refText };
+    }
+    const aggregate = AstUtils.getContainerOfType(e.$container, ast.isAggregateDecl);
+    return { context: contextOf(e), aggregate: aggregate?.name, name: e.name };
+}
+
+function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir.EventIR {
+    return {
+        name: e.name, entity, role: e.role as ir.EventIR['role'], version: e.version === undefined ? 1 : Number(e.version),
+        fields: e.fields.map(f => field(f, d)), to: e.to, docs: docs(e.docs)
+    };
+}
+
+function invariant(i: ast.InvariantDecl, d: Diagnostics): ir.InvariantIR {
+    return { name: i.name, condition: expression(i.condition), error: errorRef(i.error, i, d), docs: docs(i.docs) };
+}
+
+function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
+    const states = a.members.filter(ast.isStatesDecl).flatMap(s => s.states)
+        .map(s => ({ name: s.name, initial: s.initial, labels: labels(s.labels) }));
+    if (states.length > 0 && !states.some(s => s.initial)) states[0]!.initial = true;
+    const retention = a.members.find(ast.isRetentionDecl);
+    let retentionDays: number | undefined;
+    if (retention) {
+        const ms = durationMs(retention.duration);
+        if (ms % 86_400_000 !== 0) d.error(retention, 'retention is whole days (3650 d)');
+        retentionDays = Math.round(ms / 86_400_000);
+    }
+    return {
+        name: a.name, perTenant: a.perTenant, retentionDays,
+        key: a.members.filter(ast.isKeyDecl).flatMap(k => k.fields),
+        fields: a.members.filter(ast.isField).map(f => field(f, d)),
+        states,
+        entities: a.members.filter(ast.isEntityDecl).map(e => ({
+            name: e.name, collection: e.collection,
+            fields: e.members.filter(ast.isField).map(f => field(f, d)),
+            events: e.members.filter(ast.isEventDecl).map(x => event(x, e.name, d)),
+            invariants: e.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
+            docs: docs(e.docs)
+        })),
+        events: a.members.filter(ast.isEventDecl).map(x => event(x, undefined, d)),
+        invariants: a.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
+        docs: docs(a.docs)
+    };
+}
+
+function error(e: ast.ErrorDecl): ir.ErrorIR {
+    const aggregate = AstUtils.getContainerOfType(e.$container, ast.isAggregateDecl);
+    const owner = aggregate?.name ?? contextOf(e);
+    return {
+        name: e.name, aggregate: aggregate?.name, code: e.code ? unquote(e.code) : `${owner}.${e.name}`,
+        kind: e.kind as ir.ErrorKind, labels: labels(e.labels), docs: docs(e.docs)
+    };
+}
+
+function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
+    const transitions = c.members.find(ast.isTransitionsDecl);
+    const reacts = c.members.find(ast.isReactsToDecl);
+    const schedule = c.members.find(ast.isScheduleDecl);
+    return {
+        name: c.name, aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
+        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code,
+        inputs: c.members.filter(ast.isField).map(f => field(f, d)),
+        route: route(c.members.find(ast.isRouteDecl)),
+        reads: c.members.filter(ast.isReadDecl).map(r => ({
+            aggregate: r.aggregate.ref?.name ?? r.aggregate.$refText,
+            context: r.aggregate.ref ? contextOf(r.aggregate.ref) : contextOf(r),
+            at: expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression), optional: r.optional
+        })),
+        transitions: transitions ? { from: transitions.from, to: transitions.to } : undefined,
+        guards: c.members.filter(ast.isGuardDecl).map(g => ({
+            name: g.name, condition: g.condition ? expression(g.condition) : undefined, inCode: g.code,
+            error: errorRef(g.error, g, d), docs: docs(g.docs)
+        })),
+        emits: c.members.filter(ast.isEmitDecl).map(e => {
+            const [first, second] = e.event.split('.');
+            return {
+                event: second ?? first!, entity: second ? first : undefined,
+                at: e.at ? expression({ $type: 'PathExpression', path: e.at } as ast.PathExpression) : undefined,
+                mappings: e.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
+            };
+        }),
+        reactsTo: reacts ? {
+            aggregate: reacts.event.split('.').slice(-2)[0]!, event: reacts.event.split('.').at(-1)!, due: reacts.due,
+            mappings: reacts.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
+        } : undefined,
+        schedule: schedule ? { cron: unquote(schedule.cron), zone: schedule.zone ? unquote(schedule.zone) : undefined, perTenant: schedule.perTenant } : undefined,
+        labels: labels(c.members.find(ast.isLabelDecl)?.labels),
+        docs: docs(c.docs)
+    };
+}
+
+function rule(r: ast.RuleDecl, d: Diagnostics): ir.RuleIR {
+    return {
+        name: r.name, params: r.params.map(p => ({ name: p.name, type: type(p.type, d) })), returns: type(r.returns, d),
+        formula: r.formula ? expression(r.formula) : undefined, inCode: r.code,
+        examples: r.examples.map(e => ({ args: e.args.map(literal), result: literal(e.result) })), docs: docs(r.docs)
+    };
+}
+
+function testValues(input: ast.TestInput | undefined) {
+    return (input?.values ?? []).map(v => ({ field: v.field, literal: v.literal ? literal(v.literal) : undefined, binding: v.binding }));
+}
+
+function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
+    if (ast.isGivenStep(s) || ast.isWhenStep(s)) {
+        return {
+            kind: ast.isGivenStep(s) ? 'given' : 'when', command: s.command.ref?.name ?? s.command.$refText, values: testValues(s.input),
+            target: s.target, user: s.user, time: s.time, bind: s.bind
+        };
+    }
+    if (ast.isThenEmits(s)) {
+        const [first, second] = s.event.split('.');
+        return { kind: 'emits', event: second ?? first!, entity: second ? first : undefined, values: testValues(s.input) };
+    }
+    if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
+    if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
+    return { kind: 'ok' };
+}
+
+const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+
+/** Builds the IR of every context in the files and checks what the generators rely on. */
+export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.ModelIR {
+    const files = documents.map(doc => doc.parseResult.value).filter(ast.isFile);
+    const byContext = new Map<string, ast.File[]>();
+    for (const f of files) byContext.set(f.context, [...(byContext.get(f.context) ?? []), f]);
+    const contexts: ir.ContextIR[] = [];
+    for (const [name, group] of [...byContext].sort(([a], [b]) => a.localeCompare(b))) {
+        const bodies = group.filter(f => f.body);
+        if (bodies.length > 1) d.error(bodies[1]!, `context ${name} has a second context block; keep one`);
+        const body = bodies[0]?.body?.statements ?? [];
+        const decls = group.flatMap(f => f.declarations);
+        const of = <T extends ast.Declaration>(is: (n: unknown) => n is T) => decls.filter(is);
+        const aggregates = of(ast.isAggregateDecl);
+        const context: ir.ContextIR = {
+            name,
+            namespace: body.filter(ast.isNamespaceStmt).map(n => unquote(n.value))[0] ?? name,
+            tenancy: (body.find(ast.isTenancyStmt)?.mode as ir.ContextIR['tenancy']) ?? 'perTenant',
+            routePrefix: body.filter(ast.isRoutePrefixStmt).map(n => unquote(n.value))[0],
+            docs: docs(bodies[0]?.docs),
+            terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
+            settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
+            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs) })),
+            enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs) })),
+            aggregates: aggregates.map(a => aggregate(a, d)),
+            errors: [...of(ast.isErrorDecl), ...aggregates.flatMap(a => a.members.filter(ast.isErrorDecl))].map(error),
+            commands: of(ast.isCommandDecl).map(c => command(c, d)),
+            views: of(ast.isViewDecl).map(v => {
+                const shows = v.members.find(ast.isShowsDecl);
+                const agg = v.aggregate.ref;
+                const all = agg ? [...agg.members.filter(ast.isField).map(f => f.name),
+                    ...(agg.members.some(ast.isStatesDecl) ? ['state'] : []),
+                    ...agg.members.filter(ast.isEntityDecl).map(e => e.collection)] : [];
+                return {
+                    name: v.name, aggregate: agg?.name ?? v.aggregate.$refText, restricted: v.restricted,
+                    route: route(v.members.find(ast.isRouteDecl)),
+                    fields: !shows || shows.all ? all : shows.fields,
+                    labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
+                };
+            }),
+            lists: of(ast.isListDecl).map(l => ({
+                name: l.name, aggregate: l.aggregate.ref?.name ?? l.aggregate.$refText,
+                version: l.version === undefined ? 1 : Number(l.version),
+                route: route(l.members.find(ast.isRouteDecl)),
+                columns: l.members.filter(ast.isColumnsDecl).flatMap(c => c.columns)
+                    .map(c => ({ name: c.name, sort: c.sort, descending: c.descending, defaultSort: c.default })),
+                filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
+                forCaller: l.members.find(ast.isForCallerDecl)?.field,
+                labels: labels(l.members.find(ast.isLabelDecl)?.labels), docs: docs(l.docs)
+            })),
+            roles: of(ast.isRoleDecl).map(r => ({
+                name: r.name, claim: r.claim ? unquote(r.claim) : kebab(r.name), labels: labels(r.labels), docs: docs(r.docs),
+                grants: r.grants.map(g => ({
+                    action: g.action as 'execute' | 'read',
+                    targets: g.targets.map(t => {
+                        const n = t.ref;
+                        const kind = ast.isCommandDecl(n) ? 'command' : ast.isAggregateDecl(n) ? 'aggregate'
+                            : ast.isViewDecl(n) ? 'view' : ast.isListDecl(n) ? 'list' : undefined;
+                        if (!kind) d.error(g, `unknown grant target ${t.$refText}`);
+                        return { kind: kind ?? 'command', name: n?.name ?? t.$refText };
+                    }),
+                    condition: g.condition ? expression(g.condition) : undefined,
+                    error: g.error ? errorRef(g.error, g, d) : undefined
+                }))
+            })),
+            rules: of(ast.isRuleDecl).map(r => rule(r, d)),
+            screens: of(ast.isScreenDecl).map(s => ({
+                name: s.name,
+                route: s.members.filter(ast.isScreenRoute).map(r => unquote(r.path))[0] ?? `/${kebab(s.name.replace(/Screen$/, ''))}`,
+                title: labels(s.members.find(ast.isScreenTitle)?.labels),
+                shows: s.members.filter(ast.isScreenShows).flatMap(x => x.reads).map(r => ({
+                    kind: ast.isViewDecl(r.ref) ? 'view' as const : 'list' as const, name: r.ref?.name ?? r.$refText
+                })),
+                actions: s.members.filter(ast.isScreenActions).flatMap(x => x.commands).map(c => c.ref?.name ?? c.$refText),
+                navigation: {
+                    hidden: s.members.filter(ast.isScreenNavigation).some(n => n.hidden),
+                    group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0]
+                },
+                docs: docs(s.docs)
+            })),
+            tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) }))
+        };
+        contexts.push(context);
+        check(context, group, d);
+    }
+    return { contexts };
+}
+
+// ---- checks ----
+
+function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
+    const node = <T extends AstNode>(is: (n: unknown) => n is T, name: string): AstNode =>
+        files.flatMap(f => AstUtils.streamAllContents(f).filter(is).toArray()).find(n => (n as { name?: string }).name === name) ?? files[0]!;
+    const names = new Map<string, string>();
+    for (const [kind, list] of [['value', c.values], ['enum', c.enums], ['aggregate', c.aggregates], ['command', c.commands],
+        ['view', c.views], ['list', c.lists], ['role', c.roles], ['screen', c.screens]] as const) {
+        for (const x of list as { name: string }[]) {
+            if (names.has(x.name)) d.error(files[0]!, `${c.name}.${x.name} is declared twice (${names.get(x.name)} and ${kind})`);
+            names.set(x.name, kind);
+        }
+    }
+    const agg = (name: string) => c.aggregates.find(a => a.name === name);
+    for (const a of c.aggregates) {
+        const at = node(ast.isAggregateDecl, a.name);
+        for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) {
+            const target = e.entity ? a.entities.find(x => x.name === e.entity)!.fields : a.fields;
+            for (const f of e.fields) {
+                const s = target.find(x => x.name === f.name);
+                if (s && !sameType(s.type, f.type)) d.error(at, `${a.name}.${e.name}.${f.name} is ${typeText(f.type)} but the state field is ${typeText(s.type)}`);
+                if (s && s.pii !== f.pii) d.error(at, `${a.name}.${e.name}.${f.name}: mark it pii as the state field ${s.name} is (or neither)`);
+            }
+            if (e.to && !a.states.some(s => s.name === e.to)) d.error(at, `${a.name}.${e.name} moves to ${e.to}, which is no state of ${a.name}`);
+            if (e.to && e.entity) d.error(at, `${a.name}.${e.entity}.${e.name}: only the aggregate's own events move its state`);
+        }
+        for (const ent of a.entities) {
+            if (!ent.events.some(e => e.role === 'creates')) d.error(at, `entity ${ent.name} needs an event that creates it (event Added creates { … })`);
+        }
+        for (const k of a.key) if (!a.fields.some(f => f.name === k)) d.error(at, `key ${k} is no field of ${a.name}`);
+    }
+    for (const cmd of c.commands) {
+        const at = node(ast.isCommandDecl, cmd.name);
+        const a = agg(cmd.aggregate);
+        if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
+        if (cmd.kind === 'orStart' && !a.perTenant) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate (or a key)`);
+        if (cmd.inCode) continue;
+        if (cmd.emits.length === 0) d.error(at, `${cmd.name} emits no event: say what changed, or write the behaviour in code (implemented in code)`);
+        if (cmd.transitions) {
+            for (const s of [...cmd.transitions.from, cmd.transitions.to]) {
+                if (!a.states.some(x => x.name === s)) d.error(at, `${cmd.name}: ${s} is no state of ${a.name}`);
+            }
+            const moving = cmd.emits.filter(e => !e.entity).map(e => a.events.find(x => x.name === e.event)?.to).filter(x => x);
+            if (!moving.includes(cmd.transitions.to)) d.error(at, `${cmd.name} transitions to ${cmd.transitions.to}, but none of its events moves there`);
+        }
+        if (cmd.kind === 'create') {
+            const first = cmd.emits[0];
+            if (!first || first.entity) d.error(at, `${cmd.name} creates ${a.name}: its first event must be one of ${a.name}'s own events`);
+        }
+        const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
+        for (const g of cmd.guards) {
+            if (g.condition) {
+                const t = typeOf(g.condition, scope);
+                if ('error' in t) d.error(at, `${cmd.name}.${g.name}: ${t.error}`);
+                else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}.${g.name} is ${typeText(t.type)}, not a condition`);
+            }
+            if (!c.errors.some(e => e.name === g.error.name && e.aggregate === g.error.aggregate) && g.error.context === c.name) d.error(at, `${cmd.name}.${g.name}: unknown error ${g.error.name}`);
+        }
+        for (const e of cmd.emits) {
+            const entity = e.entity ? a.entities.find(x => x.name === e.entity) : undefined;
+            if (e.entity && !entity) { d.error(at, `${cmd.name}: ${a.name} has no entity ${e.entity}`); continue; }
+            const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
+            if (!ev) { d.error(at, `${cmd.name} emits ${e.entity ? e.entity + '.' : ''}${e.event}, which ${entity?.name ?? a.name} doesn't declare`); continue; }
+            if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
+            for (const f of ev.fields) {
+                const m = e.mappings.find(x => x.field === f.name);
+                if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }
+                const t = typeOf(m.value, scope);
+                if ('error' in t) { d.error(at, `${cmd.name}: ${ev.name}.${f.name}: ${t.error}`); continue; }
+                if (!assignable(t.type, f.type)) d.error(at, `${cmd.name}: ${ev.name}.${f.name} is ${typeText(f.type)}, the value is ${typeText(t.type)}`);
+            }
+            for (const m of e.mappings) if (!ev.fields.some(f => f.name === m.field)) d.error(at, `${cmd.name}: ${ev.name} has no field ${m.field}`);
+        }
+        if (cmd.reactsTo) {
+            const source = agg(cmd.reactsTo.aggregate);
+            const ev = source?.events.find(e => e.name === cmd.reactsTo!.event);
+            if (!ev) d.error(at, `${cmd.name} reacts to ${cmd.reactsTo.aggregate}.${cmd.reactsTo.event}, which isn't declared`);
+            for (const i of cmd.inputs) {
+                if (!cmd.reactsTo.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
+            }
+        }
+    }
+    for (const v of c.views) {
+        const a = agg(v.aggregate);
+        if (!a) continue;
+        for (const f of v.fields) {
+            if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
+        }
+    }
+    for (const l of c.lists) {
+        const a = agg(l.aggregate);
+        const at = node(ast.isListDecl, l.name);
+        if (!a) continue;
+        const columns = [...l.columns.map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+        for (const col of columns) {
+            if (col !== 'state' && !a.fields.some(x => x.name === col)) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
+            const f = a.fields.find(x => x.name === col);
+            if (f && f.type.kind === 'list') d.error(at, `${l.name}: ${col} is a list; a column holds one value`);
+        }
+        for (const f of l.filters) if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
+        for (const s of l.columns.filter(x => x.sort)) {
+            const f = a.fields.find(x => x.name === s.name);
+            if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
+        }
+        if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
+        if (l.forCaller) {
+            const f = a.fields.find(x => x.name === l.forCaller);
+            if (f && !(f.type.kind === 'builtin' && f.type.name === 'User')) d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field`);
+        }
+    }
+    for (const r of c.roles) {
+        for (const g of r.grants) {
+            if (!g.condition) continue;
+            for (const t of g.targets) {
+                const a = t.kind === 'aggregate' ? agg(t.name) : t.kind === 'command' ? agg(c.commands.find(x => x.name === t.name)?.aggregate ?? '') : undefined;
+                if (t.kind === 'view' || t.kind === 'list') d.error(node(ast.isRoleDecl, r.name), `${r.name}: a where on a ${t.kind} isn't supported; grant its aggregate with where`);
+                if (t.kind === 'command' && c.commands.find(x => x.name === t.name)?.kind === 'create') d.error(node(ast.isRoleDecl, r.name), `${r.name}: ${t.name} creates its aggregate; a where has nothing to read`);
+                if (!a) continue;
+                const res = typeOf(g.condition, { context: c, aggregate: a, inputs: [], creating: false, rowRule: true });
+                if ('error' in res) d.error(node(ast.isRoleDecl, r.name), `${r.name}: ${res.error}`);
+            }
+        }
+    }
+    for (const rl of c.rules) {
+        if (rl.formula) {
+            const res = typeOf(rl.formula, { context: c, inputs: [], creating: false, params: rl.params });
+            if ('error' in res) d.error(node(ast.isRuleDecl, rl.name), `${rl.name}: ${res.error}`);
+        }
+    }
+}
+
+const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+
+/** Whether a value of type `from` may stand where `to` is expected (a primitive where a value object of that base is). */
+export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {
+    if (from.kind === 'builtin' && (from.name as string) === 'Null') return to.optional;
+    if (from.optional && !to.optional) return false;
+    if (sameType(from, to)) return true;
+    const base = (t: ir.TypeIR) => t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : undefined;
+    if (to.kind === 'value' && from.kind === 'builtin') return numeric(from.name) && numeric(to.base) || from.name === to.base
+        || (from.name === 'String' && to.base === 'Text') || (from.name === 'Text' && to.base === 'String');
+    if (to.kind === 'builtin' && from.kind === 'value') return base(from) === to.name;
+    if (to.kind === 'builtin' && from.kind === 'builtin') return (numeric(from.name) && to.name === 'Decimal')
+        || ((from.name === 'String' || from.name === 'Text') && (to.name === 'String' || to.name === 'Text'))
+        || (from.name === 'User' && (to.name === 'String'));
+    void required;
+    return false;
+}
+
+const numeric = (b: ir.Builtin) => b === 'Int' || b === 'Long' || b === 'Decimal';

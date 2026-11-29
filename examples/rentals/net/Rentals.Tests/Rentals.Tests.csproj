@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the Rentals context. Rentals.Model.Tests.cs and Rentals.Rules.Tests.cs are generated from the model's tests and
+       its rules' examples (tarol.generated.json); add hand-written tests in files of your own. -->
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.3" />
+    <ProjectReference Include="../Rentals/Rentals.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

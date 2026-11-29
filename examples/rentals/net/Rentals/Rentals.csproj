@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Rentals context. Most of its code is generated from ../../model by `tarol generate` (tarol.generated.json lists
+       those files); the rest is the holes the generator names, in *.Code.cs files. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+  </ItemGroup>
+</Project>

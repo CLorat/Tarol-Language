@@ -1,0 +1,28 @@
+{
+  "name": "tarol-language",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Tarol language v2 and its deterministic generators for Tarol-Net and Tarol-Svelte",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/CLorat/Tarol-Language.git" },
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["packages/language", "packages/generator-net", "packages/generator-ui", "packages/cli"],
+  "scripts": {
+    "langium:generate": "langium generate",
+    "build": "langium generate && tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "langium generate",
+    "test": "vitest run",
+    "tarol": "tsx packages/cli/src/main.ts",
+    "examples": "tsx packages/cli/src/main.ts generate examples/rentals",
+    "examples:check": "tsx packages/cli/src/main.ts generate examples/rentals --check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "langium-cli": "~4.4.0",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "vitest": "~4.0.18"
+  }
+}

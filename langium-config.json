@@ -1,0 +1,7 @@
+{
+  "projectName": "Tarol",
+  "languages": [
+    { "id": "tarol", "grammar": "packages/language/src/language/tarol.langium", "fileExtensions": [".tarol"] }
+  ],
+  "out": "packages/language/src/language/generated"
+}

@@ -1,0 +1,117 @@
+context Rentals
+
+/// One ride of one bike by one rider.
+aggregate Rental {
+  retention 3650 d
+
+  rider: User
+  bike: BikeCode
+  startedAt: DateTime
+  returnedAt: DateTime?
+  amountDue: Euro?
+  /// What the rider noted at the start, sealed with the rental as subject.
+  note: Text? pii
+
+  states Active initial en "Active" de "Aktiv", Overdue en "Overdue" de "Überfällig", Returned en "Returned" de "Zurückgegeben"
+
+  entity Damage in damages {
+    kind: DamageKind
+    description: Description? pii
+    reportedAt: DateTime
+
+    event Reported creates {
+      kind: DamageKind
+      description: Description? pii
+      reportedAt: DateTime
+    }
+  }
+
+  event Started {
+    rider: User
+    bike: BikeCode
+    startedAt: DateTime
+    note: Text? pii
+    -> Active
+  }
+  event MarkedOverdue {
+    -> Overdue
+  }
+  event Returned {
+    returnedAt: DateTime
+    amountDue: Euro
+    -> Returned
+  }
+
+  invariant returnedHasAmount: state != Returned or amountDue != null raises InconsistentRental
+
+  error InconsistentRental conflict en "The rental is inconsistent." de "Die Ausleihe ist widersprüchlich."
+  error NotYetOverdue conflict en "The rental is not overdue yet." de "Die Ausleihe ist noch nicht überfällig."
+  error ReturnTooEarly conflict en "A bike can't be returned in the minute it was taken." de "Ein Rad kann nicht in der Minute der Ausleihe zurückgegeben werden."
+  error DamageAfterReturn conflict en "Damage can only be reported while the bike is out." de "Schäden können nur während der Ausleihe gemeldet werden."
+  error NotYourRental forbidden en "This is not your rental." de "Das ist nicht deine Ausleihe."
+}
+
+/// A rider takes a bike.
+command StartRental creates Rental {
+  route POST "/rentals"
+  bike: BikeCode
+  note: Text?
+
+  emits Started {
+    rider <- currentUser
+    bike <- input.bike
+    startedAt <- now
+    note <- input.note
+  }
+}
+
+/// The rider docks the bike; the ride is priced.
+command ReturnBike on Rental {
+  transitions Active, Overdue -> Returned
+  guard notInTheSameMinute: now > startedAt + 1 min raises ReturnTooEarly
+
+  emits Returned {
+    returnedAt <- now
+    amountDue <- ridePrice(now - startedAt)
+  }
+}
+
+/// The rider reports a damage while the bike is out.
+command ReportDamage on Rental {
+  kind: DamageKind
+  description: Description?
+  guard bikeIsOut: state in (Active, Overdue) raises DamageAfterReturn
+
+  emits Damage.Reported {
+    kind <- input.kind
+    description <- input.description
+    reportedAt <- now
+  }
+}
+
+/// The overdue check marks a rental overdue a day after its start.
+command MarkRentalOverdue on Rental {
+  transitions Active -> Overdue
+  guard dayPassed: now >= startedAt + 1 d raises NotYetOverdue
+  emits MarkedOverdue {
+  }
+}
+
+/// The rental with its damages, for its rider and the station staff.
+view RentalDetails of Rental {
+  shows all
+}
+
+/// The caller's own rentals, newest first.
+list MyRentals of Rental {
+  route GET "/my/rentals"
+  columns bike, startedAt sort descending default, returnedAt, amountDue, state
+  forCaller rider
+  filter state
+}
+
+/// Every rental of the tenant, for station staff.
+list StationRentals of Rental {
+  columns rider, bike, startedAt sort default, state
+  filter state, bike
+}

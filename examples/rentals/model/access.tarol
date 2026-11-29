@@ -1,0 +1,14 @@
+context Rentals
+
+/// A registered person; reaches only their own rentals.
+role Rider claim "rider" en "Rider" de "Fahrer:in" {
+  can execute StartRental
+  can execute ReturnBike, ReportDamage where rider == currentUser raises Rental.NotYourRental
+  can read Rental where rider == currentUser raises Rental.NotYourRental
+}
+
+/// Staff at a station: every rental of the tenant, the invoices and the settings.
+role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
+  can execute ReturnBike, ReportDamage, SettleInvoice, ChangeRentalSettings
+  can read Rental, Invoice, RentalSettings
+}

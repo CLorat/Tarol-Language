@@ -1,0 +1,165 @@
+// Types of expressions, and what a path names: the same answers for the checks (build.ts) and the generators.
+import type * as ir from './ir.js';
+import { typeText } from './ir.js';
+
+export interface Scope {
+    context: ir.ContextIR;
+    /** The aggregate whose state plain names read (a command on it, an invariant, a row rule). */
+    aggregate?: ir.AggregateIR;
+    /** An entity whose state plain names read first (an entity's invariant). */
+    entity?: ir.EntityIR;
+    inputs: ir.FieldIR[];
+    /** A creating command: there is no state yet. */
+    creating: boolean;
+    params?: { name: string, type: ir.TypeIR }[];
+    /** The event a reaction maps (event.x, event.stream). */
+    event?: ir.EventIR;
+    /** A row rule: the aggregate and the caller, no input, no clock. */
+    rowRule?: boolean;
+}
+
+export type PathTarget =
+    | { kind: 'input', field: ir.FieldIR }
+    | { kind: 'field', field: ir.FieldIR, entity?: string }
+    | { kind: 'param', name: string, type: ir.TypeIR }
+    | { kind: 'event', field: ir.FieldIR }
+    | { kind: 'eventStream' }
+    | { kind: 'now' }
+    | { kind: 'today' }
+    | { kind: 'currentUser' }
+    | { kind: 'state' }
+    | { kind: 'stateName', name: string }
+    | { kind: 'enumMember', enumName: string, member: string }
+    | { kind: 'id' };
+
+const b = (name: ir.Builtin | 'Null', optional = false): ir.TypeIR => ({ kind: 'builtin', name: name as ir.Builtin, optional });
+
+export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR } | { error: string } {
+    const text = [e.head, ...e.segments].join('.');
+    if (e.head === 'input') {
+        if (s.rowRule) return { error: `a row rule reads no input (${text})` };
+        const f = s.inputs.find(x => x.name === e.segments[0]);
+        if (!f || e.segments.length !== 1) return { error: `no input ${text}` };
+        return { target: { kind: 'input', field: f }, type: f.type };
+    }
+    if (e.head === 'event') {
+        if (!s.event) return { error: `event is only known in a reaction (${text})` };
+        if (e.segments[0] === 'stream' && e.segments.length === 1) return { target: { kind: 'eventStream' }, type: b('Guid') };
+        const f = s.event.fields.find(x => x.name === e.segments[0]);
+        if (!f || e.segments.length !== 1) return { error: `${s.event.name} has no field ${e.segments.join('.')}` };
+        return { target: { kind: 'event', field: f }, type: f.type };
+    }
+    if (e.segments.length > 0) {
+        const en = s.context.enums.find(x => x.name === e.head);
+        if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
+            return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]! }, type: { kind: 'enum', name: en.name, optional: false } };
+        }
+        return { error: `paths into a field aren't supported yet (${text})` };
+    }
+    if (e.head === 'now') return s.rowRule ? { error: 'a row rule has no clock (now)' } : { target: { kind: 'now' }, type: b('DateTime') };
+    if (e.head === 'today') return s.rowRule ? { error: 'a row rule has no clock (today)' } : { target: { kind: 'today' }, type: b('Date') };
+    if (e.head === 'currentUser') return { target: { kind: 'currentUser' }, type: b('User') };
+    const p = s.params?.find(x => x.name === e.head);
+    if (p) return { target: { kind: 'param', name: p.name, type: p.type }, type: p.type };
+    const a = s.aggregate;
+    if (e.head === 'state') {
+        if (!a || a.states.length === 0) return { error: 'state: the aggregate has no states' };
+        if (s.creating) return { error: 'state: a creating command has no state yet' };
+        return { target: { kind: 'state' }, type: { kind: 'enum', name: `${a.name}State`, optional: false } };
+    }
+    if (e.head === 'id' && a && !s.creating) return { target: { kind: 'id' }, type: { kind: 'id', aggregate: a.name, context: s.context.name, optional: false } };
+    const ef = s.entity?.fields.find(x => x.name === e.head);
+    if (ef) return { target: { kind: 'field', field: ef, entity: s.entity!.name }, type: ef.type };
+    const f = a?.fields.find(x => x.name === e.head);
+    if (f) {
+        if (s.creating) return { error: `${e.head}: a creating command has no state yet; use input.${e.head}` };
+        return { target: { kind: 'field', field: f }, type: f.type };
+    }
+    if (a?.states.some(x => x.name === e.head)) return { target: { kind: 'stateName', name: e.head }, type: { kind: 'enum', name: `${a.name}State`, optional: false } };
+    for (const en of s.context.enums) {
+        if (en.members.some(m => m.name === e.head)) return { target: { kind: 'enumMember', enumName: en.name, member: e.head }, type: { kind: 'enum', name: en.name, optional: false } };
+    }
+    return { error: `unknown name ${e.head}` };
+}
+
+const baseOf = (t: ir.TypeIR): string => t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : t.kind === 'enum' ? `enum:${t.name}` : t.kind;
+const isNumeric = (t: string) => t === 'Int' || t === 'Long' || t === 'Decimal';
+
+export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: string } {
+    switch (e.kind) {
+        case 'literal': {
+            const l = e.literal;
+            const name = { int: 'Int', decimal: 'Decimal', duration: 'Duration', string: 'String', bool: 'Bool', null: 'Null', date: 'Date', datetime: 'DateTime' }[l.kind];
+            return { type: b(name as ir.Builtin) };
+        }
+        case 'path': {
+            const r = resolvePath(e, s);
+            return 'error' in r ? r : { type: r.type };
+        }
+        case 'stateIn': {
+            const a = s.aggregate;
+            if (!a || a.states.length === 0) return { error: 'state in: the aggregate has no states' };
+            const bad = e.states.find(x => !a.states.some(y => y.name === x));
+            return bad ? { error: `${bad} is no state of ${a.name}` } : { type: b('Bool') };
+        }
+        case 'not': {
+            const t = typeOf(e.operand, s);
+            if ('error' in t) return t;
+            return baseOf(t.type) === 'Bool' ? { type: b('Bool') } : { error: `not needs a condition, not ${typeText(t.type)}` };
+        }
+        case 'call': {
+            const args = e.args.map(a => typeOf(a, s));
+            const bad = args.find(a => 'error' in a);
+            if (bad) return bad;
+            const types = args.map(a => (a as { type: ir.TypeIR }).type);
+            if (e.fn === 'min' || e.fn === 'max') {
+                if (types.length !== 2) return { error: `${e.fn} takes two values` };
+                const [x, y] = types.map(baseOf);
+                if (x === y && (isNumeric(x!) || x === 'Duration' || x === 'DateTime' || x === 'Date')) return { type: b(x as ir.Builtin) };
+                if (isNumeric(x!) && isNumeric(y!)) return { type: b('Decimal') };
+                return { error: `${e.fn} of ${types.map(typeText).join(' and ')}` };
+            }
+            const rule = s.context.rules.find(r => r.name === e.fn);
+            if (!rule) return { error: `unknown rule ${e.fn}` };
+            if (rule.params.length !== types.length) return { error: `${e.fn} takes ${rule.params.length} values` };
+            for (let i = 0; i < types.length; i++) {
+                const want = baseOf(rule.params[i]!.type), have = baseOf(types[i]!);
+                if (want !== have && !(want === 'Decimal' && isNumeric(have))) return { error: `${e.fn}: ${rule.params[i]!.name} is ${typeText(rule.params[i]!.type)}, the value is ${typeText(types[i]!)}` };
+            }
+            return { type: rule.returns };
+        }
+        case 'binary': {
+            const l = typeOf(e.left, s), r = typeOf(e.right, s);
+            if ('error' in l) return l;
+            if ('error' in r) return r;
+            const x = baseOf(l.type), y = baseOf(r.type);
+            const optional = l.type.optional || r.type.optional;
+            switch (e.op) {
+                case 'and': case 'or':
+                    return x === 'Bool' && y === 'Bool' ? { type: b('Bool') } : { error: `${e.op} needs two conditions` };
+                case '==': case '!=':
+                    if (x === y || x === 'Null' || y === 'Null' || (isNumeric(x) && isNumeric(y))
+                        || ((x === 'User' || x === 'String') && (y === 'User' || y === 'String'))) return { type: b('Bool') };
+                    return { error: `compares ${typeText(l.type)} with ${typeText(r.type)}` };
+                case '<': case '<=': case '>': case '>=':
+                    if (optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: an optional value can't be ordered` };
+                    if ((x === y && ['Int', 'Long', 'Decimal', 'Date', 'DateTime', 'Time', 'Duration'].includes(x)) || (isNumeric(x) && isNumeric(y))) return { type: b('Bool') };
+                    return { error: `orders ${typeText(l.type)} and ${typeText(r.type)}` };
+                case '+': case '-': {
+                    if (optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: arithmetic on an optional value` };
+                    if (x === 'DateTime' && y === 'Duration') return { type: b('DateTime') };
+                    if (x === 'Duration' && y === 'Duration') return { type: b('Duration') };
+                    if (e.op === '-' && x === 'DateTime' && y === 'DateTime') return { type: b('Duration') };
+                    if (isNumeric(x) && isNumeric(y)) return { type: b(x === 'Decimal' || y === 'Decimal' ? 'Decimal' : x === 'Long' || y === 'Long' ? 'Long' : 'Int') };
+                    return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}` };
+                }
+                case '*': case '/': {
+                    if (optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: arithmetic on an optional value` };
+                    if (x === 'Duration' && isNumeric(y)) return { type: b('Duration') };
+                    if (isNumeric(x) && isNumeric(y)) return { type: b(e.op === '/' || x === 'Decimal' || y === 'Decimal' ? 'Decimal' : x === 'Long' || y === 'Long' ? 'Long' : 'Int') };
+                    return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}` };
+                }
+            }
+        }
+    }
+}

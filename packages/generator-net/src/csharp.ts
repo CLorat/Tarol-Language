@@ -1,0 +1,202 @@
+// C# names, types and expressions for the Tarol-Net generator.
+import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
+import { resolvePath, typeOf } from '@tarol/language';
+
+export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+export const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+export const plural = (s: string) => /(ss|x|ch|sh)$/.test(s) ? s + 'es' : /s$/.test(s) ? s : /[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's';
+
+const csharpKeywords = new Set(['abstract', 'as', 'base', 'bool', 'break', 'byte', 'case', 'catch', 'char', 'checked', 'class',
+    'const', 'continue', 'decimal', 'default', 'delegate', 'do', 'double', 'else', 'enum', 'event', 'explicit', 'extern', 'false',
+    'finally', 'fixed', 'float', 'for', 'foreach', 'goto', 'if', 'implicit', 'in', 'int', 'interface', 'internal', 'is', 'lock',
+    'long', 'namespace', 'new', 'null', 'object', 'operator', 'out', 'override', 'params', 'private', 'protected', 'public',
+    'readonly', 'ref', 'return', 'sbyte', 'sealed', 'short', 'sizeof', 'stackalloc', 'static', 'string', 'struct', 'switch',
+    'this', 'throw', 'true', 'try', 'typeof', 'uint', 'ulong', 'unchecked', 'unsafe', 'ushort', 'using', 'virtual', 'void',
+    'volatile', 'while']);
+/** A local or parameter name. */
+export const local = (s: string) => csharpKeywords.has(camel(s)) ? '@' + camel(s) : camel(s);
+
+const builtin: Record<string, string> = {
+    String: 'string', Text: 'string', Int: 'int', Long: 'long', Decimal: 'decimal', Bool: 'bool', Date: 'DateOnly',
+    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string'
+};
+const referenceTypes = new Set(['string']);
+
+/**
+ * Where a type stands decides how its absence is written:
+ * - state, event, input, view: `Option<T>`, except personal data, which is `T?` (an erased subject reads as null);
+ * - row: `T?` (a nullable scalar is a column) and a value object stored as its base type;
+ * - param: as the input it comes from.
+ */
+export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
+
+export function baseType(t: TypeIR): string {
+    switch (t.kind) {
+        case 'builtin': return builtin[t.name]!;
+        case 'value': case 'enum': return t.name;
+        case 'id': return `Id<${t.aggregate}>`;
+        case 'list': return `IReadOnlyList<${csType({ ...t.element }, 'event', false)}>`;
+    }
+}
+
+export function csType(t: TypeIR, position: Position, pii: boolean): string {
+    if (position === 'row') {
+        const base = t.kind === 'value' ? builtin[t.base]! : baseType(t);
+        return t.optional || pii ? base + '?' : base;
+    }
+    const base = baseType(t);
+    if (!t.optional) return base;
+    if (pii) return base + '?';
+    return `Option<${base}>`;
+}
+
+export const isReference = (t: TypeIR) => referenceTypes.has(baseType(t)) || t.kind === 'list';
+
+/** The value a required member starts with before its first event. */
+export function defaultValue(t: TypeIR, position: Position, pii: boolean, context: ContextIR): string {
+    if (t.optional || pii) return position === 'row' || pii ? 'null' : 'Option.None';
+    if (t.kind === 'list') return '[]';
+    if (t.kind === 'builtin' && (t.name === 'String' || t.name === 'Text' || t.name === 'User')) return '""';
+    if (position === 'row' && t.kind === 'value' && (t.base === 'String' || t.base === 'Text')) return '""';
+    if (t.kind === 'enum') {
+        const e = context.enums.find(x => x.name === t.name);
+        if (e) return `${t.name}.${e.members[0]!.name}`;
+    }
+    return 'default';
+}
+
+export function literal(l: LiteralIR): string {
+    switch (l.kind) {
+        case 'int': return l.value;
+        case 'decimal': return l.value + 'm';
+        case 'string': return JSON.stringify(l.value);
+        case 'bool': return String(l.value);
+        case 'null': return 'null';
+        case 'date': { const [y, m, d] = l.value.split('-').map(Number); return `new DateOnly(${y}, ${m}, ${d})`; }
+        case 'datetime': {
+            const [date, time] = l.value.split('T');
+            const [y, m, d] = date!.split('-').map(Number);
+            const [h, min] = time!.split(':').map(Number);
+            return `new DateTimeOffset(${y}, ${m}, ${d}, ${h}, ${min}, 0, TimeSpan.Zero)`;
+        }
+        case 'duration': {
+            const [n, unit] = [Number(/^\d+/.exec(l.value)![0]), /[a-z]+$/.exec(l.value)![0]];
+            const f = { ms: 'FromMilliseconds', s: 'FromSeconds', min: 'FromMinutes', h: 'FromHours', d: 'FromDays' }[unit as 'ms'];
+            return `TimeSpan.${f}(${n})`;
+        }
+    }
+}
+
+/** How names in an expression are written where it stands. */
+export interface ExprContext {
+    scope: Scope;
+    /** The aggregate's state: `Field` inside the aggregate, `rental.Field` in a row rule. */
+    self: string;
+    now: string;
+    actor: string;
+    today?: string;
+    /** An input: its parameter (behaviour) or member (change). */
+    input: (f: FieldIR) => string;
+    event?: string;
+    stream?: string;
+    rulesClass: string;
+}
+
+const precedence: Record<string, number> = { or: 1, and: 2, '==': 3, '!=': 3, '<': 4, '<=': 4, '>': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6 };
+const opText: Record<string, string> = { or: '||', and: '&&' };
+const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=': '>', '>': '<=', '>=': '<' };
+
+const isNull = (e: ExprIR) => e.kind === 'literal' && e.literal.kind === 'null';
+
+export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
+    const wrap = (text: string, p: number) => (p < outer ? `(${text})` : text);
+    switch (e.kind) {
+        case 'literal': return literal(e.literal);
+        case 'path': {
+            const r = resolvePath(e, c.scope);
+            if ('error' in r) throw new Error(r.error);
+            const t = r.target;
+            const at = (name: string) => c.self ? `${c.self}.${pascal(name)}` : pascal(name);
+            switch (t.kind) {
+                case 'input': return c.input(t.field);
+                case 'field': return at(t.field.name);
+                case 'param': return local(t.name);
+                case 'event': return `${c.event ?? 'e'}.${pascal(t.field.name)}`;
+                case 'eventStream': return c.stream ?? 'recorded.StreamId';
+                case 'now': return c.now;
+                case 'today': return c.today ?? `DateOnly.FromDateTime(${c.now}.UtcDateTime)`;
+                case 'currentUser': return c.actor;
+                case 'state': return at('state');
+                case 'stateName': return `${c.scope.aggregate!.name}State.${t.name}`;
+                case 'enumMember': return `${t.enumName}.${t.member}`;
+                case 'id': return at('id');
+            }
+            break;
+        }
+        case 'stateIn': {
+            const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
+            return wrap(`${c.self ? c.self + '.' : ''}State is ${states.join(' or ')}`, 3);
+        }
+        case 'not': {
+            return negate(e.operand, c, outer);
+        }
+        case 'call': {
+            const args = e.args.map(a => expr(a, c));
+            if (e.fn === 'min' || e.fn === 'max') {
+                const t = typeOf(e.args[0]!, c.scope);
+                const numeric = !('error' in t) && (t.type.kind === 'value' || (t.type.kind === 'builtin' && ['Int', 'Long', 'Decimal'].includes(t.type.name)));
+                if (numeric) return `Math.${pascal(e.fn)}(${args.join(', ')})`;
+                const [a, b] = args;
+                return `(${a} ${e.fn === 'min' ? '<=' : '>='} ${b} ? ${a} : ${b})`;
+            }
+            return `${c.rulesClass}.${pascal(e.fn)}(${args.join(', ')})`;
+        }
+        case 'binary': {
+            const p = precedence[e.op]!;
+            if ((e.op === '==' || e.op === '!=') && (isNull(e.left) || isNull(e.right))) {
+                const other = isNull(e.left) ? e.right : e.left;
+                const t = typeOf(other, c.scope);
+                const isOption = !('error' in t) && t.type.optional && !piiOf(other, c.scope);
+                const text = expr(other, c, 7);
+                if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
+                return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
+            }
+            let left = expr(e.left, c, p);
+            let right = expr(e.right, c, p + 1);
+            if (e.op === '/') {
+                const lt = typeOf(e.left, c.scope);
+                if (!('error' in lt) && lt.type.kind === 'builtin' && (lt.type.name === 'Int' || lt.type.name === 'Long')) left = `(decimal)${left}`;
+            }
+            return wrap(`${left} ${opText[e.op] ?? e.op} ${right}`, p);
+        }
+    }
+    throw new Error('unreachable');
+}
+
+function piiOf(e: ExprIR, scope: Scope): boolean {
+    if (e.kind !== 'path') return false;
+    const r = resolvePath(e, scope);
+    return !('error' in r) && (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event') && r.target.field.pii;
+}
+
+/** The condition's opposite, written as a person would (a >= b rather than !(a < b)). */
+export function negate(e: ExprIR, c: ExprContext, outer = 0): string {
+    if (e.kind === 'binary' && negated[e.op] && !((e.op === '==' || e.op === '!=') && (isNull(e.left) || isNull(e.right)))) {
+        return expr({ ...e, op: negated[e.op] as never }, c, outer);
+    }
+    if (e.kind === 'binary' && (e.op === '==' || e.op === '!=')) return expr({ ...e, op: e.op === '==' ? '!=' : '==' }, c, outer);
+    if (e.kind === 'not') return expr(e.operand, c, outer);
+    if (e.kind === 'stateIn') {
+        const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
+        const text = `${c.self ? c.self + '.' : ''}State is not ${states.length > 1 ? `(${states.join(' or ')})` : states[0]}`;
+        return 3 < outer ? `(${text})` : text;
+    }
+    return `!${expr(e, c, 7)}`;
+}
+
+/** Fields of an aggregate or entity in declaration order. */
+export const fieldsOf = (a: AggregateIR, entity?: string) => entity ? a.entities.find(e => e.name === entity)!.fields : a.fields;
+
+/** A C# string for a doc comment, escaped for XML. */
+export const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
