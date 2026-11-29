@@ -110,6 +110,8 @@ export interface CommandIR {
     kind: 'create' | 'change' | 'orStart';
     /** The behaviour is written by hand (a hole). */
     inCode: boolean;
+    /** No HTTP entry: only jobs, reactions and sagas run it, in process. */
+    internal: boolean;
     inputs: FieldIR[];
     route?: RouteIR;
     reads: ReadIR[];

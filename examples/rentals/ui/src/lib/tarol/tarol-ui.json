@@ -1,0 +1,144 @@
+{
+  "generator": "tarol",
+  "screens": [
+    {
+      "name": "MyRentalsScreen",
+      "context": "Rentals",
+      "route": "/rentals",
+      "title": "screen.MyRentalsScreen",
+      "reads": [
+        {
+          "kind": "list",
+          "operation": "MyRentals",
+          "request": "myRentals"
+        },
+        {
+          "kind": "view",
+          "operation": "RentalDetails",
+          "request": "rentalDetails"
+        }
+      ],
+      "actions": [
+        {
+          "operation": "StartRental",
+          "request": "startRental",
+          "label": "command.StartRental"
+        },
+        {
+          "operation": "ReturnBike",
+          "request": "returnBike",
+          "label": "command.ReturnBike"
+        },
+        {
+          "operation": "ReportDamage",
+          "request": "reportDamage",
+          "label": "command.ReportDamage"
+        }
+      ],
+      "roles": [
+        "rider",
+        "staff"
+      ],
+      "navigation": {
+        "hidden": false
+      }
+    },
+    {
+      "name": "StationScreen",
+      "context": "Rentals",
+      "route": "/station",
+      "title": "screen.StationScreen",
+      "reads": [
+        {
+          "kind": "list",
+          "operation": "StationRentals",
+          "request": "stationRentals"
+        },
+        {
+          "kind": "view",
+          "operation": "RentalDetails",
+          "request": "rentalDetails"
+        }
+      ],
+      "actions": [
+        {
+          "operation": "ReturnBike",
+          "request": "returnBike",
+          "label": "command.ReturnBike"
+        },
+        {
+          "operation": "ReportDamage",
+          "request": "reportDamage",
+          "label": "command.ReportDamage"
+        }
+      ],
+      "roles": [
+        "rider",
+        "staff"
+      ],
+      "navigation": {
+        "hidden": false
+      }
+    },
+    {
+      "name": "SettingsScreen",
+      "context": "Rentals",
+      "route": "/settings",
+      "title": "screen.SettingsScreen",
+      "reads": [
+        {
+          "kind": "view",
+          "operation": "RentalSettingsView",
+          "request": "rentalSettingsView"
+        }
+      ],
+      "actions": [
+        {
+          "operation": "ChangeRentalSettings",
+          "request": "changeRentalSettings",
+          "label": "command.ChangeRentalSettings"
+        }
+      ],
+      "roles": [
+        "staff"
+      ],
+      "navigation": {
+        "hidden": false,
+        "group": "Admin"
+      }
+    }
+  ],
+  "access": {
+    "changeRentalSettings": {
+      "staff": "always"
+    },
+    "myRentals": {
+      "rider": "always",
+      "staff": "always"
+    },
+    "rentalDetails": {
+      "rider": "when",
+      "staff": "always"
+    },
+    "rentalSettingsView": {
+      "staff": "always"
+    },
+    "reportDamage": {
+      "rider": "when",
+      "staff": "always"
+    },
+    "returnBike": {
+      "rider": "when",
+      "staff": "always"
+    },
+    "settleInvoice": {
+      "staff": "always"
+    },
+    "startRental": {
+      "rider": "always"
+    },
+    "stationRentals": {
+      "staff": "always"
+    }
+  }
+}

@@ -479,7 +479,7 @@ export class NetGenerator {
         const call = `${cmd.name}(${this.behaviourParams(a, cmd).map(p => p.call).join(', ')})`;
         this.add(`${dir}/${cmd.name}.Change.cs`, file(this.ns, w => {
             w.docs(cmd.docs);
-            if (!cmd.reactsTo && !cmd.schedule) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
+            if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
             else if (cmd.route) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
             w.open(`public sealed partial record ${cmd.name}(${members.join(', ')}) : ${interfaces.join(', ')}`);
             if (cmd.reactsTo) this.reaction(w, cmd);
@@ -541,16 +541,17 @@ export class NetGenerator {
             const field = a.fields.find(x => x.name === f);
             if (field) {
                 sensitive ||= field.pii;
-                members.push(`${csType(field.type, 'view', field.pii)} ${pascal(f)}`);
-                values.push(`${name}.${pascal(f)}`);
+                // a view is no stored state: personal data is an option here, as any absent value (no T? next to T in OpenAPI)
+                members.push(`${csType(field.type, 'view', false)} ${pascal(f)}`);
+                values.push(`${name}.${pascal(f)}${field.pii && field.type.optional ? '.ToOption()' : ''}`);
                 continue;
             }
             const e = a.entities.find(x => x.collection === f)!;
             const item = `${e.name}Item`;
             sensitive ||= e.fields.some(x => x.pii);
-            nested.push(`public sealed record ${item}(Guid Id, ${e.fields.map(x => `${csType(x.type, 'view', x.pii)} ${pascal(x.name)}`).join(', ')});`);
+            nested.push(`public sealed record ${item}(Guid Id, ${e.fields.map(x => `${csType(x.type, 'view', false)} ${pascal(x.name)}`).join(', ')});`);
             members.push(`IReadOnlyList<${v.name}.${item}> ${pascal(f)}`);
-            values.push(`[.. ${name}.${pascal(f)}.Select(x => new ${item}(x.Id.Value, ${e.fields.map(x => `x.${pascal(x.name)}`).join(', ')}))]`);
+            values.push(`[.. ${name}.${pascal(f)}.Select(x => new ${item}(x.Id.Value, ${e.fields.map(x => `x.${pascal(x.name)}${x.pii && x.type.optional ? '.ToOption()' : ''}`).join(', ')}))]`);
             this.json.push({ type: `${v.name}.${item}`, name: `${v.name}${item}` });
         }
         const options = [v.restricted ? 'Restricted = true' : '', sensitive ? 'Sensitive = true' : ''].filter(x => x);

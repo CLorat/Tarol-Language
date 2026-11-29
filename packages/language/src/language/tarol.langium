@@ -119,10 +119,10 @@ ErrorKind returns string:
 
 // ---- commands ---------------------------------------------------------------------------------------------
 
-// command X creates A | on A [orStart] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
+// command X creates A | on A [orStart] [internal] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
 CommandDecl:
     docs+=DOC* 'command' name=ID (creates?='creates' | 'on') aggregate=[AggregateDecl:QualifiedName] (orStart?='orStart')?
-    (code?='implemented' 'in' 'code')?
+    (internal?='internal')? (code?='implemented' 'in' 'code')?
     '{' (members+=CommandMember)* '}';
 
 CommandMember:

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- A minimal host of the Rentals context (hand-written): in memory, for the OpenAPI document the browser client is generated
+       from. `dotnet run` with the arguments "openapi" and a file writes the document and exits. -->
+  <PropertyGroup>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <ProjectReference Include="../Rentals/Rentals.csproj" />
+  </ItemGroup>
+</Project>

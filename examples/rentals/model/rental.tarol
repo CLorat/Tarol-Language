@@ -90,7 +90,7 @@ command ReportDamage on Rental {
 }
 
 /// The overdue check marks a rental overdue a day after its start.
-command MarkRentalOverdue on Rental {
+command MarkRentalOverdue on Rental internal {
   transitions Active -> Overdue
   guard dayPassed: now >= startedAt + 1 d raises NotYetOverdue
   emits MarkedOverdue {

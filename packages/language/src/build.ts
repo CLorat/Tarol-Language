@@ -158,7 +158,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const schedule = c.members.find(ast.isScheduleDecl);
     return {
         name: c.name, aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
-        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code,
+        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal,
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
         reads: c.members.filter(ast.isReadDecl).map(r => ({
@@ -387,6 +387,16 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (!cmd.reactsTo.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
             }
         }
+    }
+    // Tarol-Net refuses to start a host with an entry no role grants (VA-3): say it here, with the model's words.
+    const granted = (name: string, aggregate?: string) => c.roles.some(r => r.grants.some(g => g.targets.some(t =>
+        t.name === name || (aggregate !== undefined && t.kind === 'aggregate' && t.name === aggregate && g.action === 'read'))));
+    for (const cmd of c.commands) {
+        const entry = !cmd.internal && !cmd.reactsTo && !cmd.schedule;
+        if (entry && !granted(cmd.name)) d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name} has an HTTP entry but no role may run it: grant it (can execute ${cmd.name}) or make it internal (run by jobs, reactions, sagas)`);
+    }
+    for (const r of [...c.views, ...c.lists]) {
+        if (!granted(r.name, r.aggregate)) d.error(node((n): n is AstNode => ast.isViewDecl(n) || ast.isListDecl(n), r.name), `${r.name}: no role may read it (can read ${r.aggregate}, or can read ${r.name})`);
     }
     for (const v of c.views) {
         const a = agg(v.aggregate);

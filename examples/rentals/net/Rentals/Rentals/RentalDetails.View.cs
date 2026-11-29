@@ -3,9 +3,9 @@ namespace Rentals;
 
 /// <summary>The rental with its damages, for its rider and the station staff.</summary>
 [Endpoint("GET /rentals/{rental}", Sensitive = true)]
-public sealed record RentalDetails(Guid Id, string Rider, BikeCode Bike, DateTimeOffset StartedAt, Option<DateTimeOffset> ReturnedAt, Option<Euro> AmountDue, string? Note, RentalState State, IReadOnlyList<RentalDetails.DamageItem> Damages) : IView<Rental, RentalDetails>
+public sealed record RentalDetails(Guid Id, string Rider, BikeCode Bike, DateTimeOffset StartedAt, Option<DateTimeOffset> ReturnedAt, Option<Euro> AmountDue, Option<string> Note, RentalState State, IReadOnlyList<RentalDetails.DamageItem> Damages) : IView<Rental, RentalDetails>
 {
-    public sealed record DamageItem(Guid Id, DamageKind Kind, Description? Description, DateTimeOffset ReportedAt);
+    public sealed record DamageItem(Guid Id, DamageKind Kind, Option<Description> Description, DateTimeOffset ReportedAt);
 
-    public static RentalDetails From(Rental rental) => new(rental.Id.Value, rental.Rider, rental.Bike, rental.StartedAt, rental.ReturnedAt, rental.AmountDue, rental.Note, rental.State, [.. rental.Damages.Select(x => new DamageItem(x.Id.Value, x.Kind, x.Description, x.ReportedAt))]);
+    public static RentalDetails From(Rental rental) => new(rental.Id.Value, rental.Rider, rental.Bike, rental.StartedAt, rental.ReturnedAt, rental.AmountDue, rental.Note.ToOption(), rental.State, [.. rental.Damages.Select(x => new DamageItem(x.Id.Value, x.Kind, x.Description.ToOption(), x.ReportedAt))]);
 }

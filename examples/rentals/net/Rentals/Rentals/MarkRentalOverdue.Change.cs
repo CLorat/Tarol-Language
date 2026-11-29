@@ -2,7 +2,6 @@
 namespace Rentals;
 
 /// <summary>The overdue check marks a rental overdue a day after its start.</summary>
-[Endpoint("POST /rentals/{rental}/mark-rental-overdue")]
 public sealed partial record MarkRentalOverdue(Id<Rental> Rental) : IChange<Rental>, IValidatable
 {
     public Result Execute(Rental rental, ChangeContext context) => rental.MarkRentalOverdue(context.Now);
