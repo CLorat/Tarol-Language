@@ -88,3 +88,16 @@ is open to the owner. Each entry gives its reason.
 ### Licence
 
 - **D-15** The repository is `UNLICENSED` like Tarol-Core until the owner decides. Tarol-Net and Tarol-Svelte are AGPL-3.0-only with a commercial licence.
+
+### From the Anwesenheit pilot (Nov 29, 2026)
+
+- **D-16 A partial context.** A model can own part of a hand-written project. Adoption then goes one aggregate at a time and needs
+  no rewrite. In a partial context, the project keeps its module, usings, JSON options and role map, and the model's grants are
+  not checked (`docs/pilots/anwesenheit.md`).
+- **D-17 `apply` for a field of another name.** Stored events keep their names forever, while state fields get renamed. `apply`
+  keeps D-1's rule for every other field and handles the exception explicitly.
+- **D-18 `skip when`.** An idempotent no-op ("the same value again") is a model statement, so the generated behaviour returns
+  `Result.Success()` without an event. It is written before the from-state check and the guards.
+- **D-19 A load-or-start view answers the started state.** A per-tenant aggregate with an `orStart` command is `IStartable`, so its
+  view answers 200 with the defaults before the first change, not 404. This is Tarol-Net's documented behaviour. The first client
+  it met (Tatalu) handles both.

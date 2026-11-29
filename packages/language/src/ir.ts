@@ -31,10 +31,12 @@ export interface FieldIR {
     constraints: ConstraintIR[];
     labels: Labels;
     docs: string[];
+    /** The value a state field starts with (a literal, or an enum member's name). */
+    initial?: LiteralIR | { kind: 'name', name: string };
 }
 
 export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[] }
-export interface EnumIR { name: string, members: { name: string, labels: Labels }[], docs: string[] }
+export interface EnumIR { name: string, members: { name: string, labels: Labels }[], docs: string[], extern: boolean }
 
 export interface EventIR {
     name: string;
@@ -45,6 +47,8 @@ export interface EventIR {
     fields: FieldIR[];
     /** The state the event moves its aggregate to. */
     to?: string;
+    /** State fields the event sets under another name (apply field <- event.x). */
+    applies: MappingIR[];
     docs: string[];
 }
 
@@ -117,6 +121,8 @@ export interface CommandIR {
     reads: ReadIR[];
     transitions?: { from: string[], to: string };
     guards: GuardIR[];
+    /** Conditions under which the command succeeds without an event. */
+    skips: ExprIR[];
     emits: EmitIR[];
     reactsTo?: { aggregate: string, event: string, due?: string, mappings: MappingIR[] };
     schedule?: { cron: string, zone?: string, perTenant: boolean };
@@ -203,6 +209,8 @@ export interface ContextIR {
     name: string;
     namespace: string;
     tenancy: 'perTenant' | 'global';
+    /** The project is hand-written; the model owns only what it declares. */
+    partial: boolean;
     routePrefix?: string;
     docs: string[];
     terms: { name: string, text: string }[];

@@ -2,7 +2,8 @@
 // tarol: check a model and generate Tarol-Net and Tarol-Svelte code from it.
 //   tarol check <project>
 //   tarol generate <project> [--check] [--force]
-// <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol" } (paths relative to it).
+// <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "projects": { "<Context>": "<folder>" } }
+// (paths relative to it).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadFolder, type Diagnostic } from '@tarol/language';
@@ -10,7 +11,8 @@ import { generateNet } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
 
-interface Config { model?: string, net?: string, ui?: string }
+/** `projects`: a context's project folder below `net` when it isn't the context's name (Tatalu: Anwesenheit → Tatalu.Anwesenheit). */
+interface Config { model?: string, net?: string, ui?: string, projects?: Record<string, string> }
 
 const print = (d: Diagnostic) => console.error(`${d.file}:${d.line}: ${d.severity}: ${d.message}`);
 
@@ -31,11 +33,12 @@ async function main(args: string[]): Promise<number> {
     let problems = 0;
     if (config.net !== undefined) {
         for (const [context, out] of generateNet(loaded.model)) {
-            const r = writeGenerated(join(project, config.net, context), out.files, { check, force });
+            const folder = config.projects?.[context] ?? context;
+            const r = writeGenerated(join(project, config.net, folder), out.files, { check, force });
             report(`net/${context}`, r);
             problems += r.problems.length;
             if (out.tests.size > 0) {
-                const t = writeGenerated(join(project, config.net, `${context}.Tests`), out.tests, { check, force });
+                const t = writeGenerated(join(project, config.net, `${folder}.Tests`), out.tests, { check, force });
                 report(`net/${context}.Tests`, t);
                 problems += t.problems.length;
             }

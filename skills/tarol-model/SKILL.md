@@ -26,7 +26,12 @@ description: >-
    - Every command with an HTTP entry needs a role. Otherwise make it `internal` (jobs, reactions, sagas run it).
 6. **Optional values** are `T?`. Compare them only with `null`. Personal data is `pii` and must be optional.
 7. **Holes.** What the model can't say is `implemented in code` (a rule, a guard, a whole command); the generator prints the signature to implement in a `*.Code.cs` file. Give every rule `example`s; they become tests.
-8. **Test the model.** Write `test` blocks. Their lines are:
+8. **Inside a hand-written project**, write `partial` in the context block. Then:
+   - use `extern enum` for an enum the project already has;
+   - give a state field its starting value with `= value`;
+   - set a field of another name from an event with `apply field <- event.x`;
+   - add `skip when <condition>` for a command that changes nothing.
+9. **Test the model.** Write `test` blocks. Their lines are:
    - `given C { … } by user at 2026-01-01T10:00 -> binding`
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`

@@ -86,7 +86,10 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
 function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
     const t = type(f.type, d);
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
-    return { name: f.name, type: t, pii: f.pii, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs) };
+    return {
+        name: f.name, type: t, pii: f.pii, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
+        initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined
+    };
 }
 
 function route(r: ast.RouteDecl | undefined): ir.RouteIR | undefined {
@@ -106,7 +109,8 @@ function errorRef(ref: { ref?: ast.ErrorDecl, $refText: string }, node: AstNode,
 function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir.EventIR {
     return {
         name: e.name, entity, role: e.role as ir.EventIR['role'], version: e.version === undefined ? 1 : Number(e.version),
-        fields: e.fields.map(f => field(f, d)), to: e.to, docs: docs(e.docs)
+        fields: e.fields.map(f => field(f, d)), to: e.to, docs: docs(e.docs),
+        applies: e.applies.map(a => ({ field: a.field, value: expression(a.value) }))
     };
 }
 
@@ -167,6 +171,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             at: expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression), optional: r.optional
         })),
         transitions: transitions ? { from: transitions.from, to: transitions.to } : undefined,
+        skips: c.members.filter(ast.isSkipDecl).map(x => expression(x.condition)),
         guards: c.members.filter(ast.isGuardDecl).map(g => ({
             name: g.name, condition: g.condition ? expression(g.condition) : undefined, inCode: g.code,
             error: errorRef(g.error, g, d), docs: docs(g.docs)
@@ -236,12 +241,13 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             name,
             namespace: body.filter(ast.isNamespaceStmt).map(n => unquote(n.value))[0] ?? name,
             tenancy: (body.find(ast.isTenancyStmt)?.mode as ir.ContextIR['tenancy']) ?? 'perTenant',
+            partial: body.some(ast.isPartialStmt),
             routePrefix: body.filter(ast.isRoutePrefixStmt).map(n => unquote(n.value))[0],
             docs: docs(bodies[0]?.docs),
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
             values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs) })),
-            enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs) })),
+            enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs), extern: e.extern })),
             aggregates: aggregates.map(a => aggregate(a, d)),
             errors: [...of(ast.isErrorDecl), ...aggregates.flatMap(a => a.members.filter(ast.isErrorDecl))].map(error),
             commands: of(ast.isCommandDecl).map(c => command(c, d)),
@@ -329,6 +335,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (s && !sameType(s.type, f.type)) d.error(at, `${a.name}.${e.name}.${f.name} is ${typeText(f.type)} but the state field is ${typeText(s.type)}`);
                 if (s && s.pii !== f.pii) d.error(at, `${a.name}.${e.name}.${f.name}: mark it pii as the state field ${s.name} is (or neither)`);
             }
+            for (const ap of e.applies) {
+                const target = (e.entity ? a.entities.find(x => x.name === e.entity)!.fields : a.fields).find(x => x.name === ap.field);
+                if (!target) { d.error(at, `${a.name}.${e.name}: apply ${ap.field}: no such state field`); continue; }
+                if (ap.value.kind !== 'path' || ap.value.head !== 'event' || ap.value.segments.length !== 1) { d.error(at, `${a.name}.${e.name}: apply ${ap.field} takes an event field (event.x)`); continue; }
+                const source = e.fields.find(x => x.name === (ap.value as { segments: string[] }).segments[0]);
+                if (!source) d.error(at, `${a.name}.${e.name}: apply ${ap.field}: the event has no field ${(ap.value as { segments: string[] }).segments[0]}`);
+                else if (!sameType(source.type, target.type)) d.error(at, `${a.name}.${e.name}: apply ${ap.field}: ${source.name} is ${typeText(source.type)}, ${ap.field} is ${typeText(target.type)}`);
+            }
             if (e.to && !a.states.some(s => s.name === e.to)) d.error(at, `${a.name}.${e.name} moves to ${e.to}, which is no state of ${a.name}`);
             if (e.to && e.entity) d.error(at, `${a.name}.${e.entity}.${e.name}: only the aggregate's own events move its state`);
         }
@@ -364,6 +378,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
             if (!c.errors.some(e => e.name === g.error.name && e.aggregate === g.error.aggregate) && g.error.context === c.name) d.error(at, `${cmd.name}.${g.name}: unknown error ${g.error.name}`);
         }
+        for (const sk of cmd.skips) {
+            const t = typeOf(sk, scope);
+            if ('error' in t) d.error(at, `${cmd.name}: skip when: ${t.error}`);
+            else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}: skip when needs a condition`);
+        }
         for (const e of cmd.emits) {
             const entity = e.entity ? a.entities.find(x => x.name === e.entity) : undefined;
             if (e.entity && !entity) { d.error(at, `${cmd.name}: ${a.name} has no entity ${e.entity}`); continue; }
@@ -391,11 +410,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     // Tarol-Net refuses to start a host with an entry no role grants (VA-3): say it here, with the model's words.
     const granted = (name: string, aggregate?: string) => c.roles.some(r => r.grants.some(g => g.targets.some(t =>
         t.name === name || (aggregate !== undefined && t.kind === 'aggregate' && t.name === aggregate && g.action === 'read'))));
-    for (const cmd of c.commands) {
+    for (const cmd of c.partial ? [] : c.commands) {
         const entry = !cmd.internal && !cmd.reactsTo && !cmd.schedule;
         if (entry && !granted(cmd.name)) d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name} has an HTTP entry but no role may run it: grant it (can execute ${cmd.name}) or make it internal (run by jobs, reactions, sagas)`);
     }
-    for (const r of [...c.views, ...c.lists]) {
+    for (const r of c.partial ? [] : [...c.views, ...c.lists]) {
         if (!granted(r.name, r.aggregate)) d.error(node((n): n is AstNode => ast.isViewDecl(n) || ast.isListDecl(n), r.name), `${r.name}: no role may read it (can read ${r.aggregate}, or can read ${r.name})`);
     }
     for (const v of c.views) {

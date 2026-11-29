@@ -13,6 +13,9 @@ ContextBody:
 
 ContextStatement:
     {infer TenancyStmt} 'tenancy' mode=('perTenant' | 'global')
+    // partial: the context's project is hand-written; the model owns only what it declares (no module, usings, JSON options,
+    // role map), and the hand-written role map grants its entries
+    | {infer PartialStmt} partial?='partial'
     | {infer NamespaceStmt} 'namespace' value=STRING
     | {infer RoutePrefixStmt} 'routePrefix' value=STRING
     | {infer SettingDecl} docs+=DOC* 'setting' name=ID ':' type=TypeRef ('=' default=Literal)?
@@ -33,8 +36,9 @@ ValueDecl:
     labels=Labels?;
 
 // enum DamageKind: Flat, Brake, Other
+// extern enum Mode: A, B: an enum the project already has in C#; the model uses it, the generator doesn't write it
 EnumDecl:
-    docs+=DOC* 'enum' name=ID ':' members+=EnumMember (',' members+=EnumMember)*;
+    docs+=DOC* (extern?='extern')? 'enum' name=ID ':' members+=EnumMember (',' members+=EnumMember)*;
 
 EnumMember:
     name=ID labels=Labels?;
@@ -87,9 +91,10 @@ EntityMember:
     Field | EventDecl | InvariantDecl;
 
 // field = name ":" type [ "pii" ] [ label ]
+// a state field may start with a value: listConfirmation: ConfirmationMode = Digital
 Field:
     docs+=DOC* name=Name ':' type=TypeRef ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
-    (pii?='pii')? labels=Labels?;
+    ('=' initial=Literal | '=' initialName=ID)? (pii?='pii')? labels=Labels?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
 TypeRef:
@@ -102,7 +107,11 @@ BuiltinTypeOrUser returns string:
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
 EventDecl:
     docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? '{' (fields+=Field)*
-    ('->' to=ID)? '}';
+    (applies+=Apply)* ('->' to=ID)? '}';
+
+// apply listConfirmation <- event.mode: a state field the event sets under another name
+Apply:
+    'apply' field=Name '<-' value=Expression;
 
 // invariant name: condition raises Error
 InvariantDecl:
@@ -126,7 +135,11 @@ CommandDecl:
     '{' (members+=CommandMember)* '}';
 
 CommandMember:
-    Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl;
+    Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl;
+
+// skip when condition: the command succeeds without an event (nothing changed, a repeated request)
+SkipDecl:
+    'skip' 'when' condition=Expression;
 
 RouteDecl:
     'route' verb=('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') path=STRING;
@@ -328,7 +341,7 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting';
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply';
 
 QualifiedName returns string:
     ID ('.' ID)*;

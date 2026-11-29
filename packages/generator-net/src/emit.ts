@@ -41,6 +41,10 @@ const file = (namespace: string, body: (w: Writer) => void, usings: string[] = [
     return w.text();
 };
 
+const USINGS = ['System.Text.Json.Serialization', 'Microsoft.AspNetCore.Authorization', 'Microsoft.Extensions.DependencyInjection',
+    'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives', 'Tarol.Queries', 'Tarol.Results',
+    'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations'];
+
 const constraintAttributes = (f: { constraints: ValueIR['constraints'] }): string[] => f.constraints.map(c => {
     switch (c.kind) {
         case 'length': return c.min === undefined ? `Length(Max = ${c.max})` : `Length(${c.min}, ${c.max})`;
@@ -94,29 +98,35 @@ export class NetGenerator {
     }
 
     generate(): NetOutput {
-        this.usings();
-        this.module();
+        // a partial context: the hand-written project has its module, usings, JSON options and role map
+        if (!this.c.partial) {
+            this.usings();
+            this.module();
+        }
         for (const v of this.c.values) this.value(v);
-        if (this.c.enums.length > 0) this.enums();
+        if (this.c.enums.some(e => !e.extern)) this.enums();
         if (this.c.rules.length > 0) this.rules();
         this.contextErrors();
         for (const a of this.c.aggregates) this.aggregate(a);
         for (const cmd of this.c.commands) this.command(cmd);
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
-        this.security();
+        if (!this.c.partial) this.security();
         this.jsonContext();
         return { files: this.files, tests: generateTests(this.c), holes: this.holes };
     }
 
     // ---- the context ----
 
+    /** A file of the context: in a partial context with its own usings (the hand-written project has no global ones of ours). */
+    private file(body: (w: Writer) => void) {
+        return file(this.ns, body, this.c.partial ? USINGS : []);
+    }
+
     private usings() {
         const w = new Writer();
         w.line(HEADER);
-        for (const u of ['System.Text.Json.Serialization', 'Microsoft.AspNetCore.Authorization', 'Microsoft.Extensions.DependencyInjection', 'Tarol.Changes', 'Tarol.Changes.AspNetCore',
-            'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives', 'Tarol.Queries', 'Tarol.Results', 'Tarol.Security',
-            'Tarol.StronglyTypedId', 'Tarol.Validations']) w.line(`global using ${u};`);
+        for (const u of USINGS) w.line(`global using ${u};`);
         this.add(`${this.c.name}.Usings.cs`, w.text());
     }
 
@@ -130,15 +140,15 @@ export class NetGenerator {
     private value(v: ValueIR) {
         const base = csType({ kind: 'builtin', name: v.base, optional: false }, 'state', false);
         const attrs = constraintAttributes(v);
-        this.add(`Shared/${v.name}.Value.cs`, file(this.ns, w => {
+        this.add(`Shared/${v.name}.Value.cs`, this.file(w => {
             w.docs(v.docs);
             w.line(`public readonly partial record struct ${v.name}(${attrs.length > 0 ? `[${attrs.join(', ')}] ` : ''}${base} Value);`);
         }));
     }
 
     private enums() {
-        this.add(`Shared/${this.c.name}.Values.cs`, file(this.ns, w => {
-            this.c.enums.forEach((e, i) => {
+        this.add(`Shared/${this.c.name}.Values.cs`, this.file(w => {
+            this.c.enums.filter(e => !e.extern).forEach((e, i) => {
                 if (i > 0) w.line();
                 w.docs(e.docs);
                 w.line(`[JsonConverter(typeof(JsonStringEnumConverter<${e.name}>))]`);
@@ -150,7 +160,7 @@ export class NetGenerator {
     private rules() {
         const scopeOf = (r: RuleIR): Scope => ({ context: this.c, inputs: [], creating: false, params: r.params });
         const inCode = this.c.rules.some(r => r.inCode);
-        this.add(`${this.c.name}.Rules.cs`, file(this.ns, w => {
+        this.add(`${this.c.name}.Rules.cs`, this.file(w => {
             w.line(`/// <summary>The context's rules${inCode ? '; a rule implemented in code is a partial method you write in a file of your own' : ''}.</summary>`);
             w.open(`public static ${inCode ? 'partial ' : ''}class ${this.c.name}Rules`);
             this.c.rules.forEach((r, i) => {
@@ -174,7 +184,7 @@ export class NetGenerator {
     private contextErrors() {
         const own = this.c.errors.filter(e => !e.aggregate);
         if (own.length === 0) return;
-        this.add(`Shared/${this.c.name}.Errors.cs`, file(this.ns, w => this.errorClass(w, this.c.name, own)));
+        this.add(`Shared/${this.c.name}.Errors.cs`, this.file(w => this.errorClass(w, this.c.name, own)));
     }
 
     private errorClass(w: Writer, owner: string, errors: ErrorIR[]) {
@@ -197,7 +207,7 @@ export class NetGenerator {
         this.events(a, dir);
         for (const e of a.entities) this.entity(a, e, dir);
         const errors = this.c.errors.filter(e => e.aggregate === a.name);
-        if (errors.length > 0) this.add(`${dir}/${a.name}.Errors.cs`, file(this.ns, w => this.errorClass(w, a.name, errors)));
+        if (errors.length > 0) this.add(`${dir}/${a.name}.Errors.cs`, this.file(w => this.errorClass(w, a.name, errors)));
         for (const ev of [...a.events, ...a.entities.flatMap(e => e.events)]) {
             this.json.push({ type: `${ev.entity ?? a.name}.${ev.name}`, name: `${a.name}${ev.entity ?? ''}${ev.name}` });
         }
@@ -220,7 +230,7 @@ export class NetGenerator {
         const edges = this.edges(a);
         const initial = a.states.find(s => s.initial)!;
         const ordered = [initial, ...a.states.filter(s => s !== initial)];
-        this.add(`${dir}/${a.name}State.Lifecycle.cs`, file(this.ns, w => {
+        this.add(`${dir}/${a.name}State.Lifecycle.cs`, this.file(w => {
             w.line(`/// <summary>The states of ${a.name}; the edges are the commands' transitions.</summary>`);
             w.line('[Lifecycle]');
             w.line(`[JsonConverter(typeof(JsonStringEnumConverter<${a.name}State>))]`);
@@ -235,15 +245,16 @@ export class NetGenerator {
 
     private stateProperty(f: FieldIR) {
         const type = csType(f.type, 'state', f.pii);
-        const init = !f.type.optional && !f.pii && f.type.kind === 'builtin' && ['String', 'Text', 'User'].includes(f.type.name) ? ' = "";'
-            : f.type.kind === 'list' && !f.type.optional ? ' = [];' : '';
+        const initial = f.initial ? ` = ${f.initial.kind === 'name' ? `${csType(f.type, 'state', false)}.${f.initial.name}` : literal(f.initial)};` : undefined;
+        const init = initial ?? (!f.type.optional && !f.pii && f.type.kind === 'builtin' && ['String', 'Text', 'User'].includes(f.type.name) ? ' = "";'
+            : f.type.kind === 'list' && !f.type.optional ? ' = [];' : '');
         return `${f.pii ? '[PersonalData] ' : ''}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
     }
 
     private root(a: AggregateIR, dir: string) {
         const commands = this.c.commands.filter(x => x.aggregate === a.name);
         const startable = commands.some(x => x.kind === 'orStart');
-        this.add(`${dir}/${a.name}.Aggregate.cs`, file(this.ns, w => {
+        this.add(`${dir}/${a.name}.Aggregate.cs`, this.file(w => {
             w.docs(a.docs);
             if (a.retentionDays) w.line(`[Retention(Days = ${a.retentionDays})]`);
             if (a.perTenant) w.line('[PerTenant]');
@@ -311,6 +322,7 @@ export class NetGenerator {
         }
         const creating = cmd.kind === 'create';
         w.open(creating ? `public static Result<${a.name}> ${cmd.name}(${params})` : `public Result ${cmd.name}(${params})`);
+        for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx)}) return Result.Success();`);
         if (cmd.transitions) {
             const into = cmd.transitions.to;
             const predecessors = [...this.edges(a)].filter(([, to]) => to.includes(into)).map(([from]) => from);
@@ -407,6 +419,7 @@ export class NetGenerator {
 
     private onHandler(w: Writer, a: AggregateIR, ev: EventIR, targetFields: FieldIR[]) {
         const assigns = ev.fields.filter(f => targetFields.some(t => t.name === f.name)).map(f => `${pascal(f.name)} = e.${pascal(f.name)};`);
+        for (const ap of ev.applies) assigns.push(`${pascal(ap.field)} = e.${pascal((ap.value as { segments: string[] }).segments[0]!)};`);
         if (ev.to) assigns.push(`State = ${a.name}State.${ev.to};`);
         if (assigns.length === 0 && (ev.role === 'creates' || ev.role === 'deletes')) return;
         if (assigns.length === 1) w.line(`private void On(${ev.name} e) => ${assigns[0]}`);
@@ -420,10 +433,10 @@ export class NetGenerator {
 
     private events(a: AggregateIR, dir: string) {
         const startable = this.c.commands.some(x => x.aggregate === a.name && x.kind === 'orStart');
-        this.add(`${dir}/${a.name}.Events.cs`, file(this.ns, w => {
+        this.add(`${dir}/${a.name}.Events.cs`, this.file(w => {
             w.open(`public partial class ${a.name}`);
             const events = startable && !a.events.some(e => e.name === 'Started')
-                ? [{ name: 'Started', version: 1, fields: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
+                ? [{ name: 'Started', version: 1, fields: [], applies: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
             events.forEach((ev, i) => {
                 if (i > 0) w.line();
                 this.eventRecord(w, ev, 'Event');
@@ -435,7 +448,7 @@ export class NetGenerator {
     }
 
     private entity(a: AggregateIR, e: EntityIR, dir: string) {
-        this.add(`${dir}/${e.name}.Entity.cs`, file(this.ns, w => {
+        this.add(`${dir}/${e.name}.Entity.cs`, this.file(w => {
             w.docs(e.docs);
             w.open(`public partial class ${e.name} : Entity<${a.name}, ${e.name}>`);
             for (const f of e.fields) { w.docs(f.docs); w.line(this.stateProperty(f)); }
@@ -477,7 +490,7 @@ export class NetGenerator {
         const interfaces = cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`] : [`IChange<${a.name}>`];
         interfaces.push('IValidatable');
         const call = `${cmd.name}(${this.behaviourParams(a, cmd).map(p => p.call).join(', ')})`;
-        this.add(`${dir}/${cmd.name}.Change.cs`, file(this.ns, w => {
+        this.add(`${dir}/${cmd.name}.Change.cs`, this.file(w => {
             w.docs(cmd.docs);
             if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
             else if (cmd.route) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
@@ -555,7 +568,7 @@ export class NetGenerator {
             this.json.push({ type: `${v.name}.${item}`, name: `${v.name}${item}` });
         }
         const options = [v.restricted ? 'Restricted = true' : '', sensitive ? 'Sensitive = true' : ''].filter(x => x);
-        this.add(`${dir}/${v.name}.View.cs`, file(this.ns, w => {
+        this.add(`${dir}/${v.name}.View.cs`, this.file(w => {
             w.docs(v.docs);
             w.line(`[Endpoint("${this.viewRoute(v, a)}"${options.length > 0 ? ', ' + options.join(', ') : ''})]`);
             w.open(`public sealed record ${v.name}(${members.join(', ')}) : IView<${a.name}, ${v.name}>`);
@@ -620,7 +633,7 @@ export class NetGenerator {
         ];
         const route = l.route ? `${l.route.verb} ${l.route.path}` : `GET ${this.c.routePrefix ?? ''}/${kebab(l.name)}`;
         const options = restricted ? ', Restricted = true' : '';
-        this.add(`${dir}/${row}.Projection.cs`, file(this.ns, w => {
+        this.add(`${dir}/${row}.Projection.cs`, this.file(w => {
             w.docs(l.docs);
             w.line(`[Projection("${kebab(l.name)}", Version = ${l.version})]`);
             w.open(`public sealed partial record ${row}(${members.join(', ')})`);
@@ -679,7 +692,7 @@ export class NetGenerator {
         }
         // a rule only where some role's grant has a condition
         const conditional = [...rules.values()].filter(x => x.branches.some(b => b.condition));
-        this.add(`${c.name}.Security.cs`, file(this.ns, w => {
+        this.add(`${c.name}.Security.cs`, this.file(w => {
             w.line(`/// <summary>Who may do what in ${c.name}: the roles' grants, and a row rule wherever a grant has a condition.</summary>`);
             w.open(`public static class ${c.name}Security`);
             w.line('/// <summary>The role map (<c>AddSecurity(roles => …)</c>, or <c>new SecurityModule(Map)</c> on the module).</summary>');
@@ -702,7 +715,7 @@ export class NetGenerator {
             const bound = r.branches.filter(b => b.condition).map(b => `(user.IsInRole("${b.role.claim}") && ${expr(b.condition!, ctx, 2)})`);
             const errors = [...new Set(r.branches.filter(b => b.condition).map(b => b.error ? this.errorCode(b.error) : '"Auth.Forbidden"'))];
             const changeParam = r.change.startsWith('Read<') ? 'read' : local(r.change);
-            this.add(`${this.folder(a.name)}/${name}.Rules.cs`, file(this.ns, w => {
+            this.add(`${this.folder(a.name)}/${name}.Rules.cs`, this.file(w => {
                 w.line(`/// <summary>${xml(r.change)}: ${r.branches.map(b => `${b.role.name}${b.condition ? ' where …' : ''}`).join(', ')}.</summary>`);
                 w.open(`public sealed class ${name} : ChangeHandler<${r.change}, ${a.name}>`);
                 w.open(`protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, ${r.change} ${changeParam}, ${a.name} ${local(a.name)})`);
@@ -726,9 +739,9 @@ export class NetGenerator {
     }
 
     private jsonContext() {
-        this.add(`${this.c.name}.Json.cs`, file(this.ns, w => {
+        this.add(this.c.partial ? `${this.c.name}.Model.Json.cs` : `${this.c.name}.Json.cs`, this.file(w => {
             w.line(`/// <summary>The JSON types of ${this.c.name}: events, stored state, inputs, views, rows.</summary>`);
-            w.line('[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]');
+            if (!this.c.partial) w.line('[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]');
             const seen = new Set<string>();
             for (const j of this.json) {
                 if (seen.has(j.type)) continue;
