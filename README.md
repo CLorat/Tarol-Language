@@ -47,7 +47,7 @@ All of it follows the Tarol-Net skills, in `Name.Role.cs` files. The full refere
 | Part | Content |
 |---|---|
 | model | 3 aggregates, an entity, 7 commands, a reaction, 2 views, 2 lists, 2 roles with row rules, a tenant's settings, 8 model tests, 3 screens |
-| generated C# | 37 files in `net/Rentals` |
+| generated C# | 33 files in `net/Rentals` |
 | generated tests | 13, in `net/Rentals.Tests` |
 | generated UI files | 4, in `ui/src/lib/tarol` |
 

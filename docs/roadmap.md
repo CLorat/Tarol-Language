@@ -20,7 +20,7 @@ Each step ends with a measurable result in the examples, in the same way as now:
   - tests from model tests and rule examples.
 - **The UI generator:** the manifest, screens with navigation, the access map, and texts per language.
 - **The rentals example:**
-  - 37 generated C# files build with warnings as errors;
+  - 33 generated C# files build with warnings as errors;
   - its 13 generated tests pass through Tarol-Net's pipeline;
   - the host's OpenAPI document becomes the typed client through `tarol-codegen`.
 - **A Tarol-Net fix the example found:** N-1.
