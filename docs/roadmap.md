@@ -43,15 +43,37 @@ Each step ends with a measurable result in the examples, in the same way as now:
 - **8 of Tatalu's month changes are generated.** Hand-written code in Anwesenheit is down 15 %.
 - **The evaluation of the rest** ([pilots/anwesenheit.md](pilots/anwesenheit.md), "Evaluation").
 
+## Done (Nov 30, 2026, second part)
+
+The evaluation's order, steps 1–3:
+
+1. **Collection expressions, member paths and derived members:**
+   - `any`, `all`, `count` and `sum`;
+   - paths into records;
+   - derived members;
+   - record `check` lines (with Tarol-Net N-17);
+   - `invalid` field errors;
+   - `skip when` over collections.
+2. **Lists changed by events and event versions:**
+   - `add`, `update … where`, `remove … where`, and `apply` from any expression;
+   - `tarol.lock.json`;
+   - `version n` with `upcast from n-1`, generated as an upcaster that the module registers (with Tarol-Net N-18).
+3. **`tarol import`** (`tools/import`, Roslyn over source). Its output replaces Tatalu's hand-written declarations with byte-identical
+   generated code.
+
 ## Next
 
-In the order the evaluation recommends:
+1. **Use 1–2 in Tatalu.** Model `AttendanceMonth`'s records and its simpler folds:
+   - the list versions (`Lists`: add, update by version);
+   - the duplicates;
+   - the lock.
 
-1. **Collection expressions, field errors, records with derived members and validation** (evaluation 2, 3, 6).
-2. **Collections in state changed by events** (evaluation 1), together with **event versions** (L-8).
-3. **`tarol import`**: `extern` declarations read from a C# project.
-4. **Contracts across contexts** (L-7), with projections over another context's events and row rules over a relation (evaluation 4, 5).
-5. **Access in the model's tests.**
-6. **Reactions with fan-out, sagas, notifications** (N-8, N-9, N-10).
-7. **UI: S-1 to S-5.**
-8. **A language server.**
+   This means moving the aggregate from `extern` to generated in parts, which needs the generator to own some events of an
+   aggregate whose other parts are hand-written.
+2. **Contracts across contexts (L-7):**
+   - projections over another context's events, with `extern` events;
+   - row rules over a relation (N-16).
+3. **Access in the model's tests.**
+4. **Reactions with fan-out, sagas, notifications** (N-8, N-9, N-10).
+5. **UI: S-1 to S-5.**
+6. **A language server.**
