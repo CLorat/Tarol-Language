@@ -12,6 +12,7 @@ npm run typecheck
 npm run tarol -- generate examples/rentals --check
 eng/verify-net.sh examples/rentals [feed]       # .NET 11: build with warnings as errors, run the generated tests
 eng/client.sh examples/rentals <Tarol-Svelte>   # OpenAPI → tarol-codegen → examples/rentals/ui/src/lib/api.ts
+npm run tarol -- import <folder> <Type>… -c <Context> -o <file>   # extern declarations from C# (tools/import)
 ```
 
 After a generator change, follow these steps:

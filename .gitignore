@@ -4,3 +4,5 @@ packages/language/src/language/generated/
 examples/*/net/**/bin/
 examples/*/net/**/obj/
 *.received.*
+tools/import/bin/
+tools/import/obj/

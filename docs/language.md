@@ -89,6 +89,25 @@ extern constant correctionRules: CorrectionRules "CorrectionRules.Default"
 
 `uses "Tatalu.Shared"` in the context block imports their namespace into the generated files.
 
+**`tarol import`** writes these declarations from C# source:
+
+```bash
+tarol import backend/src AttendanceMonth Child -c Anwesenheit -o model/anwesenheit/imported.tarol
+```
+
+It writes the named types and the types they reference:
+
+- an enum with its members;
+- a value object with its rules;
+- a record;
+- an aggregate, with:
+  - its state (public properties with a setter);
+  - its key (the `IdOf` overload that a `Begin` takes too);
+  - its behaviours (public methods that return `Result`).
+
+It reports what it can't write, such as a method with a delegate parameter. It reads the source as syntax only, so nothing is
+compiled or run. It needs the .NET SDK 11.
+
 `extern enum Mode: None, Digital` is an enum the project already has in C#. The model uses its members; the generator doesn't
 write it.
 

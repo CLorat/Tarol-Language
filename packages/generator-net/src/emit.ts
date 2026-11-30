@@ -928,7 +928,7 @@ export class NetGenerator {
     /** Member types of the stored state beyond primitives and ids: they go through the JSON options. */
     private stateTypes(): string[] {
         const out = new Set<string>();
-        for (const a of this.c.aggregates) {
+        for (const a of this.c.aggregates.filter(x => !x.extern)) {
             for (const f of [...a.fields, ...a.entities.flatMap(e => e.fields)]) {
                 if (f.type.kind === 'value' || f.type.kind === 'list') out.add(csType({ ...f.type, optional: false }, 'state', false));
                 if (f.type.optional && !f.pii) out.add(csType(f.type, 'state', false));

@@ -5,7 +5,9 @@
 // <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "projects": { "<Context>": "<folder>" } }
 // (paths relative to it).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { compareLock, loadFolder, lockOf, type Diagnostic, type Lock } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
@@ -18,8 +20,9 @@ const print = (d: Diagnostic) => console.error(`${d.file}:${d.line}: ${d.severit
 
 async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
+    if (command === 'import') return importTypes(project, rest);
     if (command !== 'check' && command !== 'generate') {
-        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force]');
+        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol import <folder> <Type>… [-c <Context>] [-o <file>]');
         return 2;
     }
     const configPath = join(project, 'tarol.json');
@@ -61,6 +64,21 @@ async function main(args: string[]): Promise<number> {
         problems += r.problems.length;
     }
     return problems > 0 ? 1 : 0;
+}
+
+/** tarol import: extern declarations from C# (tools/import, a Roslyn reader of source; .NET SDK 11). */
+function importTypes(folder: string, rest: string[]): number {
+    const o = rest.indexOf('-o'), c = rest.indexOf('-c');
+    const out = o >= 0 ? rest[o + 1] : undefined;
+    const context = c >= 0 ? rest[c + 1] : undefined;
+    const types = rest.filter((_, i) => ![o, o + 1, c, c + 1].includes(i) || (i === o + 1 && o < 0) || (i === c + 1 && c < 0));
+    const tool = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'tools', 'import');
+    const r = spawnSync('dotnet', ['run', '--project', tool, '--', folder, ...types], { encoding: 'utf8' });
+    if (r.stderr) process.stderr.write(r.stderr);
+    if (r.status !== 0) return r.status ?? 1;
+    const text = (context ? `context ${context}\n\n` : '') + r.stdout;
+    if (out) writeFileSync(out, text); else process.stdout.write(text);
+    return 0;
 }
 
 function report(what: string, r: ReturnType<typeof writeGenerated>) {
