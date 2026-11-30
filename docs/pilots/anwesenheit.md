@@ -107,3 +107,91 @@ the merging and folding logic, which is exactly where a model can't help. The ge
 3. **Behaviour holes with existing signatures** and `implements` for marker interfaces, so the 14 changes can be generated around
    Tatalu's existing `AttendanceMonth` methods.
 4. **The other settings aggregates** of Tatalu (Kommunikation, Dokumentation, Eltern), with the features that exist now.
+
+## Step 2 (Nov 30, 2026): eight of the month's changes
+
+The language gained `record`, keys with load-or-start, `extern` aggregates, records, values and constants, `uses`, `loads`,
+`implements` and `does`.
+
+**What moved to the model.** Eight of the month's changes are now generated from `model/anwesenheit/attendance-month.tarol`:
+
+- `AddAttendanceBlock`, `CorrectAttendanceBlock`, `CancelAttendanceBlock`, `LockAttendanceMonth`
+- `UnlockAttendanceMonth`, `ConfirmAttendanceList`, `ObjectToAttendanceList`, `ResolveAttendanceConflict`
+
+Each one finds the month by (child, day), reads the writer's role (`EntryRoles.Of`), and calls the existing behaviour of the
+hand-written `AttendanceMonth`. The hand-written change files and their JSON entries are gone.
+
+No Tarol-Net change was needed. Its `ILoads<T>` and `ILoads<T, TData>` cover load-or-start by key, so N-15 is not needed.
+
+| Check | Result |
+|---|---|
+| build | 0 warnings |
+| Tatalu.Anwesenheit.Tests | 44/44 |
+| Tatalu.Host.Tests | 108/108 |
+| frontend | 628/628 |
+| svelte-check | 0 errors |
+| `codegen:check` | passes |
+
+The contract changed only in corrections, for the four changes that need an existing month:
+
+- they list `AttendanceMonth.NotFound`. They always answered it, but the code sat in a helper the scan didn't reach;
+- they no longer declare `201 Created`, because they never start a month.
+
+**Measured.**
+
+| | Lines |
+|---|---:|
+| Hand-written before | 2,084 |
+| Hand-written now | 1,768 (−316, −15 %) |
+| Generated | 441 |
+| Model | 186 |
+
+The generated lines include each partial file's own usings.
+
+## Evaluation: what could take the remaining 1,768 lines
+
+Every remaining hand-written file was read. These are the language features (L), framework changes (F) and Tatalu changes (T)
+that would absorb its code, largest first.
+
+The line counts are estimates **[unverified]**. Each comes from reading the code that the feature would replace.
+
+| # | Kind | Feature | Takes | ≈ lines |
+|---|---|---|---|---:|
+| 1 | L | **Collections in state, changed by events.** `blocks: List<AttendanceBlock> by id`, with event statements `add blocks { … }`, `update blocks[event.block] { out <- event.at }` and `append history { … }`. For a new model the same need is met by entities with their own events, which v2 has; Tatalu's stored events are the root's, so it needs the statements | the `On` folds (`AttendanceMonth.Events.cs`), `AttendanceFold`, `AttendanceHistoryEntry.Of`, and the projections' folds over the same events | 250 |
+| 2 | L | **Records and enums of the month in the model, with derived members**: `derived open: Bool = out == null and not cancelled` | `AttendanceMonth.Values.cs`: 13 records and 9 enums written by hand, and members like `Open`, `Minutes`, `UnconfirmedWarning` | 200 |
+| 3 | L | **Collection expressions** (`any`, `all`, `count`, `sum`, `where` over a list or entity set), **field errors** (`error OutBeforeIn invalid at input.out` → `Invalid.Field`), and `skip when` over collections (a repeated transmission: `skip when any(blocks, b => b.id == input.block)`) | the guards of `Add`, `Correct`, `Cancel`, `GenerateList`, `Confirm`, `Object`, and those around `CheckIn`/`CheckOut`; roughly half of each behaviour is such a guard | 120 |
+| 4 | L | **Projections over another context's events**: extern aggregates declare their events (`extern aggregate Child { event Registered { firstName: Text? pii … } }`), and a `list … of Kinder.Child` copies their fields | the five rows in `Projections/` (children, plans, calendar, capacity, absences); the folds beyond copying stay | 150 |
+| 5 | L+F | **Row rules over a relation**: an extern predicate with a service (`where assigned(child) by "IChildAccess"`), generated as a `ChangeHandler` with the service injected, and as an `IListScope` for lists | `Anwesenheit.Security.cs` (the policies), `Anwesenheit.Rules.cs`, `AttendanceMonth.Rules.cs` | 80 |
+| 6 | L | **Record validation**: `check person required when kind in (Guardian, Pickup)` → Tarol.Validations' `Validate` | `HandoverInput.Check`, `Capture.Check`, `Reasoned` | 40 |
+| 7 | T | **Adopt Tarol.Audit**, which Tarol-Net has (`[NotAudited]`, `[AuditTime]`), in place of Tatalu's own audit reaction | `AuditAnwesenheit.Reaction.cs` (and its kind in the other nine contexts: `AuditKinder` alone is 198 lines) | 44 |
+| 8 | L | **JSON entries of every modelled type** | the rest of `AttendanceMonth.Json.cs`, `Projections.Json.cs` | 40 |
+
+**Total:** about 920 of the 1,768 lines. What remains, about 850 lines, is the context's real algorithm:
+
+- check-in and check-out across devices and offline;
+- merging duplicates, raising and resolving conflicts;
+- list versions with frozen snapshots;
+- the computations behind them.
+
+This stays code, and the model names it: holes with signatures, plus model tests that run them. With 1–8, about 59 % of the
+context is generated, against 21 % today and 6 % before the pilot.
+
+**Beyond lines**: what would make the model the place where work happens.
+
+- **`tarol import`**, a Roslyn-based reader that writes `extern` declarations (types, keys, behaviour signatures) from a C# project.
+  The 9 behaviour signatures here were copied by hand, and adopting an existing context is mostly this copying.
+- **Event versions (L-8)**, before any of 1–2 change what is stored. Moving Tatalu's blocks to entities means new event shapes,
+  hence upcasters.
+- **The UI side.** Tatalu's frontend is 27.7k lines of screens and 4.5k lines of catalogues, against 32.8k lines of backend; the
+  frontend share is larger. `messages.ts` already writes the texts. `AutoForm` and `AutoTable` (S-3), and screens scaffolded from
+  the manifest (S-5), reach the screens.
+- **A language server.** The grammar is Langium's, and an editor with completion and go-to-definition makes model edits as cheap as
+  C# edits.
+
+**Recommended order**:
+
+1. 3 and 2: guards and records. They are general, and a new model needs them too.
+2. 1 with event versions.
+3. `tarol import`.
+4. 4 and 5 with contracts across contexts.
+5. 7 is a Tatalu change, and can run any time.

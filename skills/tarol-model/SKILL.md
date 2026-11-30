@@ -31,7 +31,14 @@ description: >-
    - give a state field its starting value with `= value`;
    - set a field of another name from an event with `apply field <- event.x`;
    - add `skip when <condition>` for a command that changes nothing.
-9. **Test the model.** Write `test` blocks. Their lines are:
+9. **Beside hand-written code**:
+   - name existing types with `extern` (`extern record`, `extern value`, `extern constant`);
+   - name an existing aggregate with `extern aggregate X { key (…)  behaviour M(…) }`;
+   - change it with `does M(args)`.
+
+   A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]`. It reads data in its load with
+   `loads x: T by "Fn"`, and adds interfaces with `implements I`.
+10. **Test the model.** Write `test` blocks. Their lines are:
    - `given C { … } by user at 2026-01-01T10:00 -> binding`
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`

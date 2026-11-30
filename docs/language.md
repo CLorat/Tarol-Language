@@ -69,6 +69,26 @@ A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] strin
 
 An `enum` becomes a C# enum written as its names (`JsonStringEnumConverter`). The texts after a member are its labels (§10).
 
+**Records** are values of several fields, as state, event, input and view members:
+
+```tarol
+record Location { station: String  dock: Int }
+```
+
+A record becomes `sealed partial record Location(string Station, int Dock) : IValidatable` in `Shared/<Context>.Values.cs`, with its
+JSON entry.
+
+**Types that exist in C#.** A model beside hand-written code names these types without generating them:
+
+```tarol
+extern enum Mode: None, Digital
+extern record Capture
+extern value Reason: Text (length 1..500)
+extern constant correctionRules: CorrectionRules "CorrectionRules.Default"
+```
+
+`uses "Tatalu.Shared"` in the context block imports their namespace into the generated files.
+
 `extern enum Mode: None, Digital` is an enum the project already has in C#. The model uses its members; the generator doesn't
 write it.
 
@@ -126,6 +146,28 @@ The checks hold this rule together:
 - only the root's events move its state.
 
 State is therefore changed only in `On`, as Tarol-Net requires (TPRM013/014), and replay can't fail. A field that no event sets stays at its default.
+
+**Keys.** `key bike, day` derives the stream id from those fields:
+
+```csharp
+public static Id<BikeDay> IdOf(BikeCode bike, DateOnly day) => Id<BikeDay>.Derive("bike-day", bike.Value, day);
+```
+
+The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
+generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5).
+
+**An aggregate that exists in C#.** `extern aggregate` declares one without generating it. It names:
+
+- the fields that expressions read;
+- its key, as the parameters of its own `IdOf` and `Begin`;
+- the behaviours that commands call with `does`.
+
+```tarol
+extern aggregate AttendanceMonth {
+  key (child: Guid, day: Date)
+  behaviour Unlock(confirmed: Bool, actor: User, time: DateTime)
+}
+```
 
 **Invariants** become `[Invariant] private Result Name() => condition ? Result.Success() : Error.Conflict(code)`. They run before every commit.
 
@@ -197,6 +239,33 @@ command SetAttendanceSettings on AttendanceSettings orStart {
   emits Changed { recordBroughtBy <- input.recordBroughtBy }
 }
 ```
+
+**Found by key.** `command CountRide on BikeDay key (input.bike, input.day) orStart { … }` finds its target by `IdOf(…)`, with
+no id input.
+
+| Form | C# | Missing target |
+|---|---|---|
+| without `orStart` | `IChange<T>` with `Id<T> IChange<T>.Target => T.IdOf(…)` | the pipeline answers `T.NotFound` |
+| with `orStart` | `ILoads<T>` | loads it, or starts it with `Begin(…)` |
+
+**Data from the load.** `loads role: EntryRole by "EntryRoles.Of"` reads a value for the decision with a hand-written function
+`(IAggregateReader, ChangeContext, CancellationToken) -> ValueTask<T>`. The change becomes `ILoads<T, TData>`, and the behaviour
+gets the value as `role`.
+
+**Interfaces.** `implements IAttendanceChange` adds an interface that hand-written code hooks into, such as row rules on an
+interface.
+
+**An existing behaviour.** `does Unlock(input.confirmed, currentUser, now)` calls an `extern aggregate`'s behaviour. The arguments
+are checked against its parameters and passed as C# expects them:
+
+| Model value | Parameter | C# |
+|---|---|---|
+| an id | `Guid` | `.Value` |
+| a value object | its base | `.Value` |
+| `Option<V>` | nullable base | `.Map(…).ToNullable()` |
+
+The arguments can also be `Child.status`, a field of a `reads` aggregate (`context.Read<Child>().Status`), a loaded value, or an
+extern constant.
 
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 

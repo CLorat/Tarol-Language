@@ -381,7 +381,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (cmd.kind === 'orStart' && !a.extern && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
                 d.error(at, `${cmd.name}: starting ${a.name} by its key needs an event Started with the key fields (${params.map(p => p.name).join(', ')})`);
         }
-        if (a.extern && !cmd.does && !cmd.inCode) d.error(at, `${cmd.name}: ${a.name} is extern; call its behaviour (does Method(…))`);
+        if (a.extern && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is extern; call its behaviour (does Method(…))`); continue; }
         if (cmd.does) {
             const b = a.behaviours.find(x => x.name === cmd.does!.behaviour);
             if (!a.extern) d.error(at, `${cmd.name}: does calls an extern aggregate's behaviour; ${a.name} is generated (emits …)`);
