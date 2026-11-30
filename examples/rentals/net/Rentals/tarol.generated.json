@@ -1,6 +1,10 @@
 {
   "generator": "tarol",
   "files": {
+    "BikeDays/BikeDay.Aggregate.cs": "585004d8aaf24d74fa8bcd12e4e2e42952a7f0fd2af71a4379949e20619f57fc",
+    "BikeDays/BikeDay.Events.cs": "12d2b40a820b21a0cb0f69b5ded6dc040e1825e708f2e2beb2b1de612f612870",
+    "BikeDays/BikeDayView.View.cs": "1c50651fe2d37b0800c0f5150ec564461dd942176f1906548ca73ce12f733e8a",
+    "BikeDays/CountRide.Change.cs": "92bc9c8f284d1d6266669a05d1d3ee83f235aa1797cdd6cb3453c0162f69171f",
     "Invoices/Invoice.Aggregate.cs": "4b88ddcbb2bf8cd142c37b750a05b277291be20ed55e2b42b51d3aaa727157a9",
     "Invoices/Invoice.Events.cs": "fde4706db6723da24084b68227107cf122a858697995a34bc20a4c3f081d8e66",
     "Invoices/InvoiceState.Lifecycle.cs": "feb48fc6b706b98658d347455782810bc4b842ab7d5a6b15772b075d57dbf395",
@@ -10,16 +14,16 @@
     "RentalSettings/RentalSettings.Aggregate.cs": "197f4b55ce6f201611543faa94388130a8e3ddc4c9b57b7b76d4f7851b447167",
     "RentalSettings/RentalSettings.Events.cs": "d2b701aa9190d05eb34fb6d07bfa1b884b74076a5f58bf5af7ab6defd1569d99",
     "RentalSettings/RentalSettingsView.View.cs": "7c2c758cece247f7db70d82befb9524138dc70b19b120abbe007e9ea16e7d876",
-    "Rentals.Json.cs": "fcc4106f68138ee43ce3181de687a379282596c8b93dae3dc0fafc4a36f46fd1",
+    "Rentals.Json.cs": "ef933e9727bae79847acd23d50220228328abde4a5b03abfb57ffb56efea4e54",
     "Rentals.Module.cs": "dc4ad5bea05156b925737e35613e6b0ce16b3cf2f78e8795d2784aad4ac3b7b1",
     "Rentals.Rules.cs": "1631608681b8aaf5c5e9d8751c5674d8d292aeab3d6133fc6ee64ccdc0101063",
-    "Rentals.Security.cs": "7d9f1e1cec3eede37209827b7dbecae23be87afa852782e08b813b0e6f0b837d",
+    "Rentals.Security.cs": "5d0a781def27086d3433faaf87a26fafeb76aebec4cebdce511818fe87b58a56",
     "Rentals.Usings.cs": "e86ef47a11f1a056847e4b3236dc40e2789c1c830caea6ec0e1615429b7261cd",
     "Rentals/Damage.Entity.cs": "8a058f2fa9fca8dc6af575ed8c9b28a9b81c54bdbdf1b2be8718335f933fd556",
     "Rentals/MarkRentalOverdue.Change.cs": "3040aca841f9e1ffea342973359933e078ebe4f26f8ccb043c1e3df6e94c62ba",
     "Rentals/MyRentalsRow.Projection.cs": "708ca091508910faf471e41db69908ab4bae258e9fec758425751ca67eb99e2a",
     "Rentals/ReadRentalRule.Rules.cs": "81cecbf4ea6cdb83ec65aca149e509ea5c080aa8c34304eee6da5d647bc25730",
-    "Rentals/Rental.Aggregate.cs": "4f4850d8a7ba4617f250fcb2e89a26dcbb990da5510a39dde4d2b2c3b04d7400",
+    "Rentals/Rental.Aggregate.cs": "0cb2008b95a08b17115f63d322f5bcd37f057e1639609ffb588e389ba8b9899f",
     "Rentals/Rental.Errors.cs": "d549c23426bb060784d16b374c0610af8aa8e144a510b70afd27da39c80636b3",
     "Rentals/Rental.Events.cs": "c4254b903fa3cce333e7223ef4a56dbb05fd4518ae43272613e1af5ad953368c",
     "Rentals/RentalDetails.View.cs": "a49d3f593ffd32b72773827d01c5c0dde45f99c3690f11b52afcef5116d8ccd3",
@@ -28,11 +32,11 @@
     "Rentals/ReportDamageRule.Rules.cs": "9972519f7a038a97c27c9d772e7d616267a1a83fc470ed9de0498f283de79e9e",
     "Rentals/ReturnBike.Change.cs": "f8c070155456ebb2b9c72c14bbf1e8b6c3edc49d24d67aeeeaa4894f8787ef6b",
     "Rentals/ReturnBikeRule.Rules.cs": "2a79bc88cfa32d26bac707a2c20350945ec8eae062aba815ee820dbb565e673f",
-    "Rentals/StartRental.Change.cs": "a39823b458b11098b67a24714cf219f72eca1c02b39ebd66e8e160f64b84a23e",
+    "Rentals/StartRental.Change.cs": "a643ac8a3137e1d033791121c2a25622d9a0ac3d2416236ed1bb82ac3fe61ed3",
     "Rentals/StationRentalsRow.Projection.cs": "7683fcd36b785e88860dacf3a7e7814030451e7df2a41043169f1f92b110077a",
     "Shared/BikeCode.Value.cs": "660b4713a7d2b1267ee854e501725dfe0a894e5e3b7a6d909769a358bc972bf7",
     "Shared/Description.Value.cs": "43e89e5d9b9bec54e67352e157a451fa542f88166d942c725d25b91d2360a4d1",
     "Shared/Euro.Value.cs": "dd55f19a83da3c42ba18b1860cd4b1b39fdf524e9a5e761433b0bf8bc784b931",
-    "Shared/Rentals.Values.cs": "1211a89fc5acc6c0d5e7002b1f03e42a1a87d415445160a0f47b0b0b25a58f6c"
+    "Shared/Rentals.Values.cs": "d930674c37a597b851b9b6bd9fadb2a50a0f7aefebbdf664489b7156bd71454a"
   }
 }

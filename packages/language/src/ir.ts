@@ -9,7 +9,8 @@ export type TypeIR =
     | { kind: 'value', name: string, base: Builtin, optional: boolean }
     | { kind: 'enum', name: string, optional: boolean }
     | { kind: 'id', aggregate: string, context: string, optional: boolean }
-    | { kind: 'list', element: TypeIR, optional: boolean };
+    | { kind: 'list', element: TypeIR, optional: boolean }
+    | { kind: 'record', name: string, optional: boolean };
 
 export type Labels = Record<string, string>;
 
@@ -35,7 +36,11 @@ export interface FieldIR {
     initial?: LiteralIR | { kind: 'name', name: string };
 }
 
-export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[] }
+export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[], extern: boolean }
+export interface RecordIR { name: string, fields: FieldIR[], docs: string[], extern: boolean }
+/** A value the C# code already has (extern constant): its type and its C# text. */
+export interface ConstantIR { name: string, type: TypeIR, csharp: string, docs: string[] }
+export interface BehaviourIR { name: string, params: { name: string, type: TypeIR }[] }
 export interface EnumIR { name: string, members: { name: string, labels: Labels }[], docs: string[], extern: boolean }
 
 export interface EventIR {
@@ -70,6 +75,11 @@ export interface AggregateIR {
     perTenant: boolean;
     retentionDays?: number;
     key: string[];
+    /** The aggregate exists in C# (extern): the model names its fields, key and behaviours, the generator writes nothing for it. */
+    extern: boolean;
+    /** An extern aggregate's key: the parameters of its IdOf(…) and Begin(…). */
+    keyParams: { name: string, type: TypeIR }[];
+    behaviours: BehaviourIR[];
     fields: FieldIR[];
     states: StateIR[];
     entities: EntityIR[];
@@ -119,6 +129,13 @@ export interface CommandIR {
     inputs: FieldIR[];
     route?: RouteIR;
     reads: ReadIR[];
+    /** The target found by key (IdOf(…)) instead of an id input. */
+    key?: ExprIR[];
+    implements: string[];
+    /** Data for the decision, read in the load by a hand-written function. */
+    loads?: { name: string, type: TypeIR, function: string };
+    /** The behaviour is an extern aggregate's method. */
+    does?: { behaviour: string, args: ExprIR[] };
     transitions?: { from: string[], to: string };
     guards: GuardIR[];
     /** Conditions under which the command succeeds without an event. */
@@ -216,6 +233,10 @@ export interface ContextIR {
     terms: { name: string, text: string }[];
     settings: SettingIR[];
     values: ValueIR[];
+    records: RecordIR[];
+    constants: ConstantIR[];
+    /** Namespaces the generated files import. */
+    uses: string[];
     enums: EnumIR[];
     aggregates: AggregateIR[];
     errors: ErrorIR[];
@@ -254,7 +275,7 @@ export const isOptional = (t: TypeIR) => t.optional;
 export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });
 export const typeText = (t: TypeIR): string => {
     const base = t.kind === 'builtin' ? t.name : t.kind === 'value' || t.kind === 'enum' ? t.name
-        : t.kind === 'id' ? t.aggregate : `List<${typeText(t.element)}>`;
+        : t.kind === 'id' ? t.aggregate : t.kind === 'record' ? t.name : `List<${typeText(t.element)}>`;
     return base + (t.optional ? '?' : '');
 };
 export const sameType = (a: TypeIR, b: TypeIR) => typeText(required(a)) === typeText(required(b));

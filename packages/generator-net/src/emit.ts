@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
     RuleIR, Scope, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, typeOf } from '@tarol/language';
+import { assignable, resolvePath, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, negate, pascal, plural, xml, type ExprContext
@@ -103,11 +103,11 @@ export class NetGenerator {
             this.usings();
             this.module();
         }
-        for (const v of this.c.values) this.value(v);
-        if (this.c.enums.some(e => !e.extern)) this.enums();
+        for (const v of this.c.values.filter(x => !x.extern)) this.value(v);
+        if (this.c.enums.some(e => !e.extern) || this.c.records.some(r => !r.extern)) this.enums();
         if (this.c.rules.length > 0) this.rules();
         this.contextErrors();
-        for (const a of this.c.aggregates) this.aggregate(a);
+        for (const a of this.c.aggregates.filter(x => !x.extern)) this.aggregate(a);
         for (const cmd of this.c.commands) this.command(cmd);
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
@@ -120,13 +120,13 @@ export class NetGenerator {
 
     /** A file of the context: in a partial context with its own usings (the hand-written project has no global ones of ours). */
     private file(body: (w: Writer) => void) {
-        return file(this.ns, body, this.c.partial ? USINGS : []);
+        return file(this.ns, body, this.c.partial ? [...USINGS, ...this.c.uses] : []);
     }
 
     private usings() {
         const w = new Writer();
         w.line(HEADER);
-        for (const u of USINGS) w.line(`global using ${u};`);
+        for (const u of [...USINGS, ...this.c.uses]) w.line(`global using ${u};`);
         this.add(`${this.c.name}.Usings.cs`, w.text());
     }
 
@@ -153,6 +153,13 @@ export class NetGenerator {
                 w.docs(e.docs);
                 w.line(`[JsonConverter(typeof(JsonStringEnumConverter<${e.name}>))]`);
                 w.line(`public enum ${e.name} { ${e.members.map(m => m.name).join(', ')} }`);
+            });
+            this.c.records.filter(r => !r.extern).forEach((r, i) => {
+                if (i > 0 || this.c.enums.some(e => !e.extern)) w.line();
+                w.docs(r.docs);
+                const fields = r.fields.map(f => `${f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
+                w.line(`public sealed partial record ${r.name}(${fields.join(", ")}) : IValidatable;`);
+                this.json.push({ type: r.name });
             });
         }));
     }
@@ -253,7 +260,7 @@ export class NetGenerator {
 
     private root(a: AggregateIR, dir: string) {
         const commands = this.c.commands.filter(x => x.aggregate === a.name);
-        const startable = commands.some(x => x.kind === 'orStart');
+        const startable = commands.some(x => x.kind === 'orStart' && !x.key);
         this.add(`${dir}/${a.name}.Aggregate.cs`, this.file(w => {
             w.docs(a.docs);
             if (a.retentionDays) w.line(`[Retention(Days = ${a.retentionDays})]`);
@@ -271,6 +278,7 @@ export class NetGenerator {
                 w.line(`return ${local(a.name)};`);
                 w.close();
             }
+            if (a.key.length > 0) this.keyMembers(w, a);
             for (const cmd of commands) { w.line(); this.behaviour(w, a, cmd, dir); }
             for (const inv of a.invariants) {
                 w.line();
@@ -280,6 +288,57 @@ export class NetGenerator {
             }
             w.close();
         }));
+    }
+
+    /** A keyed aggregate: its stream id from the key (IdOf), and, with an event Started of the key fields, Begin. */
+    private keyMembers(w: Writer, a: AggregateIR) {
+        const fields = a.key.map(k => a.fields.find(f => f.name === k)!);
+        const params = fields.map(f => `${csType(f.type, 'state', false)} ${local(f.name)}`).join(', ');
+        const parts = fields.map(f => f.type.kind === 'value' ? `${local(f.name)}.Value` : f.type.kind === 'id' ? `${local(f.name)}.Value` : local(f.name));
+        w.line();
+        w.line(`/// <summary>The stream id of ${a.name} for its key: the same key gives the same stream on every device.</summary>`);
+        w.line(`public static Id<${a.name}> IdOf(${params}) => Id<${a.name}>.Derive("${kebab(a.name)}", ${parts.join(', ')});`);
+        const started = a.events.find(e => e.name === 'Started' && fields.every(f => e.fields.some(x => x.name === f.name)));
+        if (!started) return;
+        w.line();
+        w.line(`/// <summary>Begins ${a.name} for its key (a command that loads it or starts it).</summary>`);
+        w.open(`public static ${a.name} Begin(${params})`);
+        w.line(`var ${local(a.name)} = new ${a.name}(IdOf(${fields.map(f => local(f.name)).join(', ')}));`);
+        w.line(`${local(a.name)}.Raise(new Started(${started.fields.map(f => fields.some(k => k.name === f.name) ? local(f.name) : f.pii ? 'null' : 'default').join(', ')}));`);
+        w.line(`return ${local(a.name)};`);
+        w.close();
+    }
+
+    /** A value passed to a C# parameter of type `to`: an id as its Guid, a value object as its base value, an option as a nullable. */
+    private pass(e: import('@tarol/language').ExprIR, to: TypeIR, ctx: ExprContext): string {
+        const t = typeOf(e, ctx.scope);
+        if ('error' in t) throw new Error(t.error);
+        const from = t.type;
+        const text = expr(e, ctx);
+        const optionText = from.optional && !(e.kind === 'path' && ['input', 'field', 'event', 'read'].includes(this.targetKind(e, ctx)) && this.piiOf(e, ctx)) && !this.nullableInput(e, ctx);
+        if (from.kind === 'id' && to.kind === 'builtin' && to.name === 'Guid') return from.optional ? `${text}?.Value` : `${text}.Value`;
+        if (from.kind === 'value' && to.kind === 'builtin') {
+            if (!from.optional) return `${text}.Value`;
+            return optionText ? `${text}.Map(static v => v.Value).ToNullable()` : `${text}?.Value`;
+        }
+        if (from.optional && to.optional && optionText && csType(to, 'event', false).startsWith('Option<') === false) return `${text}.ToNullable()`;
+        return text;
+    }
+
+    private targetKind(e: import('@tarol/language').ExprIR, ctx: ExprContext): string {
+        const r = e.kind === 'path' ? resolvePath(e, ctx.scope) : undefined;
+        return r && !('error' in r) ? r.target.kind : '';
+    }
+
+    private piiOf(e: import('@tarol/language').ExprIR, ctx: ExprContext): boolean {
+        const r = e.kind === 'path' ? resolvePath(e, ctx.scope) : undefined;
+        return !!r && !('error' in r) && 'field' in r.target && r.target.field.pii;
+    }
+
+    /** An input whose absent value is T? (a primitive or enum), not Option<T>. */
+    private nullableInput(e: import('@tarol/language').ExprIR, ctx: ExprContext): boolean {
+        const r = e.kind === 'path' ? resolvePath(e, ctx.scope) : undefined;
+        return !!r && !('error' in r) && r.target.kind === 'input' && (r.target.field.type.kind === 'builtin' || r.target.field.type.kind === 'enum');
     }
 
     private ctx(scope: Scope, overrides: Partial<ExprContext> = {}): ExprContext {
@@ -303,6 +362,7 @@ export class NetGenerator {
         const params: { decl: string, call: string }[] = [];
         for (const f of n.inputs) params.push({ decl: `${csType(f.type, 'input', false)} ${local(f.name)}`, call: pascal(f.name) });
         for (const r of n.reads) params.push({ decl: `${r.aggregate} ${local(r.aggregate)}`, call: `context.Read<${r.aggregate}>()` });
+        if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
         if (n.usesActor) params.push({ decl: 'string actor', call: 'context.Operation.Actor.Id' });
         if (n.usesNow) params.push({ decl: 'DateTimeOffset now', call: 'context.Now' });
@@ -311,8 +371,8 @@ export class NetGenerator {
 
     private behaviour(w: Writer, a: AggregateIR, cmd: CommandIR, dir: string) {
         const params = this.behaviourParams(a, cmd).map(p => p.decl).join(', ');
-        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
-        const ctx = this.ctx(scope);
+        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads };
+        const ctx = this.ctx(scope, { read: (agg, f) => `${local(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : undefined });
         w.docs(cmd.docs);
         if (cmd.inCode) {
             const signature = cmd.kind === 'create' ? `public static partial Result<${a.name}> ${cmd.name}(${params});` : `public partial Result ${cmd.name}(${params});`;
@@ -395,8 +455,9 @@ export class NetGenerator {
             return `${name}.GetValueOrThrow()`;
         }
         if (target.type.kind === 'id' && from.kind === 'builtin' && from.name === 'Guid') return `(Id<${target.type.aggregate}>)${text}`;
-        // an optional input (Option<T>) into personal data (T?)
+        // an optional input (Option<T>) into personal data (T?), a nullable one (T?) into an option
         if (from.optional && target.pii && this.isOptionSource(m, ctx)) text = `${text}.ToNullable()`;
+        else if (from.optional && target.type.optional && !target.pii && this.nullableInput(m.value, ctx)) text = `${text}.ToOption()`;
         void assignable;
         return text;
     }
@@ -404,7 +465,10 @@ export class NetGenerator {
     private isOptionSource(m: MappingIR, ctx: ExprContext): boolean {
         if (m.value.kind !== 'path') return false;
         const head = m.value.head;
-        if (head === 'input') return !(ctx.scope.inputs.find(f => f.name === (m.value as { segments: string[] }).segments[0])?.pii ?? false);
+        if (head === 'input') {
+            const f = ctx.scope.inputs.find(x => x.name === (m.value as { segments: string[] }).segments[0]);
+            return !!f && !f.pii && !(f.type.kind === 'builtin' || f.type.kind === 'enum');
+        }
         if (head === 'event') return !(ctx.scope.event?.fields.find(f => f.name === (m.value as { segments: string[] }).segments[0])?.pii ?? false);
         const f = ctx.scope.aggregate?.fields.find(x => x.name === head);
         return f ? !f.pii : false;
@@ -472,7 +536,7 @@ export class NetGenerator {
         if (cmd.route) return `${cmd.route.verb} ${cmd.route.path}`;
         const base = `${this.c.routePrefix ?? ''}/${kebab(plural(a.name))}`;
         if (cmd.kind === 'create') return `POST ${base}`;
-        if (a.perTenant) return `POST ${base}/${kebab(cmd.name)}`;
+        if (a.perTenant || cmd.key) return `POST ${base}/${kebab(cmd.name)}`;
         return `POST ${base}/{${camel(a.name)}}/${kebab(cmd.name)}`;
     }
 
@@ -480,16 +544,26 @@ export class NetGenerator {
         const a = this.agg(cmd.aggregate);
         const dir = this.folder(a.name);
         const members: string[] = [];
-        if (cmd.kind !== 'create' && !a.perTenant) members.push(`Id<${a.name}> ${a.name}`);
+        if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) members.push(`Id<${a.name}> ${a.name}`);
         for (const r of cmd.reads) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] Id<${r.aggregate}> ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
         for (const f of cmd.inputs) {
             if (cmd.reads.some(r => (r.at as { segments: string[] }).segments[0] === f.name)) continue;
             const attrs = constraintAttributes(f);
             members.push(`${attrs.length > 0 ? `[${attrs.join(', ')}] ` : ''}${csType(f.type, 'input', false)} ${pascal(f.name)}`);
         }
-        const interfaces = cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`] : [`IChange<${a.name}>`];
-        interfaces.push('IValidatable');
-        const call = `${cmd.name}(${this.behaviourParams(a, cmd).map(p => p.call).join(', ')})`;
+        // a target by key: loaded or started by the change (ILoads), or loaded by the pipeline (IChange with Target)
+        const loads = !!cmd.key && (cmd.kind === 'orStart' || !!cmd.loads);
+        const data = cmd.loads ? csType(cmd.loads.type, 'state', false) : undefined;
+        const interfaces = loads ? [data ? `ILoads<${a.name}, ${data}>` : `ILoads<${a.name}>`]
+            : cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`] : [`IChange<${a.name}>`];
+        interfaces.push('IValidatable', ...cmd.implements);
+        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
+        const changeCtx = this.ctx(scope, { input: f => pascal(f.name), now: 'context.Now', actor: 'context.Operation.Actor.Id', data: 'data' });
+        const keyParams = cmd.key ? (a.extern ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)!.type }))) : [];
+        const keyArgs = cmd.key ? cmd.key.map((k, i) => this.pass(k, keyParams[i]!.type, changeCtx)).join(', ') : '';
+        const call = cmd.does
+            ? `${cmd.does.behaviour}(${cmd.does.args.map((x, i) => this.pass(x, a.behaviours.find(b => b.name === cmd.does!.behaviour)!.params[i]!.type, { ...changeCtx, scope: { ...scope, creating: false } })).join(', ')})`
+            : `${cmd.name}(${this.behaviourParams(a, cmd).map(p => p.call).join(', ')})`;
         this.add(`${dir}/${cmd.name}.Change.cs`, this.file(w => {
             w.docs(cmd.docs);
             if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
@@ -501,7 +575,25 @@ export class NetGenerator {
                 w.line(`public static ${cmd.name} From(Tarol.Jobs.JobOccurrence occurrence) => new();`);
                 w.line();
             }
+            if (cmd.key && !loads) {
+                w.line(`Id<${a.name}> IChange<${a.name}>.Target => ${a.name}.IdOf(${keyArgs});`);
+                w.line();
+            }
+            if (loads) {
+                const loadName = 'Load';
+                w.open(`public async ValueTask<Result<${data ? `Loaded<${a.name}, ${data}>` : a.name}>> ${loadName}(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)`);
+                if (cmd.loads) w.line(`var data = await ${cmd.loads.function}(reader, context, cancellationToken);`);
+                w.line(`var found = await reader.Load(${a.name}.IdOf(${keyArgs}), context.Operation, cancellationToken);`);
+                const fallback = cmd.kind === 'orStart' ? `${a.name}.Begin(${keyArgs})` : `Error.NotFound("${a.name}.NotFound")`;
+                if (data) {
+                    if (cmd.kind === 'orStart') w.line(`return new Loaded<${a.name}, ${data}>(found.TryGetValue(out ${a.name}? existing) ? existing : ${fallback}, data);`);
+                    else w.line(`return found.TryGetValue(out ${a.name}? existing) ? new Loaded<${a.name}, ${data}>(existing, data) : ${fallback};`);
+                } else w.line(`return found.TryGetValue(out ${a.name}? existing) ? existing : ${fallback};`);
+                w.close();
+                w.line();
+            }
             if (cmd.kind === 'create') w.line(`public Result<${a.name}> Execute(ChangeContext context) => ${a.name}.${call};`);
+            else if (data) w.line(`public Result Execute(${a.name} ${local(a.name)}, ${data} data, ChangeContext context) => ${local(a.name)}.${call};`);
             else w.line(`public Result Execute(${a.name} ${local(a.name)}, ChangeContext context) => ${local(a.name)}.${call};`);
             w.close();
         }));

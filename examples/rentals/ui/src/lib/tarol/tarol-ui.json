@@ -109,7 +109,13 @@
     }
   ],
   "access": {
+    "bikeDayView": {
+      "staff": "always"
+    },
     "changeRentalSettings": {
+      "staff": "always"
+    },
+    "countRide": {
       "staff": "always"
     },
     "myRentals": {

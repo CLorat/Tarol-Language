@@ -37,6 +37,7 @@ export function baseType(t: TypeIR): string {
         case 'value': case 'enum': return t.name;
         case 'id': return `Id<${t.aggregate}>`;
         case 'list': return `IReadOnlyList<${csType({ ...t.element }, 'event', false)}>`;
+        case 'record': return t.name;
     }
 }
 
@@ -48,6 +49,8 @@ export function csType(t: TypeIR, position: Position, pii: boolean): string {
     const base = baseType(t);
     if (!t.optional) return base;
     if (pii) return base + '?';
+    // an input's absent primitive or enum is T? (bound as JSON null or missing), a value object or record Option<T>
+    if (position === 'input' && (t.kind === 'builtin' || t.kind === 'enum')) return base + '?';
     return `Option<${base}>`;
 }
 
@@ -100,6 +103,10 @@ export interface ExprContext {
     input: (f: FieldIR) => string;
     event?: string;
     stream?: string;
+    /** A field of a [Read] aggregate: context.Read<X>().Field. */
+    read?: (aggregate: string, field: string) => string;
+    /** The loaded data (ILoads<T, TData>). */
+    data?: string;
     rulesClass: string;
 }
 
@@ -131,6 +138,9 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'stateName': return `${c.scope.aggregate!.name}State.${t.name}`;
                 case 'enumMember': return `${t.enumName}.${t.member}`;
                 case 'id': return at('id');
+                case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
+                case 'data': return c.data ?? 'data';
+                case 'constant': return t.csharp;
             }
             break;
         }

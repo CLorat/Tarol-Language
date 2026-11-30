@@ -16,6 +16,10 @@ export interface Scope {
     event?: ir.EventIR;
     /** A row rule: the aggregate and the caller, no input, no clock. */
     rowRule?: boolean;
+    /** The aggregates a command reads ([Read]): their fields as <Aggregate>.<field>. */
+    reads?: ir.ReadIR[];
+    /** The data a command loads (loads name: T by …). */
+    loads?: { name: string, type: ir.TypeIR };
 }
 
 export type PathTarget =
@@ -30,7 +34,10 @@ export type PathTarget =
     | { kind: 'state' }
     | { kind: 'stateName', name: string }
     | { kind: 'enumMember', enumName: string, member: string }
-    | { kind: 'id' };
+    | { kind: 'id' }
+    | { kind: 'read', aggregate: string, field: ir.FieldIR }
+    | { kind: 'data', name: string }
+    | { kind: 'constant', csharp: string };
 
 const b = (name: ir.Builtin | 'Null', optional = false): ir.TypeIR => ({ kind: 'builtin', name: name as ir.Builtin, optional });
 
@@ -49,6 +56,12 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         if (!f || e.segments.length !== 1) return { error: `${s.event.name} has no field ${e.segments.join('.')}` };
         return { target: { kind: 'event', field: f }, type: f.type };
     }
+    if (e.segments.length === 1 && s.reads?.some(r => r.aggregate === e.head)) {
+        const agg = s.context.aggregates.find(x => x.name === e.head);
+        const f = agg?.fields.find(x => x.name === e.segments[0]);
+        if (!f) return { error: `${e.head} has no field ${e.segments[0]}` };
+        return { target: { kind: 'read', aggregate: e.head, field: f }, type: f.type };
+    }
     if (e.segments.length > 0) {
         const en = s.context.enums.find(x => x.name === e.head);
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
@@ -59,6 +72,9 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
     if (e.head === 'now') return s.rowRule ? { error: 'a row rule has no clock (now)' } : { target: { kind: 'now' }, type: b('DateTime') };
     if (e.head === 'today') return s.rowRule ? { error: 'a row rule has no clock (today)' } : { target: { kind: 'today' }, type: b('Date') };
     if (e.head === 'currentUser') return { target: { kind: 'currentUser' }, type: b('User') };
+    if (s.loads && e.head === s.loads.name) return { target: { kind: 'data', name: e.head }, type: s.loads.type };
+    const k = s.context.constants.find(x => x.name === e.head);
+    if (k) return { target: { kind: 'constant', csharp: k.csharp }, type: k.type };
     const p = s.params?.find(x => x.name === e.head);
     if (p) return { target: { kind: 'param', name: p.name, type: p.type }, type: p.type };
     const a = s.aggregate;
@@ -82,7 +98,8 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
     return { error: `unknown name ${e.head}` };
 }
 
-const baseOf = (t: ir.TypeIR): string => t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : t.kind === 'enum' ? `enum:${t.name}` : t.kind;
+const baseOf = (t: ir.TypeIR): string => t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : t.kind === 'enum' ? `enum:${t.name}`
+    : t.kind === 'record' ? `record:${t.name}` : t.kind;
 const texts = (t: string) => t === 'String' || t === 'Text';
 const isNumeric = (t: string) => t === 'Int' || t === 'Long' || t === 'Decimal';
 

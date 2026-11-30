@@ -16,10 +16,10 @@ public partial class Rental : AggregateRoot<Rental>
     public EntitySet<Damage> Damages { get; } = [];
 
     /// <summary>A rider takes a bike.</summary>
-    public static Result<Rental> StartRental(BikeCode bike, Option<string> note, string actor, DateTimeOffset now)
+    public static Result<Rental> StartRental(BikeCode bike, string? note, string actor, DateTimeOffset now)
     {
         var rental = new Rental(Id<Rental>.New(now));
-        rental.Raise(new Started(actor, bike, now, note.ToNullable()));
+        rental.Raise(new Started(actor, bike, now, note));
         return rental;
     }
 

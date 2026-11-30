@@ -10,5 +10,6 @@ role Rider claim "rider" en "Rider" de "Fahrer:in" {
 /// Staff at a station: every rental of the tenant, the invoices and the settings.
 role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
   can execute ReturnBike, ReportDamage, SettleInvoice, ChangeRentalSettings
-  can read Rental, Invoice, RentalSettings
+  can execute CountRide
+  can read Rental, Invoice, RentalSettings, BikeDay
 }

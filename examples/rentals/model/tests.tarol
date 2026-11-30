@@ -60,3 +60,10 @@ test SettingsStartOnFirstChange {
   when ChangeRentalSettings { overdueAfter <- 1 d damageWindow <- 2 h } by staff
   then emits Changed { overdueAfter <- 1 d }
 }
+
+/// The second ride of a day counts on the same stream: the key finds it.
+test RidesOfADayShareTheirStream {
+  given CountRide { bike <- "B-1" day <- 2026-11-02 } by staff
+  when CountRide { bike <- "B-1" day <- 2026-11-02 } by staff
+  then emits RideCounted { rides <- 2 }
+}

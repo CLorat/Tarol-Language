@@ -15,7 +15,7 @@ class Lines {
 /** A literal in a field's C# type: value objects built without their rules (test data), options implicit. */
 function value(l: LiteralIR, t: TypeIR, c: ContextIR): string {
     const text = literal(l.kind === 'int' && (t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : '') === 'Decimal' ? { kind: 'decimal', value: l.value + '.0' } : l);
-    if (l.kind === 'null') return t.optional ? 'Option.None' : 'null';
+    if (l.kind === 'null') return t.optional && (t.kind === 'value' || t.kind === 'record') ? 'Option.None' : 'null';
     if (t.kind === 'value') return `new ${t.name}(${text})`;
     void c;
     return text;
@@ -103,8 +103,8 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             if (!cmd) throw new Error(`${t.name}: unknown command ${s.command}`);
             const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
             if (s.time) w.line(`test.At(${literal(s.time.includes('T') ? { kind: 'datetime', value: s.time } : { kind: 'date', value: s.time })});`);
-            const target = cmd.kind === 'create' || a.perTenant ? undefined : s.target ?? latest.get(a.name);
-            if (cmd.kind !== 'create' && !a.perTenant && !target) throw new Error(`${t.name}: ${s.command} needs a ${a.name} (on <binding>)`);
+            const target = cmd.kind === 'create' || a.perTenant || cmd.key ? undefined : s.target ?? latest.get(a.name);
+            if (cmd.kind !== 'create' && !a.perTenant && !cmd.key && !target) throw new Error(`${t.name}: ${s.command} needs a ${a.name} (on <binding>)`);
             const args = changeArgs(cmd, a, target, s.values, bound, c, t.name);
             const actor = `Actor.User("${s.user ?? 'user'}")`;
             const name = `outcome${++outcome}`;
@@ -169,12 +169,12 @@ function enumValue(t: TypeIR, name: string, c: ContextIR): string {
 function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, values: { field: string, literal?: LiteralIR, binding?: string }[],
     bound: Map<string, string>, c: ContextIR, test: string): string[] {
     const args: string[] = [];
-    if (cmd.kind !== 'create' && !a.perTenant) args.push(local(target!));
+    if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) args.push(local(target!));
     const readNames = cmd.reads.map(r => (r.at as { segments: string[] }).segments[0]);
     const arg = (f: FieldIR) => {
         const v = values.find(x => x.field === f.name);
         if (!v) {
-            if (f.type.optional) return 'Option.None';
+            if (f.type.optional) return f.type.kind === 'builtin' || f.type.kind === 'enum' ? 'null' : 'Option.None';
             throw new Error(`${test}: ${cmd.name} needs ${f.name}`);
         }
         if (v.binding) return bound.has(v.binding) ? local(v.binding) : enumValue(f.type, v.binding, c);

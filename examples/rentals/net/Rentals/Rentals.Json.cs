@@ -3,6 +3,9 @@ namespace Rentals;
 
 /// <summary>The JSON types of Rentals: events, stored state, inputs, views, rows.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Location))]
+[JsonSerializable(typeof(BikeDay.Started), TypeInfoPropertyName = "BikeDayStarted")]
+[JsonSerializable(typeof(BikeDay.RideCounted), TypeInfoPropertyName = "BikeDayRideCounted")]
 [JsonSerializable(typeof(Invoice.Issued), TypeInfoPropertyName = "InvoiceIssued")]
 [JsonSerializable(typeof(Invoice.Settled), TypeInfoPropertyName = "InvoiceSettled")]
 [JsonSerializable(typeof(Rental.Started), TypeInfoPropertyName = "RentalStarted")]
@@ -11,6 +14,7 @@ namespace Rentals;
 [JsonSerializable(typeof(Damage.Reported), TypeInfoPropertyName = "RentalDamageReported")]
 [JsonSerializable(typeof(RentalSettings.Started), TypeInfoPropertyName = "RentalSettingsStarted")]
 [JsonSerializable(typeof(RentalSettings.Changed), TypeInfoPropertyName = "RentalSettingsChanged")]
+[JsonSerializable(typeof(CountRide))]
 [JsonSerializable(typeof(IssueInvoice))]
 [JsonSerializable(typeof(SettleInvoice))]
 [JsonSerializable(typeof(StartRental))]
@@ -18,6 +22,7 @@ namespace Rentals;
 [JsonSerializable(typeof(ReportDamage))]
 [JsonSerializable(typeof(MarkRentalOverdue))]
 [JsonSerializable(typeof(ChangeRentalSettings))]
+[JsonSerializable(typeof(BikeDayView))]
 [JsonSerializable(typeof(RentalDetails.DamageItem), TypeInfoPropertyName = "RentalDetailsDamageItem")]
 [JsonSerializable(typeof(RentalDetails))]
 [JsonSerializable(typeof(RentalSettingsView))]
@@ -28,4 +33,5 @@ namespace Rentals;
 [JsonSerializable(typeof(Euro))]
 [JsonSerializable(typeof(Option<DateTimeOffset>))]
 [JsonSerializable(typeof(Option<Euro>))]
+[JsonSerializable(typeof(Option<Location>))]
 public sealed partial class RentalsJson : JsonSerializerContext;

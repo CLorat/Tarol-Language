@@ -11,6 +11,8 @@ export interface ReadRequest {
   readonly stream?: string;
 }
 
+/** The id of a BikeDay (a UUID string). */
+export type BikeDayId = Id<'BikeDay'>;
 /** The id of a Invoice (a UUID string). */
 export type InvoiceId = Id<'Invoice'>;
 /** The id of a Rental (a UUID string). */
@@ -20,9 +22,23 @@ const enc = encodeURIComponent;
 
 export type BikeCode = string;
 
+export interface BikeDayView {
+  id: string;
+  bike: BikeCode;
+  day: string;
+  rides: number;
+  lastSeenAt: Location | null;
+}
+
 export interface ChangeRentalSettings {
   overdueAfter: string;
   damageWindow: string;
+}
+
+export interface CountRide {
+  bike: BikeCode;
+  day: string;
+  at: Location | null;
 }
 
 export interface DamageItem {
@@ -37,6 +53,11 @@ export type DamageKind = "Flat" | "Brakes" | "Other";
 export type Description = string;
 
 export type Euro = number;
+
+export interface Location {
+  station: string;
+  dock: number;
+}
 
 export interface MyRentalsRow {
   id: string;
@@ -90,11 +111,20 @@ export interface StationRentalsRow {
   state: RentalState;
 }
 
+/** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
+export type BikeDayViewCode = "Auth.Forbidden" | "BikeDay.NotFound";
+
 /** The codes ChangeRentalSettings answers with, as the backend declares them (x-tarol-errors). */
-export type ChangeRentalSettingsCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "RentalSettings.NotFound" | "Stream.VersionConflict";
+export type ChangeRentalSettingsCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict" | "Tenant.Required";
 
 /** The input of ChangeRentalSettings. */
 export type ChangeRentalSettingsInput = ChangeRentalSettings;
+
+/** The codes CountRide answers with, as the backend declares them (x-tarol-errors). */
+export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of CountRide. */
+export type CountRideInput = CountRide;
 
 /** The codes MyRentals answers with, as the backend declares them (x-tarol-errors). */
 export type MyRentalsCode = "Auth.Forbidden" | "Projection.Building";
@@ -114,25 +144,25 @@ export type MyRentalsQuery = {
 };
 
 /** The codes RentalDetails answers with, as the backend declares them (x-tarol-errors). */
-export type RentalDetailsCode = "Auth.Forbidden" | "Rental.NotFound";
+export type RentalDetailsCode = "Auth.Forbidden" | "Rental.NotFound" | "Rental.NotYourRental";
 
 /** The codes RentalSettingsView answers with, as the backend declares them (x-tarol-errors). */
-export type RentalSettingsViewCode = "Auth.Forbidden" | "RentalSettings.NotFound";
+export type RentalSettingsViewCode = "Auth.Forbidden" | "RentalSettings.NotFound" | "Tenant.Required";
 
 /** The codes ReportDamage answers with, as the backend declares them (x-tarol-errors). */
-export type ReportDamageCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.DamageAfterReturn" | "Rental.NotFound" | "Rental.UnspecificDamage" | "Stream.VersionConflict";
+export type ReportDamageCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.DamageAfterReturn" | "Rental.NotFound" | "Rental.NotYourRental" | "Rental.UnspecificDamage" | "Stream.VersionConflict";
 
 /** The input of ReportDamage. */
 export type ReportDamageInput = { readonly rental: RentalId } & ReportDamage;
 
 /** The codes ReturnBike answers with, as the backend declares them (x-tarol-errors). */
-export type ReturnBikeCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.NotFound" | "Rental.ReturnTooEarly" | "Stream.VersionConflict";
+export type ReturnBikeCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.NotFound" | "Rental.NotYourRental" | "Rental.ReturnTooEarly" | "RentalState.NotAllowed" | "Stream.VersionConflict";
 
 /** The input of ReturnBike. */
 export type ReturnBikeInput = { readonly rental: RentalId } & ReturnBike;
 
 /** The codes SettleInvoice answers with, as the backend declares them (x-tarol-errors). */
-export type SettleInvoiceCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Invoice.NotFound" | "Stream.VersionConflict";
+export type SettleInvoiceCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Invoice.NotFound" | "InvoiceState.NotAllowed" | "Stream.VersionConflict";
 
 /** The input of SettleInvoice. */
 export type SettleInvoiceInput = { readonly invoice: InvoiceId } & SettleInvoice;
@@ -164,8 +194,12 @@ export type StationRentalsQuery = {
 
 /** Request builders: pass them to the runes (`list(() => requests.x(...))`, `changeForm(requests.y, …)`) or to the client. */
 export const requests = {
+  /** GET /bike-days/{bikeDay} */
+  bikeDayView: ({ bikeDay }: { readonly bikeDay: BikeDayId }): ReadRequest => ({ path: `/bike-days/${enc(bikeDay)}`, subject: bikeDay, stream: "BikeDay" }),
   /** PUT /settings/rentals */
   changeRentalSettings: (body: ChangeRentalSettingsInput): ChangeRequest<Created | undefined> => ({ method: 'PUT', path: `/settings/rentals`, body }),
+  /** POST /bike-days/count-ride */
+  countRide: (body: CountRideInput): ChangeRequest<Created | undefined> => ({ method: 'POST', path: `/bike-days/count-ride`, body }),
   /** GET /my/rentals */
   myRentals: (query: MyRentalsQuery = {}): ReadRequest => ({ path: `/my/rentals`, query }),
   /** GET /rentals/{rental} */
@@ -190,6 +224,12 @@ export const rules = {
     "overdueAfter": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$"}],
     "damageWindow": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$"}],
   },
+  countRide: {
+    "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
+    "day": [{"rule":"Required","code":"Required"}],
+    "at.station": [{"rule":"Required","code":"Required"}],
+    "at.dock": [{"rule":"Required","code":"Required"}],
+  },
   reportDamage: {
     "kind": [{"rule":"Required","code":"Required"}],
     "description": [{"rule":"Length","code":"Length","min":1,"max":2000}],
@@ -201,13 +241,15 @@ export const rules = {
 
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
 export const errors = {
-  changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RentalSettings.NotFound", "Stream.VersionConflict"],
+  bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
+  changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
+  countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   myRentals: ["Auth.Forbidden", "Projection.Building"],
-  rentalDetails: ["Auth.Forbidden", "Rental.NotFound"],
-  rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound"],
-  reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.DamageAfterReturn", "Rental.NotFound", "Rental.UnspecificDamage", "Stream.VersionConflict"],
-  returnBike: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.NotFound", "Rental.ReturnTooEarly", "Stream.VersionConflict"],
-  settleInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.NotFound", "Stream.VersionConflict"],
+  rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
+  rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
+  reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.DamageAfterReturn", "Rental.NotFound", "Rental.NotYourRental", "Rental.UnspecificDamage", "Stream.VersionConflict"],
+  returnBike: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.NotFound", "Rental.NotYourRental", "Rental.ReturnTooEarly", "RentalState.NotAllowed", "Stream.VersionConflict"],
+  settleInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.NotFound", "InvoiceState.NotAllowed", "Stream.VersionConflict"],
   startRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   stationRentals: ["Auth.Forbidden", "Projection.Building"],
 } as const;
@@ -219,6 +261,9 @@ export function tarol(client: TarolClient) {
       /** PUT /settings/rentals */
       changeRentalSettings: (input: ChangeRentalSettingsInput, options?: ChangeOptions): Promise<Result<Created | undefined, ChangeRentalSettingsCode>> =>
         client.change<Created | undefined>(requests.changeRentalSettings(input), options) as Promise<Result<Created | undefined, ChangeRentalSettingsCode>>,
+      /** POST /bike-days/count-ride */
+      countRide: (input: CountRideInput, options?: ChangeOptions): Promise<Result<Created | undefined, CountRideCode>> =>
+        client.change<Created | undefined>(requests.countRide(input), options) as Promise<Result<Created | undefined, CountRideCode>>,
       /** POST /rentals/{rental}/report-damage */
       reportDamage: (input: ReportDamageInput, options?: ChangeOptions): Promise<Result<undefined, ReportDamageCode>> =>
         client.change(requests.reportDamage(input), options) as Promise<Result<undefined, ReportDamageCode>>,
@@ -233,6 +278,11 @@ export function tarol(client: TarolClient) {
         client.change<Created>(requests.startRental(input), options) as Promise<Result<Created, StartRentalCode>>,
     },
     queries: {
+      /** GET /bike-days/{bikeDay} */
+      bikeDayView: (p: { readonly bikeDay: BikeDayId }): Promise<Result<BikeDayView, BikeDayViewCode>> => {
+        const r = requests.bikeDayView(p);
+        return client.read<BikeDayView>(r.path, r.query ? { query: r.query } : {}) as Promise<Result<BikeDayView, BikeDayViewCode>>;
+      },
       /** GET /my/rentals */
       myRentals: (query?: MyRentalsQuery): Promise<Result<Page<MyRentalsRow>, MyRentalsCode>> => {
         const r = requests.myRentals(query);

@@ -8,7 +8,7 @@ public static class RentalsSecurity
     public static void Map(ChangeRoles roles)
     {
         roles.Role("rider").May<StartRental>().May<ReturnBike>().May<ReportDamage>().May<Read<Rental>>().MayRead<Rental, MyRentals>();
-        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<SettleInvoice>().May<ChangeRentalSettings>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>();
+        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>();
     }
 
     /// <summary>Registers the row rules (singletons).</summary>

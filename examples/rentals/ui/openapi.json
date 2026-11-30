@@ -6,10 +6,392 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:36461"
+      "url": "http://127.0.0.1:41241"
     }
   ],
   "paths": {
+    "/bike-days/count-ride": {
+      "post": {
+        "tags": [
+          "GeneratedEndpoints"
+        ],
+        "operationId": "CountRide",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version the change expects (409 when stale)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Makes a retry return the first outcome",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountRide"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Committed",
+            "headers": {
+              "ETag": {
+                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Position": {
+                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "true when the answer is the first outcome of a repeated Idempotency-Key",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Committed, and the change started the aggregate (TN-42)",
+            "headers": {
+              "ETag": {
+                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Position": {
+                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "true when the answer is the first outcome of a repeated Idempotency-Key",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "id",
+                    "version"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: problem details with errors keyed by JSON paths",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme's challenge",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also another tenant's)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          }
+        },
+        "x-tarol-kind": "change",
+        "x-tarol-errors": [
+          "Auth.Forbidden",
+          "Idempotency.DuplicateKey",
+          "Idempotency.KeyReused",
+          "Stream.VersionConflict"
+        ]
+      }
+    },
+    "/bike-days/{bikeDay}": {
+      "get": {
+        "tags": [
+          "GeneratedEndpoints"
+        ],
+        "operationId": "BikeDayView",
+        "parameters": [
+          {
+            "name": "bikeDay",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-tarol-id": "BikeDay"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDayView"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: problem details with errors keyed by JSON paths",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme's challenge",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also another tenant's)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          }
+        },
+        "x-tarol-kind": "view",
+        "x-tarol-errors": [
+          "Auth.Forbidden",
+          "BikeDay.NotFound"
+        ]
+      }
+    },
     "/invoices/{invoice}/settle-invoice": {
       "post": {
         "tags": [
@@ -215,6 +597,7 @@
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
           "Invoice.NotFound",
+          "InvoiceState.NotAllowed",
           "Stream.VersionConflict"
         ]
       }
@@ -823,7 +1206,8 @@
         "x-tarol-kind": "view",
         "x-tarol-errors": [
           "Auth.Forbidden",
-          "Rental.NotFound"
+          "Rental.NotFound",
+          "Rental.NotYourRental"
         ]
       }
     },
@@ -1034,6 +1418,7 @@
           "Idempotency.KeyReused",
           "Rental.DamageAfterReturn",
           "Rental.NotFound",
+          "Rental.NotYourRental",
           "Rental.UnspecificDamage",
           "Stream.VersionConflict"
         ]
@@ -1244,7 +1629,9 @@
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
           "Rental.NotFound",
+          "Rental.NotYourRental",
           "Rental.ReturnTooEarly",
+          "RentalState.NotAllowed",
           "Stream.VersionConflict"
         ]
       }
@@ -1366,7 +1753,8 @@
         "x-tarol-kind": "view",
         "x-tarol-errors": [
           "Auth.Forbidden",
-          "RentalSettings.NotFound"
+          "RentalSettings.NotFound",
+          "Tenant.Required"
         ]
       },
       "put": {
@@ -1613,8 +2001,8 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
-          "RentalSettings.NotFound",
-          "Stream.VersionConflict"
+          "Stream.VersionConflict",
+          "Tenant.Required"
         ]
       }
     },
@@ -1891,6 +2279,43 @@
           }
         ]
       },
+      "BikeDayView": {
+        "required": [
+          "id",
+          "bike",
+          "day",
+          "rides",
+          "lastSeenAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bike": {
+            "$ref": "#/components/schemas/BikeCode"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "rides": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastSeenAt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Location"
+              }
+            ]
+          }
+        }
+      },
       "ChangeRentalSettings": {
         "required": [
           "overdueAfter",
@@ -1905,6 +2330,33 @@
           "damageWindow": {
             "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": "string"
+          }
+        }
+      },
+      "CountRide": {
+        "required": [
+          "bike",
+          "day",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "bike": {
+            "$ref": "#/components/schemas/BikeCode"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "at": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Location"
+              }
+            ]
           }
         }
       },
@@ -1977,6 +2429,22 @@
             "step": 0.01
           }
         ]
+      },
+      "Location": {
+        "required": [
+          "station",
+          "dock"
+        ],
+        "type": "object",
+        "properties": {
+          "station": {
+            "type": "string"
+          },
+          "dock": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "MyRentalsRow": {
         "required": [

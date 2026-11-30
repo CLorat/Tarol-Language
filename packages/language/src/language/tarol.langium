@@ -16,23 +16,33 @@ ContextStatement:
     // partial: the context's project is hand-written; the model owns only what it declares (no module, usings, JSON options,
     // role map), and the hand-written role map grants its entries
     | {infer PartialStmt} partial?='partial'
+    // uses "Tatalu.Kinder": a namespace the generated files import (extern types of another project)
+    | {infer UsesStmt} 'uses' value=STRING
     | {infer NamespaceStmt} 'namespace' value=STRING
     | {infer RoutePrefixStmt} 'routePrefix' value=STRING
     | {infer SettingDecl} docs+=DOC* 'setting' name=ID ':' type=TypeRef ('=' default=Literal)?
     | {infer TermDecl} docs+=DOC* 'term' name=ID text=STRING;
 
 Declaration:
-    ValueDecl | EnumDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl;
+    ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
+    | ScreenDecl | TestDecl | ConstantDecl;
+
+// record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
+RecordDecl:
+    docs+=DOC* (extern?='extern')? 'record' name=ID ('{' (fields+=Field)* '}')?;
+
+// extern constant defaultRules: CorrectionRules "CorrectionRules.Default": a value the C# code already has
+ConstantDecl:
+    docs+=DOC* 'extern' 'constant' name=ID ':' type=TypeRef csharp=STRING;
 
 // Anything a type position can name.
-type Typeable = ValueDecl | EnumDecl | AggregateDecl | EntityDecl;
+type Typeable = ValueDecl | EnumDecl | RecordDecl | AggregateDecl | EntityDecl;
 
 // ---- values and enums -------------------------------------------------------------------------------------
 
 // value Title: String (length 3..80)  -> readonly partial record struct Title([Length(3, 80)] string Value)
 ValueDecl:
-    docs+=DOC* 'value' name=ID ':' base=BuiltinType ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
+    docs+=DOC* (extern?='extern')? 'value' name=ID ':' base=BuiltinType ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
     labels=Labels?;
 
 // enum DamageKind: Flat, Brake, Other
@@ -63,10 +73,14 @@ NumberText returns string:
 
 // aggregate Rental { fields, states, entities, events, invariants, errors }
 AggregateDecl:
-    docs+=DOC* 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
+    docs+=DOC* (extern?='extern')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
 
 AggregateMember:
-    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl;
+    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | BehaviourDecl;
+
+// behaviour Unlock(confirmed: Bool, actor: User, now: DateTime): a method an extern aggregate already has (does … calls it)
+BehaviourDecl:
+    'behaviour' name=ID '(' (params+=Param (',' params+=Param)*)? ')';
 
 // states Active initial, Overdue, Returned
 StatesDecl:
@@ -80,8 +94,10 @@ RetentionDecl:
     'retention' duration=DURATION;
 
 // key child, month: the stream id is derived from these fields (Id<T>.Derive).
+// key child, month: the stream id comes from these fields (Id<T>.Derive), with a static IdOf(…) and, with an event Started
+// of the same fields, a static Begin(…). On an extern aggregate: key (child: Guid, day: Date) names its own IdOf and Begin.
 KeyDecl:
-    'key' fields+=Name (',' fields+=Name)*;
+    'key' (fields+=Name (',' fields+=Name)* | '(' params+=Param (',' params+=Param)* ')');
 
 // entity Damage in damages { … }: a child entity with its own events, held in an EntitySet.
 EntityDecl:
@@ -130,12 +146,27 @@ ErrorKind returns string:
 
 // command X creates A | on A [orStart] [internal] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
 CommandDecl:
-    docs+=DOC* 'command' name=ID (creates?='creates' | 'on') aggregate=[AggregateDecl:QualifiedName] (orStart?='orStart')?
+    docs+=DOC* 'command' name=ID (creates?='creates' | 'on') aggregate=[AggregateDecl:QualifiedName]
+    ('key' '(' key+=Expression (',' key+=Expression)* ')')? (orStart?='orStart')?
     (internal?='internal')? (code?='implemented' 'in' 'code')?
     '{' (members+=CommandMember)* '}';
 
 CommandMember:
-    Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl;
+    Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl
+    | ImplementsDecl | LoadsDecl | DoesDecl;
+
+// implements IAttendanceChange: interfaces the hand-written code hooks into (row rules on an interface)
+ImplementsDecl:
+    'implements' names+=QualifiedName (',' names+=QualifiedName)*;
+
+// loads role: EntryRole by "EntryRoles.Of": data for the decision, read in the load by a hand-written function
+// (IAggregateReader, ChangeContext, CancellationToken) -> ValueTask<T>
+LoadsDecl:
+    'loads' name=Name ':' type=TypeRef 'by' function=STRING;
+
+// does Unlock(input.confirmed, currentUser, now): the behaviour is an extern aggregate's method
+DoesDecl:
+    'does' behaviour=ID '(' (args+=Expression (',' args+=Expression)*)? ')';
 
 // skip when condition: the command succeeds without an event (nothing changed, a repeated request)
 SkipDecl:
@@ -341,7 +372,8 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply';
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply'
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'at' | 'in' | 'by' | 'of';
 
 QualifiedName returns string:
     ID ('.' ID)*;

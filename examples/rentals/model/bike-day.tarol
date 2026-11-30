@@ -1,0 +1,41 @@
+context Rentals
+
+/// Where a bike stands.
+record Location {
+  station: String
+  dock: Int
+}
+
+/// A bike's rides on one day: one stream per bike and day, found by its key on every device.
+aggregate BikeDay {
+  key bike, day
+  bike: BikeCode
+  day: Date
+  rides: Int
+  lastSeenAt: Location?
+
+  event Started {
+    bike: BikeCode
+    day: Date
+  }
+  event RideCounted {
+    rides: Int
+    lastSeenAt: Location?
+  }
+}
+
+/// Counts a ride of a bike on a day; the first ride of the day starts the day.
+command CountRide on BikeDay key (input.bike, input.day) orStart {
+  bike: BikeCode
+  day: Date
+  at: Location?
+  emits RideCounted {
+    rides <- rides + 1
+    lastSeenAt <- input.at
+  }
+}
+
+/// A bike's day.
+view BikeDayView of BikeDay {
+  shows all
+}

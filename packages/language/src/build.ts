@@ -77,6 +77,7 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
         return { kind: 'builtin', name: 'String', optional };
     }
     if (ast.isValueDecl(target)) return { kind: 'value', name: target.name, base: target.base as ir.Builtin, optional };
+    if (ast.isRecordDecl(target)) return { kind: 'record', name: target.name, optional };
     if (ast.isEnumDecl(target)) return { kind: 'enum', name: target.name, optional };
     if (ast.isAggregateDecl(target)) return { kind: 'id', aggregate: target.name, context: contextOf(target), optional };
     d.error(t, `${target.name} is an entity: refer to it through its aggregate`);
@@ -132,6 +133,9 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     return {
         name: a.name, perTenant: a.perTenant, retentionDays,
         key: a.members.filter(ast.isKeyDecl).flatMap(k => k.fields),
+        extern: a.extern,
+        keyParams: a.members.filter(ast.isKeyDecl).flatMap(k => k.params).map(p => ({ name: p.name, type: type(p.type, d) })),
+        behaviours: a.members.filter(ast.isBehaviourDecl).map(b => ({ name: b.name, params: b.params.map(p => ({ name: p.name, type: type(p.type, d) })) })),
         fields: a.members.filter(ast.isField).map(f => field(f, d)),
         states,
         entities: a.members.filter(ast.isEntityDecl).map(e => ({
@@ -170,6 +174,10 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             context: r.aggregate.ref ? contextOf(r.aggregate.ref) : contextOf(r),
             at: expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression), optional: r.optional
         })),
+        key: c.key.length > 0 ? c.key.map(expression) : undefined,
+        implements: c.members.filter(ast.isImplementsDecl).flatMap(x => x.names),
+        loads: (() => { const l = c.members.find(ast.isLoadsDecl); return l ? { name: l.name, type: type(l.type, d), function: unquote(l.function) } : undefined; })(),
+        does: (() => { const x = c.members.find(ast.isDoesDecl); return x ? { behaviour: x.behaviour, args: x.args.map(expression) } : undefined; })(),
         transitions: transitions ? { from: transitions.from, to: transitions.to } : undefined,
         skips: c.members.filter(ast.isSkipDecl).map(x => expression(x.condition)),
         guards: c.members.filter(ast.isGuardDecl).map(g => ({
@@ -246,7 +254,10 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             docs: docs(bodies[0]?.docs),
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
-            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs) })),
+            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern })),
+            records: of(ast.isRecordDecl).map(r => ({ name: r.name, fields: r.fields.map(f => field(f, d)), docs: docs(r.docs), extern: r.extern })),
+            constants: of(ast.isConstantDecl).map(k => ({ name: k.name, type: type(k.type, d), csharp: unquote(k.csharp), docs: docs(k.docs) })),
+            uses: body.filter(ast.isUsesStmt).map(u => unquote(u.value)),
             enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs), extern: e.extern })),
             aggregates: aggregates.map(a => aggregate(a, d)),
             errors: [...of(ast.isErrorDecl), ...aggregates.flatMap(a => a.members.filter(ast.isErrorDecl))].map(error),
@@ -355,7 +366,34 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const at = node(ast.isCommandDecl, cmd.name);
         const a = agg(cmd.aggregate);
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
-        if (cmd.kind === 'orStart' && !a.perTenant) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate (or a key)`);
+        if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
+        const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
+        if (cmd.key) {
+            const params = a.extern ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
+            if (params.length === 0) d.error(at, `${cmd.name}: ${a.name} has no key (key child, day)`);
+            else if (params.length !== cmd.key.length) d.error(at, `${cmd.name}: ${a.name}'s key takes ${params.length} values`);
+            else cmd.key.forEach((k, i) => {
+                const t = typeOf(k, scope0);
+                if ('error' in t) d.error(at, `${cmd.name}: key: ${t.error}`);
+                else if (!passable(t.type, params[i]!.type)) d.error(at, `${cmd.name}: key ${params[i]!.name} is ${typeText(params[i]!.type)}, the value is ${typeText(t.type)}`);
+            });
+            if (cmd.kind === 'create') d.error(at, `${cmd.name}: a creating command has no key target; use on ${a.name} key (…) orStart`);
+            if (cmd.kind === 'orStart' && !a.extern && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
+                d.error(at, `${cmd.name}: starting ${a.name} by its key needs an event Started with the key fields (${params.map(p => p.name).join(', ')})`);
+        }
+        if (a.extern && !cmd.does && !cmd.inCode) d.error(at, `${cmd.name}: ${a.name} is extern; call its behaviour (does Method(…))`);
+        if (cmd.does) {
+            const b = a.behaviours.find(x => x.name === cmd.does!.behaviour);
+            if (!a.extern) d.error(at, `${cmd.name}: does calls an extern aggregate's behaviour; ${a.name} is generated (emits …)`);
+            else if (!b) d.error(at, `${cmd.name}: ${a.name} has no behaviour ${cmd.does.behaviour}`);
+            else if (b.params.length !== cmd.does.args.length) d.error(at, `${cmd.name}: ${b.name} takes ${b.params.length} values, not ${cmd.does.args.length}`);
+            else cmd.does.args.forEach((x, i) => {
+                const t = typeOf(x, { ...scope0, creating: false });
+                if ('error' in t) d.error(at, `${cmd.name}: ${b.name}: ${t.error}`);
+                else if (!passable(t.type, b.params[i]!.type)) d.error(at, `${cmd.name}: ${b.name}'s ${b.params[i]!.name} is ${typeText(b.params[i]!.type)}, the value is ${typeText(t.type)}`);
+            });
+            continue;
+        }
         if (cmd.inCode) continue;
         if (cmd.emits.length === 0) d.error(at, `${cmd.name} emits no event: say what changed, or write the behaviour in code (implemented in code)`);
         if (cmd.transitions) {
@@ -467,6 +505,17 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
 }
 
 const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+
+/** Whether a value may be passed where a parameter of a C# method expects `to`: as assignable, and an id where its Guid is, a value object
+ * where its base value is, an optional value where a nullable one is. */
+export function passable(from: ir.TypeIR, to: ir.TypeIR): boolean {
+    if (assignable(from, to)) return true;
+    if (from.kind === 'id' && to.kind === 'builtin' && to.name === 'Guid') return !from.optional || to.optional;
+    if (from.kind === 'value' && to.kind === 'builtin' && (from.base === to.name || (from.base === 'Text' && to.name === 'String') || (from.base === 'String' && to.name === 'Text')))
+        return !from.optional || to.optional;
+    if (from.optional && to.optional) return passable({ ...from, optional: false }, { ...to, optional: false });
+    return false;
+}
 
 /** Whether a value of type `from` may stand where `to` is expected (a primitive where a value object of that base is). */
 export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {

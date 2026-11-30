@@ -3,3 +3,6 @@ namespace Rentals;
 
 [JsonConverter(typeof(JsonStringEnumConverter<DamageKind>))]
 public enum DamageKind { Flat, Brakes, Other }
+
+/// <summary>Where a bike stands.</summary>
+public sealed partial record Location(string Station, int Dock) : IValidatable;
