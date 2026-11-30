@@ -25,7 +25,10 @@ if (args is ["openapi", var file])
     app.Urls.Add("http://127.0.0.1:0");
     await app.StartAsync();
     using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
-    await File.WriteAllTextAsync(file, await http.GetStringAsync("/openapi/v1.json"));
+    // the listening port is random: without the servers entry the document is the same on every run
+    var document = System.Text.Json.Nodes.JsonNode.Parse(await http.GetStringAsync("/openapi/v1.json"))!.AsObject();
+    document.Remove("servers");
+    await File.WriteAllTextAsync(file, document.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
     await app.StopAsync();
     return;
 }

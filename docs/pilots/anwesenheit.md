@@ -36,8 +36,8 @@ test now asserts the defaults instead of the 404.
 `a2926fb` (BC-31, in CLorat/Tarol-Net#144).
 
 Against that fixed Tarol-Net, built locally as `0.1.0-preview.11`, the settings' contract is the original one, plus one correct
-code: `SetListConfirmation` now also lists `Tenant.Required`. Tatalu stays on preview.9 until the fix is released, so its snapshot
-carries the two-line difference until then.
+code: `SetListConfirmation` now also lists `Tenant.Required`. Released as `0.1.0-preview.10` (2026-11-30); Tatalu is on it, its
+snapshot updated and the two missing catalogue texts added.
 
 **Codes Tatalu's frontend didn't know.** With BC-28, also in #144, the document lists 13 more codes across Tatalu. They come from
 `RequireTransitionTo` and from row rules' `Deny`:

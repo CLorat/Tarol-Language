@@ -4,11 +4,6 @@
     "title": "Rentals.Host | v1",
     "version": "1.0.0"
   },
-  "servers": [
-    {
-      "url": "http://127.0.0.1:34641"
-    }
-  ],
   "paths": {
     "/bike-days/count-ride": {
       "post": {
@@ -49,13 +44,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -67,7 +62,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -78,13 +73,13 @@
             "description": "Committed, and the change started the aggregate (TN-42)",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -96,7 +91,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -128,14 +123,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -146,13 +141,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -160,17 +155,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -178,17 +173,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -199,14 +194,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -217,14 +212,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -235,14 +230,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -283,13 +278,13 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -307,7 +302,7 @@
             "description": "Not modified (If-None-Match)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -318,14 +313,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -336,13 +331,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -350,17 +345,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -368,17 +363,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -441,13 +436,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -459,7 +454,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -470,14 +465,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -488,13 +483,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -502,17 +497,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -520,17 +515,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -541,14 +536,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -559,14 +554,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -577,14 +572,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -613,7 +608,7 @@
           {
             "name": "state",
             "in": "query",
-            "description": "Equal to the row's state; absent: any",
+            "description": "Equal to the row\u0027s state; absent: any",
             "schema": {
               "enum": [
                 "Active",
@@ -700,7 +695,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -742,7 +737,7 @@
             "description": "Not modified (If-None-Match)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -759,14 +754,14 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -777,14 +772,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -795,13 +790,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -809,17 +804,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -827,17 +822,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -891,13 +886,13 @@
             "description": "Created (200 for a replayed Idempotency-Key); Location is the new aggregate",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -915,7 +910,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -947,14 +942,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -965,13 +960,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -979,17 +974,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -997,17 +992,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1018,14 +1013,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1036,14 +1031,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1054,14 +1049,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1101,13 +1096,13 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1125,7 +1120,7 @@
             "description": "Not modified (If-None-Match)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1136,14 +1131,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1154,13 +1149,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1168,17 +1163,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1186,17 +1181,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1260,13 +1255,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -1278,7 +1273,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1289,14 +1284,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1307,13 +1302,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1321,17 +1316,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1339,17 +1334,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1360,14 +1355,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1378,14 +1373,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1396,14 +1391,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1470,13 +1465,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -1488,7 +1483,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1499,14 +1494,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1517,13 +1512,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1531,17 +1526,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1549,17 +1544,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1570,14 +1565,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1588,14 +1583,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1606,14 +1601,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1682,13 +1677,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -1700,7 +1695,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1711,14 +1706,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1729,13 +1724,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1743,17 +1738,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1761,17 +1756,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1782,14 +1777,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1800,14 +1795,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1818,14 +1813,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1894,13 +1889,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -1912,7 +1907,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1923,14 +1918,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1941,13 +1936,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -1955,17 +1950,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1973,17 +1968,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -1994,14 +1989,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2012,14 +2007,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2030,14 +2025,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2066,13 +2061,13 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2090,7 +2085,7 @@
             "description": "Not modified (If-None-Match)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2101,14 +2096,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2119,13 +2114,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2133,17 +2128,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2151,17 +2146,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2214,13 +2209,13 @@
             "description": "Committed",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -2232,7 +2227,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2243,13 +2238,13 @@
             "description": "Committed, and the change started the aggregate (TN-42)",
             "headers": {
               "ETag": {
-                "description": "The aggregate's version, for If-Match / If-None-Match",
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Position": {
-                "description": "The commit's position, for Tarol-Read-After on a list or search",
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
                 "schema": {
                   "type": "string"
                 }
@@ -2261,7 +2256,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2293,14 +2288,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2311,13 +2306,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2325,17 +2320,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2343,17 +2338,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2364,14 +2359,14 @@
             "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2382,14 +2377,14 @@
             "description": "The body is not application/json",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2400,14 +2395,14 @@
             "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2435,7 +2430,7 @@
           {
             "name": "state",
             "in": "query",
-            "description": "Equal to the row's state; absent: any",
+            "description": "Equal to the row\u0027s state; absent: any",
             "schema": {
               "enum": [
                 "Active",
@@ -2448,7 +2443,7 @@
           {
             "name": "bike",
             "in": "query",
-            "description": "Equal to the row's bike; absent: any",
+            "description": "Equal to the row\u0027s bike; absent: any",
             "schema": {
               "type": "string"
             }
@@ -2530,7 +2525,7 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2572,7 +2567,7 @@
             "description": "Not modified (If-None-Match)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2589,14 +2584,14 @@
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2607,14 +2602,14 @@
             "description": "Invalid input: problem details with errors keyed by JSON paths",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2625,13 +2620,13 @@
             "description": "Not authenticated",
             "headers": {
               "WWW-Authenticate": {
-                "description": "The scheme's challenge",
+                "description": "The scheme\u0027s challenge",
                 "schema": {
                   "type": "string"
                 }
               },
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
@@ -2639,17 +2634,17 @@
             }
           },
           "403": {
-            "description": "Refused by the endpoint policy or the change's authorization (problem details with code)",
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2657,17 +2652,17 @@
             }
           },
           "404": {
-            "description": "Not found (also another tenant's)",
+            "description": "Not found (also another tenant\u0027s)",
             "headers": {
               "Tarol-Request-Id": {
-                "description": "The request's id (the problem's traceId): quote it when reporting an error",
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "application/problem+json": {
+              "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/TarolProblem"
                 }
@@ -2743,11 +2738,11 @@
         "type": "object",
         "properties": {
           "overdueAfter": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
+            "pattern": "^-?(\\d\u002B\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": "string"
           },
           "damageWindow": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
+            "pattern": "^-?(\\d\u002B\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": "string"
           }
         }
@@ -3020,11 +3015,11 @@
             "format": "uuid"
           },
           "overdueAfter": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
+            "pattern": "^-?(\\d\u002B\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": "string"
           },
           "damageWindow": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
+            "pattern": "^-?(\\d\u002B\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
             "type": "string"
           }
         }
@@ -3133,11 +3128,11 @@
           },
           "title": {
             "type": "string",
-            "description": "The code, or \"One or more fields are invalid.\""
+            "description": "The code, or \u0022One or more fields are invalid.\u0022"
           },
           "code": {
             "type": "string",
-            "description": "The error's code (e.g. Auction.NotOpen); absent for invalid input"
+            "description": "The error\u0027s code (e.g. Auction.NotOpen); absent for invalid input"
           },
           "detail": {
             "type": "string"
@@ -3168,11 +3163,11 @@
                 "description": "Values for the message"
               }
             },
-            "description": "A warning to confirm (TN-37): send the request again with the header Tarol-Confirm: <code>"
+            "description": "A warning to confirm (TN-37): send the request again with the header Tarol-Confirm: \u003Ccode\u003E"
           },
           "traceId": {
             "type": "string",
-            "description": "The request's id, also its Tarol-Request-Id header: quote it when reporting the problem"
+            "description": "The request\u0027s id, also its Tarol-Request-Id header: quote it when reporting the problem"
           },
           "errors": {
             "type": "object",
@@ -3203,7 +3198,7 @@
                 }
               }
             },
-            "description": "Per JSON path of the input: each error's code and the rule's detail (e.g. the bounds 3..60)"
+            "description": "Per JSON path of the input: each error\u0027s code and the rule\u0027s detail (e.g. the bounds 3..60)"
           }
         },
         "description": "RFC 9457 problem details: code for an error, errors for invalid input"
