@@ -51,6 +51,7 @@ export function expression(e: ast.Expression): ir.ExprIR {
         return { kind: 'path', head: head!, segments };
     }
     if (ast.isLiteralExpression(e)) return { kind: 'literal', literal: literal(e.literal) };
+    if (ast.isLambda(e)) return { kind: 'lambda', param: e.param, body: expression(e.body) };
     throw new Error(`unknown expression ${(e as AstNode).$type}`);
 }
 
@@ -115,6 +116,10 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
     };
 }
 
+function derived(x: ast.DerivedDecl, d: Diagnostics): ir.DerivedIR {
+    return { name: x.name, type: type(x.type, d), value: expression(x.value), hidden: x.hidden, docs: docs(x.docs) };
+}
+
 function invariant(i: ast.InvariantDecl, d: Diagnostics): ir.InvariantIR {
     return { name: i.name, condition: expression(i.condition), error: errorRef(i.error, i, d), docs: docs(i.docs) };
 }
@@ -143,10 +148,12 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
             fields: e.members.filter(ast.isField).map(f => field(f, d)),
             events: e.members.filter(ast.isEventDecl).map(x => event(x, e.name, d)),
             invariants: e.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
+            derived: e.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
             docs: docs(e.docs)
         })),
         events: a.members.filter(ast.isEventDecl).map(x => event(x, undefined, d)),
         invariants: a.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
+        derived: a.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
         docs: docs(a.docs)
     };
 }
@@ -182,7 +189,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         skips: c.members.filter(ast.isSkipDecl).map(x => expression(x.condition)),
         guards: c.members.filter(ast.isGuardDecl).map(g => ({
             name: g.name, condition: g.condition ? expression(g.condition) : undefined, inCode: g.code,
-            error: errorRef(g.error, g, d), docs: docs(g.docs)
+            error: errorRef(g.error, g, d), docs: docs(g.docs), field: g.field
         })),
         emits: c.members.filter(ast.isEmitDecl).map(e => {
             const [first, second] = e.event.split('.');
@@ -226,6 +233,7 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
         return { kind: 'emits', event: second ?? first!, entity: second ? first : undefined, values: testValues(s.input) };
     }
     if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
+    if (ast.isThenNothing(s)) return { kind: 'nothing' };
     if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
     return { kind: 'ok' };
 }
@@ -255,7 +263,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
             values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern })),
-            records: of(ast.isRecordDecl).map(r => ({ name: r.name, fields: r.fields.map(f => field(f, d)), docs: docs(r.docs), extern: r.extern })),
+            records: of(ast.isRecordDecl).map(r => ({
+                name: r.name, fields: r.fields.map(f => field(f, d)), docs: docs(r.docs), extern: r.extern,
+                derived: r.derived.map(x => derived(x, d)),
+                checks: r.checks.map(k => ({ condition: expression(k.condition), error: errorRef(k.error, k, d), field: k.field, docs: docs(k.docs) }))
+            })),
             constants: of(ast.isConstantDecl).map(k => ({ name: k.name, type: type(k.type, d), csharp: unquote(k.csharp), docs: docs(k.docs) })),
             uses: body.filter(ast.isUsesStmt).map(u => unquote(u.value)),
             enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs), extern: e.extern })),
@@ -454,6 +466,38 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const r of c.partial ? [] : [...c.views, ...c.lists]) {
         if (!granted(r.name, r.aggregate)) d.error(node((n): n is AstNode => ast.isViewDecl(n) || ast.isListDecl(n), r.name), `${r.name}: no role may read it (can read ${r.aggregate}, or can read ${r.name})`);
+    }
+    // derived members and record checks
+    const errorOf = (r: ir.ErrorRef) => c.errors.find(e => e.name === r.name && e.aggregate === r.aggregate);
+    const derivedChecks = (owner: string, list: ir.DerivedIR[], scope: Scope) => {
+        for (const x of list) {
+            const t = typeOf(x.value, scope);
+            if ('error' in t) d.error(files[0]!, `${owner}.${x.name}: ${t.error}`);
+            else if (!assignable(t.type, x.type)) d.error(files[0]!, `${owner}.${x.name} is ${typeText(x.type)}, the value is ${typeText(t.type)}`);
+        }
+    };
+    for (const r of c.records) {
+        derivedChecks(r.name, r.derived, { context: c, inputs: [], creating: false, record: r });
+        for (const k of r.checks) {
+            const t = typeOf(k.condition, { context: c, inputs: [], creating: false, record: r });
+            if ('error' in t) d.error(files[0]!, `${r.name}: check: ${t.error}`);
+            else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(files[0]!, `${r.name}: check needs a condition`);
+            if (!r.fields.some(f => f.name === k.field)) d.error(files[0]!, `${r.name}: check … at ${k.field}: no such field`);
+            const e = errorOf(k.error);
+            if (e && e.kind !== 'invalid') d.error(files[0]!, `${r.name}: a check raises an invalid error (error ${e.name} invalid), not ${e.kind}`);
+        }
+    }
+    for (const a of c.aggregates) {
+        derivedChecks(a.name, a.derived, { context: c, aggregate: a, inputs: [], creating: false });
+        for (const e of a.entities) derivedChecks(`${a.name}.${e.name}`, e.derived, { context: c, aggregate: a, entity: e, inputs: [], creating: false });
+    }
+    for (const cmd of c.commands) {
+        for (const g of cmd.guards) {
+            const e = errorOf(g.error);
+            if (e?.kind === 'invalid' && !g.field) d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name}.${g.name} raises the invalid ${e.name}: say at which input (raises ${e.name} at <input>)`);
+            if (g.field && e && e.kind !== 'invalid') d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name}.${g.name}: only an invalid error names an input (at ${g.field})`);
+            if (g.field && !cmd.inputs.some(f => f.name === g.field)) d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name}.${g.name}: no input ${g.field}`);
+        }
     }
     for (const v of c.views) {
         const a = agg(v.aggregate);

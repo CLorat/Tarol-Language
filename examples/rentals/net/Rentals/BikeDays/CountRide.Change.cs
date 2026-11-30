@@ -11,5 +11,5 @@ public sealed partial record CountRide(BikeCode Bike, DateOnly Day, Option<Locat
         return found.TryGetValue(out BikeDay? existing) ? existing : BikeDay.Begin(Bike, Day);
     }
 
-    public Result Execute(BikeDay bikeDay, ChangeContext context) => bikeDay.CountRide(At);
+    public Result Execute(BikeDay bikeDay, ChangeContext context) => bikeDay.CountRide(Day, At, context.Now);
 }

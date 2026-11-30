@@ -146,11 +146,42 @@ public sealed class RentalsModelTests
     [Fact]
     public async Task RidesOfADayShareTheirStream()
     {
-        var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero));
         var outcome1 = await test.When(new CountRide(new BikeCode("B-1"), new DateOnly(2026, 11, 2), Option.None), Actor.User("staff"));
         Assert.True(outcome1.Result.IsSuccess, $"given CountRide: {outcome1.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 9, 0, 0, TimeSpan.Zero));
         var outcome2 = await test.When(new CountRide(new BikeCode("B-1"), new DateOnly(2026, 11, 2), Option.None), Actor.User("staff"));
         var rideCounted2 = Assert.Single(outcome2.Events.OfType<BikeDay.RideCounted>());
         Assert.Equal(2, rideCounted2.Rides);
+    }
+
+    /// <summary>A day still to come can't count rides: the error names the input.</summary>
+    [Fact]
+    public async Task NoRidesInTheFuture()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new CountRide(new BikeCode("B-1"), new DateOnly(2026, 11, 5), Option.None), Actor.User("staff"));
+        Assert.True(outcome1.Result.TryGetValue(out Violation? violation1), "expected the error DayInFuture");
+        Assert.Contains(Assert.IsType<Invalid>(violation1).Errors, error => error.Code == RentalsErrors.DayInFuture);
+    }
+
+    /// <summary>The same kind of damage reported twice is one damage.</summary>
+    [Fact]
+    public async Task SameDamageTwice()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 10, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReportDamage(rental, DamageKind.Flat, Option.None), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReportDamage: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 20, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new ReportDamage(rental, DamageKind.Flat, Option.None), Actor.User("rita"));
+        Assert.True(outcome3.Result.IsSuccess, $"{outcome3.Result}");
+        Assert.Empty(outcome3.Events);
     }
 }

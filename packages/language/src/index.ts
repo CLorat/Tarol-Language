@@ -3,4 +3,4 @@ export { loadFolder, loadTexts, type LoadedModel } from './load.js';
 export type { Diagnostic } from './build.js';
 export { assignable, durationMs } from './build.js';
 export * from './ir.js';
-export { resolvePath, typeOf, type PathTarget, type Scope } from './typing.js';
+export { lambdaScope, membersOf, resolvePath, typeOf, type PathTarget, type Scope } from './typing.js';

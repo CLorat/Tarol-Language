@@ -121,7 +121,7 @@ export type ChangeRentalSettingsCode = "Auth.Forbidden" | "Idempotency.Duplicate
 export type ChangeRentalSettingsInput = ChangeRentalSettings;
 
 /** The codes CountRide answers with, as the backend declares them (x-tarol-errors). */
-export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rentals.DayInFuture" | "Stream.VersionConflict";
 
 /** The input of CountRide. */
 export type CountRideInput = CountRide;
@@ -243,7 +243,7 @@ export const rules = {
 export const errors = {
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
-  countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
+  countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
   myRentals: ["Auth.Forbidden", "Projection.Building"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],

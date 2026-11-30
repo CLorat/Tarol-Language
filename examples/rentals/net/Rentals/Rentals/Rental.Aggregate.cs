@@ -36,6 +36,7 @@ public partial class Rental : AggregateRoot<Rental>
     /// <summary>The rider reports a damage while the bike is out.</summary>
     public Result ReportDamage(DamageKind kind, Option<Description> description, bool specificConfirmed, DateTimeOffset now)
     {
+        if (Damages.Any(d => d.Kind == kind)) return Result.Success();
         if (State is not (RentalState.Active or RentalState.Overdue)) return Error.Conflict(RentalErrors.DamageAfterReturn);
         /// <summary>"Other" is asked once more: the rider confirms that no listed kind fits.</summary>
         if (kind == DamageKind.Other && !specificConfirmed) return Error.ConfirmationRequired(RentalErrors.UnspecificDamage, new Dictionary<string, string>());
@@ -50,6 +51,9 @@ public partial class Rental : AggregateRoot<Rental>
         if (now < StartedAt + TimeSpan.FromDays(1)) return Error.Conflict(RentalErrors.NotYetOverdue);
         return Raise(new MarkedOverdue());
     }
+
+    /// <summary>Damages reported with a description.</summary>
+    public int DescribedDamages => Damages.Count(d => d.Description is not null);
 
     [Invariant] private Result ReturnedHasAmount() => State != RentalState.Returned || AmountDue.IsSome ? Result.Success() : Error.Conflict(RentalErrors.InconsistentRental);
 }

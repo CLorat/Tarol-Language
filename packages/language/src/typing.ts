@@ -20,6 +20,8 @@ export interface Scope {
     reads?: ir.ReadIR[];
     /** The data a command loads (loads name: T by …). */
     loads?: { name: string, type: ir.TypeIR };
+    /** A record whose fields plain names read (its derived members and checks). */
+    record?: ir.RecordIR;
 }
 
 export type PathTarget =
@@ -37,11 +39,54 @@ export type PathTarget =
     | { kind: 'id' }
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
     | { kind: 'data', name: string }
-    | { kind: 'constant', csharp: string };
+    | { kind: 'constant', csharp: string }
+    | { kind: 'collection', collection: string, entity: string };
+
+/** The members of a record or entity type: its fields and derived members (a derived one as a field of its type). */
+export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefined {
+    const asField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.type, pii: false, constraints: [], labels: {}, docs: d.docs });
+    if (t.kind === 'record') {
+        const r = c.records.find(x => x.name === t.name);
+        if (r) return [...r.fields, ...r.derived.map(asField)];
+        for (const a of c.aggregates) {
+            const e = a.entities.find(x => x.name === t.name);
+            if (e) return [...e.fields, ...e.derived.map(asField)];
+        }
+    }
+    if (t.kind === 'value') return [{ name: 'value', type: { kind: 'builtin', name: t.base, optional: false }, pii: false, constraints: [], labels: {}, docs: [] }];
+    return undefined;
+}
+
+const derivedField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.type, pii: false, constraints: [], labels: {}, docs: d.docs });
 
 const b = (name: ir.Builtin | 'Null', optional = false): ir.TypeIR => ({ kind: 'builtin', name: name as ir.Builtin, optional });
 
-export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR } | { error: string } {
+/**
+ * What a path names: its first part (an input, a field, a parameter, …) as `target`, and the members after it (`b.open`,
+ * `input.at.station`) as `members`, which the generators append as C# member accesses.
+ */
+export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR, members: string[], last?: ir.FieldIR } | { error: string } {
+    // the longest prefix that names something, then members of its type
+    for (let take = e.segments.length; take >= 0; take--) {
+        const head = resolveHead({ kind: 'path', head: e.head, segments: e.segments.slice(0, take) }, s);
+        if ('error' in head) { if (take === 0) return head; continue; }
+        let type = head.type;
+        let last: ir.FieldIR | undefined;
+        const members = e.segments.slice(take);
+        for (const m of members) {
+            if (type.optional) return { error: `${[e.head, ...e.segments].join('.')}: ${typeText(type)} may be absent; compare it with null first` };
+            const fields = membersOf(type, s.context);
+            const f = fields?.find(x => x.name === m);
+            if (!f) return { error: `${typeText(type)} has no member ${m}` };
+            type = f.type;
+            last = f;
+        }
+        return { target: head.target, type, members, last };
+    }
+    return { error: `unknown name ${e.head}` };
+}
+
+function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR } | { error: string } {
     const text = [e.head, ...e.segments].join('.');
     if (e.head === 'input') {
         if (s.rowRule) return { error: `a row rule reads no input (${text})` };
@@ -67,7 +112,7 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
             return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]! }, type: { kind: 'enum', name: en.name, optional: false } };
         }
-        return { error: `paths into a field aren't supported yet (${text})` };
+        return { error: `unknown name ${text}` };
     }
     if (e.head === 'now') return s.rowRule ? { error: 'a row rule has no clock (now)' } : { target: { kind: 'now' }, type: b('DateTime') };
     if (e.head === 'today') return s.rowRule ? { error: 'a row rule has no clock (today)' } : { target: { kind: 'today' }, type: b('Date') };
@@ -84,9 +129,13 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         return { target: { kind: 'state' }, type: { kind: 'enum', name: `${a.name}State`, optional: false } };
     }
     if (e.head === 'id' && a && !s.creating) return { target: { kind: 'id' }, type: { kind: 'id', aggregate: a.name, context: s.context.name, optional: false } };
-    const ef = s.entity?.fields.find(x => x.name === e.head);
+    const rf = s.record && [...s.record.fields, ...s.record.derived.map(derivedField)].find(x => x.name === e.head);
+    if (rf) return { target: { kind: 'field', field: rf }, type: rf.type };
+    const ef = s.entity && [...s.entity.fields, ...s.entity.derived.map(derivedField)].find(x => x.name === e.head);
     if (ef) return { target: { kind: 'field', field: ef, entity: s.entity!.name }, type: ef.type };
-    const f = a?.fields.find(x => x.name === e.head);
+    const f = a && [...a.fields, ...a.derived.map(derivedField)].find(x => x.name === e.head);
+    const ent = a?.entities.find(x => x.collection === e.head);
+    if (ent && !s.creating) return { target: { kind: 'collection', collection: ent.collection, entity: ent.name }, type: { kind: 'list', element: { kind: 'record', name: ent.name, optional: false }, optional: false } };
     if (f) {
         if (s.creating) return { error: `${e.head}: a creating command has no state yet; use input.${e.head}` };
         return { target: { kind: 'field', field: f }, type: f.type };
@@ -126,6 +175,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             return baseOf(t.type) === 'Bool' ? { type: b('Bool') } : { error: `not needs a condition, not ${typeText(t.type)}` };
         }
         case 'call': {
+            if (['any', 'all', 'count', 'sum'].includes(e.fn)) return collectionCall(e, s);
+            if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count and sum do` };
             const args = e.args.map(a => typeOf(a, s));
             const bad = args.find(a => 'error' in a);
             if (bad) return bad;
@@ -146,6 +197,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             }
             return { type: rule.returns };
         }
+        case 'lambda':
+            return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
         case 'binary': {
             const l = typeOf(e.left, s), r = typeOf(e.right, s);
             if ('error' in l) return l;
@@ -181,4 +234,25 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             }
         }
     }
+}
+
+/** The element scope of a lambda over a list: its parameter is one element. */
+export function lambdaScope(list: ir.TypeIR, param: string, s: Scope): Scope {
+    const element = list.kind === 'list' ? list.element : list;
+    return { ...s, params: [...(s.params ?? []), { name: param, type: element }] };
+}
+
+function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { type: ir.TypeIR } | { error: string } {
+    const [list, fn] = e.args;
+    if (!list) return { error: `${e.fn} takes a list` };
+    const lt = typeOf(list, s);
+    if ('error' in lt) return lt;
+    if (lt.type.kind !== 'list') return { error: `${e.fn} takes a list, not ${typeText(lt.type)}` };
+    if (e.fn === 'count' && !fn) return { type: b('Int') };
+    if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: `${e.fn}(list, x => …) takes a list and a condition` };
+    const body = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
+    if ('error' in body) return body;
+    if (e.fn === 'sum') return isNumeric(baseOf(body.type)) && !body.type.optional ? { type: b(baseOf(body.type) as ir.Builtin) } : { error: `sum adds numbers, not ${typeText(body.type)}` };
+    if (baseOf(body.type) !== 'Bool') return { error: `${e.fn}: x => … must be a condition, not ${typeText(body.type)}` };
+    return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };
 }

@@ -123,10 +123,13 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
         }
         if (!current) throw new Error(`${t.name}: a then before any given or when`);
         if (s.kind === 'ok') w.line(`Assert.True(${current}.Result.IsSuccess, $"{${current}.Result}");`);
+        else if (s.kind === 'nothing') w.line(`Assert.Empty(${current}.Events);`);
         else if (s.kind === 'error') {
             const code = s.error ? `${s.error.aggregate ?? c.name}Errors.${s.error.name}` : JSON.stringify(s.code);
             w.line(`Assert.True(${current}.Result.TryGetValue(out Violation? violation${outcome}), "expected the error ${s.error?.name ?? s.code}");`);
-            w.line(`Assert.Equal(${code}, Assert.IsType<Error>(violation${outcome}).Code);`);
+            const invalid = s.error && c.errors.find(x => x.name === s.error!.name && x.aggregate === s.error!.aggregate)?.kind === 'invalid';
+            if (invalid) w.line(`Assert.Contains(Assert.IsType<Invalid>(violation${outcome}).Errors, error => error.Code == ${code});`);
+            else w.line(`Assert.Equal(${code}, Assert.IsType<Error>(violation${outcome}).Code);`);
         } else if (s.kind === 'emits') {
             const cmdAgg = findAggregate(c, s.entity, s.event);
             const ev = (s.entity ? cmdAgg.entities.find(e => e.name === s.entity)!.events : cmdAgg.events).find(e => e.name === s.event)!;

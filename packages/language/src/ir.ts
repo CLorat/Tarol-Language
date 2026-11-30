@@ -37,7 +37,9 @@ export interface FieldIR {
 }
 
 export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[], extern: boolean }
-export interface RecordIR { name: string, fields: FieldIR[], docs: string[], extern: boolean }
+export interface DerivedIR { name: string, type: TypeIR, value: ExprIR, hidden: boolean, docs: string[] }
+export interface CheckIR { condition: ExprIR, error: ErrorRef, field: string, docs: string[] }
+export interface RecordIR { name: string, fields: FieldIR[], derived: DerivedIR[], checks: CheckIR[], docs: string[], extern: boolean }
 /** A value the C# code already has (extern constant): its type and its C# text. */
 export interface ConstantIR { name: string, type: TypeIR, csharp: string, docs: string[] }
 export interface BehaviourIR { name: string, params: { name: string, type: TypeIR }[] }
@@ -65,6 +67,7 @@ export interface EntityIR {
     fields: FieldIR[];
     events: EventIR[];
     invariants: InvariantIR[];
+    derived: DerivedIR[];
     docs: string[];
 }
 
@@ -85,10 +88,11 @@ export interface AggregateIR {
     entities: EntityIR[];
     events: EventIR[];
     invariants: InvariantIR[];
+    derived: DerivedIR[];
     docs: string[];
 }
 
-export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm';
+export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid';
 
 export interface ErrorIR {
     name: string;
@@ -102,7 +106,7 @@ export interface ErrorIR {
 
 export interface ErrorRef { context: string, aggregate?: string, name: string }
 
-export interface GuardIR { name: string, condition?: ExprIR, inCode: boolean, error: ErrorRef, docs: string[] }
+export interface GuardIR { name: string, condition?: ExprIR, inCode: boolean, error: ErrorRef, docs: string[], field?: string }
 
 export interface MappingIR { field: string, value: ExprIR }
 
@@ -216,7 +220,8 @@ export type TestStepIR =
     | { kind: 'emits', event: string, entity?: string, values: { field: string, literal?: LiteralIR, binding?: string }[] }
     | { kind: 'error', error?: ErrorRef, code?: string }
     | { kind: 'state', state: string, target?: string }
-    | { kind: 'ok' };
+    | { kind: 'ok' }
+    | { kind: 'nothing' };
 
 export interface TestIR { name: string, steps: TestStepIR[], docs: string[] }
 
@@ -269,7 +274,8 @@ export type ExprIR =
     | { kind: 'call', fn: string, args: ExprIR[] }
     | { kind: 'stateIn', states: string[] }
     | { kind: 'path', head: string, segments: string[] }
-    | { kind: 'literal', literal: LiteralIR };
+    | { kind: 'literal', literal: LiteralIR }
+    | { kind: 'lambda', param: string, body: ExprIR };
 
 export const isOptional = (t: TypeIR) => t.optional;
 export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });

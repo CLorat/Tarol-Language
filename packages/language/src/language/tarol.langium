@@ -29,7 +29,15 @@ Declaration:
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
-    docs+=DOC* (extern?='extern')? 'record' name=ID ('{' (fields+=Field)* '}')?;
+    docs+=DOC* (extern?='extern')? 'record' name=ID ('{' (fields+=Field | derived+=DerivedDecl | checks+=CheckDecl)* '}')?;
+
+// derived minutes: Int = expression [hidden]: a computed member (hidden: not written to JSON)
+DerivedDecl:
+    docs+=DOC* 'derived' name=Name ':' type=TypeRef '=' value=Expression (hidden?='hidden')?;
+
+// check condition raises Error at field: a rule across a record's fields (an input's custom Validate)
+CheckDecl:
+    docs+=DOC* 'check' condition=Expression 'raises' error=[ErrorDecl:QualifiedName] 'at' field=Name;
 
 // extern constant defaultRules: CorrectionRules "CorrectionRules.Default": a value the C# code already has
 ConstantDecl:
@@ -76,7 +84,7 @@ AggregateDecl:
     docs+=DOC* (extern?='extern')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
 
 AggregateMember:
-    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | BehaviourDecl;
+    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | BehaviourDecl | DerivedDecl;
 
 // behaviour Unlock(confirmed: Bool, actor: User, now: DateTime): a method an extern aggregate already has (does … calls it)
 BehaviourDecl:
@@ -104,7 +112,7 @@ EntityDecl:
     docs+=DOC* 'entity' name=ID 'in' collection=ID '{' (members+=EntityMember)* '}';
 
 EntityMember:
-    Field | EventDecl | InvariantDecl;
+    Field | EventDecl | InvariantDecl | DerivedDecl;
 
 // field = name ":" type [ "pii" ] [ label ]
 // a state field may start with a value: listConfirmation: ConfirmationMode = Digital
@@ -140,7 +148,7 @@ ErrorDecl:
     docs+=DOC* 'error' name=ID kind=ErrorKind ('code' code=STRING)? labels=Labels?;
 
 ErrorKind returns string:
-    'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm';
+    'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid';
 
 // ---- commands ---------------------------------------------------------------------------------------------
 
@@ -170,7 +178,7 @@ DoesDecl:
 
 // skip when condition: the command succeeds without an event (nothing changed, a repeated request)
 SkipDecl:
-    'skip' 'when' condition=Expression;
+    docs+=DOC* 'skip' 'when' condition=Expression;
 
 RouteDecl:
     'route' verb=('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') path=STRING;
@@ -185,7 +193,8 @@ TransitionsDecl:
 
 // guard name: condition raises Error, or: guard name implemented in code raises Error
 GuardDecl:
-    docs+=DOC* 'guard' name=ID (':' condition=Expression | code?='implemented' 'in' 'code') 'raises' error=[ErrorDecl:QualifiedName];
+    docs+=DOC* 'guard' name=ID (':' condition=Expression | code?='implemented' 'in' 'code') 'raises' error=[ErrorDecl:QualifiedName]
+    ('at' field=Name)?;
 
 // emits Returned { field <- expression }; for an entity's event: emits Damage.Reported { … } (creates) or
 // emits Damage.Removed at input.damage (an existing entity)
@@ -293,6 +302,7 @@ TestDecl:
 TestStep:
     {infer GivenStep} 'given' command=[CommandDecl:QualifiedName] input=TestInput? TestRun
     | {infer WhenStep} 'when' command=[CommandDecl:QualifiedName] input=TestInput? TestRun
+    | {infer ThenNothing} 'then' 'emits' 'nothing'
     | {infer ThenEmits} 'then' 'emits' event=EventPath input=TestInput?
     | {infer ThenError} 'then' 'error' (error=[ErrorDecl:QualifiedName] | code=STRING)
     | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
@@ -345,8 +355,15 @@ Multiplicative infers Expression:
 Primary infers Expression:
     '(' Expression ')' | Call | InExpression | PathExpression | LiteralExpression;
 
+// any(blocks, b => b.open), count(conflicts), sum(blocks, b => b.minutes)
 Call:
-    function=Name '(' (args+=Expression (',' args+=Expression)*)? ')';
+    function=Name '(' (args+=Argument (',' args+=Argument)*)? ')';
+
+Argument infers Expression:
+    Lambda | Expression;
+
+Lambda:
+    param=ID '=>' body=Expression;
 
 // state in Active, Overdue
 InExpression:
@@ -373,7 +390,7 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test';
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test';
 
 QualifiedName returns string:
     ID ('.' ID)*;

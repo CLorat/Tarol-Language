@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:41241"
+      "url": "http://127.0.0.1:34875"
     }
   ],
   "paths": {
@@ -255,6 +255,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rentals.DayInFuture",
           "Stream.VersionConflict"
         ]
       }

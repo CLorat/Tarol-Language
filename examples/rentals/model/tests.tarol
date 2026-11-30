@@ -63,7 +63,22 @@ test SettingsStartOnFirstChange {
 
 /// The second ride of a day counts on the same stream: the key finds it.
 test RidesOfADayShareTheirStream {
-  given CountRide { bike <- "B-1" day <- 2026-11-02 } by staff
-  when CountRide { bike <- "B-1" day <- 2026-11-02 } by staff
+  given CountRide { bike <- "B-1" day <- 2026-11-02 } by staff at 2026-11-02T08:00
+  when CountRide { bike <- "B-1" day <- 2026-11-02 } by staff at 2026-11-02T09:00
   then emits RideCounted { rides <- 2 }
+}
+
+/// A day still to come can't count rides: the error names the input.
+test NoRidesInTheFuture {
+  when CountRide { bike <- "B-1" day <- 2026-11-05 } by staff at 2026-11-02T08:00
+  then error DayInFuture
+}
+
+/// The same kind of damage reported twice is one damage.
+test SameDamageTwice {
+  given StartRental { bike <- "B-7" } by rita at 2026-11-02T10:00
+  given ReportDamage { kind <- Flat } by rita at 2026-11-02T10:10
+  when ReportDamage { kind <- Flat } by rita at 2026-11-02T10:20
+  then ok
+  then emits nothing
 }

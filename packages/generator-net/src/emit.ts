@@ -61,7 +61,7 @@ const constraintAttributes = (f: { constraints: ValueIR['constraints'] }): strin
 
 const errorFactory: Record<ErrorIR['kind'], string> = {
     conflict: 'Error.Conflict', forbidden: 'Error.Forbidden', notFound: 'Error.NotFound', unprocessable: 'Error.UnprocessableEntity',
-    confirm: 'Error.ConfirmationRequired'
+    confirm: 'Error.ConfirmationRequired', invalid: 'Invalid.Field'
 };
 
 export class NetGenerator {
@@ -92,8 +92,9 @@ export class NetGenerator {
     private error(e: ErrorRef): ErrorIR {
         return this.c.errors.find(x => x.name === e.name && x.aggregate === e.aggregate) ?? (() => { throw new Error(`unknown error ${e.name}`); })();
     }
-    private raise(e: ErrorRef, args = ''): string {
+    private raise(e: ErrorRef, args = '', field?: string): string {
         const err = this.error(e);
+        if (err.kind === 'invalid') return `Invalid.Field("${camel(field ?? '')}", ${this.errorCode(e)})`;
         return err.kind === 'confirm' ? `${errorFactory.confirm}(${this.errorCode(e)}, new Dictionary<string, string>(${args}))` : `${errorFactory[err.kind]}(${this.errorCode(e)})`;
     }
 
@@ -158,7 +159,22 @@ export class NetGenerator {
                 if (i > 0 || this.c.enums.some(e => !e.extern)) w.line();
                 w.docs(r.docs);
                 const fields = r.fields.map(f => `${f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
-                w.line(`public sealed partial record ${r.name}(${fields.join(", ")}) : IValidatable;`);
+                if (r.derived.length === 0 && r.checks.length === 0) {
+                    w.line(`public sealed partial record ${r.name}(${fields.join(", ")}) : IValidatable;`);
+                } else {
+                    w.open(`public sealed partial record ${r.name}(${fields.join(", ")}) : IValidatable`);
+                    const scope: Scope = { context: this.c, inputs: [], creating: false, record: r };
+                    for (const x of r.derived) this.derivedMember(w, x, this.ctx(scope));
+                    if (r.checks.length > 0) {
+                        if (r.derived.length > 0) w.line();
+                        w.line('// a rule across the record\'s fields, after their own rules (Tarol.Validations)');
+                        w.open(`private static void Validate(${r.name} value, ref ValidationErrors errors)`);
+                        const vctx = this.ctx(scope, { self: 'value' });
+                        for (const k of r.checks) w.line(`if (${negate(k.condition, vctx)}) errors.AddAt("${pascal(k.field)}", ${this.errorCode(k.error)});`);
+                        w.close();
+                    }
+                    w.close();
+                }
                 this.json.push({ type: r.name });
             });
         }));
@@ -280,6 +296,7 @@ export class NetGenerator {
             }
             if (a.key.length > 0) this.keyMembers(w, a);
             for (const cmd of commands) { w.line(); this.behaviour(w, a, cmd, dir); }
+            for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false })); }
             for (const inv of a.invariants) {
                 w.line();
                 w.docs(inv.docs);
@@ -288,6 +305,12 @@ export class NetGenerator {
             }
             w.close();
         }));
+    }
+
+    /** A computed member: on a record [JsonIgnore] when hidden, on an aggregate or entity never stored (no field behind it). */
+    private derivedMember(w: Writer, x: import('@tarol/language').DerivedIR, ctx: ExprContext) {
+        w.docs(x.docs);
+        w.line(`${x.hidden ? '[JsonIgnore] ' : ''}public ${csType(x.type, 'event', false)} ${pascal(x.name)} => ${expr(x.value, ctx)};`);
     }
 
     /** A keyed aggregate: its stream id from the key (IdOf), and, with an event Started of the key fields, Begin. */
@@ -399,7 +422,7 @@ export class NetGenerator {
             const failing = g.inCode ? `!${pascal(g.name)}(${this.behaviourParams(a, cmd).filter(p => !p.decl.endsWith('Confirmed')).map(p => p.decl.split(' ').at(-1)).join(', ')})`
                 : negate(g.condition!, ctx);
             if (err.kind === 'confirm') w.line(`if (${failing} && !${local(g.name)}Confirmed) return ${this.raise(g.error)};`);
-            else w.line(`if (${failing}) return ${this.raise(g.error)};`);
+            else w.line(`if (${failing}) return ${this.raise(g.error, '', g.field)};`);
         }
         const created = local(a.name);
         if (creating) w.line(`var ${created} = new ${a.name}(Id<${a.name}>.New(now));`);
@@ -521,6 +544,7 @@ export class NetGenerator {
                 this.eventRecord(w, ev, ev.role === 'creates' ? 'Created' : ev.role === 'deletes' ? 'Deleted' : 'Event');
                 this.onHandler(w, a, ev, e.fields);
             }
+            for (const x of e.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false })); }
             for (const inv of e.invariants) {
                 w.line();
                 const ctx = this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false });

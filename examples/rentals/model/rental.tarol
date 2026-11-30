@@ -42,6 +42,9 @@ aggregate Rental {
     -> Returned
   }
 
+  /// Damages reported with a description.
+  derived describedDamages: Int = count(damages, d => d.description != null)
+
   invariant returnedHasAmount: state != Returned or amountDue != null raises InconsistentRental
 
   error InconsistentRental conflict en "The rental is inconsistent." de "Die Ausleihe ist widersprüchlich."
@@ -81,6 +84,8 @@ command ReturnBike on Rental {
 command ReportDamage on Rental {
   kind: DamageKind
   description: Description?
+  /// The same kind reported again while the bike is out is the same damage.
+  skip when any(damages, d => d.kind == input.kind)
   guard bikeIsOut: state in (Active, Overdue) raises DamageAfterReturn
   /// "Other" is asked once more: the rider confirms that no listed kind fits.
   guard specific: input.kind != Other raises UnspecificDamage

@@ -5,4 +5,14 @@ namespace Rentals;
 public enum DamageKind { Flat, Brakes, Other }
 
 /// <summary>Where a bike stands.</summary>
-public sealed partial record Location(string Station, int Dock) : IValidatable;
+public sealed partial record Location(string Station, int Dock) : IValidatable
+{
+    /// <summary>The depot's docks are numbered from 900.</summary>
+    [JsonIgnore] public bool InDepot => Dock >= 900;
+
+    // a rule across the record's fields, after their own rules (Tarol.Validations)
+    private static void Validate(Location value, ref ValidationErrors errors)
+    {
+        if (value.Dock < 1) errors.AddAt("Dock", RentalsErrors.DockUnknown);
+    }
+}

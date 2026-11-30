@@ -4,7 +4,13 @@ context Rentals
 record Location {
   station: String
   dock: Int
+  /// The depot's docks are numbered from 900.
+  derived inDepot: Bool = dock >= 900 hidden
+  check dock >= 1 raises DockUnknown at dock
 }
+
+error DockUnknown invalid en "There is no such dock." de "Diesen Stellplatz gibt es nicht."
+error DayInFuture invalid en "The day hasn't come yet." de "Der Tag liegt in der Zukunft."
 
 /// A bike's rides on one day: one stream per bike and day, found by its key on every device.
 aggregate BikeDay {
@@ -29,6 +35,7 @@ command CountRide on BikeDay key (input.bike, input.day) orStart {
   bike: BikeCode
   day: Date
   at: Location?
+  guard dayNotInFuture: input.day <= today raises DayInFuture at day
   emits RideCounted {
     rides <- rides + 1
     lastSeenAt <- input.at

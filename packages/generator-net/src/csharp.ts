@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { resolvePath, typeOf } from '@tarol/language';
+import { lambdaScope, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -125,7 +125,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             if ('error' in r) throw new Error(r.error);
             const t = r.target;
             const at = (name: string) => c.self ? `${c.self}.${pascal(name)}` : pascal(name);
-            switch (t.kind) {
+            const head = ((): string => { switch (t.kind) {
                 case 'input': return c.input(t.field);
                 case 'field': return at(t.field.name);
                 case 'param': return local(t.name);
@@ -141,8 +141,13 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';
                 case 'constant': return t.csharp;
-            }
-            break;
+                case 'collection': return at(t.collection);
+            } })();
+            // a lambda's parameter is written as is (b => b.Open), anything else as its C# name
+            return [head, ...r.members.map(pascal)].join('.');
+        }
+        case 'lambda': {
+            return `${local(e.param)} => ${expr(e.body, c)}`;
         }
         case 'stateIn': {
             const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
@@ -152,6 +157,16 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             return negate(e.operand, c, outer);
         }
         case 'call': {
+            if (['any', 'all', 'count', 'sum'].includes(e.fn)) {
+                const list = expr(e.args[0]!, c, 7);
+                const fn = e.args[1];
+                if (!fn) return `${list}.Count`;
+                const lt = typeOf(e.args[0]!, c.scope);
+                if ('error' in lt) throw new Error(lt.error);
+                const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };
+                const method = { any: 'Any', all: 'All', count: 'Count', sum: 'Sum' }[e.fn as 'any'];
+                return `${list}.${method}(${expr(fn, inner)})`;
+            }
             const args = e.args.map(a => expr(a, c));
             if (e.fn === 'min' || e.fn === 'max') {
                 const t = typeOf(e.args[0]!, c.scope);
@@ -187,7 +202,9 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
 function piiOf(e: ExprIR, scope: Scope): boolean {
     if (e.kind !== 'path') return false;
     const r = resolvePath(e, scope);
-    return !('error' in r) && (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event') && r.target.field.pii;
+    if ('error' in r) return false;
+    if (r.last) return r.last.pii;
+    return (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event') && r.target.field.pii;
 }
 
 /** The condition's opposite, written as a person would (a >= b rather than !(a < b)). */
