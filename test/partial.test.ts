@@ -30,7 +30,8 @@ view SettingsView of Settings { shows active, mode }
 
 async function generate(text = model) {
     const r = await loadTexts([{ path: 'care.tarol', text }]);
-    return { diagnostics: r.diagnostics.map(d => d.message), out: generateNet(r.model).get('Care') };
+    const errors = r.diagnostics.some(d => d.severity === 'error');
+    return { diagnostics: r.diagnostics.map(d => d.message), out: errors ? undefined : generateNet(r.model).get('Care') };
 }
 
 describe('a partial context', () => {
@@ -59,9 +60,9 @@ describe('a partial context', () => {
         expect((await generate(model.replace('apply mode <- event.value', 'apply mood <- event.value'))).diagnostics)
             .toEqual([expect.stringContaining('apply mood: no such state field')]);
         expect((await generate(model.replace('apply mode <- event.value', 'apply mode <- event.other'))).diagnostics)
-            .toEqual([expect.stringContaining('the event has no field other')]);
+            .toEqual([expect.stringContaining('ModeSet has no field other')]);
         expect((await generate(model.replace('apply mode <- event.value', 'apply active <- event.value'))).diagnostics)
-            .toEqual([expect.stringContaining('apply active: value is Mode, active is Bool')]);
+            .toEqual([expect.stringContaining('apply active is Bool, the value is Mode')]);
     });
 
     it('reports a skip that is no condition', async () => {

@@ -139,6 +139,50 @@ event ListConfirmationSet { mode: ConfirmationMode  bothGuardians: Bool  apply l
 
 This matters because a stored event's names are forever, while the state's names may move on.
 
+**Lists of records in the state** are changed by statements in the event, in order:
+
+```tarol
+event Returned {
+  returnedAt: DateTime
+  add history { at <- event.returnedAt  text <- "returned"  seen <- false }
+  -> Returned
+}
+event NotesSeen { at: DateTime  update history where n => not n.seen { seen <- true } }
+event SeenNotesCleared { at: DateTime  remove history where n => n.seen }
+```
+
+| Statement | C# |
+|---|---|
+| `add` | `History = [.. History, new RentalNote(…)]` |
+| `update … where` | `History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)]` |
+| `remove … where` | `History = [.. History.Where(n => !(n.Seen))]` |
+| `apply` | a field from any expression over the event (`event.x`) and the state before it |
+
+**Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
+
+- every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
+- every list's columns.
+
+It refuses a model that a stored stream or a read table can't take:
+
+| Change | At the same version | With the next version |
+|---|---|---|
+| an event gains an optional field | allowed (old payloads read null) | — |
+| an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before |
+| an event is removed | refused | refused |
+| a list's columns change | refused | allowed (the projection rebuilds) |
+
+```tarol
+event MarkedOverdue version 2 {
+  fee: Decimal
+  upcast from 1 { fee <- 0  rename when to at }
+  -> Overdue
+}
+```
+
+The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
+`[EventType("rental.marked_overdue", 2)]` on the event.
+
 The checks hold this rule together:
 
 - an event field must have the type of its state field;
@@ -419,6 +463,22 @@ The catalogue keys in `messages.ts`:
 Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# type, and `requests.<camelCase>`. A test checks that every name exists in the generated client.
 
 ## 11. Expressions
+
+**Over lists and entity sets:**
+
+| Call | Means | C# |
+|---|---|---|
+| `any(damages, d => d.kind == Brakes)` | some element holds | `Damages.Any(d => d.Kind == DamageKind.Brakes)` |
+| `all(lines, l => l.quantity > 0)` | every element holds | `.All(…)` |
+| `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
+| `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
+
+Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
+
+**Field errors.** `error DayInFuture invalid` is a field error. A guard raises it at an input
+(`guard g: input.day <= today raises DayInFuture at day`), which becomes `Invalid.Field("day", …)` (400). A record's
+`check dock >= 1 raises DockUnknown at dock` becomes the record's own `Validate`, which Tarol.Validations runs (Tarol-Net N-17).
+
 
 Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 

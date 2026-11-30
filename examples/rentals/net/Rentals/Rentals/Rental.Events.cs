@@ -13,14 +13,28 @@ public partial class Rental
         State = RentalState.Active;
     }
 
-    public sealed record MarkedOverdue : Event;
-    private void On(MarkedOverdue e) => State = RentalState.Overdue;
+    /// <summary>Version 2 carries the fee (version 1 had none: such rentals were charged nothing).</summary>
+    [EventType("rental.marked_overdue", 2)]
+    public sealed record MarkedOverdue(decimal Fee, DateTimeOffset At) : Event;
+    private void On(MarkedOverdue e)
+    {
+        OverdueFee = e.Fee;
+        History = [.. History, new RentalNote(e.At, "overdue", false)];
+        State = RentalState.Overdue;
+    }
 
     public sealed record Returned(DateTimeOffset ReturnedAt, Euro AmountDue) : Event;
     private void On(Returned e)
     {
         ReturnedAt = e.ReturnedAt;
         AmountDue = e.AmountDue;
+        History = [.. History, new RentalNote(e.ReturnedAt, "returned", false)];
         State = RentalState.Returned;
     }
+
+    public sealed record NotesSeen(DateTimeOffset At) : Event;
+    private void On(NotesSeen e) => History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)];
+
+    public sealed record SeenNotesCleared(DateTimeOffset At) : Event;
+    private void On(SeenNotesCleared e) => History = [.. History.Where(n => !(n.Seen))];
 }

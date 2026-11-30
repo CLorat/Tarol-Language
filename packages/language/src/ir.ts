@@ -56,8 +56,18 @@ export interface EventIR {
     to?: string;
     /** State fields the event sets under another name (apply field <- event.x). */
     applies: MappingIR[];
+    /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
+    statements: EventStatementIR[];
+    /** How a stored payload of an older version reads as this one. */
+    upcasts: { from: number, steps: ({ kind: 'set', field: string, value: LiteralIR } | { kind: 'rename', from: string, to: string })[] }[];
     docs: string[];
 }
+
+export type EventStatementIR =
+    | { kind: 'apply', field: string, value: ExprIR }
+    | { kind: 'add', collection: string, mappings: MappingIR[] }
+    | { kind: 'update', collection: string, param: string, where: ExprIR, mappings: MappingIR[] }
+    | { kind: 'remove', collection: string, param: string, where: ExprIR };
 
 export interface InvariantIR { name: string, condition: ExprIR, error: ErrorRef, docs: string[] }
 

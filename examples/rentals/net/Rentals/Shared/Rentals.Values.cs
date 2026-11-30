@@ -16,3 +16,6 @@ public sealed partial record Location(string Station, int Dock) : IValidatable
         if (value.Dock < 1) errors.AddAt("Dock", RentalsErrors.DockUnknown);
     }
 }
+
+/// <summary>A line of a rental's history.</summary>
+public sealed partial record RentalNote(DateTimeOffset At, string Text, bool Seen) : IValidatable;

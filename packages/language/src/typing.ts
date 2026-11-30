@@ -67,9 +67,10 @@ const b = (name: ir.Builtin | 'Null', optional = false): ir.TypeIR => ({ kind: '
  */
 export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR, members: string[], last?: ir.FieldIR } | { error: string } {
     // the longest prefix that names something, then members of its type
+    let first: { error: string } | undefined;
     for (let take = e.segments.length; take >= 0; take--) {
         const head = resolveHead({ kind: 'path', head: e.head, segments: e.segments.slice(0, take) }, s);
-        if ('error' in head) { if (take === 0) return head; continue; }
+        if ('error' in head) { first ??= head; if (take === 0) return first; continue; }
         let type = head.type;
         let last: ir.FieldIR | undefined;
         const members = e.segments.slice(take);

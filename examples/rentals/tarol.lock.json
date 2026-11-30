@@ -1,0 +1,235 @@
+{
+  "events": {
+    "Rentals/bike_day.ride_counted": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "rides",
+          "type": "Int",
+          "pii": false
+        },
+        {
+          "name": "lastSeenAt",
+          "type": "Location?",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/bike_day.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "day",
+          "type": "Date",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/invoice.issued": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "amount",
+          "type": "Euro",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/invoice.settled": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "paid",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental_settings.changed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "overdueAfter",
+          "type": "Duration",
+          "pii": false
+        },
+        {
+          "name": "damageWindow",
+          "type": "Duration",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental_settings.started": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/rental.damage.reported": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "kind",
+          "type": "DamageKind",
+          "pii": false
+        },
+        {
+          "name": "description",
+          "type": "Description?",
+          "pii": true
+        },
+        {
+          "name": "reportedAt",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.marked_overdue": {
+      "version": 2,
+      "fields": [
+        {
+          "name": "fee",
+          "type": "Decimal",
+          "pii": false
+        },
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.notes_seen": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.returned": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "returnedAt",
+          "type": "DateTime",
+          "pii": false
+        },
+        {
+          "name": "amountDue",
+          "type": "Euro",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.seen_notes_cleared": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "rider",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "startedAt",
+          "type": "DateTime",
+          "pii": false
+        },
+        {
+          "name": "note",
+          "type": "Text?",
+          "pii": true
+        }
+      ]
+    }
+  },
+  "lists": {
+    "Rentals/MyRentals": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "rider",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "startedAt",
+          "type": "DateTime",
+          "pii": false
+        },
+        {
+          "name": "returnedAt",
+          "type": "DateTime?",
+          "pii": false
+        },
+        {
+          "name": "amountDue",
+          "type": "Euro?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "RentalState",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/StationRentals": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "rider",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "startedAt",
+          "type": "DateTime",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "RentalState",
+          "pii": false
+        }
+      ]
+    }
+  }
+}

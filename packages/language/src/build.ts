@@ -112,7 +112,18 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
     return {
         name: e.name, entity, role: e.role as ir.EventIR['role'], version: e.version === undefined ? 1 : Number(e.version),
         fields: e.fields.map(f => field(f, d)), to: e.to, docs: docs(e.docs),
-        applies: e.applies.map(a => ({ field: a.field, value: expression(a.value) }))
+        applies: e.statements.filter(ast.isApply).map(a => ({ field: a.field, value: expression(a.value) })),
+        statements: e.statements.map((x): ir.EventStatementIR => {
+            if (ast.isApply(x)) return { kind: 'apply', field: x.field, value: expression(x.value) };
+            if (ast.isAddItem(x)) return { kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+            if (ast.isUpdateItems(x)) return { kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+            const r = x as ast.RemoveItems;
+            return { kind: 'remove', collection: r.collection, param: r.where.param, where: expression(r.where.body) };
+        }),
+        upcasts: e.upcasts.map(u => ({
+            from: Number(u.version),
+            steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) } : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
+        }))
     };
 }
 
@@ -358,14 +369,48 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (s && !sameType(s.type, f.type)) d.error(at, `${a.name}.${e.name}.${f.name} is ${typeText(f.type)} but the state field is ${typeText(s.type)}`);
                 if (s && s.pii !== f.pii) d.error(at, `${a.name}.${e.name}.${f.name}: mark it pii as the state field ${s.name} is (or neither)`);
             }
-            for (const ap of e.applies) {
-                const target = (e.entity ? a.entities.find(x => x.name === e.entity)!.fields : a.fields).find(x => x.name === ap.field);
-                if (!target) { d.error(at, `${a.name}.${e.name}: apply ${ap.field}: no such state field`); continue; }
-                if (ap.value.kind !== 'path' || ap.value.head !== 'event' || ap.value.segments.length !== 1) { d.error(at, `${a.name}.${e.name}: apply ${ap.field} takes an event field (event.x)`); continue; }
-                const source = e.fields.find(x => x.name === (ap.value as { segments: string[] }).segments[0]);
-                if (!source) d.error(at, `${a.name}.${e.name}: apply ${ap.field}: the event has no field ${(ap.value as { segments: string[] }).segments[0]}`);
-                else if (!sameType(source.type, target.type)) d.error(at, `${a.name}.${e.name}: apply ${ap.field}: ${source.name} is ${typeText(source.type)}, ${ap.field} is ${typeText(target.type)}`);
+            const targetFields = e.entity ? a.entities.find(x => x.name === e.entity)!.fields : a.fields;
+            const evScope: Scope = { context: c, aggregate: a, entity: e.entity ? a.entities.find(x => x.name === e.entity) : undefined, inputs: [], creating: false, event: e };
+            const valueOk = (where: string, value: ir.ExprIR, target: ir.FieldIR, scope: Scope) => {
+                const t = typeOf(value, scope);
+                if ('error' in t) d.error(at, `${a.name}.${e.name}: ${where}: ${t.error}`);
+                else if (!assignable(t.type, target.type)) d.error(at, `${a.name}.${e.name}: ${where} is ${typeText(target.type)}, the value is ${typeText(t.type)}`);
+            };
+            for (const st of e.statements) {
+                if (st.kind === 'apply') {
+                    const target = targetFields.find(x => x.name === st.field);
+                    if (!target) { d.error(at, `${a.name}.${e.name}: apply ${st.field}: no such state field`); continue; }
+                    valueOk(`apply ${st.field}`, st.value, target, evScope);
+                    continue;
+                }
+                const list = targetFields.find(x => x.name === st.collection);
+                const element = list?.type.kind === 'list' ? list.type.element : undefined;
+                const record = element?.kind === 'record' ? c.records.find(r => r.name === element.name) : undefined;
+                if (!record || !element) { d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection}: no list of records in the state`); continue; }
+                const inner: Scope = st.kind === 'add' ? evScope : { ...evScope, params: [{ name: st.param, type: element }] };
+                if (st.kind !== 'add') {
+                    const w = typeOf(st.where, inner);
+                    if ('error' in w) d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection} where: ${w.error}`);
+                    else if (w.type.kind !== 'builtin' || w.type.name !== 'Bool') d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection} where needs a condition`);
+                }
+                if (st.kind === 'remove') continue;
+                for (const m of st.mappings) {
+                    const f = record.fields.find(x => x.name === m.field);
+                    if (!f) { d.error(at, `${a.name}.${e.name}: ${record.name} has no field ${m.field}`); continue; }
+                    valueOk(`${st.collection}.${m.field}`, m.value, f, inner);
+                }
+                if (st.kind === 'add') for (const f of record.fields) {
+                    if (!f.type.optional && !st.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${st.collection} gives ${f.name} no value`);
+                }
             }
+            for (const u of e.upcasts) {
+                if (u.from !== e.version - 1) d.error(at, `${a.name}.${e.name}: version ${e.version} upcasts from ${e.version - 1}, not ${u.from}`);
+                for (const st of u.steps) {
+                    const name = st.kind === 'set' ? st.field : st.to;
+                    if (!e.fields.some(f => f.name === name)) d.error(at, `${a.name}.${e.name}: upcast ${name}: no field of the event`);
+                }
+            }
+            if (e.version > 1 && !e.upcasts.some(u => u.from === e.version - 1)) d.error(at, `${a.name}.${e.name} is version ${e.version}: say how version ${e.version - 1} reads (upcast from ${e.version - 1} { … })`);
             if (e.to && !a.states.some(s => s.name === e.to)) d.error(at, `${a.name}.${e.name} moves to ${e.to}, which is no state of ${a.name}`);
             if (e.to && e.entity) d.error(at, `${a.name}.${e.entity}.${e.name}: only the aggregate's own events move its state`);
         }

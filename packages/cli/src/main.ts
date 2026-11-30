@@ -4,9 +4,9 @@
 //   tarol generate <project> [--check] [--force]
 // <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "projects": { "<Context>": "<folder>" } }
 // (paths relative to it).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadFolder, type Diagnostic } from '@tarol/language';
+import { compareLock, loadFolder, lockOf, type Diagnostic, type Lock } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
@@ -28,8 +28,18 @@ async function main(args: string[]): Promise<number> {
     loaded.diagnostics.forEach(print);
     const errors = loaded.diagnostics.filter(d => d.severity === 'error').length;
     if (errors > 0) { console.error(`${errors} error(s)`); return 1; }
+    // L-8: what is stored is forever; the model is checked against tarol.lock.json before anything is written
+    const lockPath = join(project, 'tarol.lock.json');
+    const lock = lockOf(loaded.model);
+    const locked: Lock | undefined = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, 'utf8')) : undefined;
+    const breaking = locked ? compareLock(locked, lock) : [];
+    for (const b of breaking) console.error(`tarol.lock.json: ${b}`);
+    if (breaking.length > 0) { console.error(`${breaking.length} change(s) to stored shapes`); return 1; }
     if (command === 'check') { console.log(`${loaded.files.length} files, ${loaded.model.contexts.length} context(s), no errors`); return 0; }
     const check = rest.includes('--check'), force = rest.includes('--force');
+    const lockText = JSON.stringify(lock, null, 2) + '\n';
+    if (check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) { console.error('tarol.lock.json: stale (run tarol generate)'); return 1; }
+    if (!check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) writeFileSync(lockPath, lockText);
     let problems = 0;
     if (config.net !== undefined) {
         for (const [context, out] of generateNet(loaded.model)) {

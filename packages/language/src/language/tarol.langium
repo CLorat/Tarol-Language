@@ -131,11 +131,35 @@ BuiltinTypeOrUser returns string:
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
 EventDecl:
     docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? '{' (fields+=Field)*
-    (applies+=Apply)* ('->' to=ID)? '}';
+    (statements+=EventStatement)* (upcasts+=UpcastDecl)* ('->' to=ID)? '}';
 
-// apply listConfirmation <- event.mode: a state field the event sets under another name
+// What an event changes beyond its same-name fields, in order:
+//   apply listConfirmation <- event.mode                         a field from any expression over the event and the state
+//   add blocks { id <- event.block  in <- event.at }             a record appended to a list
+//   update blocks where b => b.id == event.block { out <- event.at }   the matching records changed
+//   remove blocks where b => b.cancelled                         the matching records removed
+EventStatement:
+    Apply | AddItem | UpdateItems | RemoveItems;
+
 Apply:
     'apply' field=Name '<-' value=Expression;
+
+AddItem:
+    'add' collection=Name '{' (mappings+=Mapping)* '}';
+
+UpdateItems:
+    'update' collection=Name 'where' where=Lambda '{' (mappings+=Mapping)* '}';
+
+RemoveItems:
+    'remove' collection=Name 'where' where=Lambda;
+
+// upcast from 1 { reason <- "unknown"  rename name to title }: how a stored payload of the previous version reads as this one
+UpcastDecl:
+    'upcast' 'from' version=INT '{' (steps+=UpcastStep)* '}';
+
+UpcastStep:
+    {infer UpcastSet} field=Name '<-' value=Literal
+    | {infer UpcastRename} 'rename' from=Name 'to' to=Name;
 
 // invariant name: condition raises Error
 InvariantDecl:
@@ -390,7 +414,7 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test';
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test';
 
 QualifiedName returns string:
     ID ('.' ID)*;

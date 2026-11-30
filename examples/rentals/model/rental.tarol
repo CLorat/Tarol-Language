@@ -11,6 +11,9 @@ aggregate Rental {
   amountDue: Euro?
   /// What the rider noted at the start, sealed with the rental as subject.
   note: Text? pii
+  /// What happened to the rental, for the station staff.
+  history: List<RentalNote>
+  overdueFee: Decimal
 
   states Active initial en "Active" de "Aktiv", Overdue en "Overdue" de "Überfällig", Returned en "Returned" de "Zurückgegeben"
 
@@ -33,13 +36,28 @@ aggregate Rental {
     note: Text? pii
     -> Active
   }
-  event MarkedOverdue {
+  /// Version 2 carries the fee (version 1 had none: such rentals were charged nothing).
+  event MarkedOverdue version 2 {
+    fee: Decimal
+    at: DateTime
+    apply overdueFee <- event.fee
+    add history { at <- event.at  text <- "overdue"  seen <- false }
+    upcast from 1 { fee <- 0  at <- 2026-01-01T00:00 }
     -> Overdue
   }
   event Returned {
     returnedAt: DateTime
     amountDue: Euro
+    add history { at <- event.returnedAt  text <- "returned"  seen <- false }
     -> Returned
+  }
+  event NotesSeen {
+    at: DateTime
+    update history where n => not n.seen { seen <- true }
+  }
+  event SeenNotesCleared {
+    at: DateTime
+    remove history where n => n.seen
   }
 
   /// Damages reported with a description.
@@ -102,6 +120,8 @@ command MarkRentalOverdue on Rental internal {
   transitions Active -> Overdue
   guard dayPassed: now >= startedAt + 1 d raises NotYetOverdue
   emits MarkedOverdue {
+    fee <- 50
+    at <- now
   }
 }
 
@@ -122,4 +142,22 @@ list MyRentals of Rental {
 list StationRentals of Rental {
   columns rider, bike, startedAt sort default, state
   filter state, bike
+}
+
+/// A line of a rental's history.
+record RentalNote {
+  at: DateTime
+  text: String
+  seen: Bool
+}
+
+/// The staff have read the rental's notes.
+command SeeRentalNotes on Rental {
+  skip when not any(history, n => not n.seen)
+  emits NotesSeen { at <- now }
+}
+
+/// The notes the staff have read are cleared.
+command ClearSeenRentalNotes on Rental {
+  emits SeenNotesCleared { at <- now }
 }

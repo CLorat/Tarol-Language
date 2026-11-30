@@ -7,6 +7,9 @@ export const access = {
   changeRentalSettings: {
     staff: "always"
   },
+  clearSeenRentalNotes: {
+    staff: "always"
+  },
   countRide: {
     staff: "always"
   },
@@ -27,6 +30,9 @@ export const access = {
   },
   returnBike: {
     rider: "when",
+    staff: "always"
+  },
+  seeRentalNotes: {
     staff: "always"
   },
   settleInvoice: {

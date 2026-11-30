@@ -82,3 +82,22 @@ test SameDamageTwice {
   then ok
   then emits nothing
 }
+
+/// Returning writes a note; seeing the notes marks them; clearing removes the seen ones.
+test NotesOfARental {
+  given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00
+  given ReturnBike by rita at 2026-11-02T11:00
+  when SeeRentalNotes by staff at 2026-11-02T11:05
+  then emits NotesSeen
+  when SeeRentalNotes by staff at 2026-11-02T11:06
+  then emits nothing
+  when ClearSeenRentalNotes by staff at 2026-11-02T11:07
+  then emits SeenNotesCleared
+}
+
+/// An overdue rental is charged the late fee.
+test OverdueCarriesTheFee {
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00
+  when MarkRentalOverdue by system at 2026-11-03T10:00
+  then emits MarkedOverdue { fee <- 50 }
+}

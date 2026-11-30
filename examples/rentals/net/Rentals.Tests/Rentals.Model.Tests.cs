@@ -184,4 +184,42 @@ public sealed class RentalsModelTests
         Assert.True(outcome3.Result.IsSuccess, $"{outcome3.Result}");
         Assert.Empty(outcome3.Events);
     }
+
+    /// <summary>Returning writes a note; seeing the notes marks them; clearing removes the seen ones.</summary>
+    [Fact]
+    public async Task NotesOfARental()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(rental), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 11, 5, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new SeeRentalNotes(rental), Actor.User("staff"));
+        var notesSeen3 = Assert.Single(outcome3.Events.OfType<Rental.NotesSeen>());
+        test.At(new DateTimeOffset(2026, 11, 2, 11, 6, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new SeeRentalNotes(rental), Actor.User("staff"));
+        Assert.Empty(outcome4.Events);
+        test.At(new DateTimeOffset(2026, 11, 2, 11, 7, 0, TimeSpan.Zero));
+        var outcome5 = await test.When(new ClearSeenRentalNotes(rental), Actor.User("staff"));
+        var seenNotesCleared5 = Assert.Single(outcome5.Events.OfType<Rental.SeenNotesCleared>());
+    }
+
+    /// <summary>An overdue rental is charged the late fee.</summary>
+    [Fact]
+    public async Task OverdueCarriesTheFee()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new MarkRentalOverdue(rental), Actor.User("system"));
+        var markedOverdue2 = Assert.Single(outcome2.Events.OfType<Rental.MarkedOverdue>());
+        Assert.Equal(50.0m, markedOverdue2.Fee);
+    }
 }

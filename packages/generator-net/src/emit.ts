@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
     RuleIR, Scope, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, resolvePath, typeOf } from '@tarol/language';
+import { assignable, eventAlias, resolvePath, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, negate, pascal, plural, xml, type ExprContext
@@ -229,6 +229,7 @@ export class NetGenerator {
         this.root(a, dir);
         this.events(a, dir);
         for (const e of a.entities) this.entity(a, e, dir);
+        this.upcasters(a, dir);
         const errors = this.c.errors.filter(e => e.aggregate === a.name);
         if (errors.length > 0) this.add(`${dir}/${a.name}.Errors.cs`, this.file(w => this.errorClass(w, a.name, errors)));
         for (const ev of [...a.events, ...a.entities.flatMap(e => e.events)]) {
@@ -304,6 +305,36 @@ export class NetGenerator {
                 w.line(`[Invariant] private Result ${pascal(inv.name)}() => ${expr(inv.condition, ctx, 1)} ? Result.Success() : ${this.raise(inv.error)};`);
             }
             w.close();
+        }));
+    }
+
+    /** Upcasters of an aggregate's versioned events: how a stored payload of an older version reads as the new one. */
+    private upcasters(a: AggregateIR, dir: string) {
+        const events = [...a.events, ...a.entities.flatMap(x => x.events)].filter(e => e.upcasts.length > 0);
+        if (events.length === 0) return;
+        const json = (l: import('@tarol/language').LiteralIR) => l.kind === 'null' ? 'null'
+            : `JsonValue.Create(${l.kind === 'datetime' ? JSON.stringify(l.value + ':00+00:00') : l.kind === 'date' ? JSON.stringify(l.value)
+                : l.kind === 'duration' ? JSON.stringify(isoDuration(l.ms)) : literal(l)})`;
+        this.add(`${dir}/${a.name}.Upcasters.cs`, this.file(w => {
+            events.forEach((ev, i) => {
+                for (const u of ev.upcasts) {
+                    if (i > 0 || u !== ev.upcasts[0]) w.line();
+                    const alias = eventAlias(a.name, ev);
+                    w.line(`/// <summary>${xml(`${ev.entity ? ev.entity + '.' : ''}${ev.name}`)} as version ${u.from} stored it, read as version ${u.from + 1}.</summary>`);
+                    w.line(`[Upcasts<${a.name}>]`);
+                    w.open(`public sealed class ${a.name}${ev.entity ?? ''}${ev.name}V${u.from}ToV${u.from + 1} : IEventUpcaster`);
+                    w.line(`public EventType From => new("${alias}", ${u.from});`);
+                    w.line(`public EventType Into => new("${alias}", ${u.from + 1});`);
+                    w.line();
+                    w.open('public void Upcast(System.Text.Json.Nodes.JsonObject payload)');
+                    for (const st of u.steps) {
+                        if (st.kind === 'set') w.line(`payload["${camel(st.field)}"] = ${json(st.value).replace('JsonValue.', 'System.Text.Json.Nodes.JsonValue.')};`);
+                        else { w.line(`payload["${camel(st.to)}"] = payload["${camel(st.from)}"]?.DeepClone();`); w.line(`payload.Remove("${camel(st.from)}");`); }
+                    }
+                    w.close();
+                    w.close();
+                }
+            });
         }));
     }
 
@@ -497,16 +528,41 @@ export class NetGenerator {
         return f ? !f.pii : false;
     }
 
-    private eventRecord(w: Writer, ev: EventIR, base: string) {
+    private eventRecord(w: Writer, ev: EventIR, base: string, a?: AggregateIR) {
         w.docs(ev.docs);
-        if (ev.version > 1) w.line(`[EventType("${kebab(ev.name).replace(/-/g, '_')}", ${ev.version})]`);
+        if (ev.version > 1) w.line(`[EventType("${eventAlias(a?.name ?? '', ev)}", ${ev.version})]`);
         const fields = ev.fields.map(f => `${f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
         w.line(`public sealed record ${ev.name}${fields.length > 0 ? `(${fields.join(', ')})` : ''} : ${base};`);
     }
 
     private onHandler(w: Writer, a: AggregateIR, ev: EventIR, targetFields: FieldIR[]) {
         const assigns = ev.fields.filter(f => targetFields.some(t => t.name === f.name)).map(f => `${pascal(f.name)} = e.${pascal(f.name)};`);
-        for (const ap of ev.applies) assigns.push(`${pascal(ap.field)} = e.${pascal((ap.value as { segments: string[] }).segments[0]!)};`);
+        const entity = ev.entity ? a.entities.find(x => x.name === ev.entity) : undefined;
+        const scope: Scope = { context: this.c, aggregate: a, entity, inputs: [], creating: false, event: ev };
+        const ctx = this.ctx(scope, { event: 'e' });
+        for (const st of ev.statements) {
+            const field = targetFields.find(f => f.name === (st.kind === 'apply' ? st.field : st.collection));
+            if (st.kind === 'apply') { assigns.push(`${pascal(st.field)} = ${expr(st.value, ctx)};`); continue; }
+            const list = pascal(st.collection);
+            const element = field?.type.kind === 'list' ? field.type.element : undefined;
+            const record = element?.kind === 'record' ? this.c.records.find(r => r.name === element.name) : undefined;
+            if (!record) throw new Error(`${a.name}.${ev.name}: ${st.collection} is no list of records`);
+            if (st.kind === 'add') {
+                const args = record.fields.map(f => {
+                    const m = st.mappings.find(x => x.field === f.name);
+                    if (!m) return f.type.optional && !f.pii ? 'Option.None' : 'null';
+                    return this.convert(m, f, ctx, [], undefined);
+                });
+                assigns.push(`${list} = [.. ${list}, new ${record.name}(${args.join(', ')})];`);
+                continue;
+            }
+            const inner = { ...ctx, scope: { ...scope, params: [{ name: st.param, type: element! }] } };
+            const where = expr(st.where, inner);
+            const p = local(st.param);
+            if (st.kind === 'remove') { assigns.push(`${list} = [.. ${list}.Where(${p} => !(${where}))];`); continue; }
+            const sets = st.mappings.map(m => `${pascal(m.field)} = ${this.convert(m, record.fields.find(f => f.name === m.field)!, inner, [], undefined)}`);
+            assigns.push(`${list} = [.. ${list}.Select(${p} => ${where} ? ${p} with { ${sets.join(', ')} } : ${p})];`);
+        }
         if (ev.to) assigns.push(`State = ${a.name}State.${ev.to};`);
         if (assigns.length === 0 && (ev.role === 'creates' || ev.role === 'deletes')) return;
         if (assigns.length === 1) w.line(`private void On(${ev.name} e) => ${assigns[0]}`);
@@ -523,10 +579,10 @@ export class NetGenerator {
         this.add(`${dir}/${a.name}.Events.cs`, this.file(w => {
             w.open(`public partial class ${a.name}`);
             const events = startable && !a.events.some(e => e.name === 'Started')
-                ? [{ name: 'Started', version: 1, fields: [], applies: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
+                ? [{ name: 'Started', version: 1, fields: [], applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
             events.forEach((ev, i) => {
                 if (i > 0) w.line();
-                this.eventRecord(w, ev, 'Event');
+                this.eventRecord(w, ev, 'Event', a);
                 this.onHandler(w, a, ev, a.fields);
             });
             w.close();
@@ -541,7 +597,7 @@ export class NetGenerator {
             for (const f of e.fields) { w.docs(f.docs); w.line(this.stateProperty(f)); }
             for (const ev of e.events) {
                 w.line();
-                this.eventRecord(w, ev, ev.role === 'creates' ? 'Created' : ev.role === 'deletes' ? 'Deleted' : 'Event');
+                this.eventRecord(w, ev, ev.role === 'creates' ? 'Created' : ev.role === 'deletes' ? 'Deleted' : 'Event', a);
                 this.onHandler(w, a, ev, e.fields);
             }
             for (const x of e.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false })); }
@@ -880,6 +936,13 @@ export class NetGenerator {
         }
         return [...out].sort();
     }
+}
+
+/** A duration as System.Text.Json writes a TimeSpan: [d.]hh:mm:ss[.fffffff]. */
+function isoDuration(ms: number): string {
+    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+    const d = Math.floor(ms / 86_400_000), h = Math.floor(ms / 3_600_000) % 24, m = Math.floor(ms / 60_000) % 60, sec = Math.floor(ms / 1000) % 60, f = ms % 1000;
+    return `${d > 0 ? d + '.' : ''}${pad(h)}:${pad(m)}:${pad(sec)}${f > 0 ? '.' + pad(f * 10_000, 7) : ''}`;
 }
 
 export function generateNet(model: ModelIR): Map<string, NetOutput> {

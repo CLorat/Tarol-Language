@@ -12,6 +12,9 @@ public partial class Rental : AggregateRoot<Rental>
     public Option<Euro> AmountDue { get; private set; }
     /// <summary>What the rider noted at the start, sealed with the rental as subject.</summary>
     [PersonalData] public string? Note { get; private set; }
+    /// <summary>What happened to the rental, for the station staff.</summary>
+    public IReadOnlyList<RentalNote> History { get; private set; } = [];
+    public decimal OverdueFee { get; private set; }
     public RentalState State { get; private set; }
     public EntitySet<Damage> Damages { get; } = [];
 
@@ -49,7 +52,20 @@ public partial class Rental : AggregateRoot<Rental>
     {
         if (State.RequireTransitionTo(RentalState.Overdue).TryGetValue(out Violation? notAllowed)) return notAllowed;
         if (now < StartedAt + TimeSpan.FromDays(1)) return Error.Conflict(RentalErrors.NotYetOverdue);
-        return Raise(new MarkedOverdue());
+        return Raise(new MarkedOverdue(50, now));
+    }
+
+    /// <summary>The staff have read the rental's notes.</summary>
+    public Result SeeRentalNotes(DateTimeOffset now)
+    {
+        if (!History.Any(n => !n.Seen)) return Result.Success();
+        return Raise(new NotesSeen(now));
+    }
+
+    /// <summary>The notes the staff have read are cleared.</summary>
+    public Result ClearSeenRentalNotes(DateTimeOffset now)
+    {
+        return Raise(new SeenNotesCleared(now));
     }
 
     /// <summary>Damages reported with a description.</summary>

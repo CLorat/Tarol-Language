@@ -1,0 +1,64 @@
+// Event and projection versions: what tarol.lock.json lets a model change.
+import { describe, expect, it } from 'vitest';
+import { compareLock, loadTexts, lockOf } from '@tarol/language';
+
+const model = (event: string, list = 'columns total', emit = 'total <- input.total') => `context Shop
+aggregate Order {
+  total: Int
+  note: Text?
+  ${event}
+}
+command Place creates Order { total: Int  emits Placed { ${emit} } }
+list Orders of Order { ${list} }
+role Clerk { can execute Place  can read Order }
+`;
+
+async function lock(text: string) {
+    const r = await loadTexts([{ path: 'shop.tarol', text }]);
+    expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+    return lockOf(r.model);
+}
+
+const v1 = 'event Placed { total: Int }';
+
+describe('tarol.lock.json', () => {
+    it('records the stored alias, version and fields', async () => {
+        expect((await lock(model(v1))).events).toEqual({ 'Shop/order.placed': { version: 1, fields: [{ name: 'total', type: 'Int', pii: false }] } });
+    });
+
+    it('lets an event gain an optional field', async () => {
+        expect(compareLock(await lock(model(v1)), await lock(model('event Placed { total: Int  note: Text? }')))).toEqual([]);
+    });
+
+    it('refuses a removed, retyped or required new field at the same version', async () => {
+        const old = await lock(model(v1));
+        expect(compareLock(old, await lock(model('event Placed { sum: Int }', 'columns total', 'sum <- input.total'))))
+            .toEqual([expect.stringContaining('Shop/order.placed changed (total removed, sum added as required) at version 1')]);
+        expect(compareLock(old, await lock(model('event Placed { total: Int  code: String }', 'columns total', 'total <- input.total  code <- "x"'))))
+            .toEqual([expect.stringContaining('code added as required')]);
+    });
+
+    it('takes the next version with its upcast', async () => {
+        const next = 'event Placed version 2 { total: Int  code: String  upcast from 1 { code <- "none" } }';
+        expect(compareLock(await lock(model(v1)), await lock(model(next, 'columns total', 'total <- input.total  code <- "x"')))).toEqual([]);
+    });
+
+    it('refuses a skipped version and a removed event', async () => {
+        const old = await lock(model(v1));
+        expect(compareLock(old, await lock(model('event Placed version 3 { total: Int  upcast from 2 { } }'))))
+            .toEqual([expect.stringContaining('the next is 2, not 3')]);
+        const gone = { ...old, events: { ...old.events, 'Shop/order.cancelled': { version: 1, fields: [] } } };
+        expect(compareLock(gone, old)).toEqual([expect.stringContaining('Shop/order.cancelled is stored and gone from the model')]);
+    });
+
+    it('asks a list for a new version when its columns change', async () => {
+        const old = await lock(model(v1));
+        expect(compareLock(old, await lock(model(v1, 'columns total, note')))).toEqual([expect.stringContaining("Shop/Orders's columns changed at version 1")]);
+        expect(compareLock(old, await lock(model(v1).replace('list Orders of Order', 'list Orders of Order version 2').replace('columns total', 'columns total, note')))).toEqual([]);
+    });
+
+    it('an upcast must come from the version before', async () => {
+        const r = await loadTexts([{ path: 'shop.tarol', text: model('event Placed version 2 { total: Int }') }]);
+        expect(r.diagnostics.map(d => d.message)).toEqual([expect.stringContaining('say how version 1 reads (upcast from 1')]);
+    });
+});

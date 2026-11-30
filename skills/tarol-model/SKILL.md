@@ -38,7 +38,13 @@ description: >-
 
    A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]`. It reads data in its load with
    `loads x: T by "Fn"`, and adds interfaces with `implements I`.
-10. **Test the model.** Write `test` blocks. Their lines are:
+10. **Lists in the state** change in events:
+    - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
+    - read them with `any`, `all`, `count`, `sum`.
+
+    A stored event's fields change only with `version n` and `upcast from n-1 { field <- value  rename a to b }`.
+    `tarol.lock.json` refuses anything else.
+11. **Test the model.** Write `test` blocks. Their lines are:
    - `given C { … } by user at 2026-01-01T10:00 -> binding`
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`

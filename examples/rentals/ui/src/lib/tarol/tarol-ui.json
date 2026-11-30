@@ -115,6 +115,9 @@
     "changeRentalSettings": {
       "staff": "always"
     },
+    "clearSeenRentalNotes": {
+      "staff": "always"
+    },
     "countRide": {
       "staff": "always"
     },
@@ -135,6 +138,9 @@
     },
     "returnBike": {
       "rider": "when",
+      "staff": "always"
+    },
+    "seeRentalNotes": {
       "staff": "always"
     },
     "settleInvoice": {
