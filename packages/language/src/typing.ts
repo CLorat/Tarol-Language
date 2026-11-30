@@ -200,6 +200,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         }
         case 'lambda':
             return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
+        case 'if': {
+            const c = typeOf(e.condition, s);
+            if ('error' in c) return c;
+            if (c.type.kind !== 'builtin' || c.type.name !== 'Bool' || c.type.optional) return { error: `if needs a condition, not ${typeText(c.type)}` };
+            const t = typeOf(e.then, s), f = typeOf(e.else, s);
+            if ('error' in t) return t;
+            if ('error' in f) return f;
+            if (typeText({ ...t.type, optional: false }) !== typeText({ ...f.type, optional: false })) return { error: `if: then is ${typeText(t.type)}, else is ${typeText(f.type)}` };
+            return { type: { ...t.type, optional: t.type.optional || f.type.optional } };
+        }
         case 'binary': {
             const l = typeOf(e.left, s), r = typeOf(e.right, s);
             if ('error' in l) return l;
@@ -250,6 +260,7 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if ('error' in lt) return lt;
     if (lt.type.kind !== 'list') return { error: `${e.fn} takes a list, not ${typeText(lt.type)}` };
     if (e.fn === 'count' && !fn) return { type: b('Int') };
+    if (e.fn === 'any' && !fn) return { type: b('Bool') };             // any(list): it has an element
     if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: `${e.fn}(list, x => …) takes a list and a condition` };
     const body = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
     if ('error' in body) return body;

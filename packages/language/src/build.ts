@@ -52,6 +52,7 @@ export function expression(e: ast.Expression): ir.ExprIR {
     }
     if (ast.isLiteralExpression(e)) return { kind: 'literal', literal: literal(e.literal) };
     if (ast.isLambda(e)) return { kind: 'lambda', param: e.param, body: expression(e.body) };
+    if (ast.isIfExpression(e)) return { kind: 'if', condition: expression(e.condition), then: expression(e.then), else: expression(e.else) };
     throw new Error(`unknown expression ${(e as AstNode).$type}`);
 }
 
@@ -89,7 +90,7 @@ function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
     const t = type(f.type, d);
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
-        name: f.name, type: t, pii: f.pii, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
+        name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
         initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined
     };
 }
@@ -116,7 +117,10 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
         statements: e.statements.map((x): ir.EventStatementIR => {
             if (ast.isApply(x)) return { kind: 'apply', field: x.field, value: expression(x.value) };
             if (ast.isAddItem(x)) return { kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
-            if (ast.isUpdateItems(x)) return { kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+            if (ast.isUpdateItems(x)) return {
+                kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
+                adds: x.adds.map(a => ({ collection: a.collection, mappings: a.mappings.map(m => ({ field: m.field, value: expression(m.value) })) }))
+            };
             const r = x as ast.RemoveItems;
             return { kind: 'remove', collection: r.collection, param: r.where.param, where: expression(r.where.body) };
         }),
@@ -150,6 +154,7 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
         name: a.name, perTenant: a.perTenant, retentionDays,
         key: a.members.filter(ast.isKeyDecl).flatMap(k => k.fields),
         extern: a.extern,
+        partial: a.partial,
         keyParams: a.members.filter(ast.isKeyDecl).flatMap(k => k.params).map(p => ({ name: p.name, type: type(p.type, d) })),
         behaviours: a.members.filter(ast.isBehaviourDecl).map(b => ({ name: b.name, params: b.params.map(p => ({ name: p.name, type: type(p.type, d) })) })),
         fields: a.members.filter(ast.isField).map(f => field(f, d)),
@@ -167,6 +172,30 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
         derived: a.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
         docs: docs(a.docs)
     };
+}
+
+/** The declarations of a partial aggregate (one may come from tarol import -p) are one aggregate, like C#'s partial classes. */
+function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.AggregateIR[] {
+    const out: ir.AggregateIR[] = [];
+    for (const decl of decls) {
+        const a = aggregate(decl, d);
+        const first = out.find(x => x.name === a.name);
+        if (!first) { out.push(a); continue; }
+        if (!first.partial || !a.partial) { out.push(a); continue; }       // the duplicate check reports it
+        first.perTenant ||= a.perTenant;
+        first.retentionDays ??= a.retentionDays;
+        first.key.push(...a.key);
+        first.keyParams.push(...a.keyParams);
+        first.behaviours.push(...a.behaviours);
+        first.fields.push(...a.fields);
+        first.states.push(...a.states);
+        first.entities.push(...a.entities);
+        first.events.push(...a.events);
+        first.invariants.push(...a.invariants);
+        first.derived.push(...a.derived);
+        first.docs = first.docs.length > 0 ? first.docs : a.docs;
+    }
+    return out;
 }
 
 function error(e: ast.ErrorDecl): ir.ErrorIR {
@@ -282,7 +311,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             constants: of(ast.isConstantDecl).map(k => ({ name: k.name, type: type(k.type, d), csharp: unquote(k.csharp), docs: docs(k.docs) })),
             uses: body.filter(ast.isUsesStmt).map(u => unquote(u.value)),
             enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs), extern: e.extern })),
-            aggregates: aggregates.map(a => aggregate(a, d)),
+            aggregates: mergePartials(aggregates, d),
             errors: [...of(ast.isErrorDecl), ...aggregates.flatMap(a => a.members.filter(ast.isErrorDecl))].map(error),
             commands: of(ast.isCommandDecl).map(c => command(c, d)),
             views: of(ast.isViewDecl).map(v => {
@@ -400,7 +429,22 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                     valueOk(`${st.collection}.${m.field}`, m.value, f, inner);
                 }
                 if (st.kind === 'add') for (const f of record.fields) {
-                    if (!f.type.optional && !st.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${st.collection} gives ${f.name} no value`);
+                    if (!f.type.optional && f.type.kind !== 'list' && !st.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${st.collection} gives ${f.name} no value`);
+                }
+                if (st.kind === 'update') for (const x of st.adds) {
+                    const sub = record.fields.find(f => f.name === x.collection);
+                    const subElement = sub?.type.kind === 'list' ? sub.type.element : undefined;
+                    const subRecord = subElement?.kind === 'record' ? c.records.find(r => r.name === subElement.name) : undefined;
+                    if (!subRecord) { d.error(at, `${a.name}.${e.name}: add ${x.collection}: ${record.name} has no list of records ${x.collection}`); continue; }
+                    if (st.mappings.some(m => m.field === x.collection)) d.error(at, `${a.name}.${e.name}: ${st.collection}.${x.collection} is set and added to`);
+                    for (const m of x.mappings) {
+                        const f = subRecord.fields.find(y => y.name === m.field);
+                        if (!f) { d.error(at, `${a.name}.${e.name}: ${subRecord.name} has no field ${m.field}`); continue; }
+                        valueOk(`${st.collection}.${x.collection}.${m.field}`, m.value, f, inner);
+                    }
+                    for (const f of subRecord.fields) {
+                        if (!f.type.optional && f.type.kind !== 'list' && !x.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${x.collection} gives ${f.name} no value`);
+                    }
                 }
             }
             for (const u of e.upcasts) {
@@ -418,6 +462,20 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (!ent.events.some(e => e.role === 'creates')) d.error(at, `entity ${ent.name} needs an event that creates it (event Added creates { … })`);
         }
         for (const k of a.key) if (!a.fields.some(f => f.name === k)) d.error(at, `key ${k} is no field of ${a.name}`);
+        if (!a.partial) for (const f of a.fields.filter(x => x.extern)) d.error(at, `${a.name}.${f.name}: extern marks a hand-written field of a partial aggregate (partial aggregate ${a.name})`);
+        if (a.partial) {
+            if (a.states.length > 0 || a.entities.length > 0 || a.invariants.length > 0) d.error(at, `partial aggregate ${a.name}: states, entities and invariants stay in its hand-written part`);
+            if (a.key.length > 0) d.error(at, `partial aggregate ${a.name}: name its key's parameters, key (child: Guid, day: Date)`);
+        }
+        const subjects = (owner: string, fields: ir.FieldIR[]) => {
+            for (const f of fields.filter(x => x.piiSubject)) {
+                const s = fields.find(x => x.name === f.piiSubject);
+                if (!f.pii) d.error(at, `${owner}.${f.name}: of ${f.piiSubject} needs pii`);
+                else if (!s) d.error(at, `${owner}.${f.name}: pii of ${f.piiSubject}: no field ${f.piiSubject} beside it`);
+            }
+        };
+        subjects(a.name, a.fields);
+        for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) subjects(`${a.name}.${e.name}`, e.fields);
     }
     for (const cmd of c.commands) {
         const at = node(ast.isCommandDecl, cmd.name);
@@ -426,7 +484,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         if (cmd.key) {
-            const params = a.extern ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
+            const params = a.extern || a.partial ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
             if (params.length === 0) d.error(at, `${cmd.name}: ${a.name} has no key (key child, day)`);
             else if (params.length !== cmd.key.length) d.error(at, `${cmd.name}: ${a.name}'s key takes ${params.length} values`);
             else cmd.key.forEach((k, i) => {
@@ -435,13 +493,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 else if (!passable(t.type, params[i]!.type)) d.error(at, `${cmd.name}: key ${params[i]!.name} is ${typeText(params[i]!.type)}, the value is ${typeText(t.type)}`);
             });
             if (cmd.kind === 'create') d.error(at, `${cmd.name}: a creating command has no key target; use on ${a.name} key (…) orStart`);
-            if (cmd.kind === 'orStart' && !a.extern && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
+            if (cmd.kind === 'orStart' && !a.extern && !a.partial && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
                 d.error(at, `${cmd.name}: starting ${a.name} by its key needs an event Started with the key fields (${params.map(p => p.name).join(', ')})`);
         }
-        if (a.extern && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is extern; call its behaviour (does Method(…))`); continue; }
+        if ((a.extern || a.partial) && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; call its behaviour (does Method(…))`); continue; }
         if (cmd.does) {
             const b = a.behaviours.find(x => x.name === cmd.does!.behaviour);
-            if (!a.extern) d.error(at, `${cmd.name}: does calls an extern aggregate's behaviour; ${a.name} is generated (emits …)`);
+            if (!a.extern && !a.partial) d.error(at, `${cmd.name}: does calls the behaviour of an extern or partial aggregate; ${a.name} is generated (emits …)`);
             else if (!b) d.error(at, `${cmd.name}: ${a.name} has no behaviour ${cmd.does.behaviour}`);
             else if (b.params.length !== cmd.does.args.length) d.error(at, `${cmd.name}: ${b.name} takes ${b.params.length} values, not ${cmd.does.args.length}`);
             else cmd.does.args.forEach((x, i) => {

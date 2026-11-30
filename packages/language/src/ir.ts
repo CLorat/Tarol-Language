@@ -29,6 +29,10 @@ export interface FieldIR {
     name: string;
     type: TypeIR;
     pii: boolean;
+    /** pii of <field>: the field naming whose key seals it ([PersonalData(Subject = …)]). */
+    piiSubject?: string;
+    /** In a partial aggregate: the hand-written part has it. */
+    extern?: boolean;
     constraints: ConstraintIR[];
     labels: Labels;
     docs: string[];
@@ -66,7 +70,7 @@ export interface EventIR {
 export type EventStatementIR =
     | { kind: 'apply', field: string, value: ExprIR }
     | { kind: 'add', collection: string, mappings: MappingIR[] }
-    | { kind: 'update', collection: string, param: string, where: ExprIR, mappings: MappingIR[] }
+    | { kind: 'update', collection: string, param: string, where: ExprIR, mappings: MappingIR[], adds: { collection: string, mappings: MappingIR[] }[] }
     | { kind: 'remove', collection: string, param: string, where: ExprIR };
 
 export interface InvariantIR { name: string, condition: ExprIR, error: ErrorRef, docs: string[] }
@@ -90,6 +94,8 @@ export interface AggregateIR {
     key: string[];
     /** The aggregate exists in C# (extern): the model names its fields, key and behaviours, the generator writes nothing for it. */
     extern: boolean;
+    /** The root is hand-written; the generator writes the fields and events the model owns (not marked extern). */
+    partial: boolean;
     /** An extern aggregate's key: the parameters of its IdOf(…) and Begin(…). */
     keyParams: { name: string, type: TypeIR }[];
     behaviours: BehaviourIR[];
@@ -285,7 +291,8 @@ export type ExprIR =
     | { kind: 'stateIn', states: string[] }
     | { kind: 'path', head: string, segments: string[] }
     | { kind: 'literal', literal: LiteralIR }
-    | { kind: 'lambda', param: string, body: ExprIR };
+    | { kind: 'lambda', param: string, body: ExprIR }
+    | { kind: 'if', condition: ExprIR, then: ExprIR, else: ExprIR };
 
 export const isOptional = (t: TypeIR) => t.optional;
 export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });

@@ -101,3 +101,15 @@ is open to the owner. Each entry gives its reason.
 - **D-19 A load-or-start view answers the started state.** A per-tenant aggregate with an `orStart` command is `IStartable`, so its
   view answers 200 with the defaults before the first change, not 404. This is Tarol-Net's documented behaviour. The first client
   it met (Tatalu) handles both.
+
+### Part of an aggregate (Nov 30, 2026)
+
+- **D-20 `partial aggregate`: the model owns some fields and events of a hand-written root.** Its declarations merge like C#'s
+  partial classes, so `tarol import -p` keeps the hand-written part regenerable beside the model's part. The generator writes one
+  more part of the class (`<Name>.Model.cs`). Adoption then goes one event at a time inside an aggregate, as D-16 does one
+  aggregate at a time inside a context.
+- **D-21 Same-name fields apply only to the state the model owns.** An event of the model never writes a hand-written (`extern`)
+  field by accident; it does so only through `apply`. Found by the test that first combined both.
+- **D-22 An event whose fold needs a hand-written helper stays hand-written.** In Tatalu, `ListObjected` also seals a comment into
+  `Notes` through `AttendanceFold.Note`; the model would need a rule over a personal-data list for it, so the event stays in C#.
+  The model owns `MonthLocked`, `ListGenerated`, `ListConfirmed` and `ListInvalidated`.

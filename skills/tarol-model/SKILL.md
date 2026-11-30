@@ -24,7 +24,8 @@ description: >-
    - Write `can execute C` and `can read A` in roles.
    - Add `where <condition on the aggregate and currentUser> raises E` for row rules.
    - Every command with an HTTP entry needs a role. Otherwise make it `internal` (jobs, reactions, sagas run it).
-6. **Optional values** are `T?`. Compare them only with `null`. Personal data is `pii` and must be optional.
+6. **Optional values** are `T?`. Compare them only with `null`. Personal data is `pii` and must be optional; `pii of child` seals it
+   with the key of the subject the field `child` beside it names.
 7. **Holes.** What the model can't say is `implemented in code` (a rule, a guard, a whole command); the generator prints the signature to implement in a `*.Code.cs` file. Give every rule `example`s; they become tests.
 8. **Inside a hand-written project**, write `partial` in the context block. Then:
    - use `extern enum` for an enum the project already has;
@@ -34,13 +35,17 @@ description: >-
 9. **Beside hand-written code**:
    - name existing types with `extern` (`extern record`, `extern value`, `extern constant`);
    - name an existing aggregate with `extern aggregate X { key (…)  behaviour M(…) }`;
-   - change it with `does M(args)`.
+   - change it with `does M(args)`;
+   - to own some of its fields and events, declare `partial aggregate X { … }` beside `tarol import -p X`'s part (fields
+     there are `extern`). Same-name event fields apply only to owned fields; set an `extern` one with `apply`.
 
    A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]`. It reads data in its load with
    `loads x: T by "Fn"`, and adds interfaces with `implements I`.
 10. **Lists in the state** change in events:
     - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
-    - read them with `any`, `all`, `count`, `sum`.
+    - `add inner { … }` inside an `update` appends to the matched record's list; a list `add` doesn't set starts empty;
+    - read them with `any`, `all`, `count`, `sum` (`any(list)`: it has an element);
+    - choose a value with `if c then a else b`.
 
     A stored event's fields change only with `version n` and `upcast from n-1 { field <- value  rename a to b }`.
     `tarol.lock.json` refuses anything else.

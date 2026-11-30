@@ -80,8 +80,10 @@ NumberText returns string:
 // ---- aggregates -------------------------------------------------------------------------------------------
 
 // aggregate Rental { fields, states, entities, events, invariants, errors }
+// partial aggregate Month { … }: the root is hand-written; the model owns its fields and events not marked extern. Its
+// declarations merge (one may come from tarol import -p).
 AggregateDecl:
-    docs+=DOC* (extern?='extern')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
+    docs+=DOC* (extern?='extern' | partial?='partial')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
 
 AggregateMember:
     Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | BehaviourDecl | DerivedDecl;
@@ -114,11 +116,13 @@ EntityDecl:
 EntityMember:
     Field | EventDecl | InvariantDecl | DerivedDecl;
 
-// field = name ":" type [ "pii" ] [ label ]
+// field = name ":" type [ "pii" [ "of" subject ] ] [ label ]
 // a state field may start with a value: listConfirmation: ConfirmationMode = Digital
+// pii of child: sealed with the key of the subject the field `child` names ([PersonalData(Subject = …)])
+// extern blocks: List<Block>: in a partial aggregate, a field the hand-written part has
 Field:
-    docs+=DOC* name=Name ':' type=TypeRef ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
-    ('=' initial=Literal | '=' initialName=ID)? (pii?='pii')? labels=Labels?;
+    docs+=DOC* (extern?='extern')? name=Name ':' type=TypeRef ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
+    ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? labels=Labels?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
 TypeRef:
@@ -137,6 +141,7 @@ EventDecl:
 //   apply listConfirmation <- event.mode                         a field from any expression over the event and the state
 //   add blocks { id <- event.block  in <- event.at }             a record appended to a list
 //   update blocks where b => b.id == event.block { out <- event.at }   the matching records changed
+//   update lists where l => l.version == event.version { add confirmations { … } }  a record appended to their list
 //   remove blocks where b => b.cancelled                         the matching records removed
 EventStatement:
     Apply | AddItem | UpdateItems | RemoveItems;
@@ -148,7 +153,7 @@ AddItem:
     'add' collection=Name '{' (mappings+=Mapping)* '}';
 
 UpdateItems:
-    'update' collection=Name 'where' where=Lambda '{' (mappings+=Mapping)* '}';
+    'update' collection=Name 'where' where=Lambda '{' (mappings+=Mapping | adds+=AddItem)* '}';
 
 RemoveItems:
     'remove' collection=Name 'where' where=Lambda;
@@ -377,7 +382,11 @@ Multiplicative infers Expression:
     Primary ({infer BinaryExpression.left=current} op=('*' | '/') right=Primary)*;
 
 Primary infers Expression:
-    '(' Expression ')' | Call | InExpression | PathExpression | LiteralExpression;
+    '(' Expression ')' | IfExpression | Call | InExpression | PathExpression | LiteralExpression;
+
+// if event.mode == None then NotRequired else ForConfirmation
+IfExpression:
+    'if' condition=Expression 'then' then=Expression 'else' else=Expression;
 
 // any(blocks, b => b.open), count(conflicts), sum(blocks, b => b.minutes)
 Call:

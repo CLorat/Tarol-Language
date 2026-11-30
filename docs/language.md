@@ -99,11 +99,16 @@ It writes the named types and the types they reference:
 
 - an enum with its members;
 - a value object with its rules;
-- a record;
+- a record, with its fields when each has a model type and keeps its name (`extern record Mark { subject: String  at: DateTime }`),
+  so the model can read them and build one (`add … { … }`);
+- `[PersonalData]` as `pii`, with `Subject = nameof(X.Child)` as `pii of child`;
 - an aggregate, with:
   - its state (public properties with a setter);
   - its key (the `IdOf` overload that a `Begin` takes too);
   - its behaviours (public methods that return `Result`).
+
+`-p AttendanceMonth` writes that aggregate as `partial aggregate`, its fields marked `extern`, for a model that owns part of it
+(§3). The files tarol generated are not read: they are the model's part.
 
 It reports what it can't write, such as a method with a delegate parameter. It reads the source as syntax only, so nothing is
 compiled or run. It needs the .NET SDK 11.
@@ -175,7 +180,11 @@ event SeenNotesCleared { at: DateTime  remove history where n => n.seen }
 | `add` | `History = [.. History, new RentalNote(…)]` |
 | `update … where` | `History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)]` |
 | `remove … where` | `History = [.. History.Where(n => !(n.Seen))]` |
+| `add` inside `update` | `n with { Marks = [.. n.Marks, new Mark(…)] }`: a record appended to the matched record's list |
 | `apply` | a field from any expression over the event (`event.x`) and the state before it |
+
+A list field of the record that `add` doesn't set starts empty (`[]`); an optional field it doesn't set is absent. Inside `update`, the
+values read the matched record as it was (`l.confirmations` before this event's `add confirmations`).
 
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
@@ -231,6 +240,32 @@ extern aggregate AttendanceMonth {
   behaviour Unlock(confirmed: Bool, actor: User, time: DateTime)
 }
 ```
+
+**Part of an aggregate.** `partial aggregate` is an aggregate whose root is hand-written while the model owns some of its fields
+and events. Its declarations merge, like C#'s partial classes, so one can come from `tarol import -p` and one from the model:
+
+```tarol
+// imported.tarol (tarol import -p AttendanceMonth …)
+partial aggregate AttendanceMonth {
+  extern blocks: List<AttendanceBlock>
+  extern notes: List<HandoverNote>? pii of child
+  key (child: Guid, day: Date)
+  behaviour Confirm(version: Int, subject: String, nowValue: DateTime)
+}
+
+// attendance-month.tarol
+partial aggregate AttendanceMonth {
+  lists: List<AttendanceList>
+  event ListInvalidated { version: Int  at: DateTime  update lists where l => l.version == event.version { status <- Invalidated } }
+}
+```
+
+- The generator writes `<Name>.Model.cs`: one more part of the class with the fields not marked `extern` and the events with their `On`.
+- The root's base class, its key, its behaviours, its other events and the `extern` fields stay hand-written. The hand-written
+  behaviours raise the generated events, and a hand-written `On` may set a generated field.
+- States, entities and invariants stay in the hand-written part. The key is named by its parameters, as for an extern aggregate.
+- Commands call its behaviours with `does`.
+- An event's same-name fields apply only to the fields the model owns. A hand-written field changes only through `apply`.
 
 **Invariants** become `[Invariant] private Result Name() => condition ? Result.Success() : Error.Conflict(code)`. They run before every commit.
 
@@ -489,6 +524,7 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 |---|---|---|
 | `any(damages, d => d.kind == Brakes)` | some element holds | `Damages.Any(d => d.Kind == DamageKind.Brakes)` |
 | `all(lines, l => l.quantity > 0)` | every element holds | `.All(…)` |
+| `any(items)` | the list has an element | `.Any()` |
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
 
@@ -502,6 +538,7 @@ Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `der
 Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 
 - **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
+- **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
 - **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
 - **Literals:**
 
@@ -542,6 +579,7 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 |---|---|---|
 | `T?` | `Option<T>` | `T?` |
 | `T? pii` | `T?` (a view: `Option<T>`) | `T?`, `[PersonalData]` |
+| `T? pii of child` | `T?`, `[PersonalData(Subject = nameof(Child))]`: sealed with the key of the subject `child` names | |
 | value object `V` | `V` | its base value (`string`, `decimal`) |
 | `A` (aggregate) | `Id<A>` | — |
 

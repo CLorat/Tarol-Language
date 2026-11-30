@@ -108,7 +108,10 @@ export class NetGenerator {
         if (this.c.enums.some(e => !e.extern) || this.c.records.some(r => !r.extern)) this.enums();
         if (this.c.rules.length > 0) this.rules();
         this.contextErrors();
-        for (const a of this.c.aggregates.filter(x => !x.extern)) this.aggregate(a);
+        for (const a of this.c.aggregates.filter(x => !x.extern)) {
+            if (a.partial) this.partialAggregate(a);
+            else this.aggregate(a);
+        }
         for (const cmd of this.c.commands) this.command(cmd);
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
@@ -237,6 +240,31 @@ export class NetGenerator {
         }
     }
 
+    /**
+     * A partial aggregate: the root, its key, behaviours and the fields marked extern are hand-written; the generator writes
+     * the fields and events the model owns into one more part of the class.
+     */
+    private partialAggregate(a: AggregateIR) {
+        const dir = this.folder(a.name);
+        this.add(`${dir}/${a.name}.Model.cs`, this.file(w => {
+            w.line(`// the part of ${a.name} the model owns; the root, its key and behaviours are hand-written`);
+            w.open(`public partial class ${a.name}`);
+            const owned = a.fields.filter(f => !f.extern);
+            for (const f of owned) { w.docs(f.docs); w.line(this.stateProperty(f)); }
+            a.events.forEach((ev, i) => {
+                if (i > 0 || owned.length > 0) w.line();
+                this.eventRecord(w, ev, 'Event', a);
+                this.onHandler(w, a, ev, a.fields);
+            });
+            for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false })); }
+            w.close();
+        }));
+        this.upcasters(a, dir);
+        const errors = this.c.errors.filter(e => e.aggregate === a.name);
+        if (errors.length > 0) this.add(`${dir}/${a.name}.Errors.cs`, this.file(w => this.errorClass(w, a.name, errors)));
+        for (const ev of a.events) this.json.push({ type: `${a.name}.${ev.name}`, name: `${a.name}${ev.name}` });
+    }
+
     /** The lifecycle's edges: every command's from-states to its to-state. */
     private edges(a: AggregateIR): Map<string, string[]> {
         const edges = new Map<string, string[]>(a.states.map(s => [s.name, []]));
@@ -272,7 +300,8 @@ export class NetGenerator {
         const initial = f.initial ? ` = ${f.initial.kind === 'name' ? `${csType(f.type, 'state', false)}.${f.initial.name}` : literal(f.initial)};` : undefined;
         const init = initial ?? (!f.type.optional && !f.pii && f.type.kind === 'builtin' && ['String', 'Text', 'User'].includes(f.type.name) ? ' = "";'
             : f.type.kind === 'list' && !f.type.optional ? ' = [];' : '');
-        return `${f.pii ? '[PersonalData] ' : ''}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
+        const pii = f.piiSubject ? `[PersonalData(Subject = nameof(${pascal(f.piiSubject)}))] ` : f.pii ? '[PersonalData] ' : '';
+        return `${pii}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
     }
 
     private root(a: AggregateIR, dir: string) {
@@ -531,12 +560,13 @@ export class NetGenerator {
     private eventRecord(w: Writer, ev: EventIR, base: string, a?: AggregateIR) {
         w.docs(ev.docs);
         if (ev.version > 1) w.line(`[EventType("${eventAlias(a?.name ?? '', ev)}", ${ev.version})]`);
-        const fields = ev.fields.map(f => `${f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
+        const fields = ev.fields.map(f => `${f.piiSubject ? `[property: PersonalData(Subject = nameof(${ev.name}.${pascal(f.piiSubject)}))] ` : f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
         w.line(`public sealed record ${ev.name}${fields.length > 0 ? `(${fields.join(', ')})` : ''} : ${base};`);
     }
 
     private onHandler(w: Writer, a: AggregateIR, ev: EventIR, targetFields: FieldIR[]) {
-        const assigns = ev.fields.filter(f => targetFields.some(t => t.name === f.name)).map(f => `${pascal(f.name)} = e.${pascal(f.name)};`);
+        // same-name fields apply to the state the model owns; a hand-written field (extern) changes only through apply
+        const assigns = ev.fields.filter(f => targetFields.some(t => t.name === f.name && !t.extern)).map(f => `${pascal(f.name)} = e.${pascal(f.name)};`);
         const entity = ev.entity ? a.entities.find(x => x.name === ev.entity) : undefined;
         const scope: Scope = { context: this.c, aggregate: a, entity, inputs: [], creating: false, event: ev };
         const ctx = this.ctx(scope, { event: 'e' });
@@ -547,13 +577,14 @@ export class NetGenerator {
             const element = field?.type.kind === 'list' ? field.type.element : undefined;
             const record = element?.kind === 'record' ? this.c.records.find(r => r.name === element.name) : undefined;
             if (!record) throw new Error(`${a.name}.${ev.name}: ${st.collection} is no list of records`);
+            // a record from mappings: a field without one is absent (an option) or, a list, empty
+            const create = (r: import('@tarol/language').RecordIR, mappings: import('@tarol/language').MappingIR[], c: ExprContext) => `new ${r.name}(${r.fields.map(f => {
+                const m = mappings.find(x => x.field === f.name);
+                if (!m) return f.type.kind === 'list' && !f.type.optional ? '[]' : f.type.optional && !f.pii ? 'Option.None' : 'null';
+                return this.convert(m, f, c, [], undefined);
+            }).join(', ')})`;
             if (st.kind === 'add') {
-                const args = record.fields.map(f => {
-                    const m = st.mappings.find(x => x.field === f.name);
-                    if (!m) return f.type.optional && !f.pii ? 'Option.None' : 'null';
-                    return this.convert(m, f, ctx, [], undefined);
-                });
-                assigns.push(`${list} = [.. ${list}, new ${record.name}(${args.join(', ')})];`);
+                assigns.push(`${list} = [.. ${list}, ${create(record, st.mappings, ctx)}];`);
                 continue;
             }
             const inner = { ...ctx, scope: { ...scope, params: [{ name: st.param, type: element! }] } };
@@ -561,6 +592,11 @@ export class NetGenerator {
             const p = local(st.param);
             if (st.kind === 'remove') { assigns.push(`${list} = [.. ${list}.Where(${p} => !(${where}))];`); continue; }
             const sets = st.mappings.map(m => `${pascal(m.field)} = ${this.convert(m, record.fields.find(f => f.name === m.field)!, inner, [], undefined)}`);
+            for (const x of st.adds) {
+                const sub = record.fields.find(f => f.name === x.collection)!;
+                const subRecord = this.c.records.find(r => r.name === (sub.type as { element: { name: string } }).element.name)!;
+                sets.push(`${pascal(x.collection)} = [.. ${p}.${pascal(x.collection)}, ${create(subRecord, x.mappings, inner)}]`);
+            }
             assigns.push(`${list} = [.. ${list}.Select(${p} => ${where} ? ${p} with { ${sets.join(', ')} } : ${p})];`);
         }
         if (ev.to) assigns.push(`State = ${a.name}State.${ev.to};`);
@@ -639,7 +675,7 @@ export class NetGenerator {
         interfaces.push('IValidatable', ...cmd.implements);
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         const changeCtx = this.ctx(scope, { input: f => pascal(f.name), now: 'context.Now', actor: 'context.Operation.Actor.Id', data: 'data' });
-        const keyParams = cmd.key ? (a.extern ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)!.type }))) : [];
+        const keyParams = cmd.key ? (a.extern || a.partial ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)!.type }))) : [];
         const keyArgs = cmd.key ? cmd.key.map((k, i) => this.pass(k, keyParams[i]!.type, changeCtx)).join(', ') : '';
         const call = cmd.does
             ? `${cmd.does.behaviour}(${cmd.does.args.map((x, i) => this.pass(x, a.behaviours.find(b => b.name === cmd.does!.behaviour)!.params[i]!.type, { ...changeCtx, scope: { ...scope, creating: false } })).join(', ')})`
@@ -929,7 +965,7 @@ export class NetGenerator {
     private stateTypes(): string[] {
         const out = new Set<string>();
         for (const a of this.c.aggregates.filter(x => !x.extern)) {
-            for (const f of [...a.fields, ...a.entities.flatMap(e => e.fields)]) {
+            for (const f of [...a.fields, ...a.entities.flatMap(e => e.fields)].filter(x => !x.extern)) {
                 if (f.type.kind === 'value' || f.type.kind === 'list') out.add(csType({ ...f.type, optional: false }, 'state', false));
                 if (f.type.optional && !f.pii) out.add(csType(f.type, 'state', false));
             }

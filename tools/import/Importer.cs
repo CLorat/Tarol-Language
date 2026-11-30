@@ -6,8 +6,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Tarol.Import;
 
 /// <summary>Reads declarations from syntax and writes the model's extern declarations for them.</summary>
-public sealed class Importer(IReadOnlyList<SyntaxTree> trees)
+public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<string>? partial = null)
 {
+    private readonly IReadOnlySet<string> _partial = partial ?? new HashSet<string>();
+
     private readonly Dictionary<string, List<BaseTypeDeclarationSyntax>> _types = Index(trees);
     private readonly SortedDictionary<string, string> _out = new(StringComparer.Ordinal);
     private readonly Queue<string> _todo = new();
@@ -17,7 +19,7 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees)
 
     // the model's path roots and keywords a parameter can't be named
     // (the grammar's keywords that are not names, from tarol.langium; a test keeps the list complete)
-    internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal) { "Bool", "DELETE", "Date", "DateTime", "Decimal", "Duration", "GET", "Guid", "Int", "List", "Long", "PATCH", "POST", "PUT", "String", "Text", "Time", "User", "aggregate", "all", "and", "can", "command", "context", "creates", "currentUser", "de", "deletes", "descending", "emits", "en", "enum", "error", "es", "event", "example", "execute", "extern", "false", "forCaller", "forbidden", "fr", "from", "given", "global", "guard", "implemented", "initial", "input", "internal", "invariant", "it", "list", "namespace", "navigation", "nl", "not", "notEmpty", "notFound", "nothing", "now", "null", "ok", "or", "orStart", "partial", "perTenant", "pii", "raises", "reactsTo", "read", "restricted", "retention", "routePrefix", "rule", "screen", "states", "tenancy", "then", "to", "today", "transitions", "true", "unprocessable", "view", "when", "where" };
+    internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal) { "Bool", "DELETE", "Date", "DateTime", "Decimal", "Duration", "GET", "Guid", "Int", "List", "Long", "PATCH", "POST", "PUT", "String", "Text", "Time", "User", "aggregate", "all", "and", "can", "command", "context", "creates", "currentUser", "de", "deletes", "descending", "else", "emits", "en", "enum", "error", "es", "event", "example", "execute", "extern", "false", "forCaller", "forbidden", "fr", "from", "given", "global", "guard", "if", "implemented", "initial", "input", "internal", "invariant", "it", "list", "namespace", "navigation", "nl", "not", "notEmpty", "notFound", "nothing", "now", "null", "ok", "or", "orStart", "partial", "perTenant", "pii", "raises", "reactsTo", "read", "restricted", "retention", "routePrefix", "rule", "screen", "states", "tenancy", "then", "to", "today", "transitions", "true", "unprocessable", "view", "when", "where" };
 
     private static Dictionary<string, List<BaseTypeDeclarationSyntax>> Index(IEnumerable<SyntaxTree> trees)
     {
@@ -57,7 +59,7 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees)
                 return;
             case RecordDeclarationSyntax r:
                 foreach (var p in r.ParameterList?.Parameters ?? []) if (p.Type is { } t) Reach(t);
-                _out[name] = $"{docs}extern record {name}\n";
+                _out[name] = $"{docs}extern record {name}{RecordFields(r)}\n";
                 return;
             case ClassDeclarationSyntax c when IsAggregate(decls):
                 _out[name] = Aggregate(name, decls.OfType<ClassDeclarationSyntax>().ToList(), docs);
@@ -68,19 +70,49 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees)
         }
     }
 
+    // the fields of a positional record, so the model can read them and build one (add … { … }); none when a parameter has no
+    // model type or its name would change (the generated code names the C# property by the field)
+    private string RecordFields(RecordDeclarationSyntax r)
+    {
+        var ps = r.ParameterList?.Parameters ?? [];
+        if (ps.Count == 0) return "";
+        var fields = new List<string>();
+        foreach (var p in ps)
+        {
+            var n = p.Identifier.Text;
+            if (p.Type is null || Type(p.Type) is not { } t || Param(n) != char.ToLowerInvariant(n[0]) + n[1..]) return "";
+            fields.Add($"{Param(n)}: {t}{Pii(p.AttributeLists)}");
+        }
+        return " { " + string.Join("  ", fields) + " }";
+    }
+
+    // [PersonalData] is pii, with Subject = nameof(X.Child) pii of child (an optional type only: an erased subject reads as null)
+    private static string Pii(SyntaxList<AttributeListSyntax> lists)
+    {
+        var a = lists.SelectMany(l => l.Attributes).FirstOrDefault(x => x.Name.ToString() is "PersonalData" or "PersonalDataAttribute");
+        if (a is null) return "";
+        var subject = a.ArgumentList?.Arguments.FirstOrDefault(x => x.NameEquals?.Name.Identifier.Text == "Subject")?.Expression;
+        var name = subject is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } call
+            ? call.ArgumentList.Arguments[0].Expression.ToString().Split('.')[^1] : null;
+        return name is null ? " pii" : $" pii of {Param(name)}";
+    }
+
     private static bool IsAggregate(List<BaseTypeDeclarationSyntax> decls) => decls.OfType<ClassDeclarationSyntax>()
         .Any(c => c.BaseList?.Types.Any(t => t.Type is GenericNameSyntax { Identifier.Text: "AggregateRoot" }) == true);
 
     private string Aggregate(string name, List<ClassDeclarationSyntax> parts, string docs)
     {
-        var sb = new StringBuilder(docs).Append($"extern aggregate {name} {{\n");
+        // -p: the model owns part of it; what the C# has is marked extern
+        var partial = _partial.Contains(name);
+        var field = partial ? "  extern " : "  ";
+        var sb = new StringBuilder(docs).Append($"{(partial ? "partial" : "extern")} aggregate {name} {{\n");
         var members = parts.SelectMany(p => p.Members).ToList();
         // state: public properties with a (private) setter
         foreach (var p in members.OfType<PropertyDeclarationSyntax>()
                      .Where(p => p.Modifiers.Any(SyntaxKind.PublicKeyword) && !p.Modifiers.Any(SyntaxKind.StaticKeyword) && p.AccessorList?.Accessors.Any(a => a.IsKind(SyntaxKind.SetAccessorDeclaration)) == true))
         {
             if (Type(p.Type) is not { } t) continue;
-            sb.Append($"  {Param(p.Identifier.Text)}: {t}\n");
+            sb.Append($"{field}{Param(p.Identifier.Text)}: {t}{Pii(p.AttributeLists)}\n");
         }
         // the key: the IdOf overload whose parameters a static Begin takes too (load or start needs both), else the longest
         var begins = members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.Text == "Begin" && m.Modifiers.Any(SyntaxKind.StaticKeyword))

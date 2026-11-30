@@ -195,3 +195,27 @@ context is generated, against 21 % today and 6 % before the pilot.
 3. `tarol import`.
 4. 4 and 5 with contracts across contexts.
 5. 7 is a Tatalu change, and can run any time.
+
+## Step 3 (Nov 30, 2026): part of `AttendanceMonth`
+
+`AttendanceMonth` is a `partial aggregate` now (D-20). `tarol import -p AttendanceMonth` writes its hand-written part, and
+`attendance-month.tarol` owns:
+
+- the fields `lock` and `lists`;
+- the events `MonthLocked`, `ListGenerated`, `ListConfirmed` and `ListInvalidated`, with their folds.
+
+The generated `AttendanceMonth.Model.cs` has the folds a person wrote before, except that it reads `any(l.confirmations)` where
+the C# read `l.Confirmations.Length == 0`. Because of that, `AttendanceList`'s three arrays became `IReadOnlyList<T>`; the JSON is
+the same. `ListObjected` stays hand-written (D-22).
+
+| | Before | After |
+|---|---|---|
+| hand-written C# in `Tatalu.Anwesenheit` | 1,768 lines | 1,736 lines |
+| generated C# | 441 lines | 488 lines |
+| model (incl. `imported.tarol`, now with record fields) | 311 lines | 367 lines |
+
+All Tatalu checks pass: 786 backend tests, integration included. The OpenAPI document is unchanged.
+
+The saving is small: most of the month is the fold over blocks. Its helpers (`AttendanceFold.CheckIn`, `Correct`, `Resolve`) and
+the history ids (`EntryId` from the block, time and kind) are logic the language can't say yet. The step's value is the mechanism:
+the model can now take an aggregate over one event at a time.

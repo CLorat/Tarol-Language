@@ -68,7 +68,7 @@ npm run tarol -- check examples/rentals              # the model's diagnostics
 npm run tarol -- generate examples/rentals           # write the generated files (--check: fail if stale, for CI)
 eng/verify-net.sh examples/rentals [feed]            # build the C# and run the generated tests
 eng/client.sh examples/rentals ../Tarol-Svelte       # OpenAPI from the host, then tarol-codegen → ui/src/lib/api.ts
-npm run tarol -- import <folder> <Type>… -c <Context> -o <file>   # extern declarations from C# (tools/import, .NET SDK)
+npm run tarol -- import <folder> [-p] <Type>… -c <Context> -o <file>   # extern declarations from C# (-p: partial aggregate)
 ```
 
 The Tarol packages come from the owner's GitHub Packages feed. Without access to that feed, pack a Tarol-Net checkout into a folder and pass it to `eng/verify-net.sh` as `feed`:

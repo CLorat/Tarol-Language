@@ -149,6 +149,8 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
         case 'lambda': {
             return `${local(e.param)} => ${expr(e.body, c)}`;
         }
+        case 'if':
+            return wrap(`${expr(e.condition, c, 1)} ? ${expr(e.then, c, 1)} : ${expr(e.else, c, 1)}`, 0);
         case 'stateIn': {
             const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
             return wrap(`${c.self ? c.self + '.' : ''}State is ${states.join(' or ')}`, 3);
@@ -160,7 +162,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             if (['any', 'all', 'count', 'sum'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
-                if (!fn) return `${list}.Count`;
+                if (!fn) return e.fn === 'any' ? `${list}.Any()` : `${list}.Count`;
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);
                 const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };

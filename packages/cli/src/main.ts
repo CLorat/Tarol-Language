@@ -22,7 +22,7 @@ async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
     if (command === 'import') return importTypes(project, rest);
     if (command !== 'check' && command !== 'generate') {
-        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol import <folder> <Type>… [-c <Context>] [-o <file>]');
+        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
         return 2;
     }
     const configPath = join(project, 'tarol.json');

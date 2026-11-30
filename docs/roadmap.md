@@ -61,15 +61,21 @@ The evaluation's order, steps 1–3:
 3. **`tarol import`** (`tools/import`, Roslyn over source). Its output replaces Tatalu's hand-written declarations with byte-identical
    generated code.
 
+## Done (Nov 30, 2026, third part)
+
+- **Part of an aggregate (D-20 … D-22).** `partial aggregate` merges a model part with `tarol import -p`'s part. The generator writes
+  `<Name>.Model.cs` with the owned fields and events. With it come:
+  - `if … then … else`, `add` inside `update`, `any(list)`;
+  - `pii of <subject>`;
+  - `tarol import` writing record fields and `[PersonalData]`.
+- **Tatalu's `AttendanceMonth`** now has its lock and its list versions from the model: `MonthLocked`, `ListGenerated`,
+  `ListConfirmed` and `ListInvalidated`. `ListObjected` and the folds over blocks stay hand-written (D-22). The OpenAPI document is
+  unchanged.
+
 ## Next
 
-1. **Use 1–2 in Tatalu.** Model `AttendanceMonth`'s records and its simpler folds:
-   - the list versions (`Lists`: add, update by version);
-   - the duplicates;
-   - the lock.
-
-   This means moving the aggregate from `extern` to generated in parts, which needs the generator to own some events of an
-   aggregate whose other parts are hand-written.
+1. **More of `AttendanceMonth`.** The folds over blocks need their helpers (`AttendanceFold`) as rules over records, and the
+   history entries need ids computed from the event (`EntryId`). Measure which of them the language can say before adding to it.
 2. **Contracts across contexts (L-7):**
    - projections over another context's events, with `extern` events;
    - row rules over a relation (N-16).
