@@ -194,7 +194,7 @@ values read the matched record as it was (`l.confirmations` before this event's 
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
-- every list's columns, and how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`).
+- every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value.
 
 It refuses a model that a stored stream or a read table can't take:
 
@@ -203,7 +203,7 @@ It refuses a model that a stored stream or a read table can't take:
 | an event gains an optional field | allowed (old payloads read null) | — |
 | an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before |
 | an event is removed | refused | refused |
-| a list's columns change, or how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`) | refused | allowed (the projection rebuilds) |
+| a list's columns change, how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`), or a derived column's value | refused | allowed (the projection rebuilds) |
 
 ```tarol
 event MarkedOverdue version 2 {
@@ -431,7 +431,7 @@ list MyRentals of Rental {
 
 **Lists.** A `list` becomes three things:
 
-- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`. A list column also follows the event's `apply`, `add`, `update` and `remove` on its field.
+- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`. A column also follows the event's `apply` on its field, and a list column its `add`, `update` and `remove`.
 - a `Sort` enum.
 - an `IQuery<MyRentalsRow>` with `[Endpoint("GET …")]`. Its route defaults to `GET /<list-in-kebab-case>`.
 
@@ -447,10 +447,17 @@ Columns in a row:
   | `List<Team>` (a reference) | `Guid[]` | an array column | as above |
   | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
 
-  A list column is never a sort and holds no personal data. Its `When` replays the event's statements on the field
-  (`[.. History, new RentalNote(e.At, "overdue", false)]`), so they may read the event, the element (`n => …`), enum members and
-  constants, not the state: a row is built from events. One statement per event and list column, and not beside a same-name
-  event field.
+  A list column is never a sort and holds no personal data.
+- A row is built from events, and holds only its columns. A column's `When` replays the event's statements on its field
+  (`OverdueFee = e.Fee`, `[.. History, new RentalNote(e.At, "overdue", false)]`), so they may read the event, the element
+  (`n => …`), enum members, constants, and the columns the row holds as the aggregate does: a builtin, an enum or a list of
+  records (`apply total <- total + 1`). A value object or reference column is its base value in the row, so it can't be read
+  there. A statement may not read a column the event changed before it (the row would read the old value). One statement per
+  event and column, and not beside a same-name event field.
+- A `derived` member can be a column (D-30): `derived noteTexts: List<String> = map(history, n => n.text)` in
+  `columns …, history, noteTexts` becomes `public string[] NoteTexts => [.. History.Select(n => n.Text)];` in the row, a computed
+  column Tarol.Queries stores like any other (here an array column). It reads only columns the row holds as the aggregate does,
+  and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
 - `filter` on a list column is refused for now: a list of records can't be filtered at all, and Tarol-Net's list endpoints bind
   no set filter from the request yet (framework change N-19). An `IListScope` or a `ListQuery` with `Sets` filters an array
   column today (examples/rentals' `ListColumnTests`).
@@ -566,6 +573,7 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 | `any(items)` | the list has an element | `.Any()` |
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
+| `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
 
 Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
 
