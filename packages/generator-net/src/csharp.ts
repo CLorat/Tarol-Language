@@ -136,7 +136,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'today': return c.today ?? `DateOnly.FromDateTime(${c.now}.UtcDateTime)`;
                 case 'currentUser': return c.actor;
                 case 'state': return at('state');
-                case 'stateName': return `${c.scope.aggregate!.name}State.${t.name}`;
+                case 'stateName': return `${t.aggregate ?? c.scope.aggregate!.name}State.${t.name}`;
                 case 'enumMember': return `${t.enumName}.${t.member}`;
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;

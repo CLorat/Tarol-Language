@@ -2,10 +2,10 @@
 namespace Rentals;
 
 /// <summary>Every returned rental is invoiced.</summary>
-public sealed partial record IssueInvoice(Id<Rental> Rental, Euro Amount) : ICreation<Invoice>, IValidatable
+public sealed partial record IssueInvoice([Read] Id<Rental> Rental, Euro Amount) : ICreation<Invoice>, IValidatable
 {
     [OnEvent<Rental.Returned>]
     public static IssueInvoice From(Rental.Returned e, RecordedEvent recorded) => new((Id<Rental>)recorded.StreamId, e.AmountDue);
 
-    public Result<Invoice> Execute(ChangeContext context) => Invoice.IssueInvoice(Rental, Amount, context.Now);
+    public Result<Invoice> Execute(ChangeContext context) => Invoice.IssueInvoice(Rental, Amount, context.Read<Rental>(), context.Now);
 }

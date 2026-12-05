@@ -43,8 +43,13 @@ context Rentals {
 - **A partial context.** `partial` is for a model inside a hand-written project, one aggregate at a time:
   - the generator writes no module, no global usings, no JSON options and no role map;
   - each file carries its usings;
-  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-27);
+  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-29);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
+- **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
+  a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
+  those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
+  hides them. `tarol check` refuses it and asks for a name that says what it is (`SoftwareSystem` for `System`). An `extern`
+  type keeps its name.
 - **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`.
 
 ## 2. Values and enums
@@ -366,6 +371,23 @@ are checked against its parameters and passed as C# expects them:
 The arguments can also be `Child.status`, a field of a `reads` aggregate (`context.Read<Child>().Status`), a loaded value, or an
 extern constant.
 
+**Guards on a read aggregate.** A guard may read the fields and the state of an aggregate the command `reads`. The behaviour then
+receives it (D-25):
+
+```tarol
+command IssueInvoice creates Invoice {
+  rental: Rental
+  …
+  reads Rental at input.rental
+  guard returned: Rental.state == Returned raises RentalNotReturned
+}
+```
+
+becomes `if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);` in
+`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. `tarol check` refuses the
+fields of an `optional` read (it may be missing), of one of two reads of one type (it can't say which), and a bare state name
+that two reads have (`Team.Retired` says which).
+
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 
 **Other members:**
@@ -564,6 +586,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `event.x`, `event.stream` | the reacted-to event, its stream id | `e.X`, `recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
+| `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
+| `Child.Closed`, `Closed` | a state value of a read aggregate; bare when neither the command's aggregate nor another read has it | `ChildState.Closed` | — |
 
 **Typing rules:**
 

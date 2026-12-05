@@ -34,7 +34,8 @@ export type PathTarget =
     | { kind: 'today' }
     | { kind: 'currentUser' }
     | { kind: 'state' }
-    | { kind: 'stateName', name: string }
+    /** A state value: of the aggregate in scope, or of a read aggregate (`aggregate`). */
+    | { kind: 'stateName', name: string, aggregate?: string }
     | { kind: 'enumMember', enumName: string, member: string }
     | { kind: 'id' }
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
@@ -56,6 +57,9 @@ export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefin
     if (t.kind === 'value') return [{ name: 'value', type: { kind: 'builtin', name: t.base, optional: false }, pii: false, constraints: [], labels: {}, docs: [] }];
     return undefined;
 }
+
+/** An aggregate's state as a field of a read aggregate (Child.state). */
+const stateField = (a: ir.AggregateIR): ir.FieldIR => ({ name: 'state', type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false, constraints: [], labels: {}, docs: [] });
 
 const derivedField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.type, pii: false, constraints: [], labels: {}, docs: d.docs });
 
@@ -104,8 +108,12 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     }
     if (e.segments.length === 1 && s.reads?.some(r => r.aggregate === e.head)) {
         const agg = s.context.aggregates.find(x => x.name === e.head);
-        const f = agg?.fields.find(x => x.name === e.segments[0]);
-        if (!f) return { error: `${e.head} has no field ${e.segments[0]}` };
+        const name = e.segments[0]!;
+        // Child.Closed: a state value of the read aggregate, compared with Child.state
+        if (agg?.states.some(x => x.name === name)) return { target: { kind: 'stateName', name, aggregate: agg.name }, type: { kind: 'enum', name: `${agg.name}State`, optional: false } };
+        if (s.reads.filter(r => r.aggregate === e.head).every(r => r.optional)) return { error: `${text}: ${e.head} is read optional and may be missing; read it without optional to use its fields` };
+        const f = name === 'state' && agg && agg.states.length > 0 ? stateField(agg) : agg?.fields.find(x => x.name === name);
+        if (!f) return { error: `${e.head} has no field ${name}` };
         return { target: { kind: 'read', aggregate: e.head, field: f }, type: f.type };
     }
     if (e.segments.length > 0) {
@@ -145,6 +153,11 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     for (const en of s.context.enums) {
         if (en.members.some(m => m.name === e.head)) return { target: { kind: 'enumMember', enumName: en.name, member: e.head }, type: { kind: 'enum', name: en.name, optional: false } };
     }
+    // a state of exactly one read aggregate (Child.state == Closed); one the aggregate in scope has too is its own
+    const owners = [...new Set((s.reads ?? []).map(r => r.aggregate))].map(n => s.context.aggregates.find(x => x.name === n))
+        .filter(x => x?.states.some(y => y.name === e.head));
+    if (owners.length === 1) return { target: { kind: 'stateName', name: e.head, aggregate: owners[0]!.name }, type: { kind: 'enum', name: `${owners[0]!.name}State`, optional: false } };
+    if (owners.length > 1) return { error: `${e.head} is a state of ${owners.map(x => x!.name).join(' and ')}; say which (${owners[0]!.name}.${e.head})` };
     return { error: `unknown name ${e.head}` };
 }
 

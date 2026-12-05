@@ -40,7 +40,9 @@ description: >-
      there are `extern`). Same-name event fields apply only to owned fields; set an `extern` one with `apply`.
 
    A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]`; a key may hold ids, values and
-   enums (an enum by its name). `reads X at input.x` makes the pipeline check that `x` exists (`X.NotFound`). It reads data in its load with
+   enums (an enum by its name). `reads X at input.x` makes the pipeline check that `x` exists (`X.NotFound`); a guard may read its fields and its state
+   (`guard open: X.state != Closed raises …`, `X.Closed` when the command's aggregate has a state of that name too), unless the
+   read is `optional`. It reads data in its load with
    `loads x: T by "Fn"`, and adds interfaces with `implements I`.
 10. **Lists in the state** change in events:
     - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
@@ -107,6 +109,8 @@ test ReturnInTime {
 | reading state in a creating command | `title: a creating command has no state yet; use input.title` |
 | `note == "x"` on an optional field | `compare an optional value with null` |
 | a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
+| a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
+| an aggregate named `System` (or `Tarol`, or the namespace's first part) | `… hides the namespace System that the generated C# uses; rename it to say what it is (SoftwareSystem, for example)` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
 
 ## Generated code

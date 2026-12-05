@@ -17,6 +17,8 @@ aggregate Invoice {
     paid: Bool
     -> Paid
   }
+
+  error RentalNotReturned conflict en "Only a returned rental is invoiced." de "Nur eine zurückgegebene Ausleihe wird abgerechnet."
 }
 
 /// Every returned rental is invoiced.
@@ -28,6 +30,8 @@ command IssueInvoice creates Invoice {
     rental <- event.stream
     amount <- event.amountDue
   }
+  reads Rental at input.rental
+  guard returned: Rental.state == Returned raises RentalNotReturned
   emits Issued {
     rental <- input.rental
     amount <- input.amount
