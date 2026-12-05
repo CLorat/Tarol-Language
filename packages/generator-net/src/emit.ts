@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
     RuleIR, Scope, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, eventAlias, listColumn, resolvePath, typeOf } from '@tarol/language';
+import { assignable, columnType, eventAlias, listColumn, resolvePath, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, xml, type ExprContext
@@ -820,12 +820,18 @@ export class NetGenerator {
         const row = `${l.name}Row`;
         // a derived column (D-30) is a computed member of the row, over the columns it reads; the others are stored
         const isDerived = (n: string) => n !== 'state' && !a.fields.some(x => x.name === n);
-        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns];
+        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy)];
         const columns = all.filter(c => !isDerived(c.name));
         const derived = all.filter(c => isDerived(c.name)).map(c => a.derived.find(x => x.name === c.name)!);
-        const typeOfColumn = (n: string): { type: TypeIR, pii: boolean } => n === 'state'
-            ? { type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false }
-            : (() => { const f = a.fields.find(x => x.name === n) ?? { ...a.derived.find(x => x.name === n)!, pii: false }; return { type: f.type, pii: f.pii }; })();
+        // a copied column (D-34) is an init member the host keeps equal to the referenced row's column ([From<TRow>])
+        const copies = l.columns.filter(c => c.copy).map(c => {
+            const { type } = columnType(this.c, l, c.name)!;
+            const t = csType(type, 'row', false);
+            const init = !type.optional && type.kind !== 'enum' && t === 'string' ? ' = "";' : '';
+            const from = `${c.copy!.list}Row`;
+            return [`[From<${from}>(nameof(${pascal(c.copy!.reference)}), nameof(${from}.${pascal(c.copy!.member)}))]`, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${init}`];
+        });
+        const typeOfColumn = (n: string): { type: TypeIR, pii: boolean } => columnType(this.c, l, n)!;
         const members = ['Guid Id', ...columns.map(c => {
             const { type, pii } = typeOfColumn(c.name);
             return `${pii ? '[property: PersonalData] ' : ''}${c.sort ? '[Sort] ' : ''}${csType(type, 'row', pii)} ${pascal(c.name)}`;
@@ -880,7 +886,7 @@ export class NetGenerator {
                 : rowValue({ name: x.name, type: x.type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
         });
-        const sorts = columns.filter(c => c.sort);
+        const sorts = [...columns, ...l.columns.filter(c => c.copy)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];
         const restricted = this.restrictedLists(a.name);
         const queryMembers = [
@@ -901,6 +907,8 @@ export class NetGenerator {
             w.line(`public static ${row} Empty(RecordedEvent r) => new(${empty.join(', ')});`);
             for (const x of whens) w.line(x);
             for (const x of computed) { w.line(); w.docs(x.docs); w.line(x.line); }
+            if (copies.length > 0) w.line();
+            for (const x of copies) for (const line of x) w.line(line);
             w.close();
             if (sorts.length > 0) {
                 w.line();

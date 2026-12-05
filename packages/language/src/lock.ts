@@ -1,10 +1,10 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it.
 import type { ContextIR, EventIR, ModelIR, TypeIR } from './ir.js';
-import { exprText, listColumn, typeText } from './ir.js';
+import { columnType, exprText, listColumn, typeText } from './ir.js';
 
 /** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
-export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string }
+export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string, copied?: string }
 export interface Lock {
     events: Record<string, { version: number, fields: LockedField[] }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
@@ -41,7 +41,17 @@ export function lockOf(model: ModelIR): Lock {
                 lock.events[`${c.name}/${snake(a.name)}.started`] = { version: 1, fields: [] };
             for (const e of events) lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => field(f.name, f.type, f.pii)) };
         }
-        for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = { version: l.version, columns: columnsOf(c, l.aggregate, l.columns.map(x => x.name), l.forCaller) };
+        for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = {
+            version: l.version,
+            columns: [
+                ...columnsOf(c, l.aggregate, l.columns.filter(x => !x.copy).map(x => x.name), l.forCaller),
+                // a copy (D-34) is a column of the row: where it comes from is part of what the read table stores
+                ...l.columns.filter(x => x.copy).map(x => {
+                    const t = columnType(c, l, x.name);
+                    return { ...(t ? field(x.name, t.type, false) : { name: x.name, type: '?', pii: false }), copied: `${x.copy!.reference}.${x.copy!.member} from ${x.copy!.list ?? '?'}` };
+                })
+            ]
+        };
     }
     return sortLock(lock);
 }

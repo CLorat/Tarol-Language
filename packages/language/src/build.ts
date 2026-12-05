@@ -2,7 +2,7 @@
 import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
+import { columnType, freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
 import { typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -336,7 +336,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 version: l.version === undefined ? 1 : Number(l.version),
                 route: route(l.members.find(ast.isRouteDecl)),
                 columns: l.members.filter(ast.isColumnsDecl).flatMap(c => c.columns)
-                    .map(c => ({ name: c.name, sort: c.sort, descending: c.descending, defaultSort: c.default })),
+                    .map(c => ({
+                        name: c.member ? c.alias ?? c.name + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name,
+                        sort: c.sort, descending: c.descending, defaultSort: c.default,
+                        ...(c.member ? { copy: { reference: c.name, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
+                    })),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
                 forCaller: l.members.find(ast.isForCallerDecl)?.field,
                 labels: labels(l.members.find(ast.isLabelDecl)?.labels), docs: docs(l.docs)
@@ -659,22 +663,59 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
         }
     }
+    // a copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it
+    for (const l of c.lists) {
+        const a = agg(l.aggregate);
+        for (const col of l.columns) {
+            if (!col.copy || col.copy.list) continue;
+            const r = a?.fields.find(x => x.name === col.copy!.reference);
+            const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
+            if (found.length === 1) col.copy.list = found[0]!.name;
+        }
+    }
     for (const l of c.lists) {
         const a = agg(l.aggregate);
         const at = node(ast.isListDecl, l.name);
         if (!a) continue;
-        const columns = [...l.columns.map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+        for (const col of l.columns.filter(x => x.copy)) {
+            const { reference, member, list } = col.copy!;
+            const what = `${l.name}: ${reference}.${member}`;
+            const r = a.fields.find(x => x.name === reference);
+            if (!r) { d.error(at, `${what}: ${a.name} has no field ${reference}`); continue; }
+            if (r.type.kind !== 'id') { d.error(at, `${what}: ${reference} is no reference to an aggregate; a column is copied through one`); continue; }
+            if (!l.columns.some(x => x.name === reference && !x.copy)) d.error(at, `${what}: the copy follows ${reference}; add ${reference} to the columns`);
+            const target = r.type.aggregate;
+            const lists = c.lists.filter(x => x.aggregate === target);
+            const from = list ? lists.find(x => x.name === list) : undefined;
+            if (!from) {
+                const having = lists.filter(x => x.columns.some(y => y.name === member));
+                if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
+                else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
+                else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
+                continue;
+            }
+            if (from === l) { d.error(at, `${what}: a list copies from another list's row, not its own`); continue; }
+            if (!from.columns.some(y => y.name === member)) { d.error(at, `${what} from ${from.name}: ${from.name} has no column ${member}`); continue; }
+            const t = columnType(c, l, col.name);
+            if (!t) d.error(at, `${what}: the copies lead in a circle`);
+            else if (t.derived) d.error(at, `${what}: ${from.name}.${member} is derived (computed in the row); copy a stored column`);
+            else if (t.type.kind === 'list') d.error(at, `${what}: ${from.name}.${member} is a list; a copy is one value`);
+            else if (t.pii) d.error(at, `${what}: ${from.name}.${member} is personal data; a copy holds none`);
+            else if (col.sort && t.type.optional) d.error(at, `${l.name}: sort column ${col.name} must be required and not personal data`);
+            if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || l.columns.filter(x => x.name === col.name).length > 1)
+                d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
+        }
+        const columns = [...l.columns.filter(x => !x.copy).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
         for (const col of columns) {
             const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
             if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
         }
         rowColumnChecks(d, at, a, l.name, columns);
         for (const f of l.filters) {
-            const type = (a.fields.find(x => x.name === f) ?? a.derived.find(x => x.name === f))?.type;
+            const type = columnType(c, l, f)?.type;
             const kind = type && listColumn(type);
-            if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
+            if (!columns.includes(f) && !l.columns.some(x => x.copy && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
             else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
-            else if (kind) d.error(at, `${l.name}: filter ${f}: ${f} is an array column; Tarol-Net filters it with a set filter (ListQuery.Sets, IListScope) but its list endpoints bind no set filter from the request yet (framework change N-19)`);
         }
         for (const s of l.columns.filter(x => x.sort)) {
             const f = a.fields.find(x => x.name === s.name);

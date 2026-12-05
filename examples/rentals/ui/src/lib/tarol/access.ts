@@ -13,6 +13,9 @@ export const access = {
   countRide: {
     staff: "always"
   },
+  invoices: {
+    staff: "always"
+  },
   myRentals: {
     rider: "always",
     staff: "always"

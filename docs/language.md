@@ -425,6 +425,10 @@ list MyRentals of Rental {
   forCaller rider            // [FromClaim("sub")]: the caller's own rows
   filter state
 }
+list Invoices of Invoice {
+  columns rental, rental.bike from StationRentals sort default, amount, state   // rentalBike: copied, kept in step
+  filter state, rentalBike
+}
 ```
 
 **Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
@@ -447,7 +451,7 @@ Columns in a row:
 
   | Field | Row member | Stored | Filter |
   |---|---|---|---|
-  | `List<Tag>` (a value of `String`, `Text`, `Int`, `Long` or `Guid`), `List<String>`, `List<Int>`, `List<Long>`, `List<Guid>`, `List<User>` | `string[]`, `int[]`, `long[]`, `Guid[]` (a value object as its base value) | an array column | a set filter (`SetFilter`: the array shares a value with the set), not yet from the request (N-19) |
+  | `List<Tag>` (a value of `String`, `Text`, `Int`, `Long` or `Guid`), `List<String>`, `List<Int>`, `List<Long>`, `List<Guid>`, `List<User>` | `string[]`, `int[]`, `long[]`, `Guid[]` (a value object as its base value) | an array column | a set filter from the repeated key (`?tags=a&tags=b`: the array shares a value with the set; N-19) |
   | `List<Kind>` (an enum) | `Kind[]` | an array column of numbers | as above |
   | `List<Team>` (a reference) | `Guid[]` | an array column | as above |
   | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
@@ -463,9 +467,15 @@ Columns in a row:
   `columns …, history, noteTexts` becomes `public string[] NoteTexts => [.. History.Select(n => n.Text)];` in the row, a computed
   column Tarol.Queries stores like any other (here an array column). It reads only columns the row holds as the aggregate does,
   and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
-- `filter` on a list column is refused for now: a list of records can't be filtered at all, and Tarol-Net's list endpoints bind
-  no set filter from the request yet (framework change N-19). An `IListScope` or a `ListQuery` with `Sets` filters an array
-  column today (examples/rentals' `ListColumnTests`).
+- `filter` on an array column is a set filter: the query member is a nullable array (`string[]? NoteTexts`) that Tarol-Net
+  reads from the repeated key (N-19, Tarol-Net 0.1.0-preview.13). A list of records can't be filtered.
+- A column may be **copied** from the row of the referenced aggregate's list (D-34): with `system: SoftwareSystem` among the
+  columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
+  nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and
+  it may copy a copy (a link's `source.systemName`). It reads the one list of the referenced aggregate with that column;
+  `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
+  a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
+  where a copy comes from, so adding or changing one needs `version n`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 

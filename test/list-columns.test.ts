@@ -70,9 +70,9 @@ describe('list columns', () => {
         expect(text).toContain('public ComponentsRow When(Component.FrameworkDropped e) => this with { Uses = [.. Uses.Where(u => !(u.Framework == e.Framework))] };');
     });
 
-    it('filters an array column with a set filter: no request parameter until Tarol-Net binds one (N-19)', async () => {
-        expect(await errors(model('columns name sort default, tags\n  filter tags')))
-            .toEqual([expect.stringContaining('Components: filter tags: tags is an array column; Tarol-Net filters it with a set filter (ListQuery.Sets, IListScope) but its list endpoints bind no set filter from the request yet (framework change N-19)')]);
+    it('filters an array column with a set filter from the repeated key (N-19)', async () => {
+        const text = await row(model('columns name sort default, kinds, tags, owners\n  filter kinds, tags, owners'));
+        expect(text).toContain('public sealed record Components(Kind[]? Kinds, string[]? Tags, Guid[]? Owners, ComponentsSort Sort = ComponentsSort.Name) : IQuery<ComponentsRow>;');
     });
 
     it('refuses a sort on a list column', async () => {

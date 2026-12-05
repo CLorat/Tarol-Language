@@ -183,7 +183,11 @@ export interface ViewIR {
     docs: string[];
 }
 
-export interface ColumnIR { name: string, sort: boolean, descending: boolean, defaultSort: boolean }
+export interface ColumnIR {
+    name: string, sort: boolean, descending: boolean, defaultSort: boolean,
+    /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
+    copy?: { reference: string, member: string, list?: string }
+}
 
 /**
  * How a list column is stored (D-29): a list of values Tarol.Queries keeps as an array column (its Discovery.ArrayColumn: Guid,
@@ -376,4 +380,25 @@ export function testEvent(c: ContextIR, aggregate: string, event: string, qualif
     const ev = a.events.find(e => e.name === event);
     if (ev) return { aggregate: a, event: ev };
     return { error: `${event} is no event of ${a.name} (the command before acts on ${a.name})` };
+}
+
+/**
+ * The type of a list's column: a field, a derived member, the state, or a copy of the referenced list's column (D-34; its list
+ * resolved by the checks; the checks refuse a copy of personal data). Undefined for a name that is none of these, or a copy that leads in a circle.
+ */
+export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<string> = new Set()): { type: TypeIR, pii: boolean, derived: boolean } | undefined {
+    const a = c.aggregates.find(x => x.name === list.aggregate);
+    if (!a) return undefined;
+    const column = list.columns.find(x => x.name === name);
+    if (column?.copy) {
+        const key = `${list.name}.${name}`;
+        const from = c.lists.find(x => x.name === column.copy!.list);
+        if (seen.has(key) || !from) return undefined;
+        return columnType(c, from, column.copy.member, new Set([...seen, key]));
+    }
+    if (name === 'state') return { type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false, derived: false };
+    const f = a.fields.find(x => x.name === name);
+    if (f) return { type: f.type, pii: f.pii, derived: false };
+    const x = a.derived.find(y => y.name === name);
+    return x && { type: x.type, pii: false, derived: true };
 }

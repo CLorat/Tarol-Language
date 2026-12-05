@@ -68,14 +68,15 @@ describe('derived columns', () => {
         expect(row).toContain('public static ComponentsRow Empty(RecordedEvent r) => new(r.StreamId, "", [], default);');
     });
 
-    it('filters a scalar derived column; refuses a sort on a derived column and a filter on a derived array (N-19)', async () => {
+    it('filters a scalar derived column; refuses a sort on a derived column and filters a derived array (N-19)', async () => {
         const text = (await files(model('columns name sort default, uses, dotnet\n  filter dotnet'))).get('Components/ComponentsRow.Projection.cs')!;
         expect(text).toContain('public bool Dotnet => Uses.Any(u => u.Framework == Framework.DotNet);');
         expect(text).toContain('public sealed record Components(bool? Dotnet, ComponentsSort Sort = ComponentsSort.Name) : IQuery<ComponentsRow>;');
         expect(await errors(model('columns name, uses, dotnet sort default')))
             .toEqual([expect.stringContaining('Components: dotnet is derived; a derived column is computed, never a sort')]);
-        expect(await errors(model('columns name sort default, uses, majors\n  filter majors')))
-            .toEqual([expect.stringContaining('Components: filter majors: majors is an array column')]);
+        // a derived array is a set filter like a stored one (N-19); it reads uses, so the row holds that too
+        const majors = (await files(model('columns name sort default, uses, dotnet, majors\n  filter majors'))).get('Components/ComponentsRow.Projection.cs');
+        expect(majors ?? '').toContain('public sealed record Components(int[]? Majors, ComponentsSort Sort = ComponentsSort.Name) : IQuery<ComponentsRow>;');
     });
 
     it('refuses a derived column that reads what the row doesn\'t hold as the aggregate does', async () => {

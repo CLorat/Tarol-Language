@@ -21,4 +21,4 @@ public enum StationRentalsSort { StartedAt }
 
 /// <summary>Every rental of the tenant, for station staff, with what the rider took along and what happened.</summary>
 [Endpoint("GET /station-rentals", Restricted = true)]
-public sealed record StationRentals(RentalState? State, string? Bike, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;
+public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;
