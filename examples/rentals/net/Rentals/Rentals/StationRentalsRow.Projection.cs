@@ -12,6 +12,9 @@ public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bik
     public StationRentalsRow When(Rental.NotesSeen e) => this with { History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)] };
     public StationRentalsRow When(Rental.SeenNotesCleared e) => this with { History = [.. History.Where(n => !(n.Seen))] };
     public StationRentalsRow When(Rental.AccessoriesTaken e) => this with { Accessories = [.. e.Accessories.Select(static v => v.Value)] };
+
+    /// <summary>The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.</summary>
+    public string[] NoteTexts => [.. History.Select(n => n.Text)];
 }
 
 public enum StationRentalsSort { StartedAt }

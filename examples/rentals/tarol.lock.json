@@ -182,7 +182,7 @@
   },
   "lists": {
     "Rentals/MyRentals": {
-      "version": 1,
+      "version": 2,
       "columns": [
         {
           "name": "rider",
@@ -207,6 +207,11 @@
         {
           "name": "amountDue",
           "type": "Euro?",
+          "pii": false
+        },
+        {
+          "name": "overdueFee",
+          "type": "Decimal",
           "pii": false
         },
         {
@@ -250,6 +255,13 @@
           "type": "List<RentalNote>",
           "pii": false,
           "column": "json"
+        },
+        {
+          "name": "noteTexts",
+          "type": "List<String>",
+          "pii": false,
+          "column": "text[]",
+          "derived": "map(history, n => n.text)"
         }
       ]
     }

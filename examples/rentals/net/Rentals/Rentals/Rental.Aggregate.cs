@@ -79,5 +79,8 @@ public partial class Rental : AggregateRoot<Rental>
     /// <summary>Damages reported with a description.</summary>
     public int DescribedDamages => Damages.Count(d => d.Description is not null);
 
+    /// <summary>The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.</summary>
+    public IReadOnlyList<string> NoteTexts => [.. History.Select(n => n.Text)];
+
     [Invariant] private Result ReturnedHasAmount() => State != RentalState.Returned || AmountDue.IsSome ? Result.Success() : Error.Conflict(RentalErrors.InconsistentRental);
 }

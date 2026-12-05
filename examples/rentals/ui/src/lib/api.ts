@@ -70,6 +70,7 @@ export interface MyRentalsRow {
   startedAt: string;
   returnedAt: string | null;
   amountDue: number | null;
+  overdueFee: number;
   state: RentalState;
 }
 
@@ -126,6 +127,7 @@ export interface StationRentalsRow {
   state: RentalState;
   accessories: string[];
   history: RentalNote[];
+  noteTexts: string[];
 }
 
 export interface TakeAccessories {

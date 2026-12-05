@@ -3095,6 +3095,7 @@
           "startedAt",
           "returnedAt",
           "amountDue",
+          "overdueFee",
           "state"
         ],
         "type": "object",
@@ -3125,6 +3126,10 @@
               "null",
               "number"
             ],
+            "format": "double"
+          },
+          "overdueFee": {
+            "type": "number",
             "format": "double"
           },
           "state": {
@@ -3320,7 +3325,8 @@
           "startedAt",
           "state",
           "accessories",
-          "history"
+          "history",
+          "noteTexts"
         ],
         "type": "object",
         "properties": {
@@ -3351,6 +3357,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RentalNote"
+            }
+          },
+          "noteTexts": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
