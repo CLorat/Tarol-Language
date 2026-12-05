@@ -83,4 +83,11 @@ describe('diagnostics', () => {
     it('a syntax error stops before the model', async () => {
         expect(await check('command Broken on Order {\n  emits\n}\n', ['PlaceOrder, Pay', 'PlaceOrder'])).toEqual([expect.stringMatching(/Expecting/)]);
     });
+    it('refuses a type that hides a namespace the generated C# uses', async () => {
+        expect(await check(pay + 'aggregate System {\n  name: String\n  event Added { name: String }\n}\n')).toEqual([
+            '20: Shop.System: an aggregate named System hides the namespace System that the generated C# uses; rename it to say what it is (SoftwareSystem, for example)']);
+        expect(await check(pay, ['event PaidFor {', 'event Tarol {']).then(x => x.filter(m => m.includes('hides'))))
+            .toEqual([expect.stringContaining('Shop.Tarol: an event of Order named Tarol hides the namespace Tarol')]);
+        expect(await check(pay + 'enum Shop: A, B\n')).toEqual([expect.stringContaining('Shop.Shop: an enum named Shop hides the namespace Shop')]);
+    });
 });
