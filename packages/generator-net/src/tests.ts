@@ -116,7 +116,9 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             currentAggregate = a.name;
             // a creation the test expects to fail has no id to bind
             if (cmd.kind === 'create' && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
-                const bind = s.bind ?? camel(a.name);
+                // an unnamed creation is bound by its aggregate's name; a second one of that aggregate gets a number
+                let bind = s.bind ?? camel(a.name);
+                for (let n = 2; !s.bind && bound.has(bind); n++) bind = `${camel(a.name)}${n}`;
                 w.line(`var ${local(bind)} = (Id<${a.name}>)${name}.Result.GetValueOrThrow().StreamId;`);
                 bound.set(bind, a.name);
                 latest.set(a.name, bind);

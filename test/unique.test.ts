@@ -60,6 +60,20 @@ describe('unique', () => {
         expect((await load(unique)).errors).toEqual([message]);
     });
 
+    it('numbers a second unnamed creation of an aggregate in a generated test', async () => {
+        const test = `test SecondUnit {
+  given OpenUnit { name <- "a" code <- "1" } by erik
+  given OpenUnit { name <- "b" code <- "2" } by erik
+  when OpenUnit { name <- "A" code <- "3" } by erik
+  then error NameTaken
+}`;
+        const { errors, out } = await load('unique name ignoring case raises NameTaken', test);
+        expect(errors).toEqual([]);
+        const code = out!.tests.get('Map.Model.Tests.cs')!;
+        expect(code).toContain('var unit = (Id<Unit>)outcome1.Result.GetValueOrThrow().StreamId;');
+        expect(code).toContain('var unit2 = (Id<Unit>)outcome2.Result.GetValueOrThrow().StreamId;');
+    });
+
     it('keeps its words usable as names', async () => {
         const { errors } = await load('', 'record Box { unique: Bool  released: Bool  ignoring: Bool  case: Bool }');
         expect(errors).toEqual([]);
