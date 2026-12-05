@@ -110,6 +110,7 @@ test ReturnInTime {
 | `note == "x"` on an optional field | `compare an optional value with null` |
 | a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
 | a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
+| an aggregate named `System` (or `Tarol`, or the namespace's first part) | `… hides the namespace System that the generated C# uses; rename it to say what it is (SoftwareSystem, for example)` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
 
 ## Generated code

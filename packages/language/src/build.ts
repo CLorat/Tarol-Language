@@ -388,6 +388,26 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             names.set(x.name, kind);
         }
     }
+    // A type of the context's namespace (or nested in an aggregate) named like a namespace the generated C# names in full
+    // (System.Text.Json…, Tarol.Changes…, the context's own namespace in its tests) hides that namespace there, and the
+    // generated code no longer compiles. Extern types are left alone: their C# exists, and so does their name.
+    const roots = [...new Set(['System', 'Tarol', c.namespace.split('.')[0]!])];
+    const types: [string, string, AstNode][] = [
+        ...c.values.filter(x => !x.extern).map(x => ['value', x.name, node(ast.isValueDecl, x.name)] as [string, string, AstNode]),
+        ...c.enums.filter(x => !x.extern).map(x => ['enum', x.name, node(ast.isEnumDecl, x.name)] as [string, string, AstNode]),
+        ...c.records.filter(x => !x.extern).map(x => ['record', x.name, node(ast.isRecordDecl, x.name)] as [string, string, AstNode]),
+        ...c.aggregates.filter(x => !x.extern).flatMap(a => [
+            ['aggregate', a.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode],
+            ...a.entities.map(x => [`entity of ${a.name}`, x.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode]),
+            ...[...a.events, ...a.entities.flatMap(x => x.events)].map(x => [`event of ${a.name}`, x.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode]),
+        ]),
+        ...c.commands.map(x => ['command', x.name, node(ast.isCommandDecl, x.name)] as [string, string, AstNode]),
+        ...c.views.map(x => ['view', x.name, node(ast.isViewDecl, x.name)] as [string, string, AstNode]),
+        ...c.lists.map(x => ['list', x.name, node(ast.isListDecl, x.name)] as [string, string, AstNode]),
+    ];
+    for (const [kind, name, at] of types) {
+        if (roots.includes(name)) d.error(at, `${c.name}.${name}: ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} named ${name} hides the namespace ${name} that the generated C# uses; rename it to say what it is (${name === 'System' ? 'SoftwareSystem' : c.name + name}, for example)`);
+    }
     const agg = (name: string) => c.aggregates.find(a => a.name === name);
     for (const a of c.aggregates) {
         const at = node(ast.isAggregateDecl, a.name);
