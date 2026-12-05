@@ -185,7 +185,10 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             if ((e.op === '==' || e.op === '!=') && (isNull(e.left) || isNull(e.right))) {
                 const other = isNull(e.left) ? e.right : e.left;
                 const t = typeOf(other, c.scope);
-                const isOption = !('error' in t) && t.type.optional && !piiOf(other, c.scope);
+                // an input's absent enum or primitive is T? (csType), not Option<T>
+                const nullableInput = other.kind === 'path' && other.head === 'input' && other.segments.length === 1 && !('error' in t)
+                    && (t.type.kind === 'enum' || t.type.kind === 'builtin');
+                const isOption = !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
                 const text = expr(other, c, 7);
                 if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
