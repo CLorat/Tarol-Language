@@ -1,10 +1,10 @@
 // The Tarol-Net generator: one context's model → the C# files a person following the Tarol-Net skills would write.
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
-    AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
+    AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
     RuleIR, Scope, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, eventAlias, resolvePath, typeOf } from '@tarol/language';
+import { assignable, eventAlias, listColumn, resolvePath, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, negate, pascal, plural, xml, type ExprContext
@@ -582,33 +582,9 @@ export class NetGenerator {
         const scope: Scope = { context: this.c, aggregate: a, entity, inputs: [], creating: false, event: ev };
         const ctx = this.ctx(scope, { event: 'e' });
         for (const st of ev.statements) {
-            const field = targetFields.find(f => f.name === (st.kind === 'apply' ? st.field : st.collection));
             if (st.kind === 'apply') { assigns.push(`${pascal(st.field)} = ${expr(st.value, ctx)};`); continue; }
-            const list = pascal(st.collection);
-            const element = field?.type.kind === 'list' ? field.type.element : undefined;
-            const record = element?.kind === 'record' ? this.c.records.find(r => r.name === element.name) : undefined;
-            if (!record) throw new Error(`${a.name}.${ev.name}: ${st.collection} is no list of records`);
-            // a record from mappings: a field without one is absent (an option) or, a list, empty
-            const create = (r: import('@tarol/language').RecordIR, mappings: import('@tarol/language').MappingIR[], c: ExprContext) => `new ${r.name}(${r.fields.map(f => {
-                const m = mappings.find(x => x.field === f.name);
-                if (!m) return f.type.kind === 'list' && !f.type.optional ? '[]' : f.type.optional && !f.pii ? 'Option.None' : 'null';
-                return this.convert(m, f, c, [], undefined);
-            }).join(', ')})`;
-            if (st.kind === 'add') {
-                assigns.push(`${list} = [.. ${list}, ${create(record, st.mappings, ctx)}];`);
-                continue;
-            }
-            const inner = { ...ctx, scope: { ...scope, params: [{ name: st.param, type: element! }] } };
-            const where = expr(st.where, inner);
-            const p = local(st.param);
-            if (st.kind === 'remove') { assigns.push(`${list} = [.. ${list}.Where(${p} => !(${where}))];`); continue; }
-            const sets = st.mappings.map(m => `${pascal(m.field)} = ${this.convert(m, record.fields.find(f => f.name === m.field)!, inner, [], undefined)}`);
-            for (const x of st.adds) {
-                const sub = record.fields.find(f => f.name === x.collection)!;
-                const subRecord = this.c.records.find(r => r.name === (sub.type as { element: { name: string } }).element.name)!;
-                sets.push(`${pascal(x.collection)} = [.. ${p}.${pascal(x.collection)}, ${create(subRecord, x.mappings, inner)}]`);
-            }
-            assigns.push(`${list} = [.. ${list}.Select(${p} => ${where} ? ${p} with { ${sets.join(', ')} } : ${p})];`);
+            const field = targetFields.find(f => f.name === st.collection);
+            assigns.push(`${pascal(st.collection)} = ${this.listStatement(a, ev, st, field, ctx, pascal(st.collection))};`);
         }
         if (ev.to) assigns.push(`State = ${a.name}State.${ev.to};`);
         if (assigns.length === 0 && (ev.role === 'creates' || ev.role === 'deletes')) return;
@@ -619,6 +595,31 @@ export class NetGenerator {
             for (const x of assigns) w.line(x);
             w.close();
         }
+    }
+
+    /** A list of records after an event's add, update or remove: the expression over `list`, the list before it. */
+    private listStatement(a: AggregateIR, ev: EventIR, st: Exclude<EventStatementIR, { kind: 'apply' }>, field: FieldIR | undefined, ctx: ExprContext, list: string): string {
+        const element = field?.type.kind === 'list' ? field.type.element : undefined;
+        const record = element?.kind === 'record' ? this.c.records.find(r => r.name === element.name) : undefined;
+        if (!record) throw new Error(`${a.name}.${ev.name}: ${st.collection} is no list of records`);
+        // a record from mappings: a field without one is absent (an option) or, a list, empty
+        const create = (r: import('@tarol/language').RecordIR, mappings: import('@tarol/language').MappingIR[], c: ExprContext) => `new ${r.name}(${r.fields.map(f => {
+            const m = mappings.find(x => x.field === f.name);
+            if (!m) return f.type.kind === 'list' && !f.type.optional ? '[]' : f.type.optional && !f.pii ? 'Option.None' : 'null';
+            return this.convert(m, f, c, [], undefined);
+        }).join(', ')})`;
+        if (st.kind === 'add') return `[.. ${list}, ${create(record, st.mappings, ctx)}]`;
+        const inner = { ...ctx, scope: { ...ctx.scope, params: [{ name: st.param, type: element! }] } };
+        const where = expr(st.where, inner);
+        const p = local(st.param);
+        if (st.kind === 'remove') return `[.. ${list}.Where(${p} => !(${where}))]`;
+        const sets = st.mappings.map(m => `${pascal(m.field)} = ${this.convert(m, record.fields.find(f => f.name === m.field)!, inner, [], undefined)}`);
+        for (const x of st.adds) {
+            const sub = record.fields.find(f => f.name === x.collection)!;
+            const subRecord = this.c.records.find(r => r.name === (sub.type as { element: { name: string } }).element.name)!;
+            sets.push(`${pascal(x.collection)} = [.. ${p}.${pascal(x.collection)}, ${create(subRecord, x.mappings, inner)}]`);
+        }
+        return `[.. ${list}.Select(${p} => ${where} ? ${p} with { ${sets.join(', ')} } : ${p})]`;
     }
 
     private events(a: AggregateIR, dir: string) {
@@ -821,8 +822,18 @@ export class NetGenerator {
             const { type, pii } = typeOfColumn(c.name);
             return defaultValue(type, 'row', pii, this.c);
         })];
+        /** A list as the row's column: an array of base values (an array column), or the list itself (JSON only). */
+        const rowList = (t: TypeIR, source: string) => {
+            const kind = listColumn(t);
+            const element = t.kind === 'list' ? t.element : t;
+            const values = element.kind === 'value' || element.kind === 'id';
+            if (t.optional) return kind === 'json' ? `${source}.ToNullable()` : `${source}.Map(static l => l${values ? '.Select(static v => v.Value)' : ''}.ToArray()).ToNullable()`;
+            if (kind === 'json') return source;
+            return values ? `[.. ${source}.Select(static v => v.Value)]` : `[.. ${source}]`;
+        };
         /** An event's field as the row's column: a value object as its base value, an option as a nullable. */
         const rowValue = (f: FieldIR, source: string) => {
+            if (f.type.kind === 'list') return rowList(f.type, source);
             if (f.type.kind === 'value' || f.type.kind === 'id') {
                 if (f.pii) return `${source}?.Value`;
                 if (f.type.optional) return `${source}.Map(static v => v.Value).ToNullable()`;
@@ -835,6 +846,16 @@ export class NetGenerator {
         for (const ev of a.events) {
             const sets = columns.filter(c => c.name !== 'state' && ev.fields.some(f => f.name === c.name))
                 .map(c => `${pascal(c.name)} = ${rowValue(ev.fields.find(f => f.name === c.name)!, `e.${pascal(c.name)}`)}`);
+            // a list column follows the event's statements on its field, as the aggregate's On does (the checks keep them to the event)
+            const ctx = this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false, event: ev }, { event: 'e' });
+            for (const c of columns) {
+                const field = a.fields.find(f => f.name === c.name);
+                if (field?.type.kind !== 'list') continue;
+                const own = ev.statements.filter(st => (st.kind === 'apply' ? st.field : st.collection) === c.name);
+                if (own.length === 0) continue;
+                const st = own[0]!;               // one per event and list column (checked)
+                sets.push(`${pascal(c.name)} = ${st.kind === 'apply' ? rowList(field.type, expr(st.value, ctx)) : this.listStatement(a, ev, st, field, ctx, pascal(c.name))}`);
+            }
             if (ev.to && columns.some(c => c.name === 'state')) sets.push(`State = ${a.name}State.${ev.to}`);
             if (sets.length > 0) whens.push(`public ${row} When(${a.name}.${ev.name} e) => this with { ${sets.join(', ')} };`);
         }

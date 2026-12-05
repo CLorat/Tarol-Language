@@ -180,6 +180,39 @@ export interface ViewIR {
 
 export interface ColumnIR { name: string, sort: boolean, descending: boolean, defaultSort: boolean }
 
+/**
+ * How a list column is stored (D-29): a list of values Tarol.Queries keeps as an array column (its Discovery.ArrayColumn: Guid,
+ * string, short, int, long or an int enum), anything else only in the row's JSON. Undefined for a type that is no list.
+ */
+export function listColumn(t: TypeIR): 'text[]' | 'int[]' | 'bigint[]' | 'uuid[]' | 'json' | undefined {
+    if (t.kind !== 'list') return undefined;
+    const e = t.element;
+    if (e.optional) return 'json';
+    if (e.kind === 'enum') return 'int[]';
+    if (e.kind === 'id') return 'uuid[]';
+    switch (e.kind === 'builtin' ? e.name : e.kind === 'value' ? e.base : undefined) {
+        case 'String': case 'Text': case 'User': return 'text[]';
+        case 'Int': return 'int[]';
+        case 'Long': return 'bigint[]';
+        case 'Guid': return 'uuid[]';
+        default: return 'json';
+    }
+}
+
+/** The names an expression reads that no lambda inside it binds (a path's head). */
+export function freeNames(e: ExprIR, bound: string[] = []): string[] {
+    switch (e.kind) {
+        case 'path': return bound.includes(e.head) ? [] : [e.head];
+        case 'lambda': return freeNames(e.body, [...bound, e.param]);
+        case 'binary': return [...freeNames(e.left, bound), ...freeNames(e.right, bound)];
+        case 'not': return freeNames(e.operand, bound);
+        case 'call': return e.args.flatMap(x => freeNames(x, bound));
+        case 'if': return [...freeNames(e.condition, bound), ...freeNames(e.then, bound), ...freeNames(e.else, bound)];
+        case 'stateIn': return ['state'];
+        case 'literal': return [];
+    }
+}
+
 export interface ListIR {
     name: string;
     aggregate: string;

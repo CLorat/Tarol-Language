@@ -2,7 +2,7 @@
 import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { required, sameType, testEvent, typeText } from './ir.js';
+import { freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
 import { typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -644,12 +644,19 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         for (const col of columns) {
             if (col !== 'state' && !a.fields.some(x => x.name === col)) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
             const f = a.fields.find(x => x.name === col);
-            if (f && f.type.kind === 'list') d.error(at, `${l.name}: ${col} is a list; a column holds one value`);
+            if (f && f.type.kind === 'list') listColumnChecks(d, at, c, a, l.name, f);
         }
-        for (const f of l.filters) if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
+        for (const f of l.filters) {
+            const type = a.fields.find(x => x.name === f)?.type;
+            const kind = type && listColumn(type);
+            if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
+            else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
+            else if (kind) d.error(at, `${l.name}: filter ${f}: ${f} is an array column; Tarol-Net filters it with a set filter (ListQuery.Sets, IListScope) but its list endpoints bind no set filter from the request yet (framework change N-19)`);
+        }
         for (const s of l.columns.filter(x => x.sort)) {
             const f = a.fields.find(x => x.name === s.name);
-            if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
+            if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
+            else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
         }
         if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
         if (l.forCaller) {
@@ -721,3 +728,24 @@ export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {
 }
 
 const numeric = (b: ir.Builtin) => b === 'Int' || b === 'Long' || b === 'Decimal';
+
+/**
+ * A list column (D-29): no personal data, and the row's When methods replay the events' statements on it, so they read only
+ * the event, the element and names that are no state (an enum member, a constant): a row is built from events, not the state.
+ */
+function listColumnChecks(d: Diagnostics, at: AstNode, c: ir.ContextIR, a: ir.AggregateIR, list: string, f: ir.FieldIR) {
+    if (f.pii) d.error(at, `${list}: ${f.name} is personal data in a list; a list column holds none yet`);
+    const free = (e: ir.ExprIR, own: string[]) => freeNames(e, own).filter(n => n !== 'event' && !c.enums.some(x => x.name === n) && !c.constants.some(x => x.name === n));
+    for (const e of a.events) {
+        const own = e.statements.filter(st => (st.kind === 'apply' ? st.field : st.collection) === f.name);
+        if (own.length > 1) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which changes ${f.name} ${own.length} times: the row takes one statement per event; split the event or make it one`);
+        if (e.fields.some(x => x.name === f.name) && own.length > 0) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which sets ${f.name} and changes it again: give the event's field another name`);
+        for (const st of own) {
+            const params = st.kind === 'update' || st.kind === 'remove' ? [st.param] : [];
+            const exprs = st.kind === 'apply' ? [st.value] : st.kind === 'remove' ? [st.where]
+                : [...(st.kind === 'update' ? [st.where, ...st.adds.flatMap(x => x.mappings.map(m => m.value))] : []), ...st.mappings.map(m => m.value)];
+            const read = [...new Set(exprs.flatMap(x => free(x, params)))];
+            if (read.length > 0) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, whose ${st.kind} ${f.name} reads ${read.join(', ')}: a row is built from events; take it from the event`);
+        }
+    }
+}

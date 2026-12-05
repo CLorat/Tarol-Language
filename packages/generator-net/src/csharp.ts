@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, resolvePath, typeOf } from '@tarol/language';
+import { lambdaScope, listColumn, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -26,7 +26,7 @@ const referenceTypes = new Set(['string']);
 /**
  * Where a type stands decides how its absence is written:
  * - state, event, input, view: `Option<T>`, except personal data, which is `T?` (an erased subject reads as null);
- * - row: `T?` (a nullable scalar is a column) and a value object stored as its base type;
+ * - row: `T?` (a nullable scalar is a column), a value object stored as its base type, a list of values as an array;
  * - param: as the input it comes from.
  */
 export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
@@ -43,8 +43,10 @@ export function baseType(t: TypeIR): string {
 
 export function csType(t: TypeIR, position: Position, pii: boolean): string {
     if (position === 'row') {
-        // a value object is its base value, an aggregate reference its Guid: both are columns Tarol.Queries can filter
-        const base = t.kind === 'value' ? builtin[t.base]! : t.kind === 'id' ? 'Guid' : baseType(t);
+        // a value object is its base value, an aggregate reference its Guid: both are columns Tarol.Queries can filter;
+        // a list of them an array of them (an array column), any other list stays as it is, in the row's JSON (D-29)
+        const base = t.kind === 'value' ? builtin[t.base]! : t.kind === 'id' ? 'Guid'
+            : t.kind === 'list' && listColumn(t) !== 'json' ? `${csType({ ...t.element, optional: false }, 'row', false)}[]` : baseType(t);
         return t.optional || pii ? base + '?' : base;
     }
     const base = baseType(t);
