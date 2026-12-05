@@ -2,12 +2,12 @@
 namespace Rentals;
 
 /// <summary>The caller's own rentals, newest first.</summary>
-[Projection("my-rentals", Version = 1)]
-public sealed partial record MyRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, DateTimeOffset? ReturnedAt, decimal? AmountDue, RentalState State)
+[Projection("my-rentals", Version = 2)]
+public sealed partial record MyRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, DateTimeOffset? ReturnedAt, decimal? AmountDue, decimal OverdueFee, RentalState State)
 {
-    public static MyRentalsRow Empty(RecordedEvent r) => new(r.StreamId, "", "", default, null, null, RentalState.Active);
+    public static MyRentalsRow Empty(RecordedEvent r) => new(r.StreamId, "", "", default, null, null, default, RentalState.Active);
     public MyRentalsRow When(Rental.Started e) => this with { Rider = e.Rider, Bike = e.Bike.Value, StartedAt = e.StartedAt, State = RentalState.Active };
-    public MyRentalsRow When(Rental.MarkedOverdue e) => this with { State = RentalState.Overdue };
+    public MyRentalsRow When(Rental.MarkedOverdue e) => this with { OverdueFee = e.Fee, State = RentalState.Overdue };
     public MyRentalsRow When(Rental.Returned e) => this with { ReturnedAt = e.ReturnedAt, AmountDue = e.AmountDue.Value, State = RentalState.Returned };
 }
 

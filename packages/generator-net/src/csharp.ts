@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, resolvePath, typeOf } from '@tarol/language';
+import { lambdaScope, listColumn, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -26,7 +26,7 @@ const referenceTypes = new Set(['string']);
 /**
  * Where a type stands decides how its absence is written:
  * - state, event, input, view: `Option<T>`, except personal data, which is `T?` (an erased subject reads as null);
- * - row: `T?` (a nullable scalar is a column) and a value object stored as its base type;
+ * - row: `T?` (a nullable scalar is a column), a value object stored as its base type, a list of values as an array;
  * - param: as the input it comes from.
  */
 export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
@@ -43,8 +43,10 @@ export function baseType(t: TypeIR): string {
 
 export function csType(t: TypeIR, position: Position, pii: boolean): string {
     if (position === 'row') {
-        // a value object is its base value, an aggregate reference its Guid: both are columns Tarol.Queries can filter
-        const base = t.kind === 'value' ? builtin[t.base]! : t.kind === 'id' ? 'Guid' : baseType(t);
+        // a value object is its base value, an aggregate reference its Guid: both are columns Tarol.Queries can filter;
+        // a list of them an array of them (an array column), any other list stays as it is, in the row's JSON (D-29)
+        const base = t.kind === 'value' ? builtin[t.base]! : t.kind === 'id' ? 'Guid'
+            : t.kind === 'list' && listColumn(t) !== 'json' ? `${csType({ ...t.element, optional: false }, 'row', false)}[]` : baseType(t);
         return t.optional || pii ? base + '?' : base;
     }
     const base = baseType(t);
@@ -90,6 +92,14 @@ export function literal(l: LiteralIR): string {
             return `TimeSpan.${f}(${n})`;
         }
     }
+}
+
+/** map(list, x => value) as the Select it is, without the list it becomes (`[.. …]` or `.ToList()` where it stands). */
+export function mapped(e: Extract<ExprIR, { kind: 'call' }>, c: ExprContext): string {
+    const lt = typeOf(e.args[0]!, c.scope);
+    if ('error' in lt) throw new Error(lt.error);
+    const fn = e.args[1] as Extract<ExprIR, { kind: 'lambda' }>;
+    return `${expr(e.args[0]!, c, 7)}.Select(${expr(fn, { ...c, scope: lambdaScope(lt.type, fn.param, c.scope) })})`;
 }
 
 /** How names in an expression are written where it stands. */
@@ -160,9 +170,10 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             return negate(e.operand, c, outer);
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum'].includes(e.fn)) {
+            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
+                if (e.fn === 'map') return `${mapped(e, c)}.ToList()`;
                 if (!fn) return e.fn === 'any' ? `${list}.Any()` : `${list}.Count`;
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);

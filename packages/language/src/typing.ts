@@ -189,8 +189,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             return baseOf(t.type) === 'Bool' ? { type: b('Bool') } : { error: `not needs a condition, not ${typeText(t.type)}` };
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum'].includes(e.fn)) return collectionCall(e, s);
-            if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count and sum do` };
+            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) return collectionCall(e, s);
+            if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count, sum and map do` };
             const args = e.args.map(a => typeOf(a, s));
             const bad = args.find(a => 'error' in a);
             if (bad) return bad;
@@ -274,6 +274,15 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if (lt.type.kind !== 'list') return { error: `${e.fn} takes a list, not ${typeText(lt.type)}` };
     if (e.fn === 'count' && !fn) return { type: b('Int') };
     if (e.fn === 'any' && !fn) return { type: b('Bool') };             // any(list): it has an element
+    if (e.fn === 'map') {
+        // map(list, x => value): the value of each element, in order (D-30)
+        if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: 'map(list, x => …) takes a list and a value of its element' };
+        const value = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
+        if ('error' in value) return value;
+        if (value.type.optional) return { error: `map: the value may be absent (${typeText(value.type)}); a list holds values` };
+        if (value.type.kind === 'list') return { error: 'map: the value is a list; a list holds no lists' };
+        return { type: { kind: 'list', element: value.type, optional: false } };
+    }
     if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: `${e.fn}(list, x => …) takes a list and a condition` };
     const body = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
     if ('error' in body) return body;

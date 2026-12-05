@@ -43,14 +43,14 @@ context Rentals {
 - **A partial context.** `partial` is for a model inside a hand-written project, one aggregate at a time:
   - the generator writes no module, no global usings, no JSON options and no role map;
   - each file carries its usings;
-  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-29);
+  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-31);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
 - **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
   a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
   hides them. `tarol check` refuses it and asks for a name that says what it is (`SoftwareSystem` for `System`). An `extern`
   type keeps its name.
-- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`. When two aggregates declare the same name (an error `SystemRetired` on the system and on the component), the plain name inside one of them, or in a command on it, is its own; anywhere else, such as a test, write `<Aggregate>.<Name>` (D-30).
+- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`. When two aggregates declare the same name (an error `SystemRetired` on the system and on the component), the plain name inside one of them, or in a command on it, is its own; anywhere else, such as a test, write `<Aggregate>.<Name>` (D-32).
 
 ## 2. Values and enums
 
@@ -194,7 +194,7 @@ values read the matched record as it was (`l.confirmations` before this event's 
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
-- every list's columns.
+- every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value.
 
 It refuses a model that a stored stream or a read table can't take:
 
@@ -203,7 +203,7 @@ It refuses a model that a stored stream or a read table can't take:
 | an event gains an optional field | allowed (old payloads read null) | — |
 | an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before |
 | an event is removed | refused | refused |
-| a list's columns change | refused | allowed (the projection rebuilds) |
+| a list's columns change, how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`), or a derived column's value | refused | allowed (the projection rebuilds) |
 
 ```tarol
 event MarkedOverdue version 2 {
@@ -431,13 +431,36 @@ list MyRentals of Rental {
 
 **Lists.** A `list` becomes three things:
 
-- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`.
+- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`. A column also follows the event's `apply` on its field, and a list column its `add`, `update` and `remove`.
 - a `Sort` enum.
 - an `IQuery<MyRentalsRow>` with `[Endpoint("GET …")]`. Its route defaults to `GET /<list-in-kebab-case>`.
 
 Columns in a row:
 
 - A column is scalar: a value object is stored as its base value, a reference to another aggregate as its `Guid` (so a list filters by it), and an absent value as `null`.
+- A column may be a list (D-29):
+
+  | Field | Row member | Stored | Filter |
+  |---|---|---|---|
+  | `List<Tag>` (a value of `String`, `Text`, `Int`, `Long` or `Guid`), `List<String>`, `List<Int>`, `List<Long>`, `List<Guid>`, `List<User>` | `string[]`, `int[]`, `long[]`, `Guid[]` (a value object as its base value) | an array column | a set filter (`SetFilter`: the array shares a value with the set), not yet from the request (N-19) |
+  | `List<Kind>` (an enum) | `Kind[]` | an array column of numbers | as above |
+  | `List<Team>` (a reference) | `Guid[]` | an array column | as above |
+  | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
+
+  A list column is never a sort and holds no personal data.
+- A row is built from events, and holds only its columns. A column's `When` replays the event's statements on its field
+  (`OverdueFee = e.Fee`, `[.. History, new RentalNote(e.At, "overdue", false)]`), so they may read the event, the element
+  (`n => …`), enum members, constants, and the columns the row holds as the aggregate does: a builtin, an enum or a list of
+  records (`apply total <- total + 1`). A value object or reference column is its base value in the row, so it can't be read
+  there. A statement may not read a column the event changed before it (the row would read the old value). One statement per
+  event and column, and not beside a same-name event field.
+- A `derived` member can be a column (D-30): `derived noteTexts: List<String> = map(history, n => n.text)` in
+  `columns …, history, noteTexts` becomes `public string[] NoteTexts => [.. History.Select(n => n.Text)];` in the row, a computed
+  column Tarol.Queries stores like any other (here an array column). It reads only columns the row holds as the aggregate does,
+  and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
+- `filter` on a list column is refused for now: a list of records can't be filtered at all, and Tarol-Net's list endpoints bind
+  no set filter from the request yet (framework change N-19). An `IListScope` or a `ListQuery` with `Sets` filters an array
+  column today (examples/rentals' `ListColumnTests`).
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 
@@ -550,6 +573,7 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 | `any(items)` | the list has an element | `.Any()` |
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
+| `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
 
 Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
 
