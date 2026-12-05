@@ -114,7 +114,8 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             current = name;
             currentTarget = target;
             currentAggregate = a.name;
-            if (cmd.kind === 'create') {
+            // a creation the test expects to fail has no id to bind
+            if (cmd.kind === 'create' && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
                 const bind = s.bind ?? camel(a.name);
                 w.line(`var ${local(bind)} = (Id<${a.name}>)${name}.Result.GetValueOrThrow().StreamId;`);
                 bound.set(bind, a.name);

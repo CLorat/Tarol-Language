@@ -61,6 +61,11 @@ describe('a guard reads a read aggregate', () => {
             .toContain('if (!(softwareSystem.Name != name && softwareSystem.State == SoftwareSystemState.Active)) return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
     });
 
+    it('binds no id of a creation the test expects to fail', async () => {
+        const tests = (await generate()).out!.tests.get('Catalogue.Model.Tests.cs')!;
+        expect(tests).toContain('var outcome3 = await test.When(new AddComponent(s, "c"), Actor.User("ada"));\n        Assert.True(outcome3.Result.TryGetValue(out Violation? violation3)');
+    });
+
     it('refuses the fields of an optional read', async () => {
         expect((await generate(model.replace('reads SoftwareSystem at input.system', 'reads SoftwareSystem at input.system optional'))).errors)
             .toEqual(['AddComponent.systemInUse: SoftwareSystem.state: SoftwareSystem is read optional and may be missing; read it without optional to use its fields']);
