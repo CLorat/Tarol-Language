@@ -222,4 +222,19 @@ public sealed class RentalsModelTests
         var markedOverdue2 = Assert.Single(outcome2.Events.OfType<Rental.MarkedOverdue>());
         Assert.Equal(50.0m, markedOverdue2.Fee);
     }
+
+    /// <summary>A rental still out is not invoiced.</summary>
+    [Fact]
+    public async Task NoInvoiceWhileOut()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new IssueInvoice(ride, new Euro(6.0m)), Actor.User("rita"));
+        Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error RentalNotReturned");
+        Assert.Equal(InvoiceErrors.RentalNotReturned, Assert.IsType<Error>(violation2).Code);
+    }
 }

@@ -10,8 +10,9 @@ public partial class Invoice : AggregateRoot<Invoice>
     public InvoiceState State { get; private set; }
 
     /// <summary>Every returned rental is invoiced.</summary>
-    public static Result<Invoice> IssueInvoice(Id<Rental> rental, Euro amount, DateTimeOffset now)
+    public static Result<Invoice> IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)
     {
+        if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);
         var invoice = new Invoice(Id<Invoice>.New(now));
         invoice.Raise(new Issued(rental, amount));
         return invoice;
