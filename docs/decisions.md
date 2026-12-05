@@ -128,6 +128,14 @@ From Tarol-Atlas's `Link` (an aggregate keyed by two components and a kind), bui
 - **D-26 `then emits E` names an event of the aggregate the command before acts on**, so two aggregates may share an event's
   name; `tarol check` refuses an event or a field that isn't there (it used to pass and `generate` crashed).
 
+### Reserved names (Dec 5, 2026)
+
+From Tarol-Atlas's request 05: its catalogue has a `System` aggregate.
+
+- **D-27 A generated type may not hide a namespace the generated C# names.** `System`, `Tarol` and the first part of the
+  context's namespace are refused with a rename to suggest, rather than written as `global::System…`: the generated code stays
+  what a person writes, and hand-written code beside it would trip over the same name.
+
 ### Guards on a read aggregate (Dec 5, 2026)
 
 From Tarol-Atlas's request 02: `AddComponent` reads the `SoftwareSystem` it belongs to and refuses a retired one.

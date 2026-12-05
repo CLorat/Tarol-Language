@@ -45,6 +45,11 @@ context Rentals {
   - each file carries its usings;
   - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json`;
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
+- **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
+  a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
+  those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
+  hides them. `tarol check` refuses it and asks for a name that says what it is (`SoftwareSystem` for `System`). An `extern`
+  type keeps its name.
 - **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`.
 
 ## 2. Values and enums
