@@ -74,6 +74,16 @@
       "version": 1,
       "fields": []
     },
+    "Rentals/rental.accessories_taken": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "accessories",
+          "type": "List<Accessory>",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.damage.reported": {
       "version": 1,
       "fields": [
@@ -207,7 +217,7 @@
       ]
     },
     "Rentals/StationRentals": {
-      "version": 1,
+      "version": 2,
       "columns": [
         {
           "name": "rider",
@@ -228,6 +238,18 @@
           "name": "state",
           "type": "RentalState",
           "pii": false
+        },
+        {
+          "name": "accessories",
+          "type": "List<Accessory>",
+          "pii": false,
+          "column": "text[]"
+        },
+        {
+          "name": "history",
+          "type": "List<RentalNote>",
+          "pii": false,
+          "column": "json"
         }
       ]
     }

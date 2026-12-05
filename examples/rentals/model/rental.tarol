@@ -13,6 +13,8 @@ aggregate Rental {
   note: Text? pii
   /// What happened to the rental, for the station staff.
   history: List<RentalNote>
+  /// What the rider took along with the bike (a helmet, a lock).
+  accessories: List<Accessory>
   overdueFee: Decimal
 
   states Active initial en "Active" de "Aktiv", Overdue en "Overdue" de "Überfällig", Returned en "Returned" de "Zurückgegeben"
@@ -58,6 +60,9 @@ aggregate Rental {
   event SeenNotesCleared {
     at: DateTime
     remove history where n => n.seen
+  }
+  event AccessoriesTaken {
+    accessories: List<Accessory>
   }
 
   /// Damages reported with a description.
@@ -138,9 +143,9 @@ list MyRentals of Rental {
   filter state
 }
 
-/// Every rental of the tenant, for station staff.
-list StationRentals of Rental {
-  columns rider, bike, startedAt sort default, state
+/// Every rental of the tenant, for station staff, with what the rider took along and what happened.
+list StationRentals of Rental version 2 {
+  columns rider, bike, startedAt sort default, state, accessories, history
   filter state, bike
 }
 
@@ -160,4 +165,10 @@ command SeeRentalNotes on Rental {
 /// The notes the staff have read are cleared.
 command ClearSeenRentalNotes on Rental {
   emits SeenNotesCleared { at <- now }
+}
+
+/// The rider takes accessories along; the list replaces the one before.
+command TakeAccessories on Rental {
+  accessories: List<Accessory>
+  emits AccessoriesTaken { accessories <- input.accessories }
 }

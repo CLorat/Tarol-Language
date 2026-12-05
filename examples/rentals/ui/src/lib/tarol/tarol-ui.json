@@ -151,6 +151,9 @@
     },
     "stationRentals": {
       "staff": "always"
+    },
+    "takeAccessories": {
+      "rider": "when"
     }
   }
 }

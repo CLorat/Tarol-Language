@@ -20,6 +20,8 @@ export type RentalId = Id<'Rental'>;
 
 const enc = encodeURIComponent;
 
+export type Accessory = string;
+
 export type BikeCode = string;
 
 export interface BikeDayView {
@@ -80,6 +82,7 @@ export interface RentalDetails {
   amountDue: Euro | null;
   note: string | null;
   history: RentalNote[];
+  accessories: Accessory[];
   overdueFee: number;
   state: RentalState;
   damages: DamageItem[];
@@ -121,6 +124,12 @@ export interface StationRentalsRow {
   bike: string;
   startedAt: string;
   state: RentalState;
+  accessories: string[];
+  history: RentalNote[];
+}
+
+export interface TakeAccessories {
+  accessories: Accessory[];
 }
 
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
@@ -216,6 +225,12 @@ export type StationRentalsQuery = {
   readonly count?: boolean | undefined;
 };
 
+/** The codes TakeAccessories answers with, as the backend declares them (x-tarol-errors). */
+export type TakeAccessoriesCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.NotFound" | "Rental.NotYourRental" | "Stream.VersionConflict";
+
+/** The input of TakeAccessories. */
+export type TakeAccessoriesInput = { readonly rental: RentalId } & TakeAccessories;
+
 /** Request builders: pass them to the runes (`list(() => requests.x(...))`, `changeForm(requests.y, …)`) or to the client. */
 export const requests = {
   /** GET /bike-days/{bikeDay} */
@@ -244,6 +259,8 @@ export const requests = {
   startRental: (body: StartRentalInput): ChangeRequest<Created> => ({ method: 'POST', path: `/rentals`, body }),
   /** GET /station-rentals */
   stationRentals: (query: StationRentalsQuery = {}): ReadRequest => ({ path: `/station-rentals`, query }),
+  /** POST /rentals/{rental}/take-accessories */
+  takeAccessories: ({ rental, ...body }: TakeAccessoriesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/take-accessories`, body }),
 };
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
@@ -265,6 +282,9 @@ export const rules = {
   startRental: {
     "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
   },
+  takeAccessories: {
+    "accessories": [{"rule":"Required","code":"Required"}],
+  },
 } as const;
 
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
@@ -282,6 +302,7 @@ export const errors = {
   settleInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.NotFound", "InvoiceState.NotAllowed", "Stream.VersionConflict"],
   startRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   stationRentals: ["Auth.Forbidden", "Projection.Building"],
+  takeAccessories: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
 } as const;
 
 /** Typed calls over a client: `const api = tarol(client); await api.changes.createAuction({ reserve: 100 })`. */
@@ -312,6 +333,9 @@ export function tarol(client: TarolClient) {
       /** POST /rentals */
       startRental: (input: StartRentalInput, options?: ChangeOptions): Promise<Result<Created, StartRentalCode>> =>
         client.change<Created>(requests.startRental(input), options) as Promise<Result<Created, StartRentalCode>>,
+      /** POST /rentals/{rental}/take-accessories */
+      takeAccessories: (input: TakeAccessoriesInput, options?: ChangeOptions): Promise<Result<undefined, TakeAccessoriesCode>> =>
+        client.change(requests.takeAccessories(input), options) as Promise<Result<undefined, TakeAccessoriesCode>>,
     },
     queries: {
       /** GET /bike-days/{bikeDay} */
