@@ -87,10 +87,11 @@ describe('list columns', () => {
             .toEqual([expect.stringContaining('Components: filter uses: uses is a List<FrameworkUse>, kept in the row\'s JSON only; it can\'t be filtered')]);
     });
 
-    it('refuses a statement on a list column that reads the state: a row is built from events', async () => {
+    it('refuses a statement on a list column that reads a field the row doesn\'t hold as the aggregate does', async () => {
         const text = model('columns name sort default, uses').replace('add uses { framework <- event.framework', 'add uses { framework <- name');
-        expect(await errors(text))
-            .toEqual([expect.stringContaining('Components: column uses follows Component.FrameworkUsed, whose add uses reads name: a row is built from events; take it from the event')]);
+        expect(await errors(text)).toEqual([]);                    // name is a column of plain type: the row reads it as it is
+        expect(await errors(text.replace('columns name sort default, uses', 'columns uses'))).toEqual([expect.stringContaining(
+            'Components: column uses follows Component.FrameworkUsed, whose add uses reads name: a row has only its columns; read the event, or a column it holds as the aggregate does (a builtin, an enum or a list of records)')]);
     });
 
     it('refuses an event that changes a list column twice: the row takes one statement per event', async () => {

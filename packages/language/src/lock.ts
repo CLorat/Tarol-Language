@@ -1,10 +1,10 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it.
 import type { ContextIR, EventIR, ModelIR, TypeIR } from './ir.js';
-import { listColumn, typeText } from './ir.js';
+import { exprText, listColumn, typeText } from './ir.js';
 
-/** A stored field; a list column also records how it is stored (an array column, or `json`: D-29). */
-export interface LockedField { name: string, type: string, pii: boolean, column?: string }
+/** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
+export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string }
 export interface Lock {
     events: Record<string, { version: number, fields: LockedField[] }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
@@ -51,6 +51,12 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
     return [...(forCaller && !columns.includes(forCaller) ? [forCaller] : []), ...columns].map(name => {
         if (name === 'state') return { name, type: `${aggregate}State`, pii: false };
         const f = a?.fields.find(x => x.name === name);
+        const x = a?.derived.find(y => y.name === name);
+        if (!f && x) {
+            // a derived column is computed from the row: its value is part of what the read table stores
+            const column = listColumn(x.type);
+            return { ...field(name, x.type, false), ...(column ? { column } : {}), derived: exprText(x.value) };
+        }
         if (!f) return { name, type: '?', pii: false };
         // a list's storage follows its element's base type, which its type text doesn't show (List<Tag> of String or of Long)
         const column = listColumn(f.type);

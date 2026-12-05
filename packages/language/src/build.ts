@@ -642,12 +642,12 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (!a) continue;
         const columns = [...l.columns.map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
         for (const col of columns) {
-            if (col !== 'state' && !a.fields.some(x => x.name === col)) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
-            const f = a.fields.find(x => x.name === col);
-            if (f && f.type.kind === 'list') listColumnChecks(d, at, c, a, l.name, f);
+            const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
+            if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
         }
+        rowColumnChecks(d, at, a, l.name, columns);
         for (const f of l.filters) {
-            const type = a.fields.find(x => x.name === f)?.type;
+            const type = (a.fields.find(x => x.name === f) ?? a.derived.find(x => x.name === f))?.type;
             const kind = type && listColumn(type);
             if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
             else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
@@ -655,7 +655,8 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
         for (const s of l.columns.filter(x => x.sort)) {
             const f = a.fields.find(x => x.name === s.name);
-            if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
+            if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
+            else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
             else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
         }
         if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
@@ -730,22 +731,49 @@ export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {
 const numeric = (b: ir.Builtin) => b === 'Int' || b === 'Long' || b === 'Decimal';
 
 /**
- * A list column (D-29): no personal data, and the row's When methods replay the events' statements on it, so they read only
- * the event, the element and names that are no state (an enum member, a constant): a row is built from events, not the state.
+ * A row's columns (D-29, D-30). The row's When methods replay the events' apply, add, update and remove on a column, and a derived
+ * column is computed from the row: so they read only the event, names that are no state (an enum member, a constant) and the
+ * columns the row holds as the aggregate does (a builtin, an enum, a list of records), and never one the event changed before.
+ * A list column holds no personal data.
  */
-function listColumnChecks(d: Diagnostics, at: AstNode, c: ir.ContextIR, a: ir.AggregateIR, list: string, f: ir.FieldIR) {
-    if (f.pii) d.error(at, `${list}: ${f.name} is personal data in a list; a list column holds none yet`);
-    const free = (e: ir.ExprIR, own: string[]) => freeNames(e, own).filter(n => n !== 'event' && !c.enums.some(x => x.name === n) && !c.constants.some(x => x.name === n));
-    for (const e of a.events) {
-        const own = e.statements.filter(st => (st.kind === 'apply' ? st.field : st.collection) === f.name);
-        if (own.length > 1) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which changes ${f.name} ${own.length} times: the row takes one statement per event; split the event or make it one`);
-        if (e.fields.some(x => x.name === f.name) && own.length > 0) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which sets ${f.name} and changes it again: give the event's field another name`);
-        for (const st of own) {
-            const params = st.kind === 'update' || st.kind === 'remove' ? [st.param] : [];
-            const exprs = st.kind === 'apply' ? [st.value] : st.kind === 'remove' ? [st.where]
-                : [...(st.kind === 'update' ? [st.where, ...st.adds.flatMap(x => x.mappings.map(m => m.value))] : []), ...st.mappings.map(m => m.value)];
-            const read = [...new Set(exprs.flatMap(x => free(x, params)))];
-            if (read.length > 0) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, whose ${st.kind} ${f.name} reads ${read.join(', ')}: a row is built from events; take it from the event`);
+function rowColumnChecks(d: Diagnostics, at: AstNode, a: ir.AggregateIR, list: string, columns: string[]) {
+    const stateNames = new Set([...a.fields.map(f => f.name), ...a.derived.map(x => x.name), ...a.entities.map(e => e.collection), 'state', 'id', 'now', 'today', 'currentUser']);
+    const rowSafe = (n: string) => {
+        if (!columns.includes(n)) return false;
+        if (n === 'state') return true;
+        const f = a.fields.find(x => x.name === n);
+        if (!f || f.pii) return false;
+        return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
+    };
+    const reads = (e: ir.ExprIR, params: string[]) => [...new Set(freeNames(e, params).filter(n => stateNames.has(n)))];
+    const advice = 'a row has only its columns; read the event, or a column it holds as the aggregate does (a builtin, an enum or a list of records)';
+    for (const col of columns) {
+        const derived = a.derived.find(x => x.name === col);
+        if (derived && !a.fields.some(x => x.name === col)) {
+            const bad = reads(derived.value, []).filter(n => !rowSafe(n));
+            if (bad.length > 0) d.error(at, `${list}: derived column ${col} reads ${bad.join(', ')}: ${advice.replace('read the event, or ', 'read ')}`);
+            continue;
+        }
+        const f = a.fields.find(x => x.name === col);
+        if (!f) continue;
+        if (f.pii && f.type.kind === 'list') d.error(at, `${list}: ${f.name} is personal data in a list; a list column holds none yet`);
+        for (const e of a.events) {
+            const own = e.statements.filter(st => (st.kind === 'apply' ? st.field : st.collection) === f.name);
+            if (own.length > 1) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which changes ${f.name} ${own.length} times: the row takes one statement per event; split the event or make it one`);
+            if (e.fields.some(x => x.name === f.name) && own.length > 0) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which sets ${f.name} and changes it again: give the event's field another name`);
+            for (const st of own) {
+                const params = st.kind === 'update' || st.kind === 'remove' ? [st.param] : [];
+                const exprs = st.kind === 'apply' ? [st.value] : st.kind === 'remove' ? [st.where]
+                    : [...(st.kind === 'update' ? [st.where, ...st.adds.flatMap(x => x.mappings.map(m => m.value))] : []), ...st.mappings.map(m => m.value)];
+                const names = [...new Set(exprs.flatMap(x => reads(x, params)))];
+                const bad = names.filter(n => !rowSafe(n));
+                const what = `${list}: column ${f.name} follows ${a.name}.${e.name}, whose ${st.kind} ${f.name} reads`;
+                if (bad.length > 0) { d.error(at, `${what} ${bad.join(', ')}: ${advice}`); continue; }
+                // the aggregate applies same-name fields, then the statements in order; the row's `with` reads the row before the event
+                const before = new Set([...e.fields.map(x => x.name), ...e.statements.slice(0, e.statements.indexOf(st)).map(x => x.kind === 'apply' ? x.field : x.collection)]);
+                const stale = names.filter(n => before.has(n));
+                if (stale.length > 0) d.error(at, `${what} ${stale.join(', ')}, which the event changes before: the row would read the old value; take it from the event`);
+            }
         }
     }
 }

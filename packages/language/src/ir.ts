@@ -199,6 +199,24 @@ export function listColumn(t: TypeIR): 'text[]' | 'int[]' | 'bigint[]' | 'uuid[]
     }
 }
 
+/** An expression as the model writes it (tarol.lock.json records a derived column's value with it). */
+export function exprText(e: ExprIR): string {
+    const inner = (x: ExprIR) => x.kind === 'binary' || x.kind === 'if' || x.kind === 'lambda' ? `(${exprText(x)})` : exprText(x);
+    switch (e.kind) {
+        case 'path': return [e.head, ...e.segments].join('.');
+        case 'lambda': return `${e.param} => ${exprText(e.body)}`;
+        case 'binary': return `${inner(e.left)} ${e.op} ${inner(e.right)}`;
+        case 'not': return `not ${inner(e.operand)}`;
+        case 'call': return `${e.fn}(${e.args.map(exprText).join(', ')})`;
+        case 'if': return `if ${exprText(e.condition)} then ${exprText(e.then)} else ${exprText(e.else)}`;
+        case 'stateIn': return `state in (${e.states.join(', ')})`;
+        case 'literal': {
+            const l = e.literal;
+            return l.kind === 'string' ? JSON.stringify(l.value) : l.kind === 'null' ? 'null' : String(l.value);
+        }
+    }
+}
+
 /** The names an expression reads that no lambda inside it binds (a path's head). */
 export function freeNames(e: ExprIR, bound: string[] = []): string[] {
     switch (e.kind) {

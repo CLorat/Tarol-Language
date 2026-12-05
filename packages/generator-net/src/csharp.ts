@@ -94,6 +94,14 @@ export function literal(l: LiteralIR): string {
     }
 }
 
+/** map(list, x => value) as the Select it is, without the list it becomes (`[.. …]` or `.ToList()` where it stands). */
+export function mapped(e: Extract<ExprIR, { kind: 'call' }>, c: ExprContext): string {
+    const lt = typeOf(e.args[0]!, c.scope);
+    if ('error' in lt) throw new Error(lt.error);
+    const fn = e.args[1] as Extract<ExprIR, { kind: 'lambda' }>;
+    return `${expr(e.args[0]!, c, 7)}.Select(${expr(fn, { ...c, scope: lambdaScope(lt.type, fn.param, c.scope) })})`;
+}
+
 /** How names in an expression are written where it stands. */
 export interface ExprContext {
     scope: Scope;
@@ -162,9 +170,10 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             return negate(e.operand, c, outer);
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum'].includes(e.fn)) {
+            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
+                if (e.fn === 'map') return `${mapped(e, c)}.ToList()`;
                 if (!fn) return e.fn === 'any' ? `${list}.Any()` : `${list}.Count`;
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);
