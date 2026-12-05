@@ -225,7 +225,8 @@ State is therefore changed only in `On`, as Tarol-Net requires (TPRM013/014), an
 public static Id<BikeDay> IdOf(BikeCode bike, DateOnly day) => Id<BikeDay>.Derive("bike-day", bike.Value, day);
 ```
 
-The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
+A key part is passed to `Derive` as Tarol-Net's `IdPart` takes it: an id or a value object as its `Value`, an enum as its name
+(`kind.ToString()`), so reordering an enum's members keeps every id. The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
 generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5).
 
 **An aggregate that exists in C#.** `extern aggregate` declares one without generating it. It names:
@@ -371,7 +372,7 @@ extern constant.
 
 | Member | Generates |
 |---|---|
-| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`; the behaviour receives the `Child` |
+| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
@@ -414,7 +415,7 @@ list MyRentals of Rental {
 
 Columns in a row:
 
-- A column is scalar: a value object is stored as its base value, and an absent value as `null`.
+- A column is scalar: a value object is stored as its base value, a reference to another aggregate as its `Guid` (so a list filters by it), and an absent value as `null`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 
@@ -476,7 +477,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then ok` | the command succeeded |
 | `then error <Error>` | it answered that error |
 | `then error "<code>"` | it answered that code (for the framework's own codes, such as `"RentalState.NotAllowed"`) |
-| `then emits <Event> { field <- value }` | exactly one such event, with these values |
+| `then emits <Event> { field <- value }` | exactly one such event, with these values. The event is one of the aggregate the command before acts on (two aggregates may share an event's name); `X.Event` names one of its entities' events, or the aggregate itself. `tarol check` refuses an event or field that isn't there |
 | `then state <State> [of <binding>]` | the aggregate's state |
 
 The tests don't check access yet: the pipeline runs without a principal.
@@ -581,7 +582,7 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 | `T? pii` | `T?` (a view: `Option<T>`) | `T?`, `[PersonalData]` |
 | `T? pii of child` | `T?`, `[PersonalData(Subject = nameof(Child))]`: sealed with the key of the subject `child` names | |
 | value object `V` | `V` | its base value (`string`, `decimal`) |
-| `A` (aggregate) | `Id<A>` | — |
+| `A` (aggregate) | `Id<A>` | `Guid` |
 
 ## 13. What the generator owns
 

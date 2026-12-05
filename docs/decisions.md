@@ -113,3 +113,17 @@ is open to the owner. Each entry gives its reason.
 - **D-22 An event whose fold needs a hand-written helper stays hand-written.** In Tatalu, `ListObjected` also seals a comment into
   `Notes` through `AttendanceFold.Note`; the model would need a rule over a personal-data list for it, so the event stays in C#.
   The model owns `MonthLocked`, `ListGenerated`, `ListConfirmed` and `ListInvalidated`.
+
+### References between aggregates (Dec 5, 2026)
+
+From Tarol-Atlas's `Link` (an aggregate keyed by two components and a kind), built against Tarol-Net 0.1.0-preview.10.
+
+- **D-23 An enum in a key is its name.** `IdPart` takes no enum; its name rather than its number keeps every derived id when
+  the enum's members are reordered. Renaming a member changes the ids, as renaming any key value does.
+- **D-24 A reference in a list row is its `Guid`.** Tarol.Queries has no column for `Id<T>`, so the row kept it only in its JSON
+  and a filter on it matched nothing; as a `Guid` it is a column, filtered like any other.
+- **D-25 A `reads` is passed to the behaviour only when the behaviour reads its fields.** Reading only to check existence is the
+  common case (the pipeline answers `X.NotFound`); the behaviour then takes nothing it doesn't use, and two reads of one type
+  don't collide.
+- **D-26 `then emits E` names an event of the aggregate the command before acts on**, so two aggregates may share an event's
+  name; `tarol check` refuses an event or a field that isn't there (it used to pass and `generate` crashed).

@@ -39,7 +39,8 @@ description: >-
    - to own some of its fields and events, declare `partial aggregate X { … }` beside `tarol import -p X`'s part (fields
      there are `extern`). Same-name event fields apply only to owned fields; set an `extern` one with `apply`.
 
-   A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]`. It reads data in its load with
+   A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]`; a key may hold ids, values and
+   enums (an enum by its name). `reads X at input.x` makes the pipeline check that `x` exists (`X.NotFound`). It reads data in its load with
    `loads x: T by "Fn"`, and adds interfaces with `implements I`.
 10. **Lists in the state** change in events:
     - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
@@ -54,7 +55,7 @@ description: >-
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`
 
-   They run through Tarol-Net's pipeline.
+   They run through Tarol-Net's pipeline. `then emits E` names an event of the aggregate the step before acts on.
 
 ## Example
 

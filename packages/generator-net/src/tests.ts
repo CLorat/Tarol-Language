@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import type { AggregateIR, CommandIR, ContextIR, FieldIR, LiteralIR, TestIR, TestStepIR, TypeIR } from '@tarol/language';
+import { testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TypeIR } from '@tarol/language';
 import { camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER } from './emit.js';
 
@@ -97,6 +97,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     let outcome = 0;
     let current = '';
     let currentTarget: string | undefined;
+    let currentAggregate = '';
     for (const s of t.steps) {
         if (s.kind === 'given' || s.kind === 'when') {
             const cmd = c.commands.find(x => x.name === s.command);
@@ -112,6 +113,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             if (s.kind === 'given') w.line(`Assert.True(${name}.Result.IsSuccess, $"given ${cmd.name}: {${name}.Result}");`);
             current = name;
             currentTarget = target;
+            currentAggregate = a.name;
             if (cmd.kind === 'create') {
                 const bind = s.bind ?? camel(a.name);
                 w.line(`var ${local(bind)} = (Id<${a.name}>)${name}.Result.GetValueOrThrow().StreamId;`);
@@ -131,9 +133,10 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             if (invalid) w.line(`Assert.Contains(Assert.IsType<Invalid>(violation${outcome}).Errors, error => error.Code == ${code});`);
             else w.line(`Assert.Equal(${code}, Assert.IsType<Error>(violation${outcome}).Code);`);
         } else if (s.kind === 'emits') {
-            const cmdAgg = findAggregate(c, s.entity, s.event);
-            const ev = (s.entity ? cmdAgg.entities.find(e => e.name === s.entity)!.events : cmdAgg.events).find(e => e.name === s.event)!;
-            const type = s.entity ? `${s.entity}.${s.event}` : `${cmdAgg.name}.${s.event}`;
+            const found = testEvent(c, currentAggregate, s.event, s.entity);
+            if ('error' in found) throw new Error(`${t.name}: then emits ${found.error}`);
+            const ev = found.event;
+            const type = found.entity ? `${found.entity.name}.${s.event}` : `${found.aggregate.name}.${s.event}`;
             const v = `${camel(s.event)}${outcome}`;
             w.line(`var ${v} = Assert.Single(${current}.Events.OfType<${type}>());`);
             for (const x of s.values) {
@@ -154,12 +157,6 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             w.line(`Assert.Equal(${agg}State.${s.state}, test.Load(${local(target)}).State);`);
         }
     }
-}
-
-function findAggregate(c: ContextIR, entity: string | undefined, event: string): AggregateIR {
-    const a = c.aggregates.find(x => entity ? x.entities.some(e => e.name === entity && e.events.some(v => v.name === event)) : x.events.some(v => v.name === event));
-    if (!a) throw new Error(`no aggregate has the event ${entity ? entity + '.' : ''}${event}`);
-    return a;
 }
 
 function enumValue(t: TypeIR, name: string, c: ContextIR): string {

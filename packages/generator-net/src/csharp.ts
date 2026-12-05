@@ -43,7 +43,8 @@ export function baseType(t: TypeIR): string {
 
 export function csType(t: TypeIR, position: Position, pii: boolean): string {
     if (position === 'row') {
-        const base = t.kind === 'value' ? builtin[t.base]! : baseType(t);
+        // a value object is its base value, an aggregate reference its Guid: both are columns Tarol.Queries can filter
+        const base = t.kind === 'value' ? builtin[t.base]! : t.kind === 'id' ? 'Guid' : baseType(t);
         return t.optional || pii ? base + '?' : base;
     }
     const base = baseType(t);
