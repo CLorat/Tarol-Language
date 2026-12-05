@@ -43,7 +43,7 @@ context Rentals {
 - **A partial context.** `partial` is for a model inside a hand-written project, one aggregate at a time:
   - the generator writes no module, no global usings, no JSON options and no role map;
   - each file carries its usings;
-  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json`;
+  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-27);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
 - **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`.
 

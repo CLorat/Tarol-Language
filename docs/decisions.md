@@ -127,3 +127,7 @@ From Tarol-Atlas's `Link` (an aggregate keyed by two components and a kind), bui
   don't collide.
 - **D-26 `then emits E` names an event of the aggregate the command before acts on**, so two aggregates may share an event's
   name; `tarol check` refuses an event or a field that isn't there (it used to pass and `generate` crashed).
+- **D-27 The JSON context is metadata only** (`GenerationMode = JsonSourceGenerationMode.Metadata`). The serialization fast
+  path writes a value object of the context's own assembly with the context's metadata (`{"value":"x"}`), past
+  `ValueObjectJson`'s resolver; reading goes through the resolver and wants `"x"`, so an event with a value object failed to
+  load from the store. A hand-written context of a `partial` model needs the same setting (Tarol-Net change N-14).

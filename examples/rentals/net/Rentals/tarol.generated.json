@@ -14,7 +14,7 @@
     "RentalSettings/RentalSettings.Aggregate.cs": "197f4b55ce6f201611543faa94388130a8e3ddc4c9b57b7b76d4f7851b447167",
     "RentalSettings/RentalSettings.Events.cs": "d2b701aa9190d05eb34fb6d07bfa1b884b74076a5f58bf5af7ab6defd1569d99",
     "RentalSettings/RentalSettingsView.View.cs": "7c2c758cece247f7db70d82befb9524138dc70b19b120abbe007e9ea16e7d876",
-    "Rentals.Json.cs": "9d3dde6a2219ddda51911bb2aed0c6ff84fdc3e5f032462f383762b00e307995",
+    "Rentals.Json.cs": "a06b36b05392ff366dbfdcdc38564c2247a5d4eb717745ee2b8d3ca020fd5dd0",
     "Rentals.Module.cs": "dc4ad5bea05156b925737e35613e6b0ce16b3cf2f78e8795d2784aad4ac3b7b1",
     "Rentals.Rules.cs": "1631608681b8aaf5c5e9d8751c5674d8d292aeab3d6133fc6ee64ccdc0101063",
     "Rentals.Security.cs": "b0d29d6d85f92bb65e992040beef3ab7890b94b1c8a4e7606874fddeb162ce55",

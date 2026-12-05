@@ -99,4 +99,10 @@ describe('references between aggregates', () => {
             .replace('list Links', 'error Nope conflict\nlist Links'))).errors)
             .toContain('AddLink reads 2 Nodes; Node.<field> can\'t say which (read them only to check they exist)');
     });
+
+    it('generates JSON metadata only, so a value object is written as it is read', async () => {
+        // The fast path would write {"value":"x"} past ValueObjectJson's resolver; the store reads "x" (Tarol-Atlas's seed).
+        expect((await generate()).out!.files.get('Map.Json.cs'))
+            .toContain('GenerationMode = JsonSourceGenerationMode.Metadata)]');
+    });
 });
