@@ -92,6 +92,8 @@ export interface AggregateIR {
     perTenant: boolean;
     retentionDays?: number;
     key: string[];
+    /** Keys unique across the aggregate's streams in a tenant ([Unique], claimed in the commit). */
+    unique: UniqueIR[];
     /** The aggregate exists in C# (extern): the model names its fields, key and behaviours, the generator writes nothing for it. */
     extern: boolean;
     /** The root is hand-written; the generator writes the fields and events the model owns (not marked extern). */
@@ -107,6 +109,9 @@ export interface AggregateIR {
     derived: DerivedIR[];
     docs: string[];
 }
+
+/** unique (system, name) ignoring case raises NameTaken released in Decommissioned */
+export interface UniqueIR { fields: string[], ignoreCase: boolean, error: ErrorRef, released: string[], docs: string[] }
 
 export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid';
 

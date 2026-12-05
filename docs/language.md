@@ -132,6 +132,7 @@ aggregate Rental {
   note: Text? pii                // [PersonalData]: sealed with the subject's key, null once erased
 
   states Active initial, Overdue, Returned
+  unique bike ignoring case raises BikeOut released in Returned   // [Unique]: one active rental per bike
 
   entity Damage in damages {     // EntitySet<Damage> Damages; Damage : Entity<Rental, Damage>
     kind: DamageKind
@@ -150,6 +151,10 @@ aggregate Rental {
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
 - `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state.
+- `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
+  store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
+  `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
+  `pii`; `E` is a conflict of the same aggregate. Not on an `extern` or `partial` aggregate: write `[Unique]` there by hand.
 - The `[To]` edges of the lifecycle are the union of the commands' `transitions`. No edge is written by hand, so the generated lifecycle and the commands can't disagree.
 
 **Defaults.** A state field may start with a value: `listConfirmation: ConfirmationMode = Digital`, or `= 0`, `= "…"`. Without one
@@ -678,5 +683,4 @@ Planned, in the order of `docs/roadmap.md`:
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
-- unique constraints (Tarol-Net lookups);
 - per-tenant time zones (`localNow`).

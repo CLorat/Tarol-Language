@@ -153,6 +153,9 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     return {
         name: a.name, perTenant: a.perTenant, retentionDays,
         key: a.members.filter(ast.isKeyDecl).flatMap(k => k.fields),
+        unique: a.members.filter(ast.isUniqueDecl).map(u => ({
+            fields: u.fields, ignoreCase: u.ignoreCase, error: errorRef(u.error, u, d), released: u.released, docs: docs(u.docs)
+        })),
         extern: a.extern,
         partial: a.partial,
         keyParams: a.members.filter(ast.isKeyDecl).flatMap(k => k.params).map(p => ({ name: p.name, type: type(p.type, d) })),
@@ -185,6 +188,7 @@ function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.Aggregate
         first.perTenant ||= a.perTenant;
         first.retentionDays ??= a.retentionDays;
         first.key.push(...a.key);
+        first.unique.push(...a.unique);
         first.keyParams.push(...a.keyParams);
         first.behaviours.push(...a.behaviours);
         first.fields.push(...a.fields);
@@ -619,6 +623,25 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const a of c.aggregates) {
         derivedChecks(a.name, a.derived, { context: c, aggregate: a, inputs: [], creating: false });
+        for (const u of a.unique) {
+            const at = node(ast.isAggregateDecl, a.name);
+            const key = `${a.name}: unique ${u.fields.length > 1 ? `(${u.fields.join(', ')})` : u.fields[0]}`;
+            if (a.extern || a.partial) d.error(at, `${key}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; declare [Unique] on the hand-written class`);
+            for (const name of u.fields) {
+                const f = a.fields.find(x => x.name === name);
+                if (!f) d.error(at, `${key}: no field ${name}`);
+                else if (f.type.kind === 'list') d.error(at, `${key}: ${name} is a list; a key is made of single values`);
+                else if (f.pii) d.error(at, `${key}: ${name} is personal data; a key is stored in clear`);
+                else if (f.type.optional) d.error(at, `${key}: ${name} is optional; a key's fields are required`);
+            }
+            if (new Set(u.fields).size < u.fields.length) d.error(at, `${key}: a field twice`);
+            const e = errorOf(u.error);
+            if (e && e.kind !== 'conflict') d.error(at, `${key} raises ${e.name} (${e.kind}); a taken key is a conflict (error ${e.name} conflict)`);
+            if (e && e.aggregate !== a.name) d.error(at, `${key} raises ${e.name}; declare the error in ${a.name}`);
+            for (const s of u.released) {
+                if (!a.states.some(x => x.name === s)) d.error(at, `${key}: released in ${s}: ${a.name} has no state ${s}`);
+            }
+        }
         for (const e of a.entities) derivedChecks(`${a.name}.${e.name}`, e.derived, { context: c, aggregate: a, entity: e, inputs: [], creating: false });
     }
     for (const cmd of c.commands) {

@@ -3,6 +3,7 @@ namespace Rentals;
 
 /// <summary>One ride of one bike by one rider.</summary>
 [Retention(Days = 3650)]
+[Unique(nameof(Bike), Error = RentalErrors.BikeOut, Comparison = UniqueComparison.OrdinalIgnoreCase, ReleasedIn = [nameof(RentalState.Returned)])]
 public partial class Rental : AggregateRoot<Rental>
 {
     public string Rider { get; private set; } = "";

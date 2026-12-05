@@ -311,6 +311,14 @@ export class NetGenerator {
             w.docs(a.docs);
             if (a.retentionDays) w.line(`[Retention(Days = ${a.retentionDays})]`);
             if (a.perTenant) w.line('[PerTenant]');
+            for (const u of a.unique) {
+                const options = [
+                    `Error = ${this.errorsClass(u.error)}.${u.error.name}`,
+                    ...(u.ignoreCase ? ['Comparison = UniqueComparison.OrdinalIgnoreCase'] : []),
+                    ...(u.released.length > 0 ? [`ReleasedIn = [${u.released.map(s => `nameof(${a.name}State.${s})`).join(', ')}]`] : [])
+                ];
+                w.line(`[Unique(${u.fields.map(f => `nameof(${pascal(f)})`).join(', ')}, ${options.join(', ')})]`);
+            }
             w.open(`public partial class ${a.name} : AggregateRoot<${a.name}>${startable ? `, IStartable<${a.name}>` : ''}`);
             for (const f of a.fields) { w.docs(f.docs); w.line(this.stateProperty(f)); }
             if (a.states.length > 0) w.line(`public ${a.name}State State { get; private set; }`);

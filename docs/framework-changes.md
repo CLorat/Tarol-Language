@@ -20,7 +20,7 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-4 | Declared domain errors with their kind, e.g. a catalogue type the endpoint generator reads instead of scanning source two calls deep | review N1. The generator writes `<Owner>Errors` constants; Tarol-Net finds constant codes today, so this is N-2's general form | open |
 | N-5 | Declarative row rules: a grant with a condition as a lambda (`May<C>(where: static (c, a, user) => …)`) | review N3. The generator writes one `ChangeHandler` class plus DI per conditioned grant (30 lines for one condition) | open |
 | N-6 | Read rights per view and list are here (`MayRead<A, V>`, `Restricted`); row rules on lists, or a generated `IListScope` from a condition | D-9 restricts lists instead. A list of "my rows" by a relation (a VTP's children today) needs an `IListScope` | open |
-| N-7 | Unique constraints declared on the aggregate (`[Unique(…)]` → lookups) | review N5; the language's `unique … raises` (planned) | planned |
+| N-7 | Unique constraints declared on the aggregate (`[Unique(…)]` → lookups) | review N5; the language's `unique … raises` (D-33) | **done**: Tarol-Net 0.1.0-preview.13 (#154) |
 | N-8 | Fan-out in reactions: one event → changes for each row of a query | review N6; Core's `issue … for each row of` | planned |
 | N-9 | Sagas as a library construct (steps, deadlines, compensation) | review N7; Core's `saga` | planned |
 | N-10 | Notifications / Web Push (TN-66) | review N9; Core's `notification` | planned |
@@ -28,7 +28,7 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-12 | A generated `[JsonSerializable]` list | Roslyn can't feed System.Text.Json's generator (TN-39). The Tarol generator writes `<Context>.Json.cs`: no Tarol-Net change needed | done (by generation) |
 | N-19 | A list endpoint binds a set filter from the request: an `IQuery<TRow>` member of an array column's type (`string[]? Tags`, `?tags=a&tags=b`) becomes a `SetFilter` | the language's `filter` on a list column (D-29; Tarol-Atlas's "uses .NET 6"). Today a query member filters a scalar column only (TQRY005), so the language refuses `filter` on a list column | open |
 | N-13 | The module as the one entry point (`GeneratedModule.Module`, `MapModules`) | the example's host is 20 lines through it; no change needed | done (exists) |
-| N-20 | `ValueObjectJson` / TVAL009: say (or check) that a same-assembly context needs `GenerationMode = Metadata` | `ValueObjectJson.Options(context)` is documented as the fix, but the context's serialization fast path bypasses the resolver on write, so events are written as `{"value":…}` and fail to read (D-31). The generator sets the mode; a hand-written context has no warning | open |
+| N-20 | `ValueObjectJson` / TVAL009: say (or check) that a same-assembly context needs `GenerationMode = Metadata` | `ValueObjectJson.Options(context)` is documented as the fix, but the context's serialization fast path bypasses the resolver on write, so events are written as `{"value":…}` and fail to read (D-31). The generator sets the mode; a hand-written context now warns (TVAL011) | **done**: Tarol-Net 0.1.0-preview.13 (#152) |
 
 ## Tarol-Svelte
 

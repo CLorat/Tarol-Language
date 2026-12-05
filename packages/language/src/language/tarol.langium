@@ -86,7 +86,7 @@ AggregateDecl:
     docs+=DOC* (extern?='extern' | partial?='partial')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
 
 AggregateMember:
-    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | BehaviourDecl | DerivedDecl;
+    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | UniqueDecl | BehaviourDecl | DerivedDecl;
 
 // behaviour Unlock(confirmed: Bool, actor: User, now: DateTime): a method an extern aggregate already has (does … calls it)
 BehaviourDecl:
@@ -108,6 +108,13 @@ RetentionDecl:
 // of the same fields, a static Begin(…). On an extern aggregate: key (child: Guid, day: Date) names its own IdOf and Begin.
 KeyDecl:
     'key' (fields+=Name (',' fields+=Name)* | '(' params+=Param (',' params+=Param)* ')');
+
+// unique code raises CodeTaken: no two streams of the aggregate in a tenant hold the same value, claimed in the commit
+// ([Unique]). unique (system, name) ignoring case raises NameTaken released in Decommissioned: a key of several fields,
+// compared ignoring case, given up in those states.
+UniqueDecl:
+    docs+=DOC* 'unique' (fields+=Name | '(' fields+=Name (',' fields+=Name)* ')') (ignoreCase?='ignoring' 'case')?
+    'raises' error=[ErrorDecl:QualifiedName] ('released' 'in' released+=ID (',' released+=ID)*)?;
 
 // entity Damage in damages { … }: a child entity with its own events, held in an EntitySet.
 EntityDecl:
@@ -423,7 +430,7 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test';
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case';
 
 QualifiedName returns string:
     ID ('.' ID)*;
