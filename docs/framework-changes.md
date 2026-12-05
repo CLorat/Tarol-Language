@@ -27,7 +27,7 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-11 | Money (decimal + currency) | review N8; the language uses `value Euro: Decimal (min 0, scale 2)` meanwhile | open |
 | N-12 | A generated `[JsonSerializable]` list | Roslyn can't feed System.Text.Json's generator (TN-39). The Tarol generator writes `<Context>.Json.cs`: no Tarol-Net change needed | done (by generation) |
 | N-13 | The module as the one entry point (`GeneratedModule.Module`, `MapModules`) | the example's host is 20 lines through it; no change needed | done (exists) |
-| N-14 | `ValueObjectJson` / TVAL009: say (or check) that a same-assembly context needs `GenerationMode = Metadata` | `ValueObjectJson.Options(context)` is documented as the fix, but the context's serialization fast path bypasses the resolver on write, so events are written as `{"value":…}` and fail to read (D-27). The generator sets the mode; a hand-written context has no warning | open |
+| N-19 | `ValueObjectJson` / TVAL009: say (or check) that a same-assembly context needs `GenerationMode = Metadata` | `ValueObjectJson.Options(context)` is documented as the fix, but the context's serialization fast path bypasses the resolver on write, so events are written as `{"value":…}` and fail to read (D-27). The generator sets the mode; a hand-written context has no warning | open |
 
 ## Tarol-Svelte
 
