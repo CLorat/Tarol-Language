@@ -995,7 +995,9 @@ export class NetGenerator {
     private jsonContext() {
         this.add(this.c.partial ? `${this.c.name}.Model.Json.cs` : `${this.c.name}.Json.cs`, this.file(w => {
             w.line(`/// <summary>The JSON types of ${this.c.name}: events, stored state, inputs, views, rows.</summary>`);
-            if (!this.c.partial) w.line('[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]');
+            // Metadata only: the serialization fast path writes a value object of this assembly with the context's own
+            // metadata ({"value":"x"}), past ValueObjectJson's resolver, while reading goes through it and wants "x".
+            if (!this.c.partial) w.line('[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]');
             const seen = new Set<string>();
             for (const j of this.json) {
                 if (seen.has(j.type)) continue;

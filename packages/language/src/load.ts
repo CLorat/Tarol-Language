@@ -43,7 +43,9 @@ export async function loadTexts(texts: { path: string, text: string }[]): Promis
         for (const e of doc.parseResult.parserErrors) syntax.push({ severity: 'error', message: e.message, file, line: e.token.startLine ?? 0 });
         for (const r of doc.references) {
             const err = r.error;
-            if (err) syntax.push({ severity: 'error', message: err.message, file, line: (r.$refNode?.range.start.line ?? 0) + 1 });
+            // a plain name two aggregates declare doesn't resolve outside them (module.ts): say how to name one
+            const hint = r.$refText.includes('.') ? '' : ` If two aggregates declare it, name one: <Aggregate>.${r.$refText}.`;
+            if (err) syntax.push({ severity: 'error', message: err.message + hint, file, line: (r.$refNode?.range.start.line ?? 0) + 1 });
         }
     }
     if (syntax.length > 0) return { model: { contexts: [] }, diagnostics: syntax, files: texts.map(t => t.path) };

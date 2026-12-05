@@ -28,6 +28,7 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-12 | A generated `[JsonSerializable]` list | Roslyn can't feed System.Text.Json's generator (TN-39). The Tarol generator writes `<Context>.Json.cs`: no Tarol-Net change needed | done (by generation) |
 | N-19 | A list endpoint binds a set filter from the request: an `IQuery<TRow>` member of an array column's type (`string[]? Tags`, `?tags=a&tags=b`) becomes a `SetFilter` | the language's `filter` on a list column (D-29; Tarol-Atlas's "uses .NET 6"). Today a query member filters a scalar column only (TQRY005), so the language refuses `filter` on a list column | open |
 | N-13 | The module as the one entry point (`GeneratedModule.Module`, `MapModules`) | the example's host is 20 lines through it; no change needed | done (exists) |
+| N-20 | `ValueObjectJson` / TVAL009: say (or check) that a same-assembly context needs `GenerationMode = Metadata` | `ValueObjectJson.Options(context)` is documented as the fix, but the context's serialization fast path bypasses the resolver on write, so events are written as `{"value":…}` and fail to read (D-31). The generator sets the mode; a hand-written context has no warning | open |
 
 ## Tarol-Svelte
 

@@ -99,4 +99,38 @@ describe('references between aggregates', () => {
             .replace('list Links', 'error Nope conflict\nlist Links'))).errors)
             .toContain('AddLink reads 2 Nodes; Node.<field> can\'t say which (read them only to check they exist)');
     });
+
+    it('generates JSON metadata only, so a value object is written as it is read', async () => {
+        // The fast path would write {"value":"x"} past ValueObjectJson's resolver; the store reads "x" (Tarol-Atlas's seed).
+        expect((await generate()).out!.files.get('Map.Json.cs'))
+            .toContain('GenerationMode = JsonSourceGenerationMode.Metadata)]');
+    });
+});
+
+describe('optional inputs in guards', () => {
+    const model = `context Map
+enum Level: Low, High
+aggregate Node {
+  level: Level?
+  note: String?
+  event Assessed { level: Level?  note: String? }
+  error NoteMissing invalid
+}
+command CreateNode creates Node { emits Assessed { } }
+command AssessNode on Node {
+  level: Level?
+  note: String?
+  guard noted: input.level == null or input.note != null raises NoteMissing at note
+  emits Assessed { level <- input.level  note <- input.note }
+}
+role Editor { can execute CreateNode, AssessNode  can read Node }
+`;
+
+    it('compares an absent enum or text input with null, as it is a T? parameter', async () => {
+        const r = await loadTexts([{ path: 'map.tarol', text: model }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
+        const root = generateNet(r.model).get('Map')!.files.get('Nodes/Node.Aggregate.cs')!;
+        expect(root).toContain('public Result AssessNode(Level? level, string? note)');
+        expect(root).toContain('if (!(level is null || note is not null)) return Invalid.Field("note", NodeErrors.NoteMissing);');
+    });
 });

@@ -2,7 +2,7 @@
 namespace Rentals;
 
 /// <summary>The JSON types of Rentals: events, stored state, inputs, views, rows.</summary>
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Location))]
 [JsonSerializable(typeof(RentalNote))]
 [JsonSerializable(typeof(BikeDay.Started), TypeInfoPropertyName = "BikeDayStarted")]
