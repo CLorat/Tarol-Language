@@ -101,3 +101,10 @@ test OverdueCarriesTheFee {
   when MarkRentalOverdue by system at 2026-11-03T10:00
   then emits MarkedOverdue { fee <- 50 }
 }
+
+/// A rental still out is not invoiced.
+test NoInvoiceWhileOut {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> ride
+  when IssueInvoice { rental <- ride  amount <- 6 } by rita at 2026-11-02T10:30
+  then error RentalNotReturned
+}

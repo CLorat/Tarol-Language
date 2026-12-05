@@ -528,9 +528,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (!first || first.entity) d.error(at, `${cmd.name} creates ${a.name}: its first event must be one of ${a.name}'s own events`);
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
+        // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
+        const guardScope: Scope = { ...scope, reads: cmd.reads };
         for (const g of cmd.guards) {
             if (g.condition) {
-                const t = typeOf(g.condition, scope);
+                const t = typeOf(g.condition, guardScope);
                 if ('error' in t) d.error(at, `${cmd.name}.${g.name}: ${t.error}`);
                 else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}.${g.name} is ${typeText(t.type)}, not a condition`);
             }
