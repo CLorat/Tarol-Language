@@ -50,7 +50,7 @@ context Rentals {
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
   hides them. `tarol check` refuses it and asks for a name that says what it is (`SoftwareSystem` for `System`). An `extern`
   type keeps its name.
-- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`.
+- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`. When two aggregates declare the same name (an error `SystemRetired` on the system and on the component), the plain name inside one of them, or in a command on it, is its own; anywhere else, such as a test, write `<Aggregate>.<Name>` (D-30).
 
 ## 2. Values and enums
 

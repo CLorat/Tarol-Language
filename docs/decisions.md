@@ -153,3 +153,13 @@ From Tarol-Atlas's catalogue: its seed failed to load a stored event.
   path writes a value object of the context's own assembly with the context's metadata (`{"value":"x"}`), past
   `ValueObjectJson`'s resolver; reading goes through the resolver and wants `"x"`, so an event with a value object failed to
   load from the store. A hand-written context of a `partial` model needs the same setting (Tarol-Net change N-19).
+
+### Names two aggregates share (Dec 5, 2026)
+
+From Tarol-Atlas's catalogue: `SystemRetired` on the component (no component in a retired system) made the system's own
+guards raise the component's error, because a plain name went to the first declaration found.
+
+- **D-30 A plain name is the referring aggregate's own.** Inside an aggregate, or in a command on it, a name its aggregate
+  declares is that one; elsewhere a name two aggregates declare doesn't resolve and the message says to write
+  `<Aggregate>.<Name>`. Each aggregate keeps its own error names (`Component.SystemRetired`, `SoftwareSystem.SystemRetired`),
+  as Tarol-Net's error codes already do.
