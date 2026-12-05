@@ -302,3 +302,22 @@ export const typeText = (t: TypeIR): string => {
     return base + (t.optional ? '?' : '');
 };
 export const sameType = (a: TypeIR, b: TypeIR) => typeText(required(a)) === typeText(required(b));
+
+/**
+ * The event a test's `then emits E` (or `X.E`) names: an event of the aggregate the step before ran a command on, or of one
+ * of its entities. `X` is that aggregate's name or one of its entities. Two aggregates may declare events of one name.
+ */
+export function testEvent(c: ContextIR, aggregate: string, event: string, qualifier?: string):
+    { aggregate: AggregateIR, entity?: EntityIR, event: EventIR } | { error: string } {
+    const a = c.aggregates.find(x => x.name === aggregate);
+    if (!a) return { error: `unknown aggregate ${aggregate}` };
+    if (qualifier && qualifier !== a.name) {
+        const entity = a.entities.find(e => e.name === qualifier);
+        const ev = entity?.events.find(e => e.name === event);
+        if (!entity || !ev) return { error: `${qualifier}.${event} is no event of ${a.name} or its entities (the command before acts on ${a.name})` };
+        return { aggregate: a, entity, event: ev };
+    }
+    const ev = a.events.find(e => e.name === event);
+    if (ev) return { aggregate: a, event: ev };
+    return { error: `${event} is no event of ${a.name} (the command before acts on ${a.name})` };
+}

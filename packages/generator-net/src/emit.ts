@@ -377,7 +377,9 @@ export class NetGenerator {
     private keyMembers(w: Writer, a: AggregateIR) {
         const fields = a.key.map(k => a.fields.find(f => f.name === k)!);
         const params = fields.map(f => `${csType(f.type, 'state', false)} ${local(f.name)}`).join(', ');
-        const parts = fields.map(f => f.type.kind === 'value' ? `${local(f.name)}.Value` : f.type.kind === 'id' ? `${local(f.name)}.Value` : local(f.name));
+        // IdPart takes Guid, string, int, long and DateOnly: an enum is its name, so reordering its members keeps the ids
+        const parts = fields.map(f => f.type.kind === 'value' || f.type.kind === 'id' ? `${local(f.name)}.Value`
+            : f.type.kind === 'enum' ? `${local(f.name)}.ToString()` : local(f.name));
         w.line();
         w.line(`/// <summary>The stream id of ${a.name} for its key: the same key gives the same stream on every device.</summary>`);
         w.line(`public static Id<${a.name}> IdOf(${params}) => Id<${a.name}>.Derive("${kebab(a.name)}", ${parts.join(', ')});`);
@@ -437,14 +439,22 @@ export class NetGenerator {
         const inputs = cmd.inputs.filter(f => cmd.inCode || cmd.guards.some(g => g.inCode)
             || new RegExp(`"head":"input","segments":\\["${f.name}"\\]`).test(texts));
         void a;
-        return { usesNow, usesActor, confirms, inputs, reads: cmd.reads };
+        // a read whose fields the behaviour doesn't read only proves its aggregate exists: the pipeline loads it, nothing is passed
+        const reads = cmd.reads.filter(r => cmd.inCode || cmd.guards.some(g => g.inCode) || new RegExp(`"head":"${r.aggregate}"`).test(texts));
+        return { usesNow, usesActor, confirms, inputs, reads };
     }
 
     private behaviourParams(a: AggregateIR, cmd: CommandIR): { decl: string, call: string }[] {
         const n = this.needs(a, cmd);
         const params: { decl: string, call: string }[] = [];
         for (const f of n.inputs) params.push({ decl: `${csType(f.type, 'input', false)} ${local(f.name)}`, call: pascal(f.name) });
-        for (const r of n.reads) params.push({ decl: `${r.aggregate} ${local(r.aggregate)}`, call: `context.Read<${r.aggregate}>()` });
+        for (const r of n.reads) {
+            // two reads of one type are told apart by their member; a name an input has gets the suffix Aggregate
+            const member = pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate);
+            const several = cmd.reads.filter(x => x.aggregate === r.aggregate).length > 1;
+            const name = n.inputs.some(f => local(f.name) === local(r.aggregate)) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
+            params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
+        }
         if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
         if (n.usesActor) params.push({ decl: 'string actor', call: 'context.Operation.Actor.Id' });
@@ -455,7 +465,8 @@ export class NetGenerator {
     private behaviour(w: Writer, a: AggregateIR, cmd: CommandIR, dir: string) {
         const params = this.behaviourParams(a, cmd).map(p => p.decl).join(', ');
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads };
-        const ctx = this.ctx(scope, { read: (agg, f) => `${local(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : undefined });
+        const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) ? `${local(agg)}Aggregate` : local(agg);
+        const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : undefined });
         w.docs(cmd.docs);
         if (cmd.inCode) {
             const signature = cmd.kind === 'create' ? `public static partial Result<${a.name}> ${cmd.name}(${params});` : `public partial Result ${cmd.name}(${params});`;
@@ -812,7 +823,7 @@ export class NetGenerator {
         })];
         /** An event's field as the row's column: a value object as its base value, an option as a nullable. */
         const rowValue = (f: FieldIR, source: string) => {
-            if (f.type.kind === 'value') {
+            if (f.type.kind === 'value' || f.type.kind === 'id') {
                 if (f.pii) return `${source}?.Value`;
                 if (f.type.optional) return `${source}.Map(static v => v.Value).ToNullable()`;
                 return `${source}.Value`;

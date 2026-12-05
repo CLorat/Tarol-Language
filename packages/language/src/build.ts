@@ -2,7 +2,7 @@
 import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { required, sameType, typeText } from './ir.js';
+import { required, sameType, testEvent, typeText } from './ir.js';
 import { typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -483,6 +483,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
+        for (const r of cmd.reads) {
+            const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
+            if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does])))
+                d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
+        }
         if (cmd.key) {
             const params = a.extern || a.partial ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
             if (params.length === 0) d.error(at, `${cmd.name}: ${a.name} has no key (key child, day)`);
@@ -640,6 +645,19 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (!a) continue;
                 const res = typeOf(g.condition, { context: c, aggregate: a, inputs: [], creating: false, rowRule: true });
                 if ('error' in res) d.error(node(ast.isRoleDecl, r.name), `${r.name}: ${res.error}`);
+            }
+        }
+    }
+    // then emits names an event of the aggregate the command before it acts on (two aggregates may share an event's name)
+    for (const t of c.tests) {
+        let current: string | undefined;
+        for (const s of t.steps) {
+            if (s.kind === 'given' || s.kind === 'when') { current = c.commands.find(x => x.name === s.command)?.aggregate; continue; }
+            if (s.kind !== 'emits' || !current) continue;
+            const found = testEvent(c, current, s.event, s.entity);
+            if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }
+            for (const v of s.values) {
+                if (!found.event.fields.some(f => f.name === v.field)) d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.entity ? s.entity + '.' : ''}${s.event} has no field ${v.field}`);
             }
         }
     }
