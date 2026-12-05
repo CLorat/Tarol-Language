@@ -127,6 +127,19 @@ const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=
 
 const isNull = (e: ExprIR) => e.kind === 'literal' && e.literal.kind === 'null';
 
+/**
+ * `global::Namespace.` where a member of the aggregate (or entity) the code stands in has the enum's name and another type:
+ * inside `Account`, `Credential.Certificate` would read the property `Option<Credential> Credential`. C#'s "Color Color" rule
+ * only resolves it when the property's type is the enum itself, so an optional field or another type needs the namespace.
+ */
+function enumQualifier(enumName: string, c: ExprContext): string {
+    if (c.self) return '';
+    const holders = [c.scope.entity, c.scope.aggregate];
+    const clash = holders.some(h => h?.fields.some(f => pascal(f.name) === enumName
+        && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional)));
+    return clash ? `global::${c.scope.context.namespace}.` : '';
+}
+
 export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
     const wrap = (text: string, p: number) => (p < outer ? `(${text})` : text);
     switch (e.kind) {
@@ -147,7 +160,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'currentUser': return c.actor;
                 case 'state': return at('state');
                 case 'stateName': return `${t.aggregate ?? c.scope.aggregate!.name}State.${t.name}`;
-                case 'enumMember': return `${t.enumName}.${t.member}`;
+                case 'enumMember': return `${enumQualifier(t.enumName, c)}${t.enumName}.${t.member}`;
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';

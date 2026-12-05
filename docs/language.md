@@ -390,7 +390,8 @@ command IssueInvoice creates Invoice {
 
 becomes `if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);` in
 `Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. `tarol check` refuses the
-fields of an `optional` read (it may be missing), of one of two reads of one type (it can't say which), and a bare state name
+fields of an `optional` read (it may be missing), a read at an optional input (Tarol-Net's `[Read]` takes a required id; `optional`
+only lets the aggregate be missing, N-21), of one of two reads of one type (it can't say which), and a bare state name
 that two reads have (`Team.Retired` says which).
 
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
@@ -528,7 +529,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `by <user>` | the actor `Actor.User(…)` |
 | `at <time>` | the clock |
 | `-> <binding>` | names the created aggregate |
-| `{ field <- value }` | the input; a literal, an enum member, or a binding |
+| `{ field <- value }` | the input; a literal, an enum member, a binding, or a list of them (`roles <- [Maker, Support]`, `installedOn <- [web]`, `tags <- []`) |
 
 **Then:**
 

@@ -282,9 +282,17 @@ export interface ScreenIR {
     docs: string[];
 }
 
+/** A value of a test step: a literal, a binding (or an enum member), or a list of them (`[Maker, Support]`). */
+export interface TestValueIR {
+    field: string;
+    literal?: LiteralIR;
+    binding?: string;
+    items?: { literal?: LiteralIR, binding?: string }[];
+}
+
 export interface TestRunIR {
     command: string;
-    values: { field: string, literal?: LiteralIR, binding?: string }[];
+    values: TestValueIR[];
     target?: string;
     user?: string;
     time?: string;
@@ -293,7 +301,7 @@ export interface TestRunIR {
 
 export type TestStepIR =
     | ({ kind: 'given' | 'when' } & TestRunIR)
-    | { kind: 'emits', event: string, entity?: string, values: { field: string, literal?: LiteralIR, binding?: string }[] }
+    | { kind: 'emits', event: string, entity?: string, values: TestValueIR[] }
     | { kind: 'error', error?: ErrorRef, code?: string }
     | { kind: 'state', state: string, target?: string }
     | { kind: 'ok' }

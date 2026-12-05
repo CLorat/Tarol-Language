@@ -353,7 +353,11 @@ TestInput:
     '{' (values+=TestValue)* '}';
 
 TestValue:
-    field=Name '<-' (literal=Literal | binding=ID);
+    field=Name '<-' (list?='[' (items+=TestItem (',' items+=TestItem)*)? ']' | literal=Literal | binding=ID);
+
+// an element of a list value: [Maker, Support], [web, api], ["iso27001"]
+TestItem:
+    literal=Literal | binding=ID;
 
 // ---- labels -----------------------------------------------------------------------------------------------
 

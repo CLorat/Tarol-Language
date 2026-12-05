@@ -61,7 +61,7 @@ description: >-
     A stored event's fields change only with `version n` and `upcast from n-1 { field <- value  rename a to b }`.
     `tarol.lock.json` refuses anything else.
 12. **Test the model.** Write `test` blocks. Their lines are:
-   - `given C { … } by user at 2026-01-01T10:00 -> binding`
+   - `given C { … } by user at 2026-01-01T10:00 -> binding` (a list input: `roles <- [Maker]`)
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`
 

@@ -29,6 +29,7 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-19 | A list endpoint binds a set filter from the request: an `IQuery<TRow>` member of an array column's type (`string[]? Tags`, `?tags=a&tags=b`) becomes a `SetFilter` | the language's `filter` on a list column (D-29; Tarol-Atlas's "uses .NET 6"). The language refused `filter` on an array column until then | **done**: Tarol-Net 0.1.0-preview.13 (#156); the language writes `T[]?` members |
 | N-13 | The module as the one entry point (`GeneratedModule.Module`, `MapModules`) | the example's host is 20 lines through it; no change needed | done (exists) |
 | N-20 | `ValueObjectJson` / TVAL009: say (or check) that a same-assembly context needs `GenerationMode = Metadata` | `ValueObjectJson.Options(context)` is documented as the fix, but the context's serialization fast path bypasses the resolver on write, so events are written as `{"value":…}` and fail to read (D-31). The generator sets the mode; a hand-written context now warns (TVAL011) | **done**: Tarol-Net 0.1.0-preview.13 (#152) |
+| N-21 | `[Read]` on an optional reference (`Option<Id<X>>`): an absent id reads nothing, a present one is loaded (422 `X.NotFound` when missing, unless `Optional`) | Tarol-Atlas's catalogue: a link's account, an account's system, a system's vendor are optional references, and nothing checks they exist; `reads X at input.x optional` turned the input into a required `Id<X>` and moved it first. `tarol check` refuses it until then | open |
 
 ## Tarol-Svelte
 
