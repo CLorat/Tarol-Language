@@ -366,6 +366,23 @@ are checked against its parameters and passed as C# expects them:
 The arguments can also be `Child.status`, a field of a `reads` aggregate (`context.Read<Child>().Status`), a loaded value, or an
 extern constant.
 
+**Guards on a read aggregate.** A guard may read the fields and the state of an aggregate the command `reads`. The behaviour then
+receives it (D-25):
+
+```tarol
+command IssueInvoice creates Invoice {
+  rental: Rental
+  …
+  reads Rental at input.rental
+  guard returned: Rental.state == Returned raises RentalNotReturned
+}
+```
+
+becomes `if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);` in
+`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. `tarol check` refuses the
+fields of an `optional` read (it may be missing), of one of two reads of one type (it can't say which), and a bare state name
+that two reads have (`Team.Retired` says which).
+
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 
 **Other members:**
@@ -564,6 +581,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `event.x`, `event.stream` | the reacted-to event, its stream id | `e.X`, `recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
+| `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
+| `Child.Closed`, `Closed` | a state value of a read aggregate; bare when neither the command's aggregate nor another read has it | `ChildState.Closed` | — |
 
 **Typing rules:**
 

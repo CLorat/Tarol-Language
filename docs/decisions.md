@@ -127,3 +127,12 @@ From Tarol-Atlas's `Link` (an aggregate keyed by two components and a kind), bui
   don't collide.
 - **D-26 `then emits E` names an event of the aggregate the command before acts on**, so two aggregates may share an event's
   name; `tarol check` refuses an event or a field that isn't there (it used to pass and `generate` crashed).
+
+### Guards on a read aggregate (Dec 5, 2026)
+
+From Tarol-Atlas's request 02: `AddComponent` reads the `SoftwareSystem` it belongs to and refuses a retired one.
+
+- **D-28 A guard reads the aggregate its command `reads`**: its fields and its state, through the one read of that type (D-25
+  refuses fields of two). The behaviour receives the read only then, as before. A state is named by its aggregate
+  (`SoftwareSystem.Retired`) or bare when only one read has it; a bare name the command's own aggregate has stays its own. The
+  fields of an `optional` read are refused: it may be missing, and the behaviour would read off nothing.
