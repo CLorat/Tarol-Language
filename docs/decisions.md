@@ -144,3 +144,32 @@ From Tarol-Atlas's request 02: `AddComponent` reads the `SoftwareSystem` it belo
   refuses fields of two). The behaviour receives the read only then, as before. A state is named by its aggregate
   (`SoftwareSystem.Retired`) or bare when only one read has it; a bare name the command's own aggregate has stays its own. The
   fields of an `optional` read are refused: it may be missing, and the behaviour would read off nothing.
+
+### List columns (Dec 5, 2026)
+
+From Tarol-Atlas's request 04 ("who is still on .NET 6?": a component lists the framework majors it uses), built against
+Tarol-Net 0.1.0-preview.10.
+
+- **D-29 A list column is an array column for a list of values, JSON only for a list of records, and never a sort.** A list of
+  values, enums or references is what Tarol.Queries stores as an array column (`T[]` of `Guid`, `string`, `int`, `long` or an int
+  enum, TN-6): it is written as the base values (`string[]` for a value object of a string, `Guid[]` for references) and takes
+  set filters. A list of records, or of a type Tarol.Queries has no array for (`Decimal`, dates), stays in the row's JSON: it
+  is returned and can't be filtered. Neither can be a sort (Tarol.Queries refuses one, TQRY004). The row's `When` replays the
+  event's `apply`, `add`, `update` and `remove` on the field, so those may read only the event, not the state the row doesn't
+  hold. `tarol.lock.json` records how a list column is stored, so a change the type text hides (a value's base type) needs
+  `version n` too. `filter` on an array column waits for Tarol-Net to bind a set filter from the request (N-19): the language
+  refuses it rather than generate a filter the endpoint would refuse (TQRY005) or silently drop.
+
+### Derived columns and apply in rows (Dec 5, 2026)
+
+The rest of Tarol-Atlas's request 04, and a gap found doing D-29.
+
+- **D-30 `map`, derived columns, and `apply` on any column.** `map(list, x => value)` makes a list of each element's value
+  (`.Select`). A `derived` member may be a list's column: the row gets it as a computed member over its other columns, which
+  Tarol.Queries stores and filters like any column (an array column for a list of values), never a sort. A row's `When` now also
+  follows `apply` on a scalar column, which it used to skip (a column set by `apply` stayed at its start value). All of these run
+  on the row, not the aggregate, so they read only the event and the columns the row holds as the aggregate does (a builtin, an
+  enum, a list of records), and never a column the event changed before them; anything else is refused with what to do. The lock
+  records a derived column's value, so changing it rebuilds the projection. The language has no string building yet, so
+  Atlas's "framework and major" needs a column per framework asked about (`map(frameworks, f => if f.framework == DotNet then
+  f.major else 0)`) or a record field that holds the key.

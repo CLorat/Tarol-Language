@@ -3,7 +3,7 @@ context Rentals
 /// A registered person; reaches only their own rentals.
 role Rider claim "rider" en "Rider" de "Fahrer:in" {
   can execute StartRental
-  can execute ReturnBike, ReportDamage where rider == currentUser raises Rental.NotYourRental
+  can execute ReturnBike, ReportDamage, TakeAccessories where rider == currentUser raises Rental.NotYourRental
   can read Rental where rider == currentUser raises Rental.NotYourRental
 }
 

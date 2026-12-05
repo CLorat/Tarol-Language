@@ -37,4 +37,7 @@ public partial class Rental
 
     public sealed record SeenNotesCleared(DateTimeOffset At) : Event;
     private void On(SeenNotesCleared e) => History = [.. History.Where(n => !(n.Seen))];
+
+    public sealed record AccessoriesTaken(IReadOnlyList<Accessory> Accessories) : Event;
+    private void On(AccessoriesTaken e) => Accessories = e.Accessories;
 }

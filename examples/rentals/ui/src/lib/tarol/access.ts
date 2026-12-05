@@ -43,6 +43,9 @@ export const access = {
   },
   stationRentals: {
     staff: "always"
+  },
+  takeAccessories: {
+    rider: "when"
   }
 } as const;
 

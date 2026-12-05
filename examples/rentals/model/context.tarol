@@ -8,6 +8,7 @@ context Rentals {
 value BikeCode: String (length 1..20) en "Bike" de "Rad"
 value Euro: Decimal (min 0, scale 2)
 value Description: Text (length 1..2000) en "Description" de "Beschreibung"
+value Accessory: String (length 1..30) en "Accessory" de "Zubehör"
 
 enum DamageKind: Flat en "Flat tyre" de "Platter", Brakes en "Brakes" de "Bremsen", Other en "Other" de "Sonstiges"
 

@@ -47,8 +47,13 @@ description: >-
 10. **Lists in the state** change in events:
     - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
     - `add inner { … }` inside an `update` appends to the matched record's list; a list `add` doesn't set starts empty;
-    - read them with `any`, `all`, `count`, `sum` (`any(list)`: it has an element);
+    - read them with `any`, `all`, `count`, `sum` (`any(list)`: it has an element), `map(list, x => x.field)`;
     - choose a value with `if c then a else b`.
+
+    A list field may be a list column: a list of values, enums or references is an array column (`string[]`, `Kind[]`,
+    `Guid[]`), a list of records stays in the row's JSON. Never a sort; `filter` on one is refused (N-19); changing one needs the
+    list's `version n`. A `derived` member can be a column too (`map(history, n => n.text)`). A row has only its columns: an
+    `apply`/`add`/… on a column, and a derived column, read the event and columns of builtin, enum or record-list type.
 
     A stored event's fields change only with `version n` and `upcast from n-1 { field <- value  rename a to b }`.
     `tarol.lock.json` refuses anything else.
@@ -112,6 +117,9 @@ test ReturnInTime {
 | a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
 | an aggregate named `System` (or `Tarol`, or the namespace's first part) | `… hides the namespace System that the generated C# uses; rename it to say what it is (SoftwareSystem, for example)` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
+| `columns name, tags sort` with `tags: List<Tag>` | `tags is a list; a list column is never a sort` |
+| `filter uses` with `uses: List<FrameworkUse>` | `filter uses: uses is a List<FrameworkUse>, kept in the row's JSON only; it can't be filtered` |
+| `add uses { framework <- name }` when `name` is no column | `column uses follows …, whose add uses reads name: a row has only its columns; …` |
 
 ## Generated code
 

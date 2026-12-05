@@ -7,7 +7,7 @@ public static class RentalsSecurity
     /// <summary>The role map (<c>AddSecurity(roles => …)</c>, or <c>new SecurityModule(Map)</c> on the module).</summary>
     public static void Map(ChangeRoles roles)
     {
-        roles.Role("rider").May<StartRental>().May<ReturnBike>().May<ReportDamage>().May<Read<Rental>>().MayRead<Rental, MyRentals>();
+        roles.Role("rider").May<StartRental>().May<ReturnBike>().May<ReportDamage>().May<TakeAccessories>().May<Read<Rental>>().MayRead<Rental, MyRentals>();
         roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>();
     }
 
@@ -16,6 +16,7 @@ public static class RentalsSecurity
     {
         services.AddSingleton<IAuthorizationHandler, ReturnBikeRule>();
         services.AddSingleton<IAuthorizationHandler, ReportDamageRule>();
+        services.AddSingleton<IAuthorizationHandler, TakeAccessoriesRule>();
         services.AddSingleton<IAuthorizationHandler, ReadRentalRule>();
         return services;
     }

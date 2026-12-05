@@ -1,9 +1,10 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it.
 import type { ContextIR, EventIR, ModelIR, TypeIR } from './ir.js';
-import { typeText } from './ir.js';
+import { exprText, listColumn, typeText } from './ir.js';
 
-export interface LockedField { name: string, type: string, pii: boolean }
+/** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
+export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string }
 export interface Lock {
     events: Record<string, { version: number, fields: LockedField[] }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
@@ -50,7 +51,16 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
     return [...(forCaller && !columns.includes(forCaller) ? [forCaller] : []), ...columns].map(name => {
         if (name === 'state') return { name, type: `${aggregate}State`, pii: false };
         const f = a?.fields.find(x => x.name === name);
-        return f ? field(name, f.type, f.pii) : { name, type: '?', pii: false };
+        const x = a?.derived.find(y => y.name === name);
+        if (!f && x) {
+            // a derived column is computed from the row: its value is part of what the read table stores
+            const column = listColumn(x.type);
+            return { ...field(name, x.type, false), ...(column ? { column } : {}), derived: exprText(x.value) };
+        }
+        if (!f) return { name, type: '?', pii: false };
+        // a list's storage follows its element's base type, which its type text doesn't show (List<Tag> of String or of Long)
+        const column = listColumn(f.type);
+        return column ? { ...field(name, f.type, f.pii), column } : field(name, f.type, f.pii);
     });
 }
 
@@ -64,7 +74,7 @@ const same = (a: LockedField[], b: LockedField[]) => JSON.stringify(a) === JSON.
 /**
  * What a model changes against the lock that a stored stream or a read table can't take. An event may gain optional fields (old
  * payloads read null); any other change of its fields needs the next version with an upcast. A list's columns change with a
- * new version (it rebuilds).
+ * new version (it rebuilds), and so does how a list column is stored (its array type, or the row's JSON).
  */
 export function compareLock(locked: Lock, current: Lock): string[] {
     const problems: string[] = [];

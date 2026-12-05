@@ -14,6 +14,8 @@ public partial class Rental : AggregateRoot<Rental>
     [PersonalData] public string? Note { get; private set; }
     /// <summary>What happened to the rental, for the station staff.</summary>
     public IReadOnlyList<RentalNote> History { get; private set; } = [];
+    /// <summary>What the rider took along with the bike (a helmet, a lock).</summary>
+    public IReadOnlyList<Accessory> Accessories { get; private set; } = [];
     public decimal OverdueFee { get; private set; }
     public RentalState State { get; private set; }
     public EntitySet<Damage> Damages { get; } = [];
@@ -68,8 +70,17 @@ public partial class Rental : AggregateRoot<Rental>
         return Raise(new SeenNotesCleared(now));
     }
 
+    /// <summary>The rider takes accessories along; the list replaces the one before.</summary>
+    public Result TakeAccessories(IReadOnlyList<Accessory> accessories)
+    {
+        return Raise(new AccessoriesTaken(accessories));
+    }
+
     /// <summary>Damages reported with a description.</summary>
     public int DescribedDamages => Damages.Count(d => d.Description is not null);
+
+    /// <summary>The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.</summary>
+    public IReadOnlyList<string> NoteTexts => [.. History.Select(n => n.Text)];
 
     [Invariant] private Result ReturnedHasAmount() => State != RentalState.Returned || AmountDue.IsSome ? Result.Success() : Error.Conflict(RentalErrors.InconsistentRental);
 }
