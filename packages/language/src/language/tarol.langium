@@ -25,7 +25,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -146,8 +146,9 @@ BuiltinTypeOrUser returns string:
 
 // event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
+// event Returned en "Returned" de "Zurückgegeben" { … }: the event's texts (the change history's `event.<…>` messages).
 EventDecl:
-    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? '{' (fields+=Field)*
+    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
     (statements+=EventStatement)* (upcasts+=UpcastDecl)* ('->' to=ID)? '}';
 
 // What an event changes beyond its same-name fields, in order:
@@ -239,9 +240,10 @@ GuardDecl:
     ('at' field=Name)?;
 
 // emits Returned { field <- expression }; for an entity's event: emits Damage.Reported { … } (creates) or
-// emits Damage.Removed at input.damage (an existing entity)
+// emits Damage.Removed at input.damage (an existing entity). `from input` gives every event field without a mapping the
+// input of the same name: emits Renamed from input, emits Created from input { owner <- currentUser }.
 EmitDecl:
-    'emits' event=EventPath ('at' at=Path)? '{' (mappings+=Mapping)* '}';
+    'emits' event=EventPath ('at' at=Path)? (fromInput?='from' 'input')? ('{' (mappings+=Mapping)* '}')?;
 
 EventPath returns string:
     ID ('.' ID)?;
@@ -326,6 +328,32 @@ Param:
 Example:
     'example' '(' (args+=Literal (',' args+=Literal)*)? ')' '->' result=Literal;
 
+// ---- findings -------------------------------------------------------------------------------------------
+
+// finding rental-overdue warning about Rental r
+//   when r.state == Active and r.dueOn < today - 7 d
+//   names r.bike, r.dueOn as due
+//   en "{bike} is overdue since {due}" de "{bike} ist seit {due} überfällig"
+// A state the domain allows but that should not stay so: not a guard (the change is allowed), read by the server (D-39).
+// The severity may depend on the item (severity if r.rider == null then error else warning); `version` rebuilds the
+// finding's row (like a list's); `implemented in code`: a FindingRule written by hand.
+FindingDecl:
+    docs+=DOC* 'finding' name=FindingCode (severity=Severity)? 'about' aggregate=[AggregateDecl:QualifiedName] item=ID
+    ('version' version=INT)? ('severity' severityExpr=Expression)?
+    (inCode?='implemented' 'in' 'code' | 'when' condition=Expression)
+    ('names' names+=NamedValue (',' names+=NamedValue)*)? labels=Labels?;
+
+// kebab-case, stable: clients key their messages by it
+FindingCode returns string:
+    Name ('-' (Name | INT))*;
+
+Severity returns string:
+    'error' | 'warning' | 'info';
+
+// r.dueOn as due: a value of the message ({due}); named by its last member unless `as` names it
+NamedValue:
+    value=Expression ('as' name=Name)?;
+
 // ---- UI ---------------------------------------------------------------------------------------------------
 
 // screen MyRentalsScreen { route "/rentals"; title en "…"; shows MyRentals; actions StartRental, ReturnBike }
@@ -354,7 +382,9 @@ TestStep:
     | {infer ThenEmits} 'then' 'emits' event=EventPath input=TestInput?
     | {infer ThenError} 'then' 'error' (error=[ErrorDecl:QualifiedName] | code=STRING)
     | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
-    | {infer ThenOk} 'then' 'ok';
+    | {infer ThenOk} 'then' 'ok'
+    // then finding rental-overdue on ride at 2026-11-20: the finding holds for the item (today: the step's time, or the last)
+    | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?;
 
 fragment TestRun:
     ('on' target=ID)? ('by' user=ID)? ('at' time=(DATETIME | DATE))? ('->' bind=ID)?;
@@ -411,9 +441,11 @@ Primary infers Expression:
 IfExpression:
     'if' condition=Expression 'then' then=Expression 'else' else=Expression;
 
-// any(blocks, b => b.open), count(conflicts), sum(blocks, b => b.minutes)
+// any(blocks, b => b.open), all(lines, l => l.quantity > 0), count(conflicts), sum(blocks, b => b.minutes); `all` is a keyword
+// (shows all), so it is named here
+// any(Links where target == c and state == Active): a reverse question over another aggregate's list (Tarol-Net 07)
 Call:
-    function=Name '(' (args+=Argument (',' args+=Argument)*)? ')';
+    function=(Name | 'all') '(' (source=ID 'where' where=Expression | (args+=Argument (',' args+=Argument)*))? ')';
 
 Argument infers Expression:
     Lambda | Expression;
@@ -446,7 +478,8 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'picker';
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker';
 
 QualifiedName returns string:
     ID ('.' ID)*;

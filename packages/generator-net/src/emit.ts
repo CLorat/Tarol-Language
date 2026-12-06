@@ -1,10 +1,10 @@
 // The Tarol-Net generator: one context's model → the C# files a person following the Tarol-Net skills would write.
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
-    AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
-    RuleIR, Scope, TypeIR, ValueIR, ViewIR
+    AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
+    MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, eventAlias, listColumn, resolvePath, typeOf } from '@tarol/language';
+import { assignable, columnType, eventAlias, exprText, listColumn, resolvePath, snake, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, xml, type ExprContext
@@ -115,6 +115,8 @@ export class NetGenerator {
         for (const cmd of this.c.commands) this.command(cmd);
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
+        for (const f of this.c.findings) if (f.plan) this.list(findingRow(f, f.plan), { f, plan: f.plan });
+        if (this.c.findings.length > 0) this.findings();
         if (!this.c.partial) this.security();
         this.jsonContext();
         return { files: this.files, tests: generateTests(this.c), holes: this.holes };
@@ -643,7 +645,7 @@ export class NetGenerator {
         this.add(`${dir}/${a.name}.Events.cs`, this.file(w => {
             w.open(`public partial class ${a.name}`);
             const events = startable && !a.events.some(e => e.name === 'Started')
-                ? [{ name: 'Started', version: 1, fields: [], applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
+                ? [{ name: 'Started', version: 1, fields: [], labels: {}, applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
             events.forEach((ev, i) => {
                 if (i > 0) w.line();
                 this.eventRecord(w, ev, 'Event', a);
@@ -822,10 +824,14 @@ export class NetGenerator {
         return this.c.roles.some(r => r.grants.some(g => g.action === 'read' && g.condition && g.targets.some(t => t.kind === 'aggregate' && t.name === a)));
     }
 
-    private list(l: ListIR) {
+    /**
+     * A list's row, its sort enum and its query; or, for a finding (FD-1), the finding's row with the condition it computes and the
+     * finding's rule, in place of the query.
+     */
+    private list(l: ListIR, finding?: { f: FindingIR, plan: FindingPlan }) {
         const a = this.agg(l.aggregate);
         const dir = this.folder(a.name);
-        const row = `${l.name}Row`;
+        const row = finding ? `${findingName(finding.f)}FindingRow` : `${l.name}Row`;
         // a derived column (D-30) is a computed member of the row, over the columns it reads; the others are stored
         const isDerived = (n: string) => n !== 'state' && !a.fields.some(x => x.name === n);
         const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy)];
@@ -894,6 +900,7 @@ export class NetGenerator {
                 : rowValue({ name: x.name, type: x.type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
         });
+        const extra = finding ? this.findingMembers(finding.f, finding.plan, a) : undefined;
         const sorts = [...columns, ...l.columns.filter(c => c.copy)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];
         const restricted = this.restrictedLists(a.name);
@@ -908,16 +915,22 @@ export class NetGenerator {
         ];
         const route = l.route ? `${l.route.verb} ${l.route.path}` : `GET ${this.c.routePrefix ?? ''}/${kebab(l.name)}`;
         const options = restricted ? ', Restricted = true' : '';
-        this.add(`${dir}/${row}.Projection.cs`, this.file(w => {
-            w.docs(l.docs);
-            w.line(`[Projection("${kebab(l.name)}", Version = ${l.version})]`);
+        this.add(finding ? `${dir}/${findingName(finding.f)}.Finding.cs` : `${dir}/${row}.Projection.cs`, this.file(w => {
+            w.docs(finding ? [`The row of the finding ${finding.f.code}: what its condition, severity and values read (FD-1).`] : l.docs);
+            w.line(`[Projection("${finding ? finding.f.code + '-finding' : kebab(l.name)}", Version = ${l.version})]`);
             w.open(`public sealed partial record ${row}(${members.join(', ')})`);
             w.line(`public static ${row} Empty(RecordedEvent r) => new(${empty.join(', ')});`);
             for (const x of whens) w.line(x);
             for (const x of computed) { w.line(); w.docs(x.docs); w.line(x.line); }
+            for (const x of extra?.members ?? []) { w.line(); w.docs(x.docs); w.line(x.line); }
             if (copies.length > 0) w.line();
             for (const x of copies) for (const line of x) w.line(line);
             w.close();
+            if (finding) {
+                w.line();
+                for (const line of extra!.rule) w.line(line);
+                return;
+            }
             if (sorts.length > 0) {
                 w.line();
                 w.line(`public enum ${l.name}Sort { ${sorts.map(s => `${s.descending ? '[Descending] ' : ''}${pascal(s.name)}`).join(', ')} }`);
@@ -978,9 +991,10 @@ export class NetGenerator {
             for (const l of lines) w.line(l);
             w.close();
             w.line();
-            w.line('/// <summary>Registers the row rules (singletons).</summary>');
+            w.line(`/// <summary>Registers the row rules${this.findingScopes().length > 0 ? ' and the finding scopes' : ''} (singletons).</summary>`);
             w.open(`public static IServiceCollection Add${c.name}Rules(this IServiceCollection services)`);
             for (const r of conditional) w.line(`services.AddSingleton<IAuthorizationHandler, ${this.ruleName(r.change)}>();`);
+            for (const a of this.findingScopes()) w.line(`services.AddSingleton<IFindingScope<${a.name}>, ${a.name}FindingScope>();`);
             w.line('return services;');
             w.close();
             w.close();
@@ -1016,6 +1030,124 @@ export class NetGenerator {
         return names.includes(l.forCaller) && names.includes('currentUser');
     }
 
+    // ---- findings (D-39, FD-1) ----
+
+    /** The finding row's computed members (the condition without the clock, a list's earliest or latest date) and the rule. */
+    private findingMembers(f: FindingIR, plan: FindingPlan, a: AggregateIR): { members: { docs: string[], line: string }[], rule: string[] } {
+        const holds = findingHolds(plan);
+        const members: { docs: string[], line: string }[] = [];
+        if (plan.holds.length > 0) {
+            const condition = plan.holds.reduce((x, y): ExprIR => ({ kind: 'binary', op: 'and', left: x, right: y }));
+            members.push({ docs: [`The finding's condition without the clock: ${exprText(condition)}.`], line: `public bool ${pascal(holds)} => ${expr(condition, this.findingCtx(f, a, ''))};` });
+        }
+        for (const x of plan.extremes) {
+            const t = x.type === 'Date' ? 'DateOnly' : 'DateTimeOffset';
+            const list = pascal(x.list);
+            members.push({
+                docs: [`The ${x.fn === 'min' ? 'earliest' : 'latest'} ${x.member} of ${x.list} (none: ${t}.${x.empty}, which no comparison with ${x.type === 'Date' ? 'today' : 'now'} matches${x.empty === 'MinValue' ? ' when all must' : ''}).`],
+                line: `public ${t} ${pascal(x.name)} => ${list}.Count == 0 ? ${t}.${x.empty} : ${list}.${x.fn === 'min' ? 'Min' : 'Max'}(static ${local(x.param)} => ${local(x.param)}.${pascal(x.member)});`
+            });
+        }
+        const name = findingName(f);
+        const row = `${name}FindingRow`;
+        const rowCtx = this.findingCtx(f, a, 'r.');
+        const severity = (sv: SeverityIR): string => sv.kind === 'fixed' ? `FindingSeverity.${pascal(sv.severity)}`
+            : `${expr(sv.condition, rowCtx, 1)} ? ${severity(sv.then)} : ${severity(sv.else)}`;
+        const clock = (r: FindingPlan['ranges'][number]) => {
+            const base = r.clock === 'today' ? 'c.Today' : 'c.Now';
+            if (r.offsetMs === 0) return base;
+            return r.offsetMs % 86_400_000 === 0 ? `${base}.AddDays(${r.offsetMs / 86_400_000})` : `${base}.Add(TimeSpan.FromMilliseconds(${r.offsetMs}))`;
+        };
+        const parts = [
+            ...(plan.holds.length > 0 ? [`Filters = [new("${snake(holds)}", true)]`] : []),
+            ...(plan.ranges.length > 0 ? [`Ranges = [${plan.ranges.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${clock(r)})`).join(', ')}]`] : [])
+        ];
+        const scope = this.findingScope(f, a);
+        const values = f.names.map(n => {
+            const t = typeOf(n.value, scope);
+            if ('error' in t) throw new Error(t.error);
+            const text = expr(n.value, rowCtx, 7);
+            const format = (v: string) => t.type.kind === 'enum' ? `FindingValues.Name(${v})` : `FindingValues.Of(${v})`;
+            return `["${n.name}"] = ${t.type.optional ? `${text} is { } ${local(n.name)} ? ${format(local(n.name))} : FindingValues.None` : format(text)}`;
+        });
+        const rule = [
+            ...(f.docs.length > 0 ? [`/// <summary>${xml(f.docs.join(' '))}</summary>`] : [`/// <summary>The finding ${f.code}.</summary>`]),
+            `public static class ${name}Finding`,
+            '{',
+            `    /// <summary>${xml(`The rule (FD-1): ${f.condition ? exprText(f.condition) : ''}`)}.</summary>`,
+            `    public static FindingRule Rule { get; } = new FindingRule<${row}, ${a.name}>("${f.code}",`,
+            `        static (${plan.ranges.length > 0 ? 'c' : '_'}, q) => q with { ${parts.join(', ')} },`,
+            '        static r => r.Id,',
+            `        static ${f.severity.kind === 'fixed' ? '_' : 'r'} => ${severity(f.severity)},`,
+            `        static ${values.length > 0 ? 'r' : '_'} => new Dictionary<string, string>${values.length > 0 ? ` { ${values.join(', ')} }` : '()'});`,
+            '}'
+        ];
+        return { members, rule };
+    }
+
+    private findingScope(f: FindingIR, a: AggregateIR): Scope {
+        return { context: this.c, inputs: [], creating: false, about: { item: f.item, aggregate: a } };
+    }
+
+    /** A finding's expressions over its row: `prefix` + the row's member of an item path; an absent value is null. */
+    private findingCtx(f: FindingIR, a: AggregateIR, prefix: string): ExprContext {
+        return this.ctx(this.findingScope(f, a), {
+            nullable: true,
+            item: members => {
+                const [first, second, ...rest] = members;
+                if (!first) return `${prefix}Id`;
+                const field = a.fields.find(x => x.name === first);
+                if (second && field?.type.kind === 'id') return `${prefix}${pascal(first + pascal(second))}`;
+                // a value object is its base value in a row
+                if (second === 'value' && field?.type.kind === 'value') return `${prefix}${pascal(first)}${rest.map(x => '.' + pascal(x)).join('')}`;
+                return `${prefix}${[first, ...(second ? [second] : []), ...rest].map(pascal).join('.')}`;
+            }
+        });
+    }
+
+    /** The aggregates whose findings a role reads only for its own items: an IFindingScope over the owner column. */
+    private findingScopes(): AggregateIR[] {
+        const names = [...new Set(this.c.findings.filter(f => f.plan?.owner).map(f => f.aggregate))].sort();
+        return names.map(n => this.agg(n));
+    }
+
+    private findings() {
+        const c = this.c;
+        const inCode = c.findings.filter(f => f.inCode);
+        for (const f of inCode) this.holes.push({ file: `${c.name}.Findings.cs`, signature: `${c.name}Findings.${findingName(f)} -> FindingRule`, why: `finding ${f.code} is implemented in code` });
+        this.add(`${c.name}.Findings.cs`, this.file(w => {
+            w.line(`/// <summary>The findings of ${c.name} (D-39): <c>AddFindings(f => f.Add(${c.name}Findings.Rules))</c>, served by <c>MapTarolFindings()</c>.</summary>`);
+            w.open(`public static ${inCode.length > 0 ? 'partial ' : ''}class ${c.name}Findings`);
+            w.line('/// <summary>Every finding of the context, in the model\'s order.</summary>');
+            w.line(`public static IReadOnlyList<FindingRule> Rules { get; } = [${c.findings.map(f => f.inCode ? findingName(f) : `${findingName(f)}Finding.Rule`).join(', ')}];`);
+            for (const f of inCode) {
+                w.line();
+                w.line(`/// <summary>${xml(f.docs.length > 0 ? f.docs.join(' ') : `The finding ${f.code}`)} (implemented in code: a FindingRule over a row of your own, with the code "${f.code}").</summary>`);
+                w.line(`public static partial FindingRule ${findingName(f)} { get; }`);
+            }
+            w.close();
+            for (const a of this.findingScopes()) {
+                const owner = c.findings.find(f => f.aggregate === a.name && f.plan?.owner)!.plan!.owner!;
+                const readers = c.roles.filter(r => r.grants.some(g => g.action === 'read' && g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)));
+                const all = readers.filter(r => r.grants.some(g => g.action === 'read' && !g.condition && g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)));
+                const own = readers.filter(r => !all.includes(r));
+                const inRole = (rs: RoleIR[]) => rs.map(r => `principal.IsInRole("${r.claim}")`).join(' || ');
+                w.line();
+                w.line(`/// <summary>Whose ${xml(a.name)} findings a caller sees: ${all.length > 0 ? `${all.map(r => r.name).join(', ')} every one, ` : ''}${own.map(r => r.name).join(', ')} those of their own (${owner} == currentUser).</summary>`);
+                w.open(`public sealed class ${a.name}FindingScope : IFindingScope<${a.name}>`);
+                w.line('/// <inheritdoc />');
+                w.line('public ValueTask<ListScope> Scope(ChangeContext context, System.Security.Claims.ClaimsPrincipal principal, CancellationToken cancellationToken)');
+                const mine = `(${inRole(own)}) && principal.FindFirst("sub")?.Value is { } sub ? ListScope.Where("${snake(owner)}", sub) : ListScope.None`;
+                if (all.length > 0) {
+                    w.line(`    => ValueTask.FromResult(${inRole(all)}`);
+                    w.line('        ? ListScope.All');
+                    w.line(`        : ${mine});`);
+                } else w.line(`    => ValueTask.FromResult(${mine});`);
+                w.close();
+            }
+        }));
+    }
+
     private jsonContext() {
         this.add(this.c.partial ? `${this.c.name}.Model.Json.cs` : `${this.c.name}.Json.cs`, this.file(w => {
             w.line(`/// <summary>The JSON types of ${this.c.name}: events, stored state, inputs, views, rows.</summary>`);
@@ -1045,6 +1177,16 @@ export class NetGenerator {
         return [...out].sort();
     }
 }
+
+/** rental-overdue → RentalOverdue: the finding's C# names. */
+export const findingName = (f: FindingIR) => f.code.split('-').map(x => x[0]!.toUpperCase() + x.slice(1)).join('');
+
+/** The member of a finding's row that holds its condition without the clock (holds, unless a column has that name). */
+const findingHolds = (plan: FindingPlan) => plan.columns.some(x => x.name === 'holds') ? 'findingHolds' : 'holds';
+
+/** A finding's row as the list it is: the item's columns the finding reads, its copies, no route, sort or filter. */
+export const findingRow = (f: FindingIR, plan: FindingPlan): ListIR =>
+    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: f.docs, picker: false });
 
 /** A duration as System.Text.Json writes a TimeSpan: [d.]hh:mm:ss[.fffffff]. */
 function isoDuration(ms: number): string {

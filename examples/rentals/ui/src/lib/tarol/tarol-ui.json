@@ -315,6 +315,26 @@
     },
     "takeAccessories": {
       "rider": "when"
+    },
+    "tarolFindings": {
+      "rider": "always",
+      "staff": "always"
     }
-  }
+  },
+  "findings": [
+    {
+      "code": "rental-out-long",
+      "context": "Rentals",
+      "aggregate": "Rental",
+      "severities": [
+        "error",
+        "warning"
+      ],
+      "message": "finding.rental-out-long",
+      "values": [
+        "bike",
+        "since"
+      ]
+    }
+  ]
 }

@@ -11,13 +11,14 @@ public static class RentalsSecurity
         roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>();
     }
 
-    /// <summary>Registers the row rules (singletons).</summary>
+    /// <summary>Registers the row rules and the finding scopes (singletons).</summary>
     public static IServiceCollection AddRentalsRules(this IServiceCollection services)
     {
         services.AddSingleton<IAuthorizationHandler, ReturnBikeRule>();
         services.AddSingleton<IAuthorizationHandler, ReportDamageRule>();
         services.AddSingleton<IAuthorizationHandler, TakeAccessoriesRule>();
         services.AddSingleton<IAuthorizationHandler, ReadRentalRule>();
+        services.AddSingleton<IFindingScope<Rental>, RentalFindingScope>();
         return services;
     }
 }

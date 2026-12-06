@@ -13,7 +13,8 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .UseInMemoryStore()
     .UseInMemoryReadModels()
     .AddSecurity(roles => { })
-    .AddEndpoints();
+    .AddEndpoints()
+    .AddFindings(f => f.Add(RentalsFindings.Rules));
 // the lists of the model, projected in this process (one host for writes and reads)
 tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();
@@ -30,6 +31,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapModules();
+app.MapTarolFindings();
 
 if (args is ["openapi", var file])
 {

@@ -21,7 +21,8 @@ and `examples/rentals/net` shows the result.
 - [11. Expressions](#11-expressions)
 - [12. Types](#12-types)
 - [13. What the generator owns](#13-what-the-generator-owns)
-- [14. Not yet in the language](#14-not-yet-in-the-language)
+- [14. Findings](#14-findings)
+- [15. Not yet in the language](#15-not-yet-in-the-language)
 
 ## 1. Files
 
@@ -342,6 +343,10 @@ command StartRental creates Rental {
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
 
+**Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
+(`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
+input`. The copy is checked like a written mapping (types, required fields), and `from input` that copies nothing is refused.
+
 **Value objects in mappings.** A value computed into a value-object field goes through `X.Create(…)`, and its violation is returned.
 
 **Nothing to do.** `skip when <condition>` comes before the other checks. When it holds, the command succeeds without an event:
@@ -551,6 +556,8 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then error "<code>"` | it answered that code (for the framework's own codes, such as `"RentalState.NotAllowed"`) |
 | `then emits <Event> { field <- value }` | exactly one such event, with these values. The event is one of the aggregate the command before acts on (two aggregates may share an event's name); `X.Event` names one of its entities' events, or the aggregate itself. `tarol check` refuses an event or field that isn't there |
 | `then state <State> [of <binding>]` | the aggregate's state |
+| `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
+| `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
 
 The tests don't check access yet: the pipeline runs without a principal.
 
@@ -573,7 +580,7 @@ The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 | `tarol-ui.json` | the manifest: screens, their reads and actions, who may open them, the reads, pickers, hints, error fields and the access map |
 | `screens.ts` | the same as TypeScript; `navigation(roles)` (the screens a caller may open); `actions(screen, roles)`; `app`, everything a default screen app (Tarol-Svelte `ScreenApp`) takes |
 | `access.ts` | `access[op][role]`, either `'always'` or `'when'` (a row condition the server checks); `may(op, roles)` to show or hide an action. The server still decides |
-| `messages.ts` | one catalogue per language |
+| `messages.ts` | one catalogue per language, and `fieldEnums` (the enum of each field by `<Owner>.<field>`, for tarol-components' ChangeHistory `enums`) |
 
 The catalogue keys in `messages.ts`:
 
@@ -582,10 +589,26 @@ The catalogue keys in `messages.ts`:
 | error | its code |
 | screen | `screen.<Name>` |
 | command | `command.<Name>` |
-| command input, aggregate field | `field.<Command or Aggregate>.<field>` (the field's label, else its value's) |
+| command input, aggregate field, entity field | `field.<Command, Aggregate or Entity>.<field>` (the field's label, else its value's) |
+| event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
+| event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state | `state.<Aggregate>.<State>` |
 | enum member | `enum.<Enum>.<Member>` |
 | role | `role.<Name>` |
+
+The event keys follow the stored alias (§3), each segment in PascalCase, because tarol-components' ChangeHistory derives
+them from the audit row's `event`: `rental.marked_overdue` → `event.Rental.MarkedOverdue`, an entity's
+`rental.damage.reported` → `event.Rental.Damage.Reported`; a name with capitals in a row goes through the alias too
+(`HTTPChecked` → `http_checked` → `event.Order.HttpChecked`). An audit row's field is the event payload's member, so an
+event field gets the key of its owner's field. Give an event its texts after its name:
+
+```tarol
+event Started en "Rented" de "Ausgeliehen" { … }
+event MarkedOverdue version 2 en "Marked overdue" de "Als überfällig markiert" { … }
+```
+
+Wire them into a page with tarol-svelte's `changeHistory(requests.tarolAudit, () => ids)` and
+`<ChangeHistory {history} enums={fieldEnums} />`, the catalogue merged as for any other text.
 
 What the manifest adds to the OpenAPI document, for screens built from it without screen-specific code. Each entry is what the
 model knows and the document doesn't say:
@@ -679,16 +702,21 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 `tarol generate <project>` reads `tarol.json`:
 
 ```json
-{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "projects": { "Anwesenheit": "Tatalu.Anwesenheit" } }
+{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills", "projects": { "Anwesenheit": "Tatalu.Anwesenheit" } }
 ```
 
 `projects` names a context's project folder below `net` when it isn't the context's name.
 
-It writes three things:
+It writes four things:
 
 - `<net>/<Context>/`, the context's project;
 - `<net>/<Context>.Tests/`, with the model's tests and the rules' examples;
-- the UI files.
+- the UI files;
+- `<skills>/tarol-model/`, the skill for the project's coding agents, of the installed version (`skills` defaults to
+  `.claude/skills`; `false` writes none).
+
+**Lockstep** (D-37). `tarol X` writes code for Tarol-Net `X`. When `<net>/Directory.Build.props` (or `Directory.Packages.props`)
+sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version. `tarol --version` prints it.
 
 **Which files it owns.** Every folder it writes carries `tarol.generated.json`, the files it owns with their hashes. The generator:
 
@@ -708,7 +736,62 @@ layout of `tarol-application-layout`:
 - files named `Name.Role.cs`;
 - the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root.
 
-## 14. Not yet in the language
+## 14. Findings
+
+A finding is a state the domain allows but that should not stay so: a component of a retired system, a certificate that
+expires within 30 days. It is no guard: the change is allowed, and the finding reports the state afterwards (D-39).
+
+```tarol
+/// A bike out for more than a week: the station calls the rider.
+finding rental-out-long about Rental r
+  severity if r.state == Overdue then error else warning
+  when r.state != Returned and r.startedAt < now - 7 d
+  names r.bike, r.startedAt as since
+  en "Bike {bike} has been out since {since}." de "Rad {bike} ist seit {since} unterwegs."
+```
+
+| Part | Meaning |
+|---|---|
+| `<code>` | kebab-case, stable: a client keys its message by it, and `GET /findings?code=` filters by it. One finding per code in the model |
+| `error`, `warning`, `info` | the severity after the code, or `severity if … then … else …` over the item (no clock) |
+| `about <Aggregate> <item>` | the aggregate and the name its expressions read it by: `r.bike`, `r.state` |
+| `version <n>` | the version of the finding's row (as a list's): a change of what the row stores needs the next one (`tarol.lock.json`) |
+| `when <condition>` | the condition; or `implemented in code`, a `FindingRule` written by hand (a hole, `<Context>Findings.<Name>`) |
+| `names <value> [as <name>], …` | the message's values, `{name}` in its text; named by their last member unless `as` names them |
+| `en "…" de "…"` | the message; every `{placeholder}` must be a value of `names` |
+
+**What a condition reads.** The item's fields, derived members and state; the fields and state of an item it refers to
+(`c.system.state`), read through a column copied from a list of the referenced aggregate (D-34: one list must have that
+column, `tarol check` says which to add); `any`, `all` and `count` over its lists; `today` and `now`. A bare state name is
+the item's (`Active`), or, compared with another aggregate's state, that aggregate's (`c.system.state == Retired`); say
+`SoftwareSystem.Retired` where both have it. A reference that may be absent is compared with null first:
+`c.host != null and c.host.state == Retired`.
+
+**Where `today` stands.** The server evaluates findings when they are read, with today as a parameter (FD-1), so a finding
+that depends on the date is right every day without a job. `today` (a `Date`) and `now` (a `DateTime`) stand only in a
+comparison with a field of the item, joined to the rest by `and`: `r.due < today - 7 d`, `today <= c.expires`,
+`c.expires <= today + 30 d`. Inside `any` or `all` over a list of records the comparison of one required date with them is
+read as the list's earliest or latest date: `any(c.frameworks, u => u.endOfSupport < today)`. Anything else (today inside
+`or`, `not`, `if` or a calculation) is refused with the form to write.
+
+**Reverse questions** ask about other aggregates that point at the item: `not any(Links where target == c and state == Active)`.
+They are answered by Tarol-Net's rollup columns (`[Count]`, `[Collect]`, Tarol-Net #162), which the generator doesn't write yet
+(N-23); `tarol check` refuses them until it does. Write such a finding `implemented in code`.
+
+**What it generates** (`<Aggregate>/<Name>.Finding.cs`): a projection row with the columns the finding reads (`[From<TRow>]`
+for copies) and the condition without the clock as a computed `bool Holds`, and a `FindingRule` whose comparisons with today
+are range filters. `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
+role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
+`Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
+/findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of
+`tarol-ui.json` (codes, severities, message ids, values) and the messages as `finding.<code>` in `messages.ts`.
+
+**Checks.** An unknown aggregate or field; a condition that is no condition; a code declared twice, or not kebab-case; a value
+of `names` a message can't print (an id, a list, a record, a `User`, a `Guid`: name what a reader knows it by), or personal
+data; a placeholder without a value; a reference that may be absent followed without a null check; `today` where the server
+can't read it; a reverse question; a role's read condition that is no owner column.
+
+## 15. Not yet in the language
 
 Planned, in the order of `docs/roadmap.md`:
 

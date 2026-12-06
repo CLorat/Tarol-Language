@@ -58,6 +58,8 @@ export interface EventIR {
     fields: FieldIR[];
     /** The state the event moves its aggregate to. */
     to?: string;
+    /** The event's texts per language (the change history's `event.<Aggregate>[.<Entity>].<Event>` messages). */
+    labels: Labels;
     /** State fields the event sets under another name (apply field <- event.x). */
     applies: MappingIR[];
     /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
@@ -141,6 +143,8 @@ export interface EmitIR {
     entity?: string;
     /** For an entity's event other than its creation: the path naming the entity (input.damage). */
     at?: ExprIR;
+    /** `from input`: the builder has added `f <- input.f` for every event field without a mapping that has an input f. */
+    fromInput: boolean;
     mappings: MappingIR[];
 }
 
@@ -227,6 +231,7 @@ export function exprText(e: ExprIR): string {
         case 'call': return `${e.fn}(${e.args.map(exprText).join(', ')})`;
         case 'if': return `if ${exprText(e.condition)} then ${exprText(e.then)} else ${exprText(e.else)}`;
         case 'stateIn': return `state in (${e.states.join(', ')})`;
+        case 'across': return `${e.fn}(${e.list} where ${exprText(e.where)})`;
         case 'literal': {
             const l = e.literal;
             return l.kind === 'string' ? JSON.stringify(l.value) : l.kind === 'null' ? 'null' : String(l.value);
@@ -244,6 +249,7 @@ export function freeNames(e: ExprIR, bound: string[] = []): string[] {
         case 'call': return e.args.flatMap(x => freeNames(x, bound));
         case 'if': return [...freeNames(e.condition, bound), ...freeNames(e.then, bound), ...freeNames(e.else, bound)];
         case 'stateIn': return ['state'];
+        case 'across': return freeNames(e.where, bound);
         case 'literal': return [];
     }
 }
@@ -315,7 +321,9 @@ export type TestStepIR =
     | { kind: 'error', error?: ErrorRef, code?: string }
     | { kind: 'state', state: string, target?: string }
     | { kind: 'ok' }
-    | { kind: 'nothing' };
+    | { kind: 'nothing' }
+    /** then [no] finding <code> [on <binding>] [at <time>]: evaluated at `time`, or the time of the last step. */
+    | { kind: 'finding', code: string, no: boolean, target?: string, time?: string };
 
 export interface TestIR { name: string, steps: TestStepIR[], docs: string[] }
 
@@ -346,6 +354,52 @@ export interface ContextIR {
     rules: RuleIR[];
     screens: ScreenIR[];
     tests: TestIR[];
+    findings: FindingIR[];
+}
+
+export type Severity = 'error' | 'warning' | 'info';
+
+/** A finding's severity: one, or one per item (`severity if … then error else warning`). */
+export type SeverityIR = { kind: 'fixed', severity: Severity } | { kind: 'if', condition: ExprIR, then: SeverityIR, else: SeverityIR };
+
+/**
+ * finding <code> <severity> about <Aggregate> <item> when <condition> names …: a state the domain allows but that should not
+ * stay so (D-39). Its expressions read the item through <item> (`r.dueOn`, `r.system.state`).
+ */
+export interface FindingIR {
+    code: string;
+    aggregate: string;
+    item: string;
+    /** The version of the finding's row: a change of what the row stores rebuilds it with the next one (like a list's). */
+    version: number;
+    severity: SeverityIR;
+    /** Absent for a finding implemented in code. */
+    condition?: ExprIR;
+    inCode: boolean;
+    /** The message's values: {name} placeholders. */
+    names: { name: string, value: ExprIR }[];
+    labels: Labels;
+    docs: string[];
+    /** How it is read (FD-1), set by the checks for a finding they accept: undefined for one in code or with errors. */
+    plan?: FindingPlan;
+}
+
+/**
+ * A finding as Tarol-Net reads it (FD-1): its own projection row with the columns it reads, a clock-free condition the row
+ * computes (`Holds`), and the comparisons with today (or now) as range filters of the list query, so the server evaluates it
+ * at read time with today as a parameter.
+ */
+export interface FindingPlan {
+    /** The row's stored columns: the aggregate's fields (or `state`) and copies through references (D-34). */
+    columns: ColumnIR[];
+    /** The conjunction that doesn't read the clock, with the reads of null-checked references. */
+    holds: ExprIR[];
+    /** `column bound clock ± offset`: the row's column compared with today (Date) or now (DateTime). */
+    ranges: { column: string, bound: 'AtLeast' | 'AtMost' | 'Above' | 'Below', clock: 'today' | 'now', offsetMs: number }[];
+    /** A computed column for any/all over a list of records with a date: its earliest or latest (empty: the value that never matches). */
+    extremes: { name: string, list: string, param: string, member: string, fn: 'min' | 'max', type: 'Date' | 'DateTime', empty: 'MinValue' | 'MaxValue' }[];
+    /** The column a role's `can read X where <column> == currentUser` restricts the findings by. */
+    owner?: string;
 }
 
 export interface ModelIR { contexts: ContextIR[] }
@@ -370,7 +424,9 @@ export type ExprIR =
     | { kind: 'path', head: string, segments: string[] }
     | { kind: 'literal', literal: LiteralIR }
     | { kind: 'lambda', param: string, body: ExprIR }
-    | { kind: 'if', condition: ExprIR, then: ExprIR, else: ExprIR };
+    | { kind: 'if', condition: ExprIR, then: ExprIR, else: ExprIR }
+    /** any(Links where target == c): a reverse question over another aggregate's list (Tarol-Net's rollup columns, N-23); refused until the generator writes them. */
+    | { kind: 'across', fn: string, list: string, where: ExprIR };
 
 export const isOptional = (t: TypeIR) => t.optional;
 export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });

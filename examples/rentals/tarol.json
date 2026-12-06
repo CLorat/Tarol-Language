@@ -1,1 +1,1 @@
-{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol" }
+{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": false }
