@@ -398,6 +398,11 @@ export interface FindingPlan {
     ranges: { column: string, bound: 'AtLeast' | 'AtMost' | 'Above' | 'Below', clock: 'today' | 'now', offsetMs: number }[];
     /** A computed column for any/all over a list of records with a date: its earliest or latest (empty: the value that never matches). */
     extremes: { name: string, list: string, param: string, member: string, fn: 'min' | 'max', type: 'Date' | 'DateTime', empty: 'MinValue' | 'MaxValue' }[];
+    /**
+     * A computed column for a date the item's fields give (`a.rotatedOn + days(a.rotationDays)`), compared with today as a range;
+     * absent (no range matches) unless `present`, the null checks of when before it, hold.
+     */
+    computed: { name: string, value: ExprIR, type: 'Date' | 'DateTime', present: string[] }[];
     /** The column a role's `can read X where <column> == currentUser` restricts the findings by. */
     owner?: string;
 }
@@ -454,6 +459,18 @@ export function testEvent(c: ContextIR, aggregate: string, event: string, qualif
     const ev = a.events.find(e => e.name === event);
     if (ev) return { aggregate: a, event: ev };
     return { error: `${event} is no event of ${a.name} (the command before acts on ${a.name})` };
+}
+
+/**
+ * The column of a list of `aggregate` that copies `reference.member` (`system.state` in Components: its `systemState`, or the
+ * name `as` gives it): what a finding reads two references away (`l.target.system.state`, D-34). The lists in declaration order.
+ */
+export function copyColumn(c: ContextIR, aggregate: string, reference: string, member: string): { list: string, column: string } | undefined {
+    for (const l of c.lists.filter(x => x.aggregate === aggregate)) {
+        const col = l.columns.find(x => x.copy?.reference === reference && x.copy.member === member);
+        if (col) return { list: l.name, column: col.name };
+    }
+    return undefined;
 }
 
 /**

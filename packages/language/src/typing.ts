@@ -97,6 +97,9 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         for (const [i, m] of members.entries()) {
             const prefix = [e.head, ...e.segments.slice(0, take + i)].join('.');
             if (type.optional) return { error: `${[e.head, ...e.segments].join('.')}: ${prefix} (${typeText(type)}) may be absent; compare it with null first (${prefix} != null and …)` };
+            // a finding's row copies what its item's references hold, one value each (D-34); an element of a list has no such copy
+            if (type.kind === 'id' && s.about && head.target.kind !== 'item')
+                return { error: `${[e.head, ...e.segments].join('.')}: ${prefix} is a reference in an element of a list, and a finding's row copies only what ${s.about.item}'s own references hold; keep the value in the element (copy it when the element is added) or write the finding implemented in code` };
             const fields = type.kind === 'id' && s.about ? aggregateMembers(type.aggregate, s.context) : membersOf(type, s.context);
             const f = fields?.find(x => x.name === m);
             if (!f) return { error: `${typeText(type)} has no ${type.kind === 'id' ? 'field' : 'member'} ${m}` };
@@ -228,6 +231,13 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 if (isNumeric(x!) && isNumeric(y!)) return { type: b('Decimal') };
                 return { error: `${e.fn} of ${types.map(typeText).join(' and ')}` };
             }
+            // days(n): n whole days as a duration (a date + days(r.graceDays))
+            if (e.fn === 'days') {
+                if (types.length !== 1) return { error: 'days takes one whole number (days(r.graceDays))' };
+                const t = types[0]!;
+                if (t.optional) return { error: `days(${exprText(e.args[0]!)}): ${typeText(t)} may be absent; compare it with null first` };
+                return baseOf(t) === 'Int' || baseOf(t) === 'Long' ? { type: b('Duration') } : { error: `days takes a whole number, not ${typeText(t)}` };
+            }
             const rule = s.context.rules.find(r => r.name === e.fn);
             if (!rule) return { error: `unknown rule ${e.fn}` };
             if (rule.params.length !== types.length) return { error: `${e.fn} takes ${rule.params.length} values` };
@@ -254,7 +264,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         case 'binary': {
             const l = typeOf(e.left, s);
             // x != null and x.member: the right reads x as present
-            const r = typeOf(e.right, e.op === 'and' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.left)] } : s);
+            // x != null and x.member, x == null or x.member: the right reads x as present
+            const r = typeOf(e.right, { ...s, narrowed: [...(s.narrowed ?? []), ...presentRight(e.op, e.left)] });
             if ('error' in l) return l;
             if ('error' in r) return r;
             const x = baseOf(l.type), y = baseOf(r.type);
@@ -294,11 +305,28 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
 /** The paths a condition proves present when it holds: `p != null`, and those of both sides of an `and`. */
 export function presentAfter(e: ir.ExprIR): string[] {
     if (e.kind === 'binary' && e.op === 'and') return [...presentAfter(e.left), ...presentAfter(e.right)];
+    if (e.kind === 'not') return presentUnless(e.operand);
     if (e.kind === 'binary' && e.op === '!=') {
         const [p, n] = e.left.kind === 'path' ? [e.left, e.right] : [e.right, e.left];
         if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
     }
     return [];
+}
+
+/** The paths a condition proves present when it fails: `p == null`, and those of both sides of an `or`. */
+export function presentUnless(e: ir.ExprIR): string[] {
+    if (e.kind === 'binary' && e.op === 'or') return [...presentUnless(e.left), ...presentUnless(e.right)];
+    if (e.kind === 'not') return presentAfter(e.operand);
+    if (e.kind === 'binary' && e.op === '==') {
+        const [p, n] = e.left.kind === 'path' ? [e.left, e.right] : [e.right, e.left];
+        if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
+    }
+    return [];
+}
+
+/** What the right side of `left and …` (left held) or `left or …` (left failed) reads as present. */
+export function presentRight(op: string, left: ir.ExprIR): string[] {
+    return op === 'and' ? presentAfter(left) : op === 'or' ? presentUnless(left) : [];
 }
 
 /** The element scope of a lambda over a list: its parameter is one element. */

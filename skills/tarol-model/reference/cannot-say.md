@@ -8,7 +8,9 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 |---|---|---|
 | a list column computed from the rows that reference a row (count of components, who needs this) | compute it in the client from the lists, or an `ISqlProjection` by hand | Tarol-Atlas upstream `tarol-net-07-rollup-columns` |
 | a finding that asks about the rows referring to it ("no active link targets it") | the finding `implemented in code` | N-23 (rollup columns: in Tarol-Net, not yet generated) |
-| a change-history component | read Tarol.Audit's list yourself | Tarol-Atlas upstream `tarol-svelte-05-change-history` |
+| a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
+| one finding code about two aggregates | two codes, or `implemented in code` | N-24 |
+| calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
 | fan-out: one event changes every row of a query | a finding, or a job | N-8 |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |

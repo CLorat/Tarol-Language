@@ -5,7 +5,7 @@ namespace Rentals;
 public static class RentalsFindings
 {
     /// <summary>Every finding of the context, in the model's order.</summary>
-    public static IReadOnlyList<FindingRule> Rules { get; } = [RentalOutLongFinding.Rule];
+    public static IReadOnlyList<FindingRule> Rules { get; } = [RentalOutLongFinding.Rule, RentalNotChargedFinding.Rule];
 }
 
 /// <summary>Whose Rental findings a caller sees: StationStaff every one, Rider those of their own (rider == currentUser).</summary>

@@ -101,7 +101,8 @@ function modelTests(c: ContextIR, ns: string): string {
 function testBody(w: Lines, c: ContextIR, t: TestIR) {
     const first = t.steps.find((s): s is Extract<TestStepIR, { kind: 'given' | 'when' }> => (s.kind === 'given' || s.kind === 'when') && !!s.time);
     const start = first?.time ? literal(first.time.includes('T') ? { kind: 'datetime', value: first.time } : { kind: 'date', value: first.time }) : 'new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)';
-    const timeOf = (time: string) => literal(time.includes('T') ? { kind: 'datetime', value: time } : { kind: 'date', value: time });
+    // a step's time; a date alone (then finding … at 2026-02-01) is the start of that day, so today is that date
+    const timeOf = (time: string) => literal({ kind: 'datetime', value: time.includes('T') ? time : `${time}T00:00` });
     if (t.steps.some(s => s.kind === 'finding')) {
         w.line('var tenant = Id<ITenant>.New();');
         w.line(`var test = ChangeTest.At(${start}, Json).InTenant(tenant);`);
@@ -131,8 +132,8 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             current = name;
             currentTarget = target;
             currentAggregate = a.name;
-            // a creation the test expects to fail has no id to bind
-            if (cmd.kind === 'create' && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
+            // a creation the test expects to fail has no id to bind; a keyed command (key (…)) binds the stream it found or started
+            if ((cmd.kind === 'create' || (cmd.key && s.bind)) && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
                 // an unnamed creation is bound by its aggregate's name; a second one of that aggregate gets a number
                 let bind = s.bind ?? camel(a.name);
                 for (let n = 2; !s.bind && bound.has(bind); n++) bind = `${camel(a.name)}${n}`;

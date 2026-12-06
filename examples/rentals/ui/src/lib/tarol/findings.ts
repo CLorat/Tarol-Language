@@ -13,6 +13,18 @@ export const findings = {
       "bike",
       "since"
     ]
+  },
+  "rental-not-charged": {
+    context: "Rentals",
+    aggregate: "Rental",
+    severities: [
+      "info"
+    ],
+    message: "finding.rental-not-charged",
+    values: [
+      "bike",
+      "returned"
+    ]
   }
 } as const;
 

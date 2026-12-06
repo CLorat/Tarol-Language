@@ -343,9 +343,19 @@ FindingDecl:
     (inCode?='implemented' 'in' 'code' | 'when' condition=Expression)
     ('names' names+=NamedValue (',' names+=NamedValue)*)? labels=Labels?;
 
-// kebab-case, stable: clients key their messages by it
+// kebab-case, stable: clients key their messages by it. A segment may be any word, keywords included (link-to-retired).
 FindingCode returns string:
-    Name ('-' (Name | INT))*;
+    CodeWord ('-' (CodeWord | INT))*;
+
+// Name and every other keyword (test/findings.test.ts checks that the grammar adds none without it)
+CodeWord returns string:
+    Name | 'aggregate' | 'all' | 'and' | 'can' | 'command' | 'context' | 'creates' | 'currentUser' | 'de' | 'deletes'
+    | 'descending' | 'else' | 'emits' | 'en' | 'enum' | 'es' | 'event' | 'example' | 'execute' | 'extern' | 'false'
+    | 'forCaller' | 'forbidden' | 'fr' | 'from' | 'given' | 'global' | 'guard' | 'if' | 'implemented' | 'initial' | 'input'
+    | 'internal' | 'invariant' | 'it' | 'list' | 'namespace' | 'navigation' | 'nl' | 'not' | 'notEmpty' | 'notFound'
+    | 'nothing' | 'now' | 'null' | 'ok' | 'or' | 'orStart' | 'partial' | 'perTenant' | 'pii' | 'raises' | 'reactsTo'
+    | 'read' | 'restricted' | 'retention' | 'routePrefix' | 'rule' | 'screen' | 'states' | 'tenancy' | 'then' | 'to'
+    | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where';
 
 Severity returns string:
     'error' | 'warning' | 'info';
