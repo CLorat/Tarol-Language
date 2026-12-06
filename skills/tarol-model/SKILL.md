@@ -61,6 +61,9 @@ description: >-
     A column may be copied through a reference column: `columns system, system.name` gives `systemName`, kept equal to the
     system's list row (`from Systems` if two lists have it, `as` renames). Never join lists in the UI.
 
+    When an aggregate has several lists and a command takes a reference to it, mark the one a form's picker searches with
+    `picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by its first text column.
+
     A stored event's fields change only with `version n` and `upcast from n-1 { field <- value  rename a to b }`.
     `tarol.lock.json` refuses anything else.
 13. **Test the model.** Write `test` blocks. Their lines are:
@@ -127,8 +130,12 @@ test ReturnInTime {
 | `then error Retired` when two aggregates declare `Retired` | `Could not resolve reference … If two aggregates declare it, name one: <Aggregate>.Retired.` |
 | `unique note raises E` with `note: String?` | `unique note: note is optional; a key's fields are required` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
+| a reference input to an aggregate with two lists, none `picker` (warning) | `X.y: A and B list Y; say which one a form's picker searches (picker in that list), …` |
+| `picker` on two lists of one aggregate | `A and B of Y both say picker; keep it on the list a form searches` |
 
 ## Generated code
 
-`tarol generate <project>` writes the C# into `<net>/<Context>/`, the tests into `<net>/<Context>.Tests/` and the UI files. It owns
+`tarol generate <project>` writes the C# into `<net>/<Context>/`, the tests into `<net>/<Context>.Tests/` and the UI files. A
+`screen` lists what it `shows` (a list at its route, a view by id at `<route>/:id`) and its `actions`; `screens.ts` exports `app`,
+which Tarol-Svelte's `ScreenApp` renders with list, detail and form defaults. It owns
 exactly the files listed in each `tarol.generated.json`. Never edit them: change the model, or implement a hole in a file of your own.

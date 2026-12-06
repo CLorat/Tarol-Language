@@ -279,7 +279,7 @@ ListDecl:
     '{' (members+=ListMember)* '}';
 
 ListMember:
-    RouteDecl | ColumnsDecl | FilterDecl | ForCallerDecl | LabelDecl;
+    RouteDecl | ColumnsDecl | FilterDecl | ForCallerDecl | LabelDecl | PickerDecl;
 
 ColumnsDecl:
     'columns' columns+=Column (',' columns+=Column)*;
@@ -291,6 +291,10 @@ Column:
 
 FilterDecl:
     'filter' fields+=Name (',' fields+=Name)*;
+
+// picker: the list a form's reference picker searches for the aggregate, when it has several lists.
+PickerDecl:
+    {infer PickerDecl} 'picker';
 
 // forCaller rider: only the caller's rows ([FromClaim("sub")]); the column holds the actor id.
 ForCallerDecl:
@@ -442,7 +446,7 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as';
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'picker';
 
 QualifiedName returns string:
     ID ('.' ID)*;
