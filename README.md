@@ -92,7 +92,7 @@ The example needs Tarol-Net `0.1.0-preview.13` or later (`[Unique]`, D-33).
 | `packages/cli` | `tarol check` and `tarol generate`; the generated-files manifest (`files.ts`) |
 | `examples/` | models with their generated and hand-written code |
 | `docs/` | the language reference, the decisions, what the frameworks need, the roadmap |
-| `skills/tarol-model` | the skill for agents writing a model |
+| `skills/tarol-model` | the skill for agents writing a model: a small index (`SKILL.md`) and one reference file per topic |
 
 ## Documents
 
