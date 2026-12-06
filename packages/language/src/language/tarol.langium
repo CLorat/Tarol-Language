@@ -178,6 +178,7 @@ UpcastDecl:
 
 UpcastStep:
     {infer UpcastSet} field=Name '<-' value=Literal
+    | {infer UpcastEmpty} field=Name '<-' '[' ']'
     | {infer UpcastRename} 'rename' from=Name 'to' to=Name;
 
 // invariant name: condition raises Error

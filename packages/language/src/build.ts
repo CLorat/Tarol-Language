@@ -127,7 +127,9 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
         }),
         upcasts: e.upcasts.map(u => ({
             from: Number(u.version),
-            steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) } : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
+            steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) }
+                : ast.isUpcastEmpty(st) ? { kind: 'empty' as const, field: st.field }
+                : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
         }))
     };
 }
@@ -541,8 +543,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             for (const u of e.upcasts) {
                 if (u.from !== e.version - 1) d.error(at, `${a.name}.${e.name}: version ${e.version} upcasts from ${e.version - 1}, not ${u.from}`);
                 for (const st of u.steps) {
-                    const name = st.kind === 'set' ? st.field : st.to;
-                    if (!e.fields.some(f => f.name === name)) d.error(at, `${a.name}.${e.name}: upcast ${name}: no field of the event`);
+                    const name = st.kind === 'rename' ? st.to : st.field;
+                    const f = e.fields.find(x => x.name === name);
+                    if (!f) d.error(at, `${a.name}.${e.name}: upcast ${name}: no field of the event`);
+                    else if (st.kind === 'empty' && f.type.kind !== 'list') d.error(at, `${a.name}.${e.name}: upcast ${name} <- []: ${name} is no list`);
                 }
             }
             if (e.version > 1 && !e.upcasts.some(u => u.from === e.version - 1)) d.error(at, `${a.name}.${e.name} is version ${e.version}: say how version ${e.version - 1} reads (upcast from ${e.version - 1} { … })`);

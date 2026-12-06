@@ -1,6 +1,7 @@
 // Event and projection versions: what tarol.lock.json lets a model change.
 import { describe, expect, it } from 'vitest';
 import { compareLock, loadTexts, lockOf } from '@tarol/language';
+import { generateNet } from '@tarol/generator-net';
 
 const model = (event: string, list = 'columns total', emit = 'total <- input.total') => `context Shop
 aggregate Order {
@@ -41,6 +42,19 @@ describe('tarol.lock.json', () => {
     it('takes the next version with its upcast', async () => {
         const next = 'event Placed version 2 { total: Int  code: String  upcast from 1 { code <- "none" } }';
         expect(compareLock(await lock(model(v1)), await lock(model(next, 'columns total', 'total <- input.total  code <- "x"')))).toEqual([]);
+    });
+
+    it('gives a list added at the next version an empty list (upcast … <- [])', async () => {
+        const tagged = (event: string) => model(event, 'columns total', 'total <- input.total  tags <- input.tags')
+            .replace('  note: Text?\n', '  note: Text?\n  tags: List<String>\n')
+            .replace('command Place creates Order { total: Int ', 'command Place creates Order { total: Int  tags: List<String> ');
+        const next = tagged('event Placed version 2 { total: Int  tags: List<String>  upcast from 1 { tags <- [] } }');
+        const old = await lock(model(v1));
+        expect(compareLock(old, await lock(next))).toEqual([]);
+        const r = await loadTexts([{ path: 'shop.tarol', text: next }]);
+        expect(generateNet(r.model).get('Shop')!.files.get('Orders/Order.Upcasters.cs')).toContain('payload["tags"] = new System.Text.Json.Nodes.JsonArray();');
+        const scalar = await loadTexts([{ path: 'shop.tarol', text: model('event Placed version 2 { total: Int  upcast from 1 { total <- [] } }') }]);
+        expect(scalar.diagnostics.map(d => d.message)).toEqual([expect.stringContaining('upcast total <- []: total is no list')]);
     });
 
     it('refuses a skipped version and a removed event', async () => {

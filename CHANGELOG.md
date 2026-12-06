@@ -7,6 +7,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - Reactions across contexts (D-40): `event X published` and `reactsTo Context.Aggregate.Event`; a mapping to the
   command's aggregate picks the aggregate a reaction changes. Several contexts can share one project (D-41).
+- An upcast gives a list the version before lacked an empty list: `upcast from 1 { tags <- [] }`.
 - `tarol check` refuses a key field that can't be part of a stream id (a `DateTime`, `Decimal` or `Bool`).
 - Generated C# for optional values: `null` as a value is `default` (an `Option`'s None, no longer `Some(null)`), a narrowed
   `Option` is unwrapped on the right of `and`, an applied value goes into a row by its own type, a creating command's read of

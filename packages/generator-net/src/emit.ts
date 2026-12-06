@@ -369,6 +369,7 @@ export class NetGenerator {
                     w.open('public void Upcast(System.Text.Json.Nodes.JsonObject payload)');
                     for (const st of u.steps) {
                         if (st.kind === 'set') w.line(`payload["${camel(st.field)}"] = ${json(st.value).replace('JsonValue.', 'System.Text.Json.Nodes.JsonValue.')};`);
+                        else if (st.kind === 'empty') w.line(`payload["${camel(st.field)}"] = new System.Text.Json.Nodes.JsonArray();`);
                         else { w.line(`payload["${camel(st.to)}"] = payload["${camel(st.from)}"]?.DeepClone();`); w.line(`payload.Remove("${camel(st.from)}");`); }
                     }
                     w.close();

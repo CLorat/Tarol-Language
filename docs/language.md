@@ -225,6 +225,9 @@ event MarkedOverdue version 2 {
 }
 ```
 
+An upcast step sets a field to a literal (`fee <- 0`), gives a list the version before lacked an empty list (`tags <- []`), or
+renames a field (`rename when to at`).
+
 The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
 `[EventType("rental.marked_overdue", 2)]` on the event.
 
