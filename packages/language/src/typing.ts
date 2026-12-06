@@ -1,6 +1,6 @@
 // Types of expressions, and what a path names: the same answers for the checks (build.ts) and the generators.
 import type * as ir from './ir.js';
-import { typeText } from './ir.js';
+import { exprText, typeText } from './ir.js';
 
 export interface Scope {
     context: ir.ContextIR;
@@ -22,6 +22,13 @@ export interface Scope {
     loads?: { name: string, type: ir.TypeIR };
     /** A record whose fields plain names read (its derived members and checks). */
     record?: ir.RecordIR;
+    /**
+     * A finding: <item> names the aggregate's item, and a reference is followed to the referenced aggregate's fields and state
+     * (`r.station.name`, read through a copied column, D-34).
+     */
+    about?: { item: string, aggregate: ir.AggregateIR };
+    /** Paths compared with null before (`x.system != null and …`): present where this scope reads them. */
+    narrowed?: string[];
 }
 
 export type PathTarget =
@@ -41,7 +48,9 @@ export type PathTarget =
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
     | { kind: 'data', name: string }
     | { kind: 'constant', csharp: string }
-    | { kind: 'collection', collection: string, entity: string };
+    | { kind: 'collection', collection: string, entity: string }
+    /** A finding's item (about Rental r): its members are the aggregate's fields, followed through references. */
+    | { kind: 'item' };
 
 /** The members of a record or entity type: its fields and derived members (a derived one as a field of its type). */
 export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefined {
@@ -56,6 +65,12 @@ export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefin
     }
     if (t.kind === 'value') return [{ name: 'value', type: { kind: 'builtin', name: t.base, optional: false }, pii: false, constraints: [], labels: {}, docs: [] }];
     return undefined;
+}
+
+/** A finding follows a reference to the aggregate's fields, derived members and state. */
+function aggregateMembers(name: string, c: ir.ContextIR): ir.FieldIR[] | undefined {
+    const a = c.aggregates.find(x => x.name === name);
+    return a && [...a.fields, ...a.derived.map(derivedField), ...(a.states.length > 0 ? [stateField(a)] : [])];
 }
 
 /** An aggregate's state as a field of a read aggregate (Child.state). */
@@ -75,15 +90,17 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
     for (let take = e.segments.length; take >= 0; take--) {
         const head = resolveHead({ kind: 'path', head: e.head, segments: e.segments.slice(0, take) }, s);
         if ('error' in head) { first ??= head; if (take === 0) return first; continue; }
-        let type = head.type;
+        const narrowed = (n: number) => s.narrowed?.includes([e.head, ...e.segments.slice(0, n)].join('.')) ?? false;
+        let type = head.type.optional && narrowed(take) ? { ...head.type, optional: false } : head.type;
         let last: ir.FieldIR | undefined;
         const members = e.segments.slice(take);
-        for (const m of members) {
-            if (type.optional) return { error: `${[e.head, ...e.segments].join('.')}: ${typeText(type)} may be absent; compare it with null first` };
-            const fields = membersOf(type, s.context);
+        for (const [i, m] of members.entries()) {
+            const prefix = [e.head, ...e.segments.slice(0, take + i)].join('.');
+            if (type.optional) return { error: `${[e.head, ...e.segments].join('.')}: ${prefix} (${typeText(type)}) may be absent; compare it with null first (${prefix} != null and …)` };
+            const fields = type.kind === 'id' && s.about ? aggregateMembers(type.aggregate, s.context) : membersOf(type, s.context);
             const f = fields?.find(x => x.name === m);
-            if (!f) return { error: `${typeText(type)} has no member ${m}` };
-            type = f.type;
+            if (!f) return { error: `${typeText(type)} has no ${type.kind === 'id' ? 'field' : 'member'} ${m}` };
+            type = f.type.optional && narrowed(take + i + 1) ? { ...f.type, optional: false } : f.type;
             last = f;
         }
         return { target: head.target, type, members, last };
@@ -117,7 +134,12 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
         if (!f) return { error: `${e.head} has no field ${name}` };
         return { target: { kind: 'read', aggregate: e.head, field: f }, type: f.type };
     }
+    if (s.about && e.head === s.about.item && e.segments.length === 0)
+        return { target: { kind: 'item' }, type: { kind: 'id', aggregate: s.about.aggregate.name, context: s.context.name, optional: false } };
     if (e.segments.length > 0) {
+        // SoftwareSystem.Retired: a state of an aggregate a finding reads
+        const owner = s.about && e.segments.length === 1 ? s.context.aggregates.find(x => x.name === e.head && x.states.some(y => y.name === e.segments[0])) : undefined;
+        if (owner) return { target: { kind: 'stateName', name: e.segments[0]!, aggregate: owner.name }, type: { kind: 'enum', name: `${owner.name}State`, optional: false } };
         const en = s.context.enums.find(x => x.name === e.head);
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
             return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]! }, type: { kind: 'enum', name: en.name, optional: false } };
@@ -154,8 +176,11 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     for (const en of s.context.enums) {
         if (en.members.some(m => m.name === e.head)) return { target: { kind: 'enumMember', enumName: en.name, member: e.head }, type: { kind: 'enum', name: en.name, optional: false } };
     }
-    // a state of exactly one read aggregate (Child.state == Closed); one the aggregate in scope has too is its own
-    const owners = [...new Set((s.reads ?? []).map(r => r.aggregate))].map(n => s.context.aggregates.find(x => x.name === n))
+    // a state of exactly one read aggregate (Child.state == Closed), or of one a finding's item refers to; one the aggregate in
+    // scope has too is its own
+    if (s.about?.aggregate.states.some(x => x.name === e.head)) return { target: { kind: 'stateName', name: e.head, aggregate: s.about.aggregate.name }, type: { kind: 'enum', name: `${s.about.aggregate.name}State`, optional: false } };
+    const referenced = s.about ? s.about.aggregate.fields.flatMap(f => f.type.kind === 'id' ? [f.type.aggregate] : []) : [];
+    const owners = [...new Set([...(s.reads ?? []).map(r => r.aggregate), ...referenced])].map(n => s.context.aggregates.find(x => x.name === n))
         .filter(x => x?.states.some(y => y.name === e.head));
     if (owners.length === 1) return { target: { kind: 'stateName', name: e.head, aggregate: owners[0]!.name }, type: { kind: 'enum', name: `${owners[0]!.name}State`, optional: false } };
     if (owners.length > 1) return { error: `${e.head} is a state of ${owners.map(x => x!.name).join(' and ')}; say which (${owners[0]!.name}.${e.head})` };
@@ -214,6 +239,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         }
         case 'lambda':
             return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
+        case 'across':
+            return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) needs Tarol-Net's rollup columns (Tarol-Net 07), which don't exist yet; until they do, write the finding implemented in code` };
         case 'if': {
             const c = typeOf(e.condition, s);
             if ('error' in c) return c;
@@ -225,7 +252,9 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             return { type: { ...t.type, optional: t.type.optional || f.type.optional } };
         }
         case 'binary': {
-            const l = typeOf(e.left, s), r = typeOf(e.right, s);
+            const l = typeOf(e.left, s);
+            // x != null and x.member: the right reads x as present
+            const r = typeOf(e.right, e.op === 'and' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.left)] } : s);
             if ('error' in l) return l;
             if ('error' in r) return r;
             const x = baseOf(l.type), y = baseOf(r.type);
@@ -245,6 +274,7 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 case '+': case '-': {
                     if (optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: arithmetic on an optional value` };
                     if (x === 'DateTime' && y === 'Duration') return { type: b('DateTime') };
+                    if (x === 'Date' && y === 'Duration') return { type: b('Date') };
                     if (x === 'Duration' && y === 'Duration') return { type: b('Duration') };
                     if (e.op === '-' && x === 'DateTime' && y === 'DateTime') return { type: b('Duration') };
                     if (isNumeric(x) && isNumeric(y)) return { type: b(x === 'Decimal' || y === 'Decimal' ? 'Decimal' : x === 'Long' || y === 'Long' ? 'Long' : 'Int') };
@@ -259,6 +289,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             }
         }
     }
+}
+
+/** The paths a condition proves present when it holds: `p != null`, and those of both sides of an `and`. */
+export function presentAfter(e: ir.ExprIR): string[] {
+    if (e.kind === 'binary' && e.op === 'and') return [...presentAfter(e.left), ...presentAfter(e.right)];
+    if (e.kind === 'binary' && e.op === '!=') {
+        const [p, n] = e.left.kind === 'path' ? [e.left, e.right] : [e.right, e.left];
+        if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
+    }
+    return [];
 }
 
 /** The element scope of a lambda over a list: its parameter is one element. */

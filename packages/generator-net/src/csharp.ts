@@ -118,6 +118,10 @@ export interface ExprContext {
     read?: (aggregate: string, field: string) => string;
     /** The loaded data (ILoads<T, TData>). */
     data?: string;
+    /** A finding's item (`r.dueOn`, `r.station.name`): the member of its row the path reads, from the path's members. */
+    item?: (members: string[]) => string;
+    /** An absent value is null (a row's T?), not Option&lt;T&gt;. */
+    nullable?: boolean;
     rulesClass: string;
 }
 
@@ -166,7 +170,12 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'data': return c.data ?? 'data';
                 case 'constant': return t.csharp;
                 case 'collection': return at(t.collection);
+                case 'item': return '';
             } })();
+            if (t.kind === 'item') {
+                if (!c.item) throw new Error('a finding\'s item outside a finding');
+                return c.item(r.members);
+            }
             // a lambda's parameter is written as is (b => b.Open), anything else as its C# name
             return [head, ...r.members.map(pascal)].join('.');
         }
@@ -182,6 +191,8 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
         case 'not': {
             return negate(e.operand, c, outer);
         }
+        case 'across':
+            throw new Error(`${e.fn}(${e.list} where …) needs Tarol-Net 07 (rollup columns)`);
         case 'call': {
             if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
@@ -212,13 +223,22 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 // an input's absent enum or primitive is T? (csType), not Option<T>
                 const nullableInput = other.kind === 'path' && other.head === 'input' && other.segments.length === 1 && !('error' in t)
                     && (t.type.kind === 'enum' || t.type.kind === 'builtin');
-                const isOption = !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
+                const isOption = !c.nullable && !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
                 const text = expr(other, c, 7);
                 if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
             }
             let left = expr(e.left, c, p);
             let right = expr(e.right, c, p + 1);
+            if (e.op === '+' || e.op === '-') {
+                // a date and a duration: whole days from the date (DateOnly has no + TimeSpan)
+                const lt = typeOf(e.left, c.scope);
+                if (!('error' in lt) && lt.type.kind === 'builtin' && lt.type.name === 'Date') {
+                    const sign = e.op === '-' ? '-' : '';
+                    if (e.right.kind === 'literal' && e.right.literal.kind === 'duration') return `${expr(e.left, c, 7)}.AddDays(${sign}${Math.trunc(e.right.literal.ms / 86_400_000)})`;
+                    return `DateOnly.FromDateTime(${expr(e.left, c, 7)}.ToDateTime(TimeOnly.MinValue) ${e.op} ${expr(e.right, c, 6)})`;
+                }
+            }
             if (e.op === '/') {
                 const lt = typeOf(e.left, c.scope);
                 if (!('error' in lt) && lt.type.kind === 'builtin' && (lt.type.name === 'Int' || lt.type.name === 'Long')) left = `(decimal)${left}`;
