@@ -439,7 +439,7 @@ IfExpression:
 // any(blocks, b => b.open), count(conflicts), sum(blocks, b => b.minutes)
 // any(Links where target == c and state == Active): a reverse question over another aggregate's list (Tarol-Net 07)
 Call:
-    function=Name '(' (source=ID 'where' where=Expression | (args+=Argument (',' args+=Argument)*))? ')';
+    function=(Name | 'all') '(' (source=ID 'where' where=Expression | (args+=Argument (',' args+=Argument)*))? ')';
 
 Argument infers Expression:
     Lambda | Expression;
@@ -473,7 +473,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'all';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no';
 
 QualifiedName returns string:
     ID ('.' ID)*;

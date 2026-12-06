@@ -8,7 +8,8 @@ var builder = WebApplication.CreateSlimBuilder(args);
 var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new SecurityModule(RentalsSecurity.Map)))
     .UseInMemoryStore()
     .AddSecurity(roles => { })
-    .AddEndpoints();
+    .AddEndpoints()
+    .AddFindings(f => f.Add(RentalsFindings.Rules));
 builder.Services.AddRentalsRules();
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
@@ -19,6 +20,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapModules();
+app.MapTarolFindings();
 
 if (args is ["openapi", var file])
 {

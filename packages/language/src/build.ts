@@ -768,6 +768,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const t of c.tests) for (const s of t.steps) {
         if (s.kind === 'finding' && !c.findings.some(f => f.code === s.code)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${c.name} declares no finding ${s.code}`);
+        if (s.kind === 'finding' && c.findings.some(f => f.code === s.code && f.inCode)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${s.code} is implemented in code; test it where its rule is written`);
     }
     for (const f of c.findings) checkFinding(c, f, findingNode(files, f.code, c.name), d);
 }

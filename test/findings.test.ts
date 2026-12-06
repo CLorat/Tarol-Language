@@ -229,3 +229,100 @@ test RetiredSystem {
         expect((await load(text)).errors).toContain('RetiredSystem: then finding component-of-retired-systems: Catalogue declares no finding component-of-retired-systems');
     });
 });
+
+describe('findings: what the generators write', () => {
+    const owned = catalogue.replace('role Architect {', 'role Maintainer claim "maintainer" { can read Component where owner == currentUser }\nrole Architect {');
+
+    it('writes each finding\'s row and rule: the clock-free condition computed, today a range, copies kept in step', async () => {
+        const { generateNet } = await import('@tarol/generator-net');
+        const out = generateNet((await load()).model).get('Catalogue')!;
+        const retired = out.files.get('Components/ComponentOfRetiredSystem.Finding.cs')!;
+        expect(retired).toContain('[Projection("component-of-retired-system-finding", Version = 1)]');
+        expect(retired).toContain('public bool Holds => State == ComponentState.Active && SystemState == SoftwareSystemState.Retired;');
+        expect(retired).toContain('[From<SystemsRow>(nameof(System), nameof(SystemsRow.State))]');
+        expect(retired).toContain('static (_, q) => q with { Filters = [new("holds", true)] },');
+        expect(retired).toContain('static r => new Dictionary<string, string> { ["name"] = FindingValues.Of(r.Name), ["system"] = FindingValues.Of(r.SystemName) });');
+        const expiring = out.files.get('Components/CertificateExpiring.Finding.cs')!;
+        expect(expiring).toContain('Ranges = [new("expires", RangeBound.AtMost, c.Today.AddDays(30)), new("expires", RangeBound.AtLeast, c.Today)]');
+        expect(expiring).toContain('static r => r.Renewal == Renewal.Manual ? FindingSeverity.Warning : FindingSeverity.Info,');
+        const frameworks = out.files.get('Components/FrameworkOutOfSupport.Finding.cs')!;
+        expect(frameworks).toContain('public DateOnly FrameworksEarliestEndOfSupport => Frameworks.Count == 0 ? DateOnly.MaxValue : Frameworks.Min(static u => u.EndOfSupport);');
+        expect(frameworks).toContain('new("frameworks_earliest_end_of_support", RangeBound.Below, c.Today)');
+        expect(out.files.get('Components/HostedOnRetiredSystem.Finding.cs')).toContain('public bool Holds => Host is not null && HostState == SoftwareSystemState.Retired;');
+        const index = out.files.get('Catalogue.Findings.cs')!;
+        expect(index).toContain('public static IReadOnlyList<FindingRule> Rules { get; } = [ComponentOfRetiredSystemFinding.Rule, CertificateExpiringFinding.Rule, FrameworkOutOfSupportFinding.Rule, HostedOnRetiredSystemFinding.Rule, TransitiveProtection];');
+        expect(index).toContain('public static partial FindingRule TransitiveProtection { get; }');
+        expect(out.holes).toContainEqual({ file: 'Catalogue.Findings.cs', signature: 'CatalogueFindings.TransitiveProtection -> FindingRule', why: 'finding transitive-protection is implemented in code' });
+        expect(index).not.toContain('IFindingScope');
+        expect(out.files.get('Catalogue.Json.cs')).toContain('[JsonSerializable(typeof(CertificateExpiringFindingRow))]');
+    });
+
+    it('restricts a role that reads only its own items by the owner column, and registers the scope', async () => {
+        const { generateNet } = await import('@tarol/generator-net');
+        const out = generateNet((await load(owned)).model).get('Catalogue')!;
+        expect(out.files.get('Catalogue.Findings.cs')).toContain(`public sealed class ComponentFindingScope : IFindingScope<Component>
+{
+    /// <inheritdoc />
+    public ValueTask<ListScope> Scope(ChangeContext context, System.Security.Claims.ClaimsPrincipal principal, CancellationToken cancellationToken)
+        => ValueTask.FromResult(principal.IsInRole("architect")
+            ? ListScope.All
+            : (principal.IsInRole("maintainer")) && principal.FindFirst("sub")?.Value is { } sub ? ListScope.Where("owner", sub) : ListScope.None);
+}`);
+        expect(out.files.get('Catalogue.Security.cs')).toContain('services.AddSingleton<IFindingScope<Component>, ComponentFindingScope>();');
+    });
+
+    it('writes a model test\'s then finding with the step\'s today', async () => {
+        const { generateNet } = await import('@tarol/generator-net');
+        const text = catalogue + `
+test RetiredSystem {
+  given AddSystem { name <- "Shop" } at 2026-11-02T10:00 -> shop
+  given AddComponent { name <- "api" system <- shop expires <- 2027-01-01 renewal <- Manual } -> api
+  then no finding component-of-retired-system on api
+  given RetireSystem on shop
+  then finding component-of-retired-system on api at 2026-12-06
+}`;
+        const { errors, model } = await load(text);
+        expect(errors).toEqual([]);
+        const tests = generateNet(model).get('Catalogue')!.tests.get('Catalogue.Model.Tests.cs')!;
+        expect(tests).toContain('using Tarol.Queries;');
+        expect(tests).toContain('var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);');
+        expect(tests).toContain('var rows1 = ProjectionTest<ComponentOfRetiredSystemFindingRow>.Over(test.Store);');
+        expect(tests).toContain('FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = api.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();');
+        expect(tests).toContain('Assert.DoesNotContain(found1.Items, f => f.Code == "component-of-retired-system");');
+        expect(tests).toContain('FindingClock.At(new DateOnly(2026, 12, 6)');
+        expect(tests).toContain('Assert.Contains(found2.Items, f => f.Code == "component-of-retired-system");');
+        expect((await load(text.replace('then finding component-of-retired-system on api at', 'then finding transitive-protection on api at'))).errors)
+            .toContain('RetiredSystem: then finding transitive-protection: transitive-protection is implemented in code; test it where its rule is written');
+    });
+
+    it('gives the client the codes, severities, messages and the operation (tarol-ui.json, findings.ts, messages.ts, access.ts)', async () => {
+        const { generateUi } = await import('@tarol/generator-ui');
+        const files = generateUi((await load()).model);
+        const manifest = JSON.parse(files.get('tarol-ui.json')!);
+        expect(manifest.findings[1]).toEqual({ code: 'certificate-expiring', context: 'Catalogue', aggregate: 'Component', severities: ['warning', 'info'],
+            message: 'finding.certificate-expiring', values: ['name', 'expires'] });
+        expect(manifest.access.tarolFindings).toEqual({ architect: 'always' });
+        expect(files.get('messages.ts')).toContain('"finding.component-of-retired-system": "{name} gehört zum stillgelegten System {system}"');
+        expect(files.get('findings.ts')).toContain('export type FindingCode = keyof typeof findings;');
+        // a model without findings writes no findings.ts and no findings entry
+        const none = generateUi((await load(catalogue.slice(0, catalogue.indexOf('/// A component still in use')))).model);
+        expect(none.has('findings.ts')).toBe(false);
+        expect(JSON.parse(none.get('tarol-ui.json')!).findings).toBeUndefined();
+    });
+
+    it('locks a finding\'s row: a changed condition needs the next version, and generating is deterministic', async () => {
+        const { lockOf, compareLock } = await import('@tarol/language');
+        const { generateNet } = await import('@tarol/generator-net');
+        const before = lockOf((await load()).model);
+        expect(before.findings!['Catalogue/component-of-retired-system']!.columns.at(-1)).toEqual({ name: 'holds', type: 'Bool', pii: false,
+            derived: 'c.state == Component.Active and c.system.state == SoftwareSystem.Retired' });
+        const changed = catalogue.replace('c.system.state == Retired\n', 'c.system.state == Active\n');
+        expect(compareLock(before, lockOf((await load(changed)).model))).toEqual([
+            'finding Catalogue/component-of-retired-system\'s row changed at version 1: make it version 2 (the projection rebuilds)']);
+        const bumped = changed.replace('component-of-retired-system error about Component c', 'component-of-retired-system error about Component c version 2');
+        expect(compareLock(before, lockOf((await load(bumped)).model))).toEqual([]);
+        expect(lockOf((await load(catalogue.slice(0, catalogue.indexOf('/// A component still in use')))).model).findings).toBeUndefined();
+        const one = generateNet((await load()).model).get('Catalogue')!.files, two = generateNet((await load()).model).get('Catalogue')!.files;
+        expect([...one]).toEqual([...two]);
+    });
+});

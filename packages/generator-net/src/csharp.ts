@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, listColumn, resolvePath, typeOf } from '@tarol/language';
+import { lambdaScope, listColumn, presentAfter, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -229,7 +229,8 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
             }
             let left = expr(e.left, c, p);
-            let right = expr(e.right, c, p + 1);
+            // x != null and x.member: the right reads x as present
+            let right = expr(e.right, e.op === 'and' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.left)] } } : c, p + 1);
             if (e.op === '+' || e.op === '-') {
                 // a date and a duration: whole days from the date (DateOnly has no + TimeSpan)
                 const lt = typeOf(e.left, c.scope);
