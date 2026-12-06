@@ -66,12 +66,13 @@ describe('reactions across contexts', () => {
 describe('contexts that share one project', () => {
     it('puts each context below its folder, with one module and one set of usings', async () => {
         const out = generateNet((await load()).model);
-        const shared = shareProject('Plant', [['Assets', out.get('Assets')!], ['Sensors', out.get('Sensors')!]]);
+        const shared = shareProject('Plant', [['Assets', out.get('Assets')!], ['Sensors', out.get('Sensors')!]], ['Plant.Assets', 'Plant.Sensors']);
         expect([...shared.files.keys()].filter(p => !p.includes('/')).sort()).toEqual(['Plant.Module.cs', 'Plant.Usings.cs']);
         expect(shared.files.get('Plant.Module.cs')).toContain('[assembly: Tarol.Changes.GenerateTarolModule("Plant")]');
         expect(shared.files.has('Assets/Assets/Asset.Aggregate.cs')).toBe(true);
         expect(shared.files.has('Sensors/Sensors/Sensor.Aggregate.cs')).toBe(true);
         const usings = shared.files.get('Plant.Usings.cs')!.split('\n').filter(l => l.startsWith('global using'));
         expect(new Set(usings).size).toBe(usings.length);
+        expect(usings).toContain('global using Plant.Sensors;');
     });
 });

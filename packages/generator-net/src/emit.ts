@@ -1214,8 +1214,10 @@ export function generateNet(model: ModelIR): Map<string, NetOutput> {
  * and the project gets one module attribute and one set of global usings. Contexts that react to each other's events
  * need it, since C# projects can't reference each other both ways (L-7).
  */
-export function shareProject(name: string, outputs: [string, NetOutput][]): NetOutput {
+export function shareProject(name: string, outputs: [string, NetOutput][], namespaces: string[] = []): NetOutput {
     const files = new Map<string, string>(), tests = new Map<string, string>(), usings = new Set<string>();
+    // each context names the others' enums, values and records by their name: the project imports every context's namespace
+    for (const ns of namespaces) usings.add(`global using ${ns};`);
     for (const [context, out] of outputs) {
         for (const [path, text] of out.files) {
             if (path === `${context}.Module.cs`) continue;

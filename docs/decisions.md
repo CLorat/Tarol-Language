@@ -314,6 +314,6 @@ From ThermoSphere (`docs/14-implementation` there), whose six bounded contexts r
   written in full in C# (`Id<global::Plant.Assets.Asset>`); its fields are never read (L-7).
 - **D-41 Contexts that react to each other share one project.** C# projects can't reference each other both ways, and Tarol-Net
   has one module per assembly, so `tarol.json`'s `projects` may map several contexts to one folder: each context is written
-  below a folder of its name, the project gets one module attribute named after the folder and one set of global usings.
+  below a folder of its name, the project gets one module attribute named after the folder and one set of global usings that imports every context's namespace, so names must be unique across the contexts of a project.
   Not chosen for now: a contracts project per context with its published events (needs the events outside the aggregate's
   class, and versions checked against the last release); it stays possible when contexts are deployed apart.

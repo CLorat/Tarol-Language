@@ -102,7 +102,7 @@ async function main(args: string[]): Promise<number> {
         }
         for (const [folder, group] of byFolder) {
             const context = group.length === 1 ? group[0]![0] : folder.split('/').at(-1)!;
-            const out = group.length === 1 ? group[0]![1] : shareProject(context, group);
+            const out = group.length === 1 ? group[0]![1] : shareProject(context, group, group.map(([c]) => loaded.model.contexts.find(x => x.name === c)!.namespace));
             const r = writeGenerated(join(project, config.net, folder), out.files, { check, force });
             report(`net/${context}`, r);
             problems += r.problems.length;
