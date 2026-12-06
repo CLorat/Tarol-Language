@@ -6,3 +6,8 @@ examples/*/net/**/obj/
 *.received.*
 tools/import/bin/
 tools/import/obj/
+packages/tarol/dist/
+packages/tarol/skills/
+packages/tarol/tools/
+packages/tarol/LICENSE
+packages/tarol/NOTICE
