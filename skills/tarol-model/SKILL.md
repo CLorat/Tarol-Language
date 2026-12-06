@@ -43,7 +43,7 @@ description: >-
 
    A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]` (ids, values, enums by name).
    `reads X at input.x` checks that `x` exists (`X.NotFound`); a guard may read its fields and state (`X.state != Closed`)
-   unless the read is `optional`. `loads x: T by "Fn"` reads data in its load; `implements I` adds interfaces.
+   unless the read is `optional` or `x: X?` (none is fine, an id must exist). `loads x: T by "Fn"` reads data in its load; `implements I` adds interfaces.
 11. **Lists in the state** change in events:
     - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
     - `add inner { … }` inside an `update` appends to the matched record's list; a list `add` doesn't set starts empty;
@@ -118,6 +118,7 @@ test ReturnInTime {
 | `note == "x"` on an optional field | `compare an optional value with null` |
 | a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
 | a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
+| a guard reading a field of X read at `x: X?` | `X is read at an optional input and may be absent; …` |
 | an aggregate named `System` (or `Tarol`, or the namespace's first part) | `… hides the namespace System that the generated C# uses; rename it to say what it is (SoftwareSystem, for example)` |
 | `then error Retired` when two aggregates declare `Retired` | `Could not resolve reference … If two aggregates declare it, name one: <Aggregate>.Retired.` |
 | `unique note raises E` with `note: String?` | `unique note: note is optional; a key's fields are required` |

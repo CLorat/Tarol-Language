@@ -389,10 +389,11 @@ command IssueInvoice creates Invoice {
 ```
 
 becomes `if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);` in
-`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. `tarol check` refuses the
-fields of an `optional` read (it may be missing), a read at an optional input (Tarol-Net's `[Read]` takes a required id; `optional`
-only lets the aggregate be missing, N-21), of one of two reads of one type (it can't say which), and a bare state name
-that two reads have (`Team.Retired` says which).
+`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. A read at an optional input
+(`account: Account?`, `reads Account at input.account`) is an optional reference: the change gets `[Read] Option<Id<Account>>`,
+none reads nothing, an id must exist (422 `Account.NotFound`; Tarol-Net N-21, 0.1.0-preview.14). `tarol check` refuses the
+fields of an `optional` read (it may be missing) and of a read at an optional input (it may be absent), of one of two reads
+of one type (it can't say which), and a bare state name that two reads have (`Team.Retired` says which).
 
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 

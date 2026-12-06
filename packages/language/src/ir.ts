@@ -141,7 +141,8 @@ export interface EmitIR {
 
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
-export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean }
+/** `optional`: the aggregate may be missing; `maybe`: the id input is optional, none reads nothing (Tarol-Net N-21). */
+export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean, maybe?: boolean }
 
 export interface CommandIR {
     name: string;

@@ -462,7 +462,9 @@ export class NetGenerator {
             const member = pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate);
             const several = cmd.reads.filter(x => x.aggregate === r.aggregate).length > 1;
             const name = n.inputs.some(f => local(f.name) === local(r.aggregate)) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
-            params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
+            // one that may be missing or absent is passed as X? (hand-written code only: a guard can't read its fields)
+            if ((r.optional || r.maybe) && !several) params.push({ decl: `${r.aggregate}? ${name}`, call: `context.TryRead(out ${r.aggregate}? ${name}Read) ? ${name}Read : null` });
+            else params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
         }
         if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
@@ -682,7 +684,8 @@ export class NetGenerator {
         const dir = this.folder(a.name);
         const members: string[] = [];
         if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) members.push(`Id<${a.name}> ${a.name}`);
-        for (const r of cmd.reads) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] Id<${r.aggregate}> ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
+        // a read at an optional input: Option<Id<X>>, none reads nothing (Tarol-Net N-21)
+        for (const r of cmd.reads) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] ${r.maybe ? `Option<Id<${r.aggregate}>>` : `Id<${r.aggregate}>`} ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
         for (const f of cmd.inputs) {
             if (cmd.reads.some(r => (r.at as { segments: string[] }).segments[0] === f.name)) continue;
             const attrs = constraintAttributes(f);

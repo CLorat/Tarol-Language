@@ -515,11 +515,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         for (const r of cmd.reads) {
-            // Tarol-Net's [Read] loads a required Id<X> (Optional = true only lets the aggregate be missing): an optional input
-            // would become required in the change, so it is refused until the framework reads an absent id (N-21)
+            // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)
             const t = typeOf(r.at, scope0);
-            if (!('error' in t) && t.type.optional)
-                d.error(at, `${cmd.name}: reads ${r.aggregate} at ${r.at.kind === 'path' ? [r.at.head, ...r.at.segments].join('.') : 'its id'}, which is optional; [Read] takes a required id (Tarol-Net N-21): drop the read, or make the input required`);
+            if (!('error' in t) && t.type.optional) r.maybe = true;
             const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
             if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does])))
                 d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
