@@ -76,3 +76,11 @@ describe('contexts that share one project', () => {
         expect(usings).toContain('global using Plant.Sensors;');
     });
 });
+
+describe('a context of types only', () => {
+    it('gets no JSON context, which would be empty', async () => {
+        const r = await loadTexts([{ path: 'types.tarol', text: 'context Kinds\nenum Kind: A, B\n' }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect([...generateNet(r.model).get('Kinds')!.files.keys()].some(p => p.endsWith('.Json.cs'))).toBe(false);
+    });
+});

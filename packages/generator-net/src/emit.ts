@@ -1157,6 +1157,9 @@ export class NetGenerator {
     }
 
     private jsonContext() {
+        // a context of types only (an enum other contexts use) has nothing of its own to serialize: an empty
+        // JsonSerializerContext doesn't compile (CS0534), so it gets none
+        if (this.json.length === 0 && this.stateTypes().length === 0) return;
         this.add(this.c.partial ? `${this.c.name}.Model.Json.cs` : `${this.c.name}.Json.cs`, this.file(w => {
             w.line(`/// <summary>The JSON types of ${this.c.name}: events, stored state, inputs, views, rows.</summary>`);
             // Metadata only: the serialization fast path writes a value object of this assembly with the context's own
