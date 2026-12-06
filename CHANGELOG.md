@@ -5,6 +5,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- `filter(list, x => condition)`: the elements that hold, in order, as a list of the same element; an event can carry
+  the part of a list a reaction fans out over.
 - Reactions across contexts (D-40): `event X published` and `reactsTo Context.Aggregate.Event`; a mapping to the
   command's aggregate picks the aggregate a reaction changes. Several contexts can share one project (D-41).
 - An upcast gives a list the version before lacked an empty list: `upcast from 1 { tags <- [] }`.

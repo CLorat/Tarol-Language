@@ -215,7 +215,7 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             return baseOf(t.type) === 'Bool' ? { type: b('Bool') } : { error: `not needs a condition, not ${typeText(t.type)}` };
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) return collectionCall(e, s);
+            if (['any', 'all', 'count', 'sum', 'map', 'filter'].includes(e.fn)) return collectionCall(e, s);
             if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count, sum and map do` };
             const args = e.args.map(a => typeOf(a, s));
             const bad = args.find(a => 'error' in a);
@@ -327,6 +327,8 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: `${e.fn}(list, x => …) takes a list and a condition` };
     const body = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
     if ('error' in body) return body;
+    // filter(list, x => condition): the elements that meet it, in order
+    if (e.fn === 'filter') return baseOf(body.type) === 'Bool' && !body.type.optional ? { type: lt.type } : { error: `filter: x => … must be a condition, not ${typeText(body.type)}` };
     if (e.fn === 'sum') return isNumeric(baseOf(body.type)) && !body.type.optional ? { type: b(baseOf(body.type) as ir.Builtin) } : { error: `sum adds numbers, not ${typeText(body.type)}` };
     if (baseOf(body.type) !== 'Bool') return { error: `${e.fn}: x => … must be a condition, not ${typeText(body.type)}` };
     return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };

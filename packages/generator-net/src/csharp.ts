@@ -206,7 +206,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
         case 'across':
             throw new Error(`${e.fn}(${e.list} where …) needs rollup columns, which the generator doesn't write yet (N-23)`);
         case 'call': {
-            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
+            if (['any', 'all', 'count', 'sum', 'map', 'filter'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
                 if (e.fn === 'map') return `${mapped(e, c)}.ToList()`;
@@ -214,6 +214,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);
                 const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };
+                if (e.fn === 'filter') return `${list}.Where(${expr(fn, inner)}).ToList()`;
                 const method = { any: 'Any', all: 'All', count: 'Count', sum: 'Sum' }[e.fn as 'any'];
                 return `${list}.${method}(${expr(fn, inner)})`;
             }

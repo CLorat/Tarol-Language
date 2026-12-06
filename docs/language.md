@@ -646,6 +646,7 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
 | `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
+| `filter(stops, s => not s.done)` | the elements that hold, in order (`List<Stop>`): the part of a list an event carries for a reaction to fan out over | `.Where(…).ToList()` |
 
 Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
 
