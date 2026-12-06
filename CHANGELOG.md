@@ -5,19 +5,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-The first package: `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence).
+## [0.1.0]
 
-### Added
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages.
 
-* Events take texts after their name (`event Started en "Rented" de "Ausgeliehen" { … }`). `messages.ts` carries the change
-  history's keys for Tarol-Svelte's ChangeHistory: `event.<Aggregate>[.<Entity>].<Event>` (an event without texts gets a
-  readable English name) and `field.<Owner>.<field>` for event and entity fields, and exports `fieldEnums` (D-38).
+### In 0.1.0-preview.15: the first package
 
-* Screens from the model for Tarol-Svelte's `ScreenApp`: `screens.ts` exports `app`; the manifest gives each screen's reads
-  a route and an aggregate and each action `create` or `change`, and adds `reads` (columns, references, copies), `pickers`,
-  `hints` (`multiline`) and `errorFields` (a unique key's 409 at its input). `picker` marks the list a form's reference
-  picker searches; `messages.ts` also has `enum.<Aggregate>State.<State>`.
+#### Added
 
 * The `tarol` command (`check`, `generate`, `import`, `--version`) as one bundled file without dependencies or install scripts.
 * `tarol generate` writes the `tarol-model` skill into the project (`skills` in `tarol.json`, default `.claude/skills`;
@@ -29,10 +25,17 @@ the owner's commercial licence).
   `tarol import` beside hand-written C#.
 * Findings (D-39): `finding <code> <severity> about <Aggregate> x when … names …` with en/de messages, generated as a
   projection row and a `FindingRule` Tarol-Net reads at query time (`GET /findings`, FD-1 proposed); `then [no] finding … at …`
-  in tests; `finding.<code>` texts and `tarolFindings` access in the UI files. Needs Tarol-Net 0.1.0-preview.14.
+  in tests; `finding.<code>` texts and `tarolFindings` access in the UI files. Needs Tarol-Net 0.1.0-preview.15.
+* Events take texts after their name (`event Started en "Rented" de "Ausgeliehen" { … }`). `messages.ts` carries the change
+  history's keys for Tarol-Svelte's ChangeHistory: `event.<Aggregate>[.<Entity>].<Event>` (an event without texts gets a
+  readable English name) and `field.<Owner>.<field>` for event and entity fields, and exports `fieldEnums` (D-38).
+* Screens from the model for Tarol-Svelte's `ScreenApp`: `screens.ts` exports `app`; the manifest gives each screen's reads
+  a route and an aggregate and each action `create` or `change`, and adds `reads` (columns, references, copies), `pickers`,
+  `hints` (`multiline`) and `errorFields` (a unique key's 409 at its input). `picker` marks the list a form's reference
+  picker searches; `messages.ts` also has `enum.<Aggregate>State.<State>`.
 * The `tarol-model` skill as an index and reference files, checked against the grammar (every keyword named, every page's
   model checked).
 
-### Fixed
+#### Fixed
 
 * `all(list, x => …)` parses (it is a keyword of `shows all`).
