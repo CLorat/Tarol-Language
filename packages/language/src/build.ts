@@ -618,8 +618,16 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 else if (!passable(t.type, params[i]!.type)) d.error(at, `${cmd.name}: key ${params[i]!.name} is ${typeText(params[i]!.type)}, the value is ${typeText(t.type)}`);
             });
             if (cmd.kind === 'create') d.error(at, `${cmd.name}: a creating command has no key target; use on ${a.name} key (…) orStart`);
-            if (cmd.kind === 'orStart' && !a.extern && !a.partial && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
+            const started = a.events.find(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name)));
+            if (cmd.kind === 'orStart' && !a.extern && !a.partial && !started)
                 d.error(at, `${cmd.name}: starting ${a.name} by its key needs an event Started with the key fields (${params.map(p => p.name).join(', ')})`);
+            // Started's other fields come from the command's inputs of the same name; an optional one without an input is empty
+            if (cmd.kind === 'orStart' && started && !a.extern && !a.partial)
+                for (const f of started.fields.filter(f => !params.some(p => p.name === f.name) && !f.type.optional)) {
+                    const input = cmd.inputs.find(i => i.name === f.name);
+                    if (!input) d.error(at, `${cmd.name}: starting ${a.name} raises Started, whose ${f.name} is no key field: give ${cmd.name} an input ${f.name}: ${typeText(f.type)}`);
+                    else if (typeText(input.type) !== typeText(f.type)) d.error(at, `${cmd.name}: Started.${f.name} is ${typeText(f.type)}, the input ${f.name} is ${typeText(input.type)}`);
+                }
         }
         if ((a.extern || a.partial) && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; call its behaviour (does Method(…))`); continue; }
         if (cmd.does) {

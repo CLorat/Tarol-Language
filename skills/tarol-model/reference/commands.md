@@ -2,7 +2,7 @@
 
 - `command C creates A { … }` → `ICreation<A>` and a static factory. In a creating command read `input.x`, not state.
 - `command C on A { … }` → `IChange<A>` and a behaviour method; the aggregate's id comes first in the input.
-- `on A orStart`: change the tenant's `perTenant` A, starting it first. `on A key (input.a, input.b) [orStart]` finds it by its key.
+- `on A orStart`: change the tenant's `perTenant` A, starting it first. `on A key (input.a, input.b) [orStart]` finds it by its key; orStart fills `Started`'s required non-key fields from inputs of the same name.
 - After the aggregate: `internal` (no HTTP entry; jobs, reactions, sagas run it), `unfreezes` (runs in a frozen state).
 - Fields are the input record's members (`IValidatable`). `label en "…"` is the command's UI text.
 - `route POST "/rentals/{rental}/return"` (or `GET`, `PUT`, `PATCH`, `DELETE`) overrides the default route (`POST /<aggregates>` or `…/{id}/<command-kebab>`).

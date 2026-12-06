@@ -247,7 +247,9 @@ public static Id<BikeDay> IdOf(BikeCode bike, DateOnly day) => Id<BikeDay>.Deriv
 
 A key part is passed to `Derive` as Tarol-Net's `IdPart` takes it: an id or a value object as its `Value`, an enum as its name
 (`kind.ToString()`), so reordering an enum's members keeps every id. The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
-generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5).
+generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5). `Started`'s other required
+fields come from the starting command's inputs of the same name and type (`tarol check` refuses a command without them); an
+optional one is empty.
 
 **An aggregate that exists in C#.** `extern aggregate` declares one without generating it. It names:
 

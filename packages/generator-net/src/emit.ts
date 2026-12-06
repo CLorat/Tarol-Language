@@ -45,6 +45,12 @@ const USINGS = ['System.Text.Json.Serialization', 'Microsoft.AspNetCore.Authoriz
     'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives', 'Tarol.Queries', 'Tarol.Results',
     'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations'];
 
+/** The fields of a keyed aggregate's Started beyond its key that are required: Begin takes them from the starting command. */
+const startedExtras = (a: AggregateIR) => {
+    const started = a.events.find(e => e.name === 'Started' && a.key.every(k => e.fields.some(x => x.name === k)));
+    return started ? started.fields.filter(f => !a.key.includes(f.name) && !f.type.optional) : [];
+};
+
 const constraintAttributes = (f: { constraints: ValueIR['constraints'] }): string[] => f.constraints.map(c => {
     switch (c.kind) {
         case 'length': return c.min === undefined ? `Length(Max = ${c.max})` : `Length(${c.min}, ${c.max})`;
@@ -398,11 +404,14 @@ export class NetGenerator {
         w.line(`public static Id<${a.name}> IdOf(${params}) => Id<${a.name}>.Derive("${kebab(a.name)}", ${parts.join(', ')});`);
         const started = a.events.find(e => e.name === 'Started' && fields.every(f => e.fields.some(x => x.name === f.name)));
         if (!started) return;
+        // Started's required fields beyond the key come from the starting command's inputs (tarol check holds them to it)
+        const extra = startedExtras(a);
+        const all = [params, ...extra.map(f => `${csType(f.type, 'event', false)} ${local(f.name)}`)].filter(x => x).join(', ');
         w.line();
         w.line(`/// <summary>Begins ${a.name} for its key (a command that loads it or starts it).</summary>`);
-        w.open(`public static ${a.name} Begin(${params})`);
+        w.open(`public static ${a.name} Begin(${all})`);
         w.line(`var ${local(a.name)} = new ${a.name}(IdOf(${fields.map(f => local(f.name)).join(', ')}));`);
-        w.line(`${local(a.name)}.Raise(new Started(${started.fields.map(f => fields.some(k => k.name === f.name) ? local(f.name) : f.pii ? 'null' : 'default').join(', ')}));`);
+        w.line(`${local(a.name)}.Raise(new Started(${started.fields.map(f => fields.some(k => k.name === f.name) || extra.includes(f) ? local(f.name) : f.pii ? 'null' : 'default').join(', ')}));`);
         w.line(`return ${local(a.name)};`);
         w.close();
     }
@@ -733,7 +742,8 @@ export class NetGenerator {
                 w.open(`public async ValueTask<Result<${data ? `Loaded<${a.name}, ${data}>` : a.name}>> ${loadName}(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)`);
                 if (cmd.loads) w.line(`var data = await ${cmd.loads.function}(reader, context, cancellationToken);`);
                 w.line(`var found = await reader.Load(${a.name}.IdOf(${keyArgs}), context.Operation, cancellationToken);`);
-                const fallback = cmd.kind === 'orStart' ? `${a.name}.Begin(${keyArgs})` : `Error.NotFound("${a.name}.NotFound")`;
+                const beginArgs = [keyArgs, ...startedExtras(a).map(f => pascal(f.name))].filter(x => x).join(', ');
+                const fallback = cmd.kind === 'orStart' ? `${a.name}.Begin(${beginArgs})` : `Error.NotFound("${a.name}.NotFound")`;
                 if (data) {
                     if (cmd.kind === 'orStart') w.line(`return new Loaded<${a.name}, ${data}>(found.TryGetValue(out ${a.name}? existing) ? existing : ${fallback}, data);`);
                     else w.line(`return found.TryGetValue(out ${a.name}? existing) ? new Loaded<${a.name}, ${data}>(existing, data) : ${fallback};`);
