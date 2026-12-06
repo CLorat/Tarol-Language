@@ -487,6 +487,11 @@ export class NetGenerator {
         }
         const creating = cmd.kind === 'create';
         w.open(creating ? `public static Result<${a.name}> ${cmd.name}(${params})` : `public Result ${cmd.name}(${params})`);
+        // frozen in S raises E: refused first, before a skip or a transition says anything (unless the command unfreezes)
+        if (!creating && a.frozen && !cmd.unfreezes) {
+            const states = a.frozen.states.map(st => `${a.name}State.${st}`);
+            w.line(`if (State is ${states.length > 1 ? `(${states.join(' or ')})` : states[0]}) return ${this.raise(a.frozen.error)};`);
+        }
         for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx)}) return Result.Success();`);
         if (cmd.transitions) {
             const into = cmd.transitions.to;

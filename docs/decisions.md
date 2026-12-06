@@ -219,3 +219,16 @@ From Tarol-Atlas's request Net 03 (a component's system name in the list of comp
   member is computed, so Tarol.Queries can't select it from the other table; a copy of personal data would escape erasure's
   crypto-shredding). A sort on a copy needs a required value. With N-19 released, `filter` on an array column is a set filter
   from the repeated key, and D-29's refusal goes. The rentals example: `Invoices` shows and sorts by its rental's bike.
+
+### Frozen states (Dec 6, 2026)
+
+From Tarol-Atlas's catalogue, where 8 commands repeated `guard notRetired: state != Retired raises SystemRetired`.
+
+- **D-35 `frozen in S raises E` on the aggregate, `unfreezes` on the command that may still run** (owner, 2026-12-06: "I like
+  the freeze, and commands could ignore it where we actually want to unfreeze"). The refusal is the first line of every
+  generated behaviour, before `skip when` (a repeated request on a frozen stream is still refused, not a silent success) and
+  before `transitions` (the domain's error, not `State.NotAllowed`). Opting out is explicit and visible in the command's header;
+  a command that leaves a frozen state must opt out, so the exits are written down, not inferred. A command implemented in code
+  must opt out too: its behaviour is hand-written, so the generator cannot put the check in it. Tarol-Net needs nothing new: it
+  is a generated `if (State is …) return Error.Conflict(E)`.
+

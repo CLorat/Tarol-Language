@@ -155,6 +155,12 @@ aggregate Rental {
   store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
   `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
   `pii`; `E` is a conflict of the same aggregate. Not on an `extern` or `partial` aggregate: write `[Unique]` there by hand.
+- `frozen in Retired raises SystemRetired` (D-35): every command on the aggregate refuses a stream in those states with `E`
+  (409), before its `skip when`, its `transitions` and its guards, so a frozen stream never changes by accident and a new
+  command needs no guard for it. A command that may still run there says so in its header: `command ReviveSystem on
+  SoftwareSystem unfreezes { transitions Retired -> Active … }`. `tarol check` refuses a command that `transitions` from a
+  frozen state, or is `implemented in code`, without `unfreezes`; `unfreezes` where nothing is frozen or on a creating command;
+  a state the aggregate lacks; an error that is no conflict. Not on an `extern` or `partial` aggregate.
 - The `[To]` edges of the lifecycle are the union of the commands' `transitions`. No edge is written by hand, so the generated lifecycle and the commands can't disagree.
 
 **Defaults.** A state field may start with a value: `listConfirmation: ConfirmationMode = Digital`, or `= 0`, `= "…"`. Without one

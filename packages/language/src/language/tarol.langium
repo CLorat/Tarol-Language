@@ -86,7 +86,13 @@ AggregateDecl:
     docs+=DOC* (extern?='extern' | partial?='partial')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
 
 AggregateMember:
-    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | UniqueDecl | BehaviourDecl | DerivedDecl;
+    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | UniqueDecl | BehaviourDecl | DerivedDecl
+    | FrozenDecl;
+
+// frozen in Retired raises SystemRetired: every command on the aggregate refuses a stream in one of these states with the
+// error, before anything else, unless the command says `unfreezes` (the way out, or a change still allowed there).
+FrozenDecl:
+    docs+=DOC* 'frozen' 'in' states+=ID (',' states+=ID)* 'raises' error=[ErrorDecl:QualifiedName];
 
 // behaviour Unlock(confirmed: Bool, actor: User, now: DateTime): a method an extern aggregate already has (does … calls it)
 BehaviourDecl:
@@ -188,11 +194,11 @@ ErrorKind returns string:
 
 // ---- commands ---------------------------------------------------------------------------------------------
 
-// command X creates A | on A [orStart] [internal] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
+// command X creates A | on A [orStart] [internal] [unfreezes] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
 CommandDecl:
     docs+=DOC* 'command' name=ID (creates?='creates' | 'on') aggregate=[AggregateDecl:QualifiedName]
     ('key' '(' key+=Expression (',' key+=Expression)* ')')? (orStart?='orStart')?
-    (internal?='internal')? (code?='implemented' 'in' 'code')?
+    (internal?='internal')? (unfreezes?='unfreezes')? (code?='implemented' 'in' 'code')?
     '{' (members+=CommandMember)* '}';
 
 CommandMember:
@@ -435,7 +441,7 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply'
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as';
 
 QualifiedName returns string:

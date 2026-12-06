@@ -12,29 +12,32 @@ description: >-
 1. **Every file starts with `context <Name>`.** Declare values, enums, aggregates, errors, commands, views, lists, roles, rules, tests and screens below it, in any order.
 2. **An event says what changed.** Its fields are applied to the state fields of the same name; `-> State` moves the state. Give each event field exactly the type of its state field, and `pii` when the state field has it.
 3. **A command decides.** It runs in this order:
-   1. `transitions From -> To` checks the from-state.
-   2. Each `guard name: condition raises Error` runs, in order.
-   3. `emits Event { field <- expression }` gives every required event field a value.
+   1. A frozen state is refused (rule 5); then `skip when`.
+   2. `transitions From -> To` checks the from-state.
+   3. Each `guard name: condition raises Error` runs, in order.
+   4. `emits Event { field <- expression }` gives every required event field a value.
 
    - `creates A` makes a new aggregate. In a creating command, read `input.x`, not state.
    - `on A` changes an existing one.
    - `on A orStart` changes the tenant's one, starting it first; `A` must be `perTenant`.
 4. **Uniqueness is declared**: `unique (system, name) ignoring case raises E released in Gone`; the commit refuses a taken
    key with the conflict `E`. Never guard a name with a list read.
-5. **Only events move the state.** Every `transitions … -> S` needs an emitted event with `-> S`. The lifecycle's edges are the commands' transitions.
-6. **Access is declared, never coded.**
+5. **Frozen states**: `frozen in Retired raises E` refuses every command there first; the one that may run says
+   `command X on A unfreezes` (needed to transition out of it). No `guard notRetired` per command.
+6. **Only events move the state.** Every `transitions … -> S` needs an emitted event with `-> S`. The lifecycle's edges are the commands' transitions.
+7. **Access is declared, never coded.**
    - Write `can execute C` and `can read A` in roles.
    - Add `where <condition on the aggregate and currentUser> raises E` for row rules.
    - Every command with an HTTP entry needs a role. Otherwise make it `internal` (jobs, reactions, sagas run it).
-7. **Optional values** are `T?`. Compare them only with `null`. Personal data is `pii` and must be optional; `pii of child` seals it
+8. **Optional values** are `T?`. Compare them only with `null`. Personal data is `pii` and must be optional; `pii of child` seals it
    with the key of the subject the field `child` beside it names.
-8. **Holes.** What the model can't say is `implemented in code` (a rule, a guard, a whole command); the generator prints the signature to implement in a `*.Code.cs` file. Give every rule `example`s; they become tests.
-9. **Inside a hand-written project**, write `partial` in the context block. Then:
+9. **Holes.** What the model can't say is `implemented in code` (a rule, a guard, a whole command); the generator prints the signature to implement in a `*.Code.cs` file. Give every rule `example`s; they become tests.
+10. **Inside a hand-written project**, write `partial` in the context block. Then:
    - use `extern enum` for an enum the project already has;
    - give a state field its starting value with `= value`;
    - set a field of another name from an event with `apply field <- event.x`;
    - add `skip when <condition>` for a command that changes nothing.
-10. **Beside hand-written code**:
+11. **Beside hand-written code**:
    - name existing types with `extern` (`extern record`, `extern value`, `extern constant`);
    - name an existing aggregate with `extern aggregate X { key (…)  behaviour M(…) }`;
    - change it with `does M(args)`;
@@ -44,7 +47,7 @@ description: >-
    A command finds an aggregate by its key with `on X key (input.a, input.b) [orStart]` (ids, values, enums by name).
    `reads X at input.x` checks that `x` exists (`X.NotFound`); a guard may read its fields and state (`X.state != Closed`)
    unless the read is `optional` or `x: X?` (none is fine, an id must exist). `loads x: T by "Fn"` reads data in its load; `implements I` adds interfaces.
-11. **Lists in the state** change in events:
+12. **Lists in the state** change in events:
     - `add list { … }`, `update list where x => … { … }`, `remove list where x => …`;
     - `add inner { … }` inside an `update` appends to the matched record's list; a list `add` doesn't set starts empty;
     - read them with `any`, `all`, `count`, `sum` (`any(list)`: it has an element), `map(list, x => x.field)`;
@@ -60,7 +63,7 @@ description: >-
 
     A stored event's fields change only with `version n` and `upcast from n-1 { field <- value  rename a to b }`.
     `tarol.lock.json` refuses anything else.
-12. **Test the model.** Write `test` blocks. Their lines are:
+13. **Test the model.** Write `test` blocks. Their lines are:
    - `given C { … } by user at 2026-01-01T10:00 -> binding` (a list input: `roles <- [Maker]`)
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`
@@ -118,6 +121,7 @@ test ReturnInTime {
 | `note == "x"` on an optional field | `compare an optional value with null` |
 | a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
 | a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
+| leaving a frozen state without `unfreezes` | `X transitions from Retired, where A is frozen; …` |
 | a guard reading a field of X read at `x: X?` | `X is read at an optional input and may be absent; …` |
 | an aggregate named `System` (or `Tarol`, or the namespace's first part) | `… hides the namespace System that the generated C# uses; rename it to say what it is (SoftwareSystem, for example)` |
 | `then error Retired` when two aggregates declare `Retired` | `Could not resolve reference … If two aggregates declare it, name one: <Aggregate>.Retired.` |

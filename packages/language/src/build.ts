@@ -156,6 +156,11 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
         unique: a.members.filter(ast.isUniqueDecl).map(u => ({
             fields: u.fields, ignoreCase: u.ignoreCase, error: errorRef(u.error, u, d), released: u.released, docs: docs(u.docs)
         })),
+        frozen: (() => {
+            const f = a.members.filter(ast.isFrozenDecl);
+            if (f.length > 1) d.error(f[1]!, `${a.name}: one frozen declaration (frozen in A, B raises E)`);
+            return f[0] ? { states: f[0].states, error: errorRef(f[0].error, f[0], d), docs: docs(f[0].docs) } : undefined;
+        })(),
         extern: a.extern,
         partial: a.partial,
         keyParams: a.members.filter(ast.isKeyDecl).flatMap(k => k.params).map(p => ({ name: p.name, type: type(p.type, d) })),
@@ -217,7 +222,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const schedule = c.members.find(ast.isScheduleDecl);
     return {
         name: c.name, aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
-        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal,
+        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal, unfreezes: c.unfreezes,
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
         reads: c.members.filter(ast.isReadDecl).map(r => ({
@@ -506,6 +511,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
         };
         subjects(a.name, a.fields);
+        if (a.frozen) {
+            for (const st of a.frozen.states)
+                if (!a.states.some(x => x.name === st)) d.error(at, `${a.name}: frozen in ${st}, which is no state of ${a.name}`);
+            if (a.extern || a.partial) d.error(at, `${a.name}: frozen needs a generated aggregate; ${a.name} is ${a.extern ? 'extern' : 'partial'} (check the state in its behaviour)`);
+            const fe = c.errors.find(e => e.name === a.frozen!.error.name && e.aggregate === a.frozen!.error.aggregate);
+            if (fe && fe.kind !== 'conflict') d.error(at, `${a.name}: frozen raises ${fe.name} (${fe.kind}); a frozen stream is a conflict (error ${fe.name} conflict)`);
+        }
         for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) subjects(`${a.name}.${e.name}`, e.fields);
     }
     for (const cmd of c.commands) {
@@ -513,6 +525,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const a = agg(cmd.aggregate);
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
+        if (cmd.unfreezes && !a.frozen) d.error(at, `${cmd.name} unfreezes, but ${a.name} is frozen in no state (frozen in S raises E)`);
+        else if (cmd.unfreezes && cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}; a new stream is in no frozen state, drop unfreezes`);
+        if (a.frozen && !cmd.unfreezes && cmd.kind !== 'create') {
+            const from = cmd.transitions?.from.filter(st => a.frozen!.states.includes(st)) ?? [];
+            if (from.length > 0) d.error(at, `${cmd.name} transitions from ${from.join(', ')}, where ${a.name} is frozen; say that it may: command ${cmd.name} on ${a.name} unfreezes`);
+            if (cmd.inCode) d.error(at, `${cmd.name} is implemented in code on ${a.name}, which is frozen in ${a.frozen.states.join(', ')}; write unfreezes and check the state in your code`);
+        }
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         for (const r of cmd.reads) {
             // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)

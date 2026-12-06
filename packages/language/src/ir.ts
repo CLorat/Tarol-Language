@@ -94,6 +94,8 @@ export interface AggregateIR {
     key: string[];
     /** Keys unique across the aggregate's streams in a tenant ([Unique], claimed in the commit). */
     unique: UniqueIR[];
+    /** frozen in Retired raises E: commands refuse these states first, unless they unfreeze. */
+    frozen?: FrozenIR;
     /** The aggregate exists in C# (extern): the model names its fields, key and behaviours, the generator writes nothing for it. */
     extern: boolean;
     /** The root is hand-written; the generator writes the fields and events the model owns (not marked extern). */
@@ -109,6 +111,9 @@ export interface AggregateIR {
     derived: DerivedIR[];
     docs: string[];
 }
+
+/** frozen in Retired, Archived raises SystemRetired */
+export interface FrozenIR { states: string[], error: ErrorRef, docs: string[] }
 
 /** unique (system, name) ignoring case raises NameTaken released in Decommissioned */
 export interface UniqueIR { fields: string[], ignoreCase: boolean, error: ErrorRef, released: string[], docs: string[] }
@@ -152,6 +157,8 @@ export interface CommandIR {
     inCode: boolean;
     /** No HTTP entry: only jobs, reactions and sagas run it, in process. */
     internal: boolean;
+    /** The command runs in the aggregate's frozen states (frozen … raises …). */
+    unfreezes: boolean;
     inputs: FieldIR[];
     route?: RouteIR;
     reads: ReadIR[];
