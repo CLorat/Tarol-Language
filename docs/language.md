@@ -573,7 +573,7 @@ The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 | `tarol-ui.json` | the manifest: screens, their reads and actions, who may open them, the access map |
 | `screens.ts` | the screens; `navigation(roles)` (the ones a caller may open); `actions(screen, roles)` |
 | `access.ts` | `access[op][role]`, either `'always'` or `'when'` (a row condition the server checks); `may(op, roles)` to show or hide an action. The server still decides |
-| `messages.ts` | one catalogue per language |
+| `messages.ts` | one catalogue per language, and `fieldEnums` (the enum of each field by `<Owner>.<field>`, for tarol-components' ChangeHistory `enums`) |
 
 The catalogue keys in `messages.ts`:
 
@@ -582,10 +582,26 @@ The catalogue keys in `messages.ts`:
 | error | its code |
 | screen | `screen.<Name>` |
 | command | `command.<Name>` |
-| command input, aggregate field | `field.<Command or Aggregate>.<field>` (the field's label, else its value's) |
+| command input, aggregate field, entity field | `field.<Command, Aggregate or Entity>.<field>` (the field's label, else its value's) |
+| event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
+| event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state | `state.<Aggregate>.<State>` |
 | enum member | `enum.<Enum>.<Member>` |
 | role | `role.<Name>` |
+
+The event keys follow the stored alias (§3), each segment in PascalCase, because tarol-components' ChangeHistory derives
+them from the audit row's `event`: `rental.marked_overdue` → `event.Rental.MarkedOverdue`, an entity's
+`rental.damage.reported` → `event.Rental.Damage.Reported`; a name with capitals in a row goes through the alias too
+(`HTTPChecked` → `http_checked` → `event.Order.HttpChecked`). An audit row's field is the event payload's member, so an
+event field gets the key of its owner's field. Give an event its texts after its name:
+
+```tarol
+event Started en "Rented" de "Ausgeliehen" { … }
+event MarkedOverdue version 2 en "Marked overdue" de "Als überfällig markiert" { … }
+```
+
+Wire them into a page with tarol-svelte's `changeHistory(requests.tarolAudit, () => ids)` and
+`<ChangeHistory {history} enums={fieldEnums} />`, the catalogue merged as for any other text.
 
 Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# type, and `requests.<camelCase>`. A test checks that every name exists in the generated client.
 

@@ -14,7 +14,8 @@ can't express yet. Read it before you search for syntax that doesn't exist, or w
 
 1. Every file starts with `context <Name>`. Declarations come in any order, in any file of the context.
 2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in a file of your own.
-3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state.
+3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after the name
+   (`event Lent en "Lent" de "Ausgeliehen" { … }`) label it in the change history (`event.Loan.Lent` in `messages.ts`).
 4. A command runs in a fixed order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
 6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses anything else).

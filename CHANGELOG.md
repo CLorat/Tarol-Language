@@ -10,6 +10,10 @@ the owner's commercial licence).
 
 ### Added
 
+* Events take texts after their name (`event Started en "Rented" de "Ausgeliehen" { … }`). `messages.ts` carries the change
+  history's keys for Tarol-Svelte's ChangeHistory: `event.<Aggregate>[.<Entity>].<Event>` (an event without texts gets a
+  readable English name) and `field.<Owner>.<field>` for event and entity fields, and exports `fieldEnums` (D-38).
+
 * The `tarol` command (`check`, `generate`, `import`, `--version`) as one bundled file without dependencies or install scripts.
 * `tarol generate` writes the `tarol-model` skill into the project (`skills` in `tarol.json`, default `.claude/skills`;
   `false` writes none) as a generated folder, so an app's coding agents get the skill of the installed version.

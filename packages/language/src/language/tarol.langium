@@ -146,8 +146,9 @@ BuiltinTypeOrUser returns string:
 
 // event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
+// event Returned en "Returned" de "Zurückgegeben" { … }: the event's texts (the change history's `event.<…>` messages).
 EventDecl:
-    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? '{' (fields+=Field)*
+    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
     (statements+=EventStatement)* (upcasts+=UpcastDecl)* ('->' to=ID)? '}';
 
 // What an event changes beyond its same-name fields, in order:

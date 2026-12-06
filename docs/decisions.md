@@ -255,3 +255,15 @@ From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
   replaces it. Not chosen: a separate skill plugin or marketplace (it drifts from the installed version), a `postinstall`
   copy (install scripts stay off), versions of its own with a compatibility table.
 
+### Change-history texts (Dec 6, 2026)
+
+- **D-38 Events have labels; `messages.ts` carries the change history's keys** (Tarol-Svelte's ChangeHistory, request
+  `tarol-svelte-05-change-history.md` of Tarol Atlas). Keys are `event.<Aggregate>[.<Entity>].<Event>` and
+  `field.<Owner>.<field>`, derived from the stored alias so the component can find them from an audit row alone; the
+  owner of an entity event's fields is the entity. `fieldEnums` maps `<Owner>.<field>` to its enum.
+  - Why: the audit row has only the alias and the payload's member names; a key the component can compute needs no
+    mapping table in the app. The owner's field key is the one forms already use, so one text serves both.
+  - Fallback: an event without labels gets its name made readable in English only (`Marked overdue`); other languages
+    stay without it, so ChangeHistory's own readable fallback shows and a missing translation stays visible. Fields get no
+    generated fallback, as before.
+  - Open to the owner: a check that every event has a label in each of the model's languages.
