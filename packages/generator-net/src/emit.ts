@@ -298,7 +298,8 @@ export class NetGenerator {
             w.open(`public enum ${a.name}State`);
             ordered.forEach((s, i) => {
                 const to = edges.get(s.name)!;
-                w.line(`${to.length > 0 ? `[To(${to.join(', ')})] ` : ''}${s.name}${i < ordered.length - 1 ? ',' : ''}`);
+                const attributes = [...(s.entry ? ['Entry'] : []), ...(to.length > 0 ? [`To(${to.join(', ')})`] : [])];
+                w.line(`${attributes.length > 0 ? `[${attributes.join(', ')}] ` : ''}${s.name}${i < ordered.length - 1 ? ',' : ''}`);
             });
             w.close();
         }));

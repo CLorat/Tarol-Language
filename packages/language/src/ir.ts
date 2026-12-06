@@ -89,7 +89,7 @@ export interface EntityIR {
     docs: string[];
 }
 
-export interface StateIR { name: string, initial: boolean, labels: Labels }
+export interface StateIR { name: string, initial: boolean, /** A creation may also start in it (N-26). */ entry: boolean, labels: Labels }
 
 export interface AggregateIR {
     name: string;

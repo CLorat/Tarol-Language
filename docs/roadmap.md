@@ -98,4 +98,4 @@ The evaluation's order, steps 1–3:
    prototype without stored data had to rebuild it to add required event fields (ThermoSphere gap 54). Conditional emits
    are written as a chain of reactions with `skip when` (evaluate → exceeded → propose: three hops); done, `emits … when`
    makes it one change and the deviation's creation. Two more hand-written
-   fan-outs (N-8, done with item 7's), and N-26.
+   fan-outs (N-8, done with item 7's), and N-26 (done: `states … X entry`, commit "language: let a creation start in an entry state").

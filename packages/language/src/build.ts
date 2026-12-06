@@ -144,7 +144,7 @@ function invariant(i: ast.InvariantDecl, d: Diagnostics): ir.InvariantIR {
 
 function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     const states = a.members.filter(ast.isStatesDecl).flatMap(s => s.states)
-        .map(s => ({ name: s.name, initial: s.initial, labels: labels(s.labels) }));
+        .map(s => ({ name: s.name, initial: s.initial, entry: s.entry, labels: labels(s.labels) }));
     if (states.length > 0 && !states.some(s => s.initial)) states[0]!.initial = true;
     const retention = a.members.find(ast.isRetentionDecl);
     let retentionDays: number | undefined;
@@ -690,6 +690,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.kind === 'create') {
             const first = cmd.emits[0];
             if (!first || first.entity) d.error(at, `${cmd.name} creates ${a.name}: its first event must be one of ${a.name}'s own events`);
+            const to = first && !first.entity ? a.events.find(x => x.name === first.event)?.to : undefined;
+            const start = to ? a.states.find(s => s.name === to) : undefined;
+            if (start && !start.initial && !start.entry) d.error(at, `${cmd.name} creates ${a.name} in ${to}, which is no entry state: mark it (states …, ${to} entry) or start in ${a.states.find(s => s.initial)?.name}`);
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)

@@ -3,6 +3,7 @@
 - Fields become `{ get; private set; }` on `partial class A : AggregateRoot<A>`. `field: T = value` gives a starting value.
 - `aggregate A perTenant`: the tenant's one aggregate; its commands and views take no id.
 - `states S initial, T` becomes `AState` with `[Lifecycle]`. The lifecycle's edges are the commands' `transitions`.
+  `T entry`: a creation may also start in T (`[Entry]`); a creation into any other state is refused.
 - `retention 3650 d`: deleted that long after the last event.
 - `unique name ignoring case raises E released in Gone` (or `unique (a, b) …`): the commit claims the key; a taken key is 409 `E`.
   Its fields are required, single, not `pii`. `E` is a conflict of this aggregate.

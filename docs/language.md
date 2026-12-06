@@ -151,7 +151,7 @@ aggregate Rental {
 **State.** Each field becomes a property `{ get; private set; }` of `partial class Rental : AggregateRoot<Rental>`.
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
-- `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state.
+- `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state. A state marked `entry` (`states Proposed initial, Raised entry, Confirmed`) is one more state a creating command may start in, marked `[Entry]` (Tarol-Net N-26); `tarol check` refuses a creating command whose first event moves to a state that is neither.
 - `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
   store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
   `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not

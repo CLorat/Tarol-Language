@@ -98,12 +98,12 @@ FrozenDecl:
 BehaviourDecl:
     'behaviour' name=ID '(' (params+=Param (',' params+=Param)*)? ')';
 
-// states Active initial, Overdue, Returned
+// states Active initial, Overdue, Returned; `entry`: a creation may also start in it (Proposed initial, Raised entry)
 StatesDecl:
     'states' states+=StateDecl (',' states+=StateDecl)*;
 
 StateDecl:
-    name=ID (initial?='initial')? labels=Labels?;
+    name=ID (initial?='initial' | entry?='entry')? labels=Labels?;
 
 // retention 3650 d (whole days): the stream is deleted that many days after its last event ([Retention(Days)]).
 RetentionDecl:
