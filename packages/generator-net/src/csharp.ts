@@ -109,6 +109,8 @@ export function mapped(e: Extract<ExprIR, { kind: 'call' }>, c: ExprContext): st
 /** How names in an expression are written where it stands. */
 export interface ExprContext {
     scope: Scope;
+    /** The then-branch of an if: a narrowed nullable is unwrapped, not only compared. */
+    unwrapNarrowed?: boolean;
     /** The aggregate's state: `Field` inside the aggregate, `rental.Field` in a row rule. */
     self: string;
     now: string;
@@ -188,14 +190,19 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             const path = [e.head, ...e.segments].join('.');
             const throughParam = t.kind === 'param';
             const nullableHere = (c.nullable && !throughParam) || declared?.pii || t.kind === 'input';
-            if (declared?.type.optional && !r.type.optional && !nullableHere && c.scope.narrowed?.includes(path)) return `${text}.GetValueOrThrow()`;
+            if (declared?.type.optional && !r.type.optional && c.scope.narrowed?.includes(path)) {
+                if (!nullableHere) return `${text}.GetValueOrThrow()`;
+                // if x != null then x else d: a nullable input or row value is the value itself
+                if (c.unwrapNarrowed) return `(${text} ?? default!)`;
+            }
             return text;
         }
         case 'lambda': {
             return `${local(e.param)} => ${expr(e.body, c)}`;
         }
         case 'if':
-            return wrap(`${expr(e.condition, c, 1)} ? ${expr(e.then, c, 1)} : ${expr(e.else, c, 1)}`, 0);
+            const then = { ...c, unwrapNarrowed: true, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.condition)] } };
+            return wrap(`${expr(e.condition, c, 1)} ? ${expr(e.then, then, 1)} : ${expr(e.else, c, 1)}`, 0);
         case 'stateIn': {
             const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
             return wrap(`${c.self ? c.self + '.' : ''}State is ${states.join(' or ')}`, 3);

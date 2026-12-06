@@ -22,7 +22,8 @@ Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `appl
 
 Typing:
 - `DateTime - DateTime` is a `Duration`, `DateTime + Duration` is a `DateTime`, and `Int / Int` is a `Decimal`.
-- An optional value is compared only with `null` and takes part in no arithmetic.
+- An optional value is compared only with `null` and takes part in no arithmetic. `x != null and …` and `if x != null then x else d`
+  read `x` as present after the check (a default for an optional).
 - A `where` reads no input and no clock.
 
 ```tarol

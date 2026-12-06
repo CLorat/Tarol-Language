@@ -5,6 +5,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- `if x != null then x else d` reads `x` as present in the then-branch: an optional value with a default.
 - `filter(list, x => condition)`: the elements that hold, in order, as a list of the same element; an event can carry
   the part of a list a reaction fans out over.
 - Reactions across contexts (D-40): `event X published` and `reactsTo Context.Aggregate.Event`; a mapping to the

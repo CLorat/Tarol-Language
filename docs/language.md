@@ -648,6 +648,9 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 | `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
 | `filter(stops, s => not s.done)` | the elements that hold, in order (`List<Stop>`): the part of a list an event carries for a reaction to fan out over | `.Where(…).ToList()` |
 
+`if x != null then x else d` reads `x` as present in the then-branch, like `x != null and …` does on the right: an optional
+value with a default.
+
 Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
 
 **Field errors.** `error DayInFuture invalid` is a field error. A guard raises it at an input

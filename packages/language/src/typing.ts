@@ -245,7 +245,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             const c = typeOf(e.condition, s);
             if ('error' in c) return c;
             if (c.type.kind !== 'builtin' || c.type.name !== 'Bool' || c.type.optional) return { error: `if needs a condition, not ${typeText(c.type)}` };
-            const t = typeOf(e.then, s), f = typeOf(e.else, s);
+            // if x != null then x else d: x is present in then
+            const t = typeOf(e.then, { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.condition)] }), f = typeOf(e.else, s);
             if ('error' in t) return t;
             if ('error' in f) return f;
             if (typeText({ ...t.type, optional: false }) !== typeText({ ...f.type, optional: false })) return { error: `if: then is ${typeText(t.type)}, else is ${typeText(f.type)}` };
