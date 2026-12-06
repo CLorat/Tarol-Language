@@ -149,10 +149,12 @@ list MyRentals of Rental version 2 {
   filter state
 }
 
-/// Every rental of the tenant, for station staff, with what the rider took along and what happened.
+/// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
+/// searches it (MyRentals lists Rental too).
 list StationRentals of Rental version 2 {
   columns rider, bike, startedAt sort default, state, accessories, history, noteTexts
   filter state, bike, noteTexts
+  picker
 }
 
 /// A line of a rental's history.

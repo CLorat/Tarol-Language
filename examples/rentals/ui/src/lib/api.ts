@@ -60,6 +60,16 @@ export type Description = string;
 
 export type Euro = number;
 
+export type IdOfRental = RentalId;
+
+export interface InvoiceDetails {
+  id: string;
+  rental: IdOfRental;
+  amount: Euro;
+  paid: boolean;
+  state: InvoiceState;
+}
+
 export type InvoiceState = "Open" | "Paid";
 
 export interface InvoicesRow {
@@ -68,6 +78,11 @@ export interface InvoicesRow {
   amount: number;
   state: InvoiceState;
   rentalBike?: string;
+}
+
+export interface IssueInvoice {
+  rental: IdOfRental;
+  amount: Euro;
 }
 
 export interface Location {
@@ -167,6 +182,9 @@ export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Ide
 /** The input of CountRide. */
 export type CountRideInput = CountRide;
 
+/** The codes InvoiceDetails answers with, as the backend declares them (x-tarol-errors). */
+export type InvoiceDetailsCode = "Auth.Forbidden" | "Invoice.NotFound";
+
 /** The codes Invoices answers with, as the backend declares them (x-tarol-errors). */
 export type InvoicesCode = "Auth.Forbidden" | "Projection.Building";
 
@@ -185,6 +203,12 @@ export type InvoicesQuery = {
   /** Also count every row of the filters (total) */
   readonly count?: boolean | undefined;
 };
+
+/** The codes IssueInvoice answers with, as the backend declares them (x-tarol-errors). */
+export type IssueInvoiceCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Invoice.RentalNotReturned" | "Rental.NotFound" | "Stream.VersionConflict";
+
+/** The input of IssueInvoice. */
+export type IssueInvoiceInput = IssueInvoice;
 
 /** The codes MyRentals answers with, as the backend declares them (x-tarol-errors). */
 export type MyRentalsCode = "Auth.Forbidden" | "Projection.Building";
@@ -287,6 +311,527 @@ export type TarolFindingsQuery = {
   readonly count?: boolean | undefined;
 };
 
+/**
+ * The shapes of the inputs and reads as data, for default screens and forms (`ScreenApp`, `CommandForm` of
+ * `@clorat/tarol-components`): per change its path values and body fields, per view, row and list its fields, a list's
+ * filters and sort members, and the enums by name. Unused, it is left out of the bundle.
+ */
+export const shapes = {
+  enums: {
+    DamageKind: ["Flat", "Brakes", "Other"],
+    InvoiceState: ["Open", "Paid"],
+    RentalState: ["Active", "Overdue", "Returned"],
+  },
+  changes: {
+    changeRentalSettings: {
+      kind: "change",
+      params: {},
+      fields: {
+        overdueAfter: {
+          type: "text",
+        },
+        damageWindow: {
+          type: "text",
+        },
+      },
+    },
+    clearSeenRentalNotes: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {},
+    },
+    countRide: {
+      kind: "change",
+      params: {},
+      fields: {
+        bike: {
+          type: "text",
+        },
+        day: {
+          type: "date",
+        },
+        at: {
+          type: "record",
+          fields: {
+            station: {
+              type: "text",
+            },
+            dock: {
+              type: "integer",
+            },
+          },
+          nullable: true,
+        },
+      },
+    },
+    issueInvoice: {
+      kind: "creation",
+      params: {},
+      fields: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+        amount: {
+          type: "number",
+        },
+      },
+    },
+    reportDamage: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {
+        kind: {
+          type: "enum",
+          enum: "DamageKind",
+        },
+        description: {
+          type: "text",
+          nullable: true,
+        },
+      },
+    },
+    returnBike: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {},
+    },
+    seeRentalNotes: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {},
+    },
+    settleInvoice: {
+      kind: "change",
+      params: {
+        invoice: {
+          type: "id",
+          id: "Invoice",
+        },
+      },
+      fields: {},
+    },
+    startRental: {
+      kind: "creation",
+      params: {},
+      fields: {
+        bike: {
+          type: "text",
+        },
+        note: {
+          type: "text",
+          nullable: true,
+        },
+      },
+    },
+    takeAccessories: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {
+        accessories: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+        },
+      },
+    },
+  },
+  reads: {
+    bikeDayView: {
+      kind: "view",
+      params: {
+        bikeDay: {
+          type: "id",
+          id: "BikeDay",
+        },
+      },
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        bike: {
+          type: "text",
+        },
+        day: {
+          type: "date",
+        },
+        rides: {
+          type: "integer",
+        },
+        lastSeenAt: {
+          type: "record",
+          fields: {
+            station: {
+              type: "text",
+            },
+            dock: {
+              type: "integer",
+            },
+          },
+          nullable: true,
+        },
+      },
+    },
+    invoiceDetails: {
+      kind: "view",
+      params: {
+        invoice: {
+          type: "id",
+          id: "Invoice",
+        },
+      },
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+        amount: {
+          type: "number",
+        },
+        paid: {
+          type: "boolean",
+        },
+        state: {
+          type: "enum",
+          enum: "InvoiceState",
+        },
+      },
+    },
+    invoices: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        rental: {
+          type: "uuid",
+        },
+        amount: {
+          type: "number",
+        },
+        state: {
+          type: "enum",
+          enum: "InvoiceState",
+        },
+        rentalBike: {
+          type: "text",
+          optional: true,
+        },
+      },
+      filters: {
+        state: {
+          type: "enum",
+          values: ["Open", "Paid"],
+          optional: true,
+        },
+        rentalBike: {
+          type: "text",
+          optional: true,
+        },
+      },
+      sort: ["RentalBike"],
+    },
+    myRentals: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        rider: {
+          type: "text",
+        },
+        bike: {
+          type: "text",
+        },
+        startedAt: {
+          type: "datetime",
+        },
+        returnedAt: {
+          type: "datetime",
+          nullable: true,
+        },
+        amountDue: {
+          type: "number",
+          nullable: true,
+        },
+        overdueFee: {
+          type: "number",
+        },
+        state: {
+          type: "enum",
+          enum: "RentalState",
+        },
+      },
+      filters: {
+        state: {
+          type: "enum",
+          values: ["Active", "Overdue", "Returned"],
+          optional: true,
+        },
+      },
+      sort: ["StartedAt"],
+    },
+    rentalDetails: {
+      kind: "view",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        rider: {
+          type: "text",
+        },
+        bike: {
+          type: "text",
+        },
+        startedAt: {
+          type: "datetime",
+        },
+        returnedAt: {
+          type: "datetime",
+          nullable: true,
+        },
+        amountDue: {
+          type: "number",
+          nullable: true,
+        },
+        note: {
+          type: "text",
+          nullable: true,
+        },
+        history: {
+          type: "list",
+          of: {
+            type: "record",
+            fields: {
+              at: {
+                type: "datetime",
+              },
+              text: {
+                type: "text",
+              },
+              seen: {
+                type: "boolean",
+              },
+            },
+          },
+        },
+        accessories: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+        },
+        overdueFee: {
+          type: "number",
+        },
+        state: {
+          type: "enum",
+          enum: "RentalState",
+        },
+        damages: {
+          type: "list",
+          of: {
+            type: "record",
+            fields: {
+              id: {
+                type: "uuid",
+              },
+              kind: {
+                type: "enum",
+                enum: "DamageKind",
+              },
+              description: {
+                type: "text",
+                nullable: true,
+              },
+              reportedAt: {
+                type: "datetime",
+              },
+            },
+          },
+        },
+      },
+    },
+    rentalSettingsView: {
+      kind: "view",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        overdueAfter: {
+          type: "text",
+        },
+        damageWindow: {
+          type: "text",
+        },
+      },
+    },
+    stationRentals: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        rider: {
+          type: "text",
+        },
+        bike: {
+          type: "text",
+        },
+        startedAt: {
+          type: "datetime",
+        },
+        state: {
+          type: "enum",
+          enum: "RentalState",
+        },
+        accessories: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+        },
+        history: {
+          type: "list",
+          of: {
+            type: "record",
+            fields: {
+              at: {
+                type: "datetime",
+              },
+              text: {
+                type: "text",
+              },
+              seen: {
+                type: "boolean",
+              },
+            },
+          },
+        },
+        noteTexts: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+        },
+      },
+      filters: {
+        state: {
+          type: "enum",
+          values: ["Active", "Overdue", "Returned"],
+          optional: true,
+        },
+        bike: {
+          type: "text",
+          optional: true,
+        },
+        noteTexts: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+          optional: true,
+        },
+      },
+      sort: ["StartedAt"],
+    },
+    tarolFindings: {
+      kind: "list",
+      params: {},
+      fields: {
+        code: {
+          type: "enum",
+          values: ["rental-out-long"],
+        },
+        severity: {
+          type: "enum",
+          values: ["Error", "Warning", "Info"],
+        },
+        aggregate: {
+          type: "enum",
+          values: ["Rental"],
+        },
+        id: {
+          type: "uuid",
+        },
+        values: {
+          type: "unknown",
+        },
+      },
+      filters: {
+        code: {
+          type: "list",
+          of: {
+            type: "enum",
+            values: ["rental-out-long"],
+          },
+          optional: true,
+        },
+        severity: {
+          type: "list",
+          of: {
+            type: "enum",
+            values: ["Error", "Warning", "Info"],
+          },
+          optional: true,
+        },
+        aggregate: {
+          type: "list",
+          of: {
+            type: "enum",
+            values: ["Rental"],
+          },
+          optional: true,
+        },
+        id: {
+          type: "uuid",
+          optional: true,
+        },
+      },
+      sort: [],
+    },
+  },
+} as const;
+
 /** Request builders: pass them to the runes (`list(() => requests.x(...))`, `changeForm(requests.y, …)`) or to the client. */
 export const requests = {
   /** GET /bike-days/{bikeDay} */
@@ -297,8 +842,12 @@ export const requests = {
   clearSeenRentalNotes: ({ rental, ...body }: ClearSeenRentalNotesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/clear-seen-rental-notes`, body }),
   /** POST /bike-days/count-ride */
   countRide: (body: CountRideInput): ChangeRequest<Created<BikeDayId> | undefined> => ({ method: 'POST', path: `/bike-days/count-ride`, body }),
+  /** GET /invoices/{invoice} */
+  invoiceDetails: ({ invoice }: { readonly invoice: InvoiceId }): ReadRequest => ({ path: `/invoices/${enc(invoice)}`, subject: invoice, stream: "Invoice" }),
   /** GET /invoices */
   invoices: (query: InvoicesQuery = {}): ReadRequest => ({ path: `/invoices`, query }),
+  /** POST /invoices */
+  issueInvoice: (body: IssueInvoiceInput): ChangeRequest<Created<InvoiceId>> => ({ method: 'POST', path: `/invoices`, body }),
   /** GET /my/rentals */
   myRentals: (query: MyRentalsQuery = {}): ReadRequest => ({ path: `/my/rentals`, query }),
   /** GET /rentals/{rental} */
@@ -335,6 +884,10 @@ export const rules = {
     "at.station": [{"rule":"Required","code":"Required"}],
     "at.dock": [{"rule":"Required","code":"Required"}],
   },
+  issueInvoice: {
+    "rental": [{"rule":"Required","code":"Required"}],
+    "amount": [{"rule":"Required","code":"Required"}, {"rule":"Range","code":"Range","min":0}, {"rule":"Scale","code":"Scale","step":0.01}],
+  },
   reportDamage: {
     "kind": [{"rule":"Required","code":"Required"}],
     "description": [{"rule":"Length","code":"Length","min":1,"max":2000}],
@@ -353,7 +906,9 @@ export const errors = {
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
+  invoiceDetails: ["Auth.Forbidden", "Invoice.NotFound"],
   invoices: ["Auth.Forbidden", "Projection.Building"],
+  issueInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.RentalNotReturned", "Rental.NotFound", "Stream.VersionConflict"],
   myRentals: ["Auth.Forbidden", "Projection.Building"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
@@ -380,6 +935,9 @@ export function tarol(client: TarolClient) {
       /** POST /bike-days/count-ride */
       countRide: (input: CountRideInput, options?: ChangeOptions): Promise<Result<Created<BikeDayId> | undefined, CountRideCode>> =>
         client.change<Created<BikeDayId> | undefined>(requests.countRide(input), options) as Promise<Result<Created<BikeDayId> | undefined, CountRideCode>>,
+      /** POST /invoices */
+      issueInvoice: (input: IssueInvoiceInput, options?: ChangeOptions): Promise<Result<Created<InvoiceId>, IssueInvoiceCode>> =>
+        client.change<Created<InvoiceId>>(requests.issueInvoice(input), options) as Promise<Result<Created<InvoiceId>, IssueInvoiceCode>>,
       /** POST /rentals/{rental}/report-damage */
       reportDamage: (input: ReportDamageInput, options?: ChangeOptions): Promise<Result<undefined, ReportDamageCode>> =>
         client.change(requests.reportDamage(input), options) as Promise<Result<undefined, ReportDamageCode>>,
@@ -404,6 +962,11 @@ export function tarol(client: TarolClient) {
       bikeDayView: (p: { readonly bikeDay: BikeDayId }): Promise<Result<BikeDayView, BikeDayViewCode>> => {
         const r = requests.bikeDayView(p);
         return client.read<BikeDayView>(r.path, r.query ? { query: r.query } : {}) as Promise<Result<BikeDayView, BikeDayViewCode>>;
+      },
+      /** GET /invoices/{invoice} */
+      invoiceDetails: (p: { readonly invoice: InvoiceId }): Promise<Result<InvoiceDetails, InvoiceDetailsCode>> => {
+        const r = requests.invoiceDetails(p);
+        return client.read<InvoiceDetails>(r.path, r.query ? { query: r.query } : {}) as Promise<Result<InvoiceDetails, InvoiceDetailsCode>>;
       },
       /** GET /invoices */
       invoices: (query?: InvoicesQuery): Promise<Result<Page<InvoicesRow>, InvoicesCode>> => {

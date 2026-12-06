@@ -491,6 +491,10 @@ Columns in a row:
   where a copy comes from, so adding or changing one needs `version n`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
+- `picker` marks the list a form's reference picker searches for its aggregate (Tarol-Svelte `CommandForm`). An aggregate with
+  one list needs none; with several, a command that takes a reference to it over HTTP (`Id<X>`, `X?`, `List<X>`) is warned
+  until one says `picker`, and two lists that both say it are an error. The picker names a row by the list's first text
+  column (a warning if it has none). It changes no C#. Without a picker a form asks for the id as text.
 
 **Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`).
 
@@ -573,8 +577,8 @@ The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 
 | File | Content |
 |---|---|
-| `tarol-ui.json` | the manifest: screens, their reads and actions, who may open them, the access map |
-| `screens.ts` | the screens; `navigation(roles)` (the ones a caller may open); `actions(screen, roles)` |
+| `tarol-ui.json` | the manifest: screens, their reads and actions, who may open them, the reads, pickers, hints, error fields and the access map |
+| `screens.ts` | the same as TypeScript; `navigation(roles)` (the screens a caller may open); `actions(screen, roles)`; `app`, everything a default screen app (Tarol-Svelte `ScreenApp`) takes |
 | `access.ts` | `access[op][role]`, either `'always'` or `'when'` (a row condition the server checks); `may(op, roles)` to show or hide an action. The server still decides |
 | `messages.ts` | one catalogue per language, and `fieldEnums` (the enum of each field by `<Owner>.<field>`, for tarol-components' ChangeHistory `enums`) |
 
@@ -605,6 +609,21 @@ event MarkedOverdue version 2 en "Marked overdue" de "Als überfällig markiert"
 
 Wire them into a page with tarol-svelte's `changeHistory(requests.tarolAudit, () => ids)` and
 `<ChangeHistory {history} enums={fieldEnums} />`, the catalogue merged as for any other text.
+
+What the manifest adds to the OpenAPI document, for screens built from it without screen-specific code. Each entry is what the
+model knows and the document doesn't say:
+
+| Entry | Content |
+|---|---|
+| `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
+| `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
+| `reads` | per read: `kind`, `aggregate`; a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail) |
+| `pickers` | per aggregate: the list a reference picker searches (`picker`, or its only list) and the column that names a row |
+| `hints` | per command input the type can't say: `multiline` for a `Text` (a long text) |
+| `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
+
+`messages.ts` also has every state under `enum.<Aggregate>State.<State>`, the enum the OpenAPI document names, so a state
+column reads like any enum column.
 
 Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# type, and `requests.<camelCase>`. A test checks that every name exists in the generated client.
 

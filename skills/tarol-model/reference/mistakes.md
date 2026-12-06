@@ -22,6 +22,8 @@
 | a list's columns changed without `version n` | the lock refuses it; raise the list's version |
 | a stored event's field changed or removed | the lock refuses it; `version n` with `upcast from n-1 { … }` |
 | a guard over a list to keep a name unique | not an error, but wrong under concurrency: use `unique` |
+| a reference input to an aggregate with two lists, none `picker` (warning) | `X.y: A and B list Y; say which one a form's picker searches (picker in that list), …` |
+| `picker` on two lists of one aggregate | `A and B of Y both say picker; keep it on the list a form searches` |
 
 Generated files carry their hashes in `tarol.generated.json`; `tarol generate` refuses to overwrite one edited by hand.
 Change the model, or write the hole in a file of your own (`*.Code.cs`).

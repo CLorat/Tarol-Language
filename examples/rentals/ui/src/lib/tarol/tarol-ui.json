@@ -10,29 +10,39 @@
         {
           "kind": "list",
           "operation": "MyRentals",
-          "request": "myRentals"
+          "request": "myRentals",
+          "aggregate": "Rental",
+          "route": "/rentals"
         },
         {
           "kind": "view",
           "operation": "RentalDetails",
-          "request": "rentalDetails"
+          "request": "rentalDetails",
+          "aggregate": "Rental",
+          "route": "/rentals/:id"
         }
       ],
       "actions": [
         {
           "operation": "StartRental",
           "request": "startRental",
-          "label": "command.StartRental"
+          "label": "command.StartRental",
+          "aggregate": "Rental",
+          "kind": "create"
         },
         {
           "operation": "ReturnBike",
           "request": "returnBike",
-          "label": "command.ReturnBike"
+          "label": "command.ReturnBike",
+          "aggregate": "Rental",
+          "kind": "change"
         },
         {
           "operation": "ReportDamage",
           "request": "reportDamage",
-          "label": "command.ReportDamage"
+          "label": "command.ReportDamage",
+          "aggregate": "Rental",
+          "kind": "change"
         }
       ],
       "roles": [
@@ -52,24 +62,32 @@
         {
           "kind": "list",
           "operation": "StationRentals",
-          "request": "stationRentals"
+          "request": "stationRentals",
+          "aggregate": "Rental",
+          "route": "/station"
         },
         {
           "kind": "view",
           "operation": "RentalDetails",
-          "request": "rentalDetails"
+          "request": "rentalDetails",
+          "aggregate": "Rental",
+          "route": "/station/:id"
         }
       ],
       "actions": [
         {
           "operation": "ReturnBike",
           "request": "returnBike",
-          "label": "command.ReturnBike"
+          "label": "command.ReturnBike",
+          "aggregate": "Rental",
+          "kind": "change"
         },
         {
           "operation": "ReportDamage",
           "request": "reportDamage",
-          "label": "command.ReportDamage"
+          "label": "command.ReportDamage",
+          "aggregate": "Rental",
+          "kind": "change"
         }
       ],
       "roles": [
@@ -81,6 +99,51 @@
       }
     },
     {
+      "name": "InvoicesScreen",
+      "context": "Rentals",
+      "route": "/invoices",
+      "title": "screen.InvoicesScreen",
+      "reads": [
+        {
+          "kind": "list",
+          "operation": "Invoices",
+          "request": "invoices",
+          "aggregate": "Invoice",
+          "route": "/invoices"
+        },
+        {
+          "kind": "view",
+          "operation": "InvoiceDetails",
+          "request": "invoiceDetails",
+          "aggregate": "Invoice",
+          "route": "/invoices/:id"
+        }
+      ],
+      "actions": [
+        {
+          "operation": "IssueInvoice",
+          "request": "issueInvoice",
+          "label": "command.IssueInvoice",
+          "aggregate": "Invoice",
+          "kind": "create"
+        },
+        {
+          "operation": "SettleInvoice",
+          "request": "settleInvoice",
+          "label": "command.SettleInvoice",
+          "aggregate": "Invoice",
+          "kind": "change"
+        }
+      ],
+      "roles": [
+        "staff"
+      ],
+      "navigation": {
+        "hidden": false,
+        "group": "Admin"
+      }
+    },
+    {
       "name": "SettingsScreen",
       "context": "Rentals",
       "route": "/settings",
@@ -89,14 +152,18 @@
         {
           "kind": "view",
           "operation": "RentalSettingsView",
-          "request": "rentalSettingsView"
+          "request": "rentalSettingsView",
+          "aggregate": "RentalSettings",
+          "route": "/settings"
         }
       ],
       "actions": [
         {
           "operation": "ChangeRentalSettings",
           "request": "changeRentalSettings",
-          "label": "command.ChangeRentalSettings"
+          "label": "command.ChangeRentalSettings",
+          "aggregate": "RentalSettings",
+          "kind": "change"
         }
       ],
       "roles": [
@@ -108,6 +175,91 @@
       }
     }
   ],
+  "reads": {
+    "bikeDayView": {
+      "kind": "view",
+      "aggregate": "BikeDay"
+    },
+    "invoiceDetails": {
+      "kind": "view",
+      "aggregate": "Invoice",
+      "references": {
+        "rental": "Rental"
+      }
+    },
+    "invoices": {
+      "kind": "list",
+      "aggregate": "Invoice",
+      "columns": [
+        "rental",
+        "rentalBike",
+        "amount",
+        "state"
+      ],
+      "references": {
+        "rental": "Rental"
+      },
+      "copies": {
+        "rentalBike": "rental"
+      }
+    },
+    "myRentals": {
+      "kind": "list",
+      "aggregate": "Rental",
+      "columns": [
+        "bike",
+        "startedAt",
+        "returnedAt",
+        "amountDue",
+        "overdueFee",
+        "state"
+      ]
+    },
+    "rentalDetails": {
+      "kind": "view",
+      "aggregate": "Rental"
+    },
+    "rentalSettingsView": {
+      "kind": "view",
+      "aggregate": "RentalSettings"
+    },
+    "stationRentals": {
+      "kind": "list",
+      "aggregate": "Rental",
+      "columns": [
+        "rider",
+        "bike",
+        "startedAt",
+        "state",
+        "accessories",
+        "history",
+        "noteTexts"
+      ]
+    }
+  },
+  "pickers": {
+    "Invoice": {
+      "list": "invoices",
+      "label": "rentalBike"
+    },
+    "Rental": {
+      "list": "stationRentals",
+      "label": "bike"
+    }
+  },
+  "hints": {
+    "reportDamage": {
+      "description": "multiline"
+    },
+    "startRental": {
+      "note": "multiline"
+    }
+  },
+  "errorFields": {
+    "startRental": {
+      "Rental.BikeOut": "bike"
+    }
+  },
   "access": {
     "bikeDayView": {
       "staff": "always"
@@ -121,7 +273,13 @@
     "countRide": {
       "staff": "always"
     },
+    "invoiceDetails": {
+      "staff": "always"
+    },
     "invoices": {
+      "staff": "always"
+    },
+    "issueInvoice": {
       "staff": "always"
     },
     "myRentals": {

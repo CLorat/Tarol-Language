@@ -12,29 +12,39 @@ export const screens = [
       {
         kind: "list",
         operation: "MyRentals",
-        request: "myRentals"
+        request: "myRentals",
+        aggregate: "Rental",
+        route: "/rentals"
       },
       {
         kind: "view",
         operation: "RentalDetails",
-        request: "rentalDetails"
+        request: "rentalDetails",
+        aggregate: "Rental",
+        route: "/rentals/:id"
       }
     ],
     actions: [
       {
         operation: "StartRental",
         request: "startRental",
-        label: "command.StartRental"
+        label: "command.StartRental",
+        aggregate: "Rental",
+        kind: "create"
       },
       {
         operation: "ReturnBike",
         request: "returnBike",
-        label: "command.ReturnBike"
+        label: "command.ReturnBike",
+        aggregate: "Rental",
+        kind: "change"
       },
       {
         operation: "ReportDamage",
         request: "reportDamage",
-        label: "command.ReportDamage"
+        label: "command.ReportDamage",
+        aggregate: "Rental",
+        kind: "change"
       }
     ],
     roles: [
@@ -54,24 +64,32 @@ export const screens = [
       {
         kind: "list",
         operation: "StationRentals",
-        request: "stationRentals"
+        request: "stationRentals",
+        aggregate: "Rental",
+        route: "/station"
       },
       {
         kind: "view",
         operation: "RentalDetails",
-        request: "rentalDetails"
+        request: "rentalDetails",
+        aggregate: "Rental",
+        route: "/station/:id"
       }
     ],
     actions: [
       {
         operation: "ReturnBike",
         request: "returnBike",
-        label: "command.ReturnBike"
+        label: "command.ReturnBike",
+        aggregate: "Rental",
+        kind: "change"
       },
       {
         operation: "ReportDamage",
         request: "reportDamage",
-        label: "command.ReportDamage"
+        label: "command.ReportDamage",
+        aggregate: "Rental",
+        kind: "change"
       }
     ],
     roles: [
@@ -83,6 +101,51 @@ export const screens = [
     }
   },
   {
+    name: "InvoicesScreen",
+    context: "Rentals",
+    route: "/invoices",
+    title: "screen.InvoicesScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "Invoices",
+        request: "invoices",
+        aggregate: "Invoice",
+        route: "/invoices"
+      },
+      {
+        kind: "view",
+        operation: "InvoiceDetails",
+        request: "invoiceDetails",
+        aggregate: "Invoice",
+        route: "/invoices/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "IssueInvoice",
+        request: "issueInvoice",
+        label: "command.IssueInvoice",
+        aggregate: "Invoice",
+        kind: "create"
+      },
+      {
+        operation: "SettleInvoice",
+        request: "settleInvoice",
+        label: "command.SettleInvoice",
+        aggregate: "Invoice",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Admin"
+    }
+  },
+  {
     name: "SettingsScreen",
     context: "Rentals",
     route: "/settings",
@@ -91,14 +154,18 @@ export const screens = [
       {
         kind: "view",
         operation: "RentalSettingsView",
-        request: "rentalSettingsView"
+        request: "rentalSettingsView",
+        aggregate: "RentalSettings",
+        route: "/settings"
       }
     ],
     actions: [
       {
         operation: "ChangeRentalSettings",
         request: "changeRentalSettings",
-        label: "command.ChangeRentalSettings"
+        label: "command.ChangeRentalSettings",
+        aggregate: "RentalSettings",
+        kind: "change"
       }
     ],
     roles: [
@@ -122,3 +189,99 @@ export function navigation(roles: readonly string[]): Screen[] {
 export function actions(screen: Screen, roles: readonly string[]): Screen['actions'][number][] {
   return screen.actions.filter(a => may(a.request as Operation, roles));
 }
+
+/** Per read (keys as tarol-codegen's `requests`): its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
+export const reads = {
+  bikeDayView: {
+    kind: "view",
+    aggregate: "BikeDay"
+  },
+  invoiceDetails: {
+    kind: "view",
+    aggregate: "Invoice",
+    references: {
+      rental: "Rental"
+    }
+  },
+  invoices: {
+    kind: "list",
+    aggregate: "Invoice",
+    columns: [
+      "rental",
+      "rentalBike",
+      "amount",
+      "state"
+    ],
+    references: {
+      rental: "Rental"
+    },
+    copies: {
+      rentalBike: "rental"
+    }
+  },
+  myRentals: {
+    kind: "list",
+    aggregate: "Rental",
+    columns: [
+      "bike",
+      "startedAt",
+      "returnedAt",
+      "amountDue",
+      "overdueFee",
+      "state"
+    ]
+  },
+  rentalDetails: {
+    kind: "view",
+    aggregate: "Rental"
+  },
+  rentalSettingsView: {
+    kind: "view",
+    aggregate: "RentalSettings"
+  },
+  stationRentals: {
+    kind: "list",
+    aggregate: "Rental",
+    columns: [
+      "rider",
+      "bike",
+      "startedAt",
+      "state",
+      "accessories",
+      "history",
+      "noteTexts"
+    ]
+  }
+} as const;
+
+/** Per aggregate: the list a form's reference picker searches, and the column that names its rows. */
+export const pickers = {
+  Invoice: {
+    list: "invoices",
+    label: "rentalBike"
+  },
+  Rental: {
+    list: "stationRentals",
+    label: "bike"
+  }
+} as const;
+
+/** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text). */
+export const hints = {
+  reportDamage: {
+    description: "multiline"
+  },
+  startRental: {
+    note: "multiline"
+  }
+} as const;
+
+/** The input a coded refusal belongs to (a 409 of a `unique` field the command sets): a form shows the code at that input. */
+export const errorFields = {
+  startRental: {
+    "Rental.BikeOut": "bike"
+  }
+} as const;
+
+/** Everything a default screen app needs from the model: `<ScreenApp app={app} …>` of @clorat/tarol-components. */
+export const app = { screens, reads, pickers, hints, errorFields, navigation, actions };

@@ -46,7 +46,7 @@ export function lockOf(model: ModelIR): Lock {
         for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = { version: l.version, columns: rowColumns(c, l) };
         for (const f of c.findings) {
             if (!f.plan) continue;
-            const row: ListIR = { name: f.code, aggregate: f.aggregate, version: f.version, columns: f.plan.columns, filters: [], labels: {}, docs: [] };
+            const row: ListIR = { name: f.code, aggregate: f.aggregate, version: f.version, columns: f.plan.columns, filters: [], labels: {}, docs: [], picker: false };
             // the condition without the clock and a list's earliest or latest date are computed into the row: stored too
             const computed: LockedField[] = [
                 ...(f.plan.holds.length > 0 ? [{ name: 'holds', type: 'Bool', pii: false, derived: f.plan.holds.map(exprText).join(' and ') }] : []),

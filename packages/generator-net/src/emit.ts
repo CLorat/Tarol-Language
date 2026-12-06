@@ -1186,7 +1186,7 @@ const findingHolds = (plan: FindingPlan) => plan.columns.some(x => x.name === 'h
 
 /** A finding's row as the list it is: the item's columns the finding reads, its copies, no route, sort or filter. */
 export const findingRow = (f: FindingIR, plan: FindingPlan): ListIR =>
-    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: f.docs });
+    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: f.docs, picker: false });
 
 /** A duration as System.Text.Json writes a TimeSpan: [d.]hh:mm:ss[.fffffff]. */
 function isoDuration(ms: number): string {

@@ -14,6 +14,11 @@ the owner's commercial licence).
   history's keys for Tarol-Svelte's ChangeHistory: `event.<Aggregate>[.<Entity>].<Event>` (an event without texts gets a
   readable English name) and `field.<Owner>.<field>` for event and entity fields, and exports `fieldEnums` (D-38).
 
+* Screens from the model for Tarol-Svelte's `ScreenApp`: `screens.ts` exports `app`; the manifest gives each screen's reads
+  a route and an aggregate and each action `create` or `change`, and adds `reads` (columns, references, copies), `pickers`,
+  `hints` (`multiline`) and `errorFields` (a unique key's 409 at its input). `picker` marks the list a form's reference
+  picker searches; `messages.ts` also has `enum.<Aggregate>State.<State>`.
+
 * The `tarol` command (`check`, `generate`, `import`, `--version`) as one bundled file without dependencies or install scripts.
 * `tarol generate` writes the `tarol-model` skill into the project (`skills` in `tarol.json`, default `.claude/skills`;
   `false` writes none) as a generated folder, so an app's coding agents get the skill of the installed version.

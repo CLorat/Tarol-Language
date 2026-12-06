@@ -262,6 +262,8 @@ export interface ListIR {
     columns: ColumnIR[];
     filters: string[];
     forCaller?: string;
+    /** The list a reference picker of a form searches for the aggregate (`picker`), when the aggregate has several. */
+    picker: boolean;
     labels: Labels;
     docs: string[];
 }
@@ -473,4 +475,35 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
     if (f) return { type: f.type, pii: f.pii, derived: false };
     const x = a.derived.find(y => y.name === name);
     return x && { type: x.type, pii: false, derived: true };
+}
+
+/**
+ * The list a form's reference picker searches for an aggregate: the one marked `picker`, else its only list; none when it
+ * has no list or several and none is marked (a check refuses that for a reference a command takes over HTTP).
+ */
+export function pickerOf(c: ContextIR, aggregate: string): ListIR | undefined {
+    const lists = c.lists.filter(l => l.aggregate === aggregate);
+    const marked = lists.filter(l => l.picker);
+    return marked.length === 1 ? marked[0] : lists.length === 1 ? lists[0] : undefined;
+}
+
+/** Whether a type is one text value (String, Text, or a value on them): what labels a picker's options. */
+export function isText(t: TypeIR): boolean {
+    const base = t.kind === 'builtin' ? t.name : t.kind === 'value' ? t.base : undefined;
+    return base === 'String' || base === 'Text';
+}
+
+/** The column that labels a picker list's options: its first text column, or none. */
+export function pickerLabel(c: ContextIR, l: ListIR): string | undefined {
+    return l.columns.find(col => { const t = columnType(c, l, col.name)?.type; return !!t && isText(t); })?.name;
+}
+
+/** Whether a command has an HTTP entry (a form can run it): not internal, not run by a reaction or a schedule only. */
+export function hasEndpoint(cmd: CommandIR): boolean {
+    return !!cmd.route || (!cmd.reactsTo && !cmd.schedule && !cmd.internal);
+}
+
+/** The aggregate a reference input points to (`Id<X>`, `X?`, `List<Id<X>>`), or none. */
+export function referenceOf(t: TypeIR): string | undefined {
+    return t.kind === 'id' ? t.aggregate : t.kind === 'list' && t.element.kind === 'id' ? t.element.aggregate : undefined;
 }

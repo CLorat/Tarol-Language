@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, exprText, freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
+import { columnType, exprText, freeNames, hasEndpoint, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
 import { presentAfter, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -377,6 +377,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     })),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
                 forCaller: l.members.find(ast.isForCallerDecl)?.field,
+                picker: l.members.some(ast.isPickerDecl),
                 labels: labels(l.members.find(ast.isLabelDecl)?.labels), docs: docs(l.docs)
             })),
             roles: of(ast.isRoleDecl).map(r => ({
@@ -734,6 +735,23 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const a = agg(l.aggregate);
         if (a) checkList(c, l, a, node(ast.isListDecl, l.name), d);
     }
+    // picker: the list a form searches for a reference; one per aggregate, and one wherever a command takes a reference
+    for (const a of c.aggregates) {
+        const marked = c.lists.filter(l => l.aggregate === a.name && l.picker);
+        if (marked.length > 1) d.error(node(ast.isListDecl, marked[1]!.name), `${marked.map(l => l.name).join(' and ')} of ${a.name} both say picker; keep it on the list a form searches`);
+    }
+    for (const cmd of c.commands.filter(hasEndpoint)) {
+        for (const f of cmd.inputs) {
+            const target = referenceOf(f.type);
+            if (!target) continue;
+            const lists = c.lists.filter(l => l.aggregate === target);
+            const picker = pickerOf(c, target);
+            const at = node(ast.isCommandDecl, cmd.name);
+            // warnings: the C# is right either way; a form without a picker asks for the id as text
+            if (lists.length > 1 && !picker) d.warning(at, `${cmd.name}.${f.name}: ${lists.map(l => l.name).join(' and ')} list ${target}; say which one a form's picker searches (picker in that list), or the form asks for the id as text`);
+            else if (picker && !pickerLabel(c, picker)) d.warning(at, `${cmd.name}.${f.name}: the picker list ${picker.name} has no text column to name its rows; add one to its columns (name, for example), or the form asks for the id as text`);
+        }
+    }
     for (const r of c.roles) {
         for (const g of r.grants) {
             if (!g.condition) continue;
@@ -954,7 +972,7 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
     if (owners.size === 1) { plan.owner = [...owners][0]!; own(plan.owner); }
     if (plan.holds.length === 0 && plan.ranges.length === 0 && d.errors.length === before) refuse(f.condition!, 'reads nothing of the item');
     // the row is a list's row: the same checks of its columns, copies and events
-    const row: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [] };
+    const row: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [], picker: false };
     resolveCopies(c, row);
     checkList(c, row, a, at, d);
     for (const col of plan.columns.filter(x => !x.copy)) {

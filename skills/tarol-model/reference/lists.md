@@ -31,6 +31,9 @@ It may copy a copy (`source.systemName`). It is empty until the referenced row e
 Row rules don't run on lists: when a role may read A only `where` a condition holds, every list of A is restricted, and a role
 gets it only without a condition or with exactly "my rows" (`rider == currentUser` with `forCaller rider`).
 
+When an aggregate has several lists and a command takes a reference to it, mark the one a form's picker searches with
+`picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by its first text column.
+
 A list never joins in the UI, and never counts or collects rows that reference this row: see `cannot-say.md`.
 
 ```tarol
