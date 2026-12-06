@@ -29,6 +29,8 @@ export interface Scope {
     about?: { item: string, aggregate: ir.AggregateIR };
     /** Paths compared with null before (`x.system != null and …`): present where this scope reads them. */
     narrowed?: string[];
+    /** Every context of the model: a record another context's event carries is read through its members (a fan-out over it). */
+    others?: ir.ContextIR[];
 }
 
 export type PathTarget =
@@ -53,7 +55,14 @@ export type PathTarget =
     | { kind: 'item' };
 
 /** The members of a record or entity type: its fields and derived members (a derived one as a field of its type). */
-export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefined {
+export function membersOf(t: ir.TypeIR, c: ir.ContextIR, others: ir.ContextIR[] = []): ir.FieldIR[] | undefined {
+    const own = ownMembersOf(t, c);
+    if (own) return own;
+    for (const o of others) { if (o === c) continue; const m = ownMembersOf(t, o); if (m) return m; }
+    return undefined;
+}
+
+function ownMembersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefined {
     const asField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.type, pii: false, constraints: [], labels: {}, docs: d.docs });
     if (t.kind === 'record') {
         const r = c.records.find(x => x.name === t.name);
@@ -97,7 +106,7 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         for (const [i, m] of members.entries()) {
             const prefix = [e.head, ...e.segments.slice(0, take + i)].join('.');
             if (type.optional) return { error: `${[e.head, ...e.segments].join('.')}: ${prefix} (${typeText(type)}) may be absent; compare it with null first (${prefix} != null and …)` };
-            const fields = type.kind === 'id' && s.about ? aggregateMembers(type.aggregate, s.context) : membersOf(type, s.context);
+            const fields = type.kind === 'id' && s.about ? aggregateMembers(type.aggregate, s.context) : membersOf(type, s.context, s.others);
             const f = fields?.find(x => x.name === m);
             if (!f) return { error: `${typeText(type)} has no ${type.kind === 'id' ? 'field' : 'member'} ${m}` };
             type = f.type.optional && narrowed(take + i + 1) ? { ...f.type, optional: false } : f.type;
@@ -274,6 +283,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                     return { error: `orders ${typeText(l.type)} and ${typeText(r.type)}` };
                 case '+': case '-': {
                     if (optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: arithmetic on an optional value` };
+                    // text joined with text or a number: "Trailer · " + n
+                    if (e.op === '+' && ((texts(x) && (texts(y) || isNumeric(y))) || (isNumeric(x) && texts(y)))) return { type: b('String') };
                     if (x === 'DateTime' && y === 'Duration') return { type: b('DateTime') };
                     if (x === 'Date' && y === 'Duration') return { type: b('Date') };
                     if (x === 'Duration' && y === 'Duration') return { type: b('Duration') };
@@ -300,6 +311,35 @@ export function presentAfter(e: ir.ExprIR): string[] {
         if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
     }
     return [];
+}
+
+/**
+ * The scope of a fan-out's mappings (for each item in list where … times … numbered n): `item` is one element, read as present
+ * where `where` compared it with null, and `n` counts the changes from 1.
+ */
+export function fanOutScope(s: Scope, f: ir.ForEachIR): { scope: Scope } | { error: string } {
+    for (const name of [f.item, f.number].filter((x): x is string => !!x)) {
+        if (name === 'e' || name === 'recorded' || name === 'repeat') return { error: `for each: ${name} is a name of the generated factory; call it something else` };
+        if (s.inputs.some(i => i.name === name) || s.event?.fields.some(x => x.name === name)) return { error: `for each: ${name} is already a field's name; call it something else` };
+    }
+    if (f.number && f.number === f.item) return { error: `for each: ${f.item} names both the element and the count` };
+    const lt = typeOf(f.list, s);
+    if ('error' in lt) return { error: `for each: ${lt.error}` };
+    if (lt.type.kind !== 'list' || lt.type.optional) return { error: `for each takes a list, not ${typeText(lt.type)}` };
+    let inner = lambdaScope(lt.type, f.item, s);
+    if (f.where) {
+        const w = typeOf(f.where, inner);
+        if ('error' in w) return { error: `for each … where: ${w.error}` };
+        if (baseOf(w.type) !== 'Bool' || w.type.optional) return { error: `for each … where needs a condition, not ${typeText(w.type)}` };
+        inner = { ...inner, narrowed: [...(inner.narrowed ?? []), ...presentAfter(f.where)] };
+    }
+    if (f.times) {
+        const t = typeOf(f.times, inner);
+        if ('error' in t) return { error: `for each … times: ${t.error}` };
+        if (!['Int', 'Long'].includes(baseOf(t.type)) || t.type.optional) return { error: `for each … times needs a whole number, not ${typeText(t.type)}` };
+    }
+    if (f.number) inner = { ...inner, params: [...(inner.params ?? []), { name: f.number, type: b('Int') }] };
+    return { scope: inner };
 }
 
 /** The element scope of a lambda over a list: its parameter is one element. */

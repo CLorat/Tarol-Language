@@ -181,6 +181,24 @@ command TakeAccessories on Rental {
   emits AccessoriesTaken { accessories <- input.accessories }
 }
 
+/// An accessory lent with a rental, tagged with its number among the rental's accessories.
+aggregate AccessoryLoan {
+  rental: Rental
+  accessory: Accessory
+  tag: String
+  states Out initial
+  event Lent { rental: Rental  accessory: Accessory  tag: String  -> Out }
+}
+
+/// Each accessory taken along is lent: a fan-out, one loan per accessory of the event.
+command LendAccessory creates AccessoryLoan internal {
+  rental: Rental
+  accessory: Accessory
+  tag: String
+  reactsTo Rental.AccessoriesTaken for each a in event.accessories numbered n { rental <- event.stream  accessory <- a  tag <- a + " #" + n }
+  emits Lent from input
+}
+
 /// A bike out for more than a week: the station calls the rider. A warning, an error once the rental is marked overdue.
 finding rental-out-long about Rental r
   severity if r.state == Overdue then error else warning

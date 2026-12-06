@@ -10,7 +10,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | a finding that asks about the rows referring to it ("no active link targets it") | the finding `implemented in code` | N-23 (rollup columns: in Tarol-Net, not yet generated) |
 | a change-history component | read Tarol.Audit's list yourself | Tarol-Atlas upstream `tarol-svelte-05-change-history` |
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
-| fan-out: one event changes every row of a query | a finding, or a job | N-8 |
+| fan-out over a query's rows (a list the event carries is `for each`) | carry the list in the event, or a job | N-8 |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
 | seeding data by unique key | a hand-written seeder | not filed |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |

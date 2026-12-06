@@ -5,6 +5,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- Fan-out (N-8): `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` runs the change once per
+  element of a list the event carries, as an `[OnEvent]` factory that returns `IEnumerable<C>`. `tarol check` refuses a
+  source that is no list, a `where` that is no condition, a `times` that is no whole number, a name the factory uses and
+  `after` with `for each`.
+- `+` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
+- A reaction passes a `reads` input in the change's member order (it was passed in the input's order and failed in C#).
 - `sum(list, x => duration)` adds durations: the time a list of spans used, e.g. against a budget.
 - `tarol check` refuses a state field named like one of its aggregate's events (`detected` and `event Detected`); both are
   members of the C# aggregate.

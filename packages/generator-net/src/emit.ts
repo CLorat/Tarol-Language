@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, eventAlias, exprText, listColumn, resolvePath, snake, typeOf } from '@tarol/language';
+import { assignable, columnType, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, snake, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, useContext, xml, baseType, type ExprContext
@@ -571,6 +571,8 @@ export class NetGenerator {
         let text = expr(m.value, ctx);
         const sourcePii = m.value.kind === 'path' && /pii/.test('') ;
         void sourcePii;
+        // a reaction's factory only maps: the value object is made as is, and the pipeline validates the change it returns
+        if (reaction && target.type.kind === 'value' && from.kind !== 'value') return `new ${target.type.name}(${text})`;
         if (target.type.kind === 'value' && from.kind !== 'value') {
             const name = local(target.name);
             pre.push(`var ${name} = ${target.type.name}.Create(${text});`);
@@ -584,9 +586,16 @@ export class NetGenerator {
         else if (from.optional && target.type.optional && !target.pii && this.nullableInput(m.value, ctx)) text = `${text}.ToOption()`;
         // a reaction: an optional event field (Option<T>) into an optional input of a builtin or enum type (T?)
         else if (reaction && from.optional && target.type.optional && !target.pii && (target.type.kind === 'builtin' || target.type.kind === 'enum')
-            && m.value.kind === 'path' && m.value.head === 'event' && this.isOptionSource(m, ctx)) text = `${text}.ToNullable()`;
+            && m.value.kind === 'path' && (m.value.head === 'event' ? this.isOptionSource(m, ctx) : this.isOptionMember(m, ctx))) text = `${text}.ToNullable()`;
         void assignable;
         return text;
+    }
+
+    /** A fan-out's element member (g.value): an Option unless it is personal data. */
+    private isOptionMember(m: MappingIR, ctx: ExprContext): boolean {
+        if (m.value.kind !== 'path') return false;
+        const r = resolvePath(m.value, ctx.scope);
+        return !('error' in r) && r.target.kind === 'param' && !!r.last && r.last.type.optional && !r.last.pii && !ctx.scope.narrowed?.includes([m.value.head, ...m.value.segments].join('.'));
     }
 
     private isOptionSource(m: MappingIR, ctx: ExprContext): boolean {
@@ -771,15 +780,20 @@ export class NetGenerator {
         const source = other ? other.aggregates.find(x => x.name === r.aggregate)! : this.agg(r.aggregate);
         const eventType = other ? `global::${other.namespace}.${r.aggregate}.${r.event}` : `${r.aggregate}.${r.event}`;
         const ev = source.events.find(e => e.name === r.event)!;
-        const scope: Scope = { context: this.c, inputs: cmd.inputs, creating: true, event: ev };
-        const ctx = this.ctx(scope, { event: 'e', stream: 'recorded.StreamId' });
+        const base: Scope = { context: this.c, inputs: cmd.inputs, creating: true, event: ev, others: this.model?.contexts };
+        const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
+        if ('error' in fan) throw new Error(`${cmd.name}: ${fan.error}`);
+        const ctx = this.ctx(fan.scope, { event: 'e', stream: 'recorded.StreamId' });
         const pre: string[] = [];
         // a command that finds its aggregate by key has no target member: the key's inputs find it
-        const args = [...(cmd.kind !== 'create' && !cmd.key && !this.agg(cmd.aggregate).perTenant ? [{ name: cmd.aggregate, value: undefined as unknown }] : []), ...cmd.inputs].map(f => {
+        // in the change's member order: the target, then the inputs a [Read] reads, then the others
+        const readInput = (f: FieldIR) => cmd.reads.some(x => (x.at as { segments: string[] }).segments[0] === f.name);
+        const ordered = [...cmd.reads.flatMap(x => cmd.inputs.filter(f => f.name === (x.at as { segments: string[] }).segments[0])), ...cmd.inputs.filter(f => !readInput(f))];
+        const args = [...(cmd.kind !== 'create' && !cmd.key && !this.agg(cmd.aggregate).perTenant ? [{ name: cmd.aggregate, value: undefined as unknown }] : []), ...ordered].map(f => {
             if (!('type' in (f as object))) {
                 // the aggregate to change: the event's own stream, or the one a mapping to its name picks (asset <- event.asset)
                 const target = r.mappings.find(x => x.field === camel(cmd.aggregate));
-                if (target) return this.convert(target, { name: camel(cmd.aggregate), type: { kind: 'id', aggregate: cmd.aggregate, context: this.c.name, optional: false }, pii: false } as FieldIR, ctx, pre, cmd);
+                if (target) return this.convert(target, { name: camel(cmd.aggregate), type: { kind: 'id', aggregate: cmd.aggregate, context: this.c.name, optional: false }, pii: false } as FieldIR, ctx, pre, cmd, true);
                 return `(Id<${cmd.aggregate}>)recorded.StreamId`;
             }
             const field = f as FieldIR;
@@ -790,7 +804,34 @@ export class NetGenerator {
         if (pre.length > 0) throw new Error(`${cmd.name}: a reaction maps values only; make ${cmd.name}'s inputs the event's types`);
         const due = r.due ? `(DueAt = nameof(${eventType}.${pascal(r.due)}))` : '';
         w.line(`[OnEvent<${eventType}>${due}]`);
-        w.line(`public static ${cmd.name} From(${eventType} e, RecordedEvent recorded) => new(${args.join(', ')});`);
+        if (!r.forEach) {
+            w.line(`public static ${cmd.name} From(${eventType} e, RecordedEvent recorded) => new(${args.join(', ')});`);
+            w.line();
+            return;
+        }
+        // a fan-out (N-8): one change per element, Tarol-Net runs each (an [OnEvent] factory may return IEnumerable<T>)
+        const f = r.forEach;
+        const listCtx = this.ctx(base, { event: 'e', stream: 'recorded.StreamId' });
+        const lt = typeOf(f.list, base);
+        if ('error' in lt) throw new Error(`${cmd.name}: ${lt.error}`);
+        const itemCtx = { ...listCtx, scope: lambdaScope(lt.type, f.item, base) };
+        const timesCtx = { ...itemCtx, scope: { ...itemCtx.scope, narrowed: [...(itemCtx.scope.narrowed ?? []), ...(f.where ? presentAfter(f.where) : [])] } };
+        const yieldNew = `yield return new(${args.join(', ')});`;
+        w.open(`public static IEnumerable<${cmd.name}> From(${eventType} e, RecordedEvent recorded)`);
+        if (f.number) w.line(`var ${local(f.number)} = 0;`);
+        w.open(`foreach (var ${local(f.item)} in ${expr(f.list, listCtx, 7)})`);
+        if (f.where) w.line(`if (${negate(f.where, itemCtx)}) continue;`);
+        const body = (ww: Writer) => {
+            if (f.number) ww.line(`${local(f.number)}++;`);
+            ww.line(yieldNew);
+        };
+        if (f.times) {
+            w.open(`for (var repeat = 0; repeat < ${expr(f.times, timesCtx)}; repeat++)`);
+            body(w);
+            w.close();
+        } else body(w);
+        w.close();
+        w.close();
         w.line();
     }
 

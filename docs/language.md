@@ -421,6 +421,7 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 | `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
+| `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
 | `label en "…"` | the command's text in the UI catalogue |
@@ -434,6 +435,34 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 | change of a `perTenant` aggregate | `POST /<aggregates>/<command>` |
 
 Idempotency is Tarol-Net's protocol (`Idempotency-Key`). A command needs no request-id field.
+
+**Fan-out.** A reaction runs its change once for each element of a list the event carries:
+
+```tarol
+command CreateFixedChild creates Asset internal {
+  parent: Asset
+  name: AssetName
+  assetType: AssetType
+  reactsTo Asset.Created for each child in event.fixedChildren times child.count numbered n {
+    parent <- event.stream  assetType <- child.assetType  name <- event.name + " · " + n
+  }
+  emits Created from input
+}
+command EndQualityEvent on QualityEvent internal {
+  at: DateTime
+  reactsTo FlowWatch.Recovered for each g in event.left where g.qualityEvent != null { qualityEvent <- g.qualityEvent  at <- event.at }
+  emits Ended { end <- input.at }
+}
+```
+
+- `for each x in <list>` names the element; the mappings read it (`x.member`) beside `event.…`.
+- `where <condition>` skips the elements it fails; an optional it compares with `null` is present in the mappings.
+- `times <whole number>` repeats the change for an element; `numbered n` counts the changes from 1 across all elements.
+- The generated factory is a `foreach` that `yield return`s each change; Tarol-Net runs each through the pipeline with its
+  own idempotency key. A value object input is made as it is (`new AssetName(…)`) and validated with the change.
+- `tarol check` refuses a list that is no list, a `where` that is no condition, a `times` that is no whole number, a name
+  the factory uses (`e`, `recorded`, `repeat`) or a field has, a mapping of another type, and `after` with `for each`.
+- The rows of a query are not a source yet: the event carries the list (`filter(…)` picks its part, D-30).
 
 ## 6. Reads
 
@@ -662,6 +691,7 @@ Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `der
 Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 
 - **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
+- **Text:** `a + b` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
 - **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
 - **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
 - **Literals:**

@@ -254,8 +254,14 @@ Mapping:
 
 // reactsTo Rental.Returned { input <- expression }: a reaction to an own event ([OnEvent<T>]).
 // reactsTo Assets.Asset.Created { … }: a reaction to another context's published event (L-7); both share one project.
+// reactsTo Asset.Created for each c in event.fixedChildren [where c.count > 0] [times c.count] [numbered n] { … }: a
+// fan-out (N-8), one change for each element of a list the event carries (an [OnEvent] factory that returns IEnumerable);
+// where skips elements, times repeats one, numbered n counts the changes from 1.
 ReactsToDecl:
-    'reactsTo' event=QualifiedName ('after' due=Name)? '{' (mappings+=Mapping)* '}';
+    'reactsTo' event=QualifiedName ('after' due=Name)? forEach=ForEach? '{' (mappings+=Mapping)* '}';
+
+ForEach:
+    'for' 'each' item=ID 'in' list=Expression ('where' where=Expression)? ('times' times=Expression)? ('numbered' number=ID)?;
 
 // schedule "0 2 * * *" zone "Europe/Berlin": a scheduled change ([Scheduled]).
 ScheduleDecl:
@@ -481,7 +487,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered';
 
 QualifiedName returns string:
     ID ('.' ID)*;

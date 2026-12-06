@@ -1,6 +1,10 @@
 {
   "generator": "tarol",
   "files": {
+    "AccessoryLoans/AccessoryLoan.Aggregate.cs": "a9020b1cf4b2e4387bef2c48edc4144e38c2c1f3a0e34834935f2e912a5afdd5",
+    "AccessoryLoans/AccessoryLoan.Events.cs": "085a3d1a3db6253a477bae68092e8b11ee348b354e50a7e46da85f7def80962d",
+    "AccessoryLoans/AccessoryLoanState.Lifecycle.cs": "d72641dc6e6105c0e8a66625e58db8a1056504ce6a7db16597221a9f476bd450",
+    "AccessoryLoans/LendAccessory.Change.cs": "3111b2783e37d77e633456ccc9ff4fe69b3341aee9c67503231af70310e74b8a",
     "BikeDays/BikeDay.Aggregate.cs": "9f9d5c8c9c284e717f192195080e96b69329e75b60c6c46924539db508950d25",
     "BikeDays/BikeDay.Events.cs": "12d2b40a820b21a0cb0f69b5ded6dc040e1825e708f2e2beb2b1de612f612870",
     "BikeDays/BikeDayView.View.cs": "1c50651fe2d37b0800c0f5150ec564461dd942176f1906548ca73ce12f733e8a",
@@ -18,7 +22,7 @@
     "RentalSettings/RentalSettings.Events.cs": "d2b701aa9190d05eb34fb6d07bfa1b884b74076a5f58bf5af7ab6defd1569d99",
     "RentalSettings/RentalSettingsView.View.cs": "7c2c758cece247f7db70d82befb9524138dc70b19b120abbe007e9ea16e7d876",
     "Rentals.Findings.cs": "c7baa02f5745696ca639b73591fc2042be81a936baa58f4402fed885d8596d71",
-    "Rentals.Json.cs": "ca75f3a4625a1b67f33d9239d67f5e75a3f6bc3eda91f7415ef02d5baba7828c",
+    "Rentals.Json.cs": "29fc6a1132b8725242ff21775b40432b2cf618c8a680f67ce09217f91f20fce3",
     "Rentals.Module.cs": "dc4ad5bea05156b925737e35613e6b0ce16b3cf2f78e8795d2784aad4ac3b7b1",
     "Rentals.Rules.cs": "1631608681b8aaf5c5e9d8751c5674d8d292aeab3d6133fc6ee64ccdc0101063",
     "Rentals.Security.cs": "0ebbb72b08ef1861baab210047ef2301c6ae225f38dcc763e831aaaefd656339",

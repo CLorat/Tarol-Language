@@ -263,6 +263,14 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
             }
             let left = expr(e.left, c, p);
+            // text joined: a value object is its Value ("Trailer · " + n)
+            if (e.op === '+') {
+                const whole = typeOf(e, c.scope);
+                if (!('error' in whole) && whole.type.kind === 'builtin' && whole.type.name === 'String') {
+                    const side = (x: ExprIR, q: number) => { const t = typeOf(x, c.scope); return `${expr(x, c, q)}${!('error' in t) && t.type.kind === 'value' ? '.Value' : ''}`; };
+                    return wrap(`${side(e.left, p)} + ${side(e.right, 7)}`, p);
+                }
+            }
             // x != null and x.member: the right reads x as present
             let right = expr(e.right, e.op === 'and' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.left)] } } : c, p + 1);
             if (e.op === '+' || e.op === '-') {

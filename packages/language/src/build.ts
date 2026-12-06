@@ -3,7 +3,7 @@ import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'lang
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
 import { columnType, exprText, freeNames, hasEndpoint, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { presentAfter, resolvePath, typeOf, type Scope } from './typing.js';
+import { fanOutScope, presentAfter, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -255,7 +255,12 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         reactsTo: reacts ? {
             aggregate: reacts.event.split('.').slice(-2)[0]!, event: reacts.event.split('.').at(-1)!, due: reacts.due,
             context: reacts.event.split('.').length === 3 && reacts.event.split('.')[0] !== contextOf(c) ? reacts.event.split('.')[0] : undefined,
-            mappings: reacts.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
+            mappings: reacts.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
+            forEach: reacts.forEach ? {
+                item: reacts.forEach.item, list: expression(reacts.forEach.list),
+                where: reacts.forEach.where ? expression(reacts.forEach.where) : undefined,
+                times: reacts.forEach.times ? expression(reacts.forEach.times) : undefined, number: reacts.forEach.number
+            } : undefined
         } : undefined,
         schedule: schedule ? { cron: unquote(schedule.cron), zone: schedule.zone ? unquote(schedule.zone) : undefined, perTenant: schedule.perTenant } : undefined,
         labels: labels(c.members.find(ast.isLabelDecl)?.labels),
@@ -420,6 +425,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
         check(context, group, d);
     }
     checkAcross(contexts, files, d);
+    checkFanOuts(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
     for (const c of contexts) for (const f of c.findings) {
@@ -447,6 +453,29 @@ function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
             if (!r.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
         }
         for (const m of r.mappings) if (!cmd.inputs.some(i => i.name === m.field) && !(cmd.kind !== 'create' && m.field === cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1))) d.error(at, `${cmd.name} has no input ${m.field} (map the aggregate to change by its name, e.g. ${cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1)} <- event.x)`);
+    }
+}
+
+/** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
+function checkFanOuts(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    for (const c of contexts) for (const cmd of c.commands) {
+        const r = cmd.reactsTo;
+        if (!r?.forEach) continue;
+        const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
+        const source = contexts.find(x => x.name === (r.context ?? c.name));
+        const ev = source?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
+        if (!ev) continue;
+        if (r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
+        const fan = fanOutScope({ context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts }, r.forEach);
+        if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
+        for (const m of r.mappings) {
+            const t = typeOf(m.value, fan.scope);
+            if ('error' in t) { d.error(at, `${cmd.name}: ${m.field}: ${t.error}`); continue; }
+            const target = cmd.inputs.find(i => i.name === m.field)?.type
+                ?? (m.field === cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1) ? { kind: 'id' as const, aggregate: cmd.aggregate, context: c.name, optional: false } : undefined);
+            if (target && !assignable(t.type, target) && !(target.kind === 'id' && t.type.kind === 'builtin' && t.type.name === 'Guid' && !t.type.optional))
+                d.error(at, `${cmd.name}: ${m.field} is ${typeText(target)}, the value is ${typeText(t.type)}`);
+        }
     }
 }
 

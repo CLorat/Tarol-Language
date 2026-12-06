@@ -3,9 +3,9 @@
 - `command C creates A { … }` → `ICreation<A>` and a static factory. In a creating command read `input.x`, not state.
 - `command C on A { … }` → `IChange<A>` and a behaviour method; the aggregate's id comes first in the input.
 - `on A orStart`: change the tenant's `perTenant` A, starting it first. `on A key (input.a, input.b) [orStart]` finds it by its key; orStart fills `Started`'s required non-key fields from inputs of the same name.
-- After the aggregate: `internal` (no HTTP entry; jobs, reactions, sagas run it), `unfreezes` (runs in a frozen state).
+- After the aggregate: `internal` (no HTTP entry), `unfreezes` (runs in a frozen state).
 - Fields are the input record's members (`IValidatable`). `label en "…"` is the command's UI text.
-- `route POST "/rentals/{rental}/return"` (or `GET`, `PUT`, `PATCH`, `DELETE`) overrides the default route (`POST /<aggregates>` or `…/{id}/<command-kebab>`).
+- `route POST "/rentals/{rental}/return"` (`GET`, `PUT`, `PATCH`, `DELETE`) overrides the default route (`POST /<aggregates>`, `…/{id}/<command-kebab>`).
 
 ## The behaviour, in this order
 
@@ -30,6 +30,7 @@
 | `guard g implemented in code raises E` | `private partial bool G(…)` |
 | `reactsTo A.E [after dueField] { input <- event.x }` | a reaction to an event; no HTTP entry |
 | `reactsTo Ctx.A.E { a <- event.a }` | another context's `event E published`; `a <- …` picks the aggregate to change; share a project (`projects`) |
+| `reactsTo A.E for each x in event.l [where c] [times n] [numbered i] { f <- x.f }` | a fan-out: one change per element (`times`: repeated), `i` counts from 1; no `after` |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | a job; no HTTP entry |
 
 Uniqueness is `unique` on the aggregate, never a guard over a list. A state no command may change is `frozen`, not a guard per command.

@@ -150,6 +150,9 @@ export interface EmitIR {
     mappings: MappingIR[];
 }
 
+/** for each item in list [where …] [times …] [numbered n]: the element is `item`, the running count from 1 is `number`. */
+export interface ForEachIR { item: string, list: ExprIR, where?: ExprIR, times?: ExprIR, number?: string }
+
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
 /** `optional`: the aggregate may be missing; `maybe`: the id input is optional, none reads nothing (Tarol-Net N-21). */
@@ -180,7 +183,11 @@ export interface CommandIR {
     /** Conditions under which the command succeeds without an event. */
     skips: ExprIR[];
     emits: EmitIR[];
-    reactsTo?: { aggregate: string, event: string, due?: string, mappings: MappingIR[], /** another context's published event (L-7) */ context?: string };
+    reactsTo?: {
+        aggregate: string, event: string, due?: string, mappings: MappingIR[], /** another context's published event (L-7) */ context?: string,
+        /** A fan-out (N-8): one change per element of a list the event carries. */
+        forEach?: ForEachIR
+    };
     schedule?: { cron: string, zone?: string, perTenant: boolean };
     labels: Labels;
     docs: string[];
