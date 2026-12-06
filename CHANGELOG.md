@@ -11,6 +11,12 @@ The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Ta
 the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
 generates code for (lockstep); there are no earlier packages.
 
+### In 0.1.0-preview.17: lockstep
+
+No change in the language or its generators. Cut so that `@clorat/tarol` matches Tarol-Net and tarol-svelte
+`0.1.0-preview.17` (tarol-svelte fixes the change form of a view with a list, CLorat/Tarol-Svelte#83); generated code is the
+same as with preview.16.
+
 ### In 0.1.0-preview.16: findings for Tarol Atlas
 
 #### Added
