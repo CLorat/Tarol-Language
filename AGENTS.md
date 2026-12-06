@@ -29,7 +29,10 @@ After a generator change, follow these steps:
 - **Generated files are never edited.** Hand-written code lives in files the generator doesn't own (`*.Code.cs`, the `.csproj` files, hosts). The generator refuses to overwrite a file edited by hand.
 - **No reflection and no runtime of our own.** What the frameworks lack is written down in `docs/framework-changes.md` and changed in the framework, in its own repository, following its rules. It is never worked around in generated code. An exception is allowed only for a small, documented gap, and then a framework change is filed too.
 - **Prove a check works.** Every check (`tarol check`, a generated test) gets a test that it fails on a broken model or broken code.
-- **Language changes.** Update `docs/language.md` and `skills/tarol-model/SKILL.md`, and add or change the example. A decision that is the owner's goes into `docs/decisions.md` with its date.
+- **Language changes.** Update `docs/language.md` and the `tarol-model` skill (its index `SKILL.md` and the one reference file in
+  `skills/tarol-model/reference/` that covers the construct; a gap goes into `reference/cannot-say.md`), and add or change the
+  example. `test/skill.test.ts` fails when a grammar keyword is named nowhere in the skill, a page grows past its budget (index
+  6 KB, reference 4 KB) or a link breaks; `test/docs.test.ts` checks every page's complete model. A decision that is the owner's goes into `docs/decisions.md` with its date.
 - **Licence.** Leave it alone: the repository is `UNLICENSED` like Tarol-Core until the owner decides (Tarol-Net and Tarol-Svelte are AGPL-3.0-only with a commercial licence). Add no licence headers.
 - **Commits** are small, with an imperative subject; the body explains why. Work on the session branch. The owner merges.
 
