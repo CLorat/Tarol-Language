@@ -92,3 +92,7 @@ The evaluation's order, steps 1–3:
    - `add` takes one element, and an `update … where` mapping can't read the element's own fields;
    - no conditional `emits`;
    - fan-out (N-8) is still hand-written: `JudgeReading.Code.cs` and three factories in `QualityEvents.Code.cs`.
+8. **What phase 5 (deviations) ran into.** The lock compares with the last generated model, not the last released one: a
+   prototype without stored data had to rebuild it to add required event fields (ThermoSphere gap 54). Conditional emits
+   are written as a chain of reactions with `skip when` (evaluate → exceeded → propose: three hops). Two more hand-written
+   fan-outs (N-8), and N-26.
