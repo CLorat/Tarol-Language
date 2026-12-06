@@ -31,11 +31,15 @@ const referenceTypes = new Set(['string']);
  */
 export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
 
+/** The context being generated and every context's namespace: an id of another context's aggregate is written in full (L-7). */
+const current = { context: '', namespaces: new Map<string, string>() };
+export function useContext(context: string, namespaces: Map<string, string>) { current.context = context; current.namespaces = namespaces; }
+
 export function baseType(t: TypeIR): string {
     switch (t.kind) {
         case 'builtin': return builtin[t.name]!;
         case 'value': case 'enum': return t.name;
-        case 'id': return `Id<${t.aggregate}>`;
+        case 'id': return t.context !== current.context && current.namespaces.has(t.context) ? `Id<global::${current.namespaces.get(t.context)}.${t.aggregate}>` : `Id<${t.aggregate}>`;
         case 'list': return `IReadOnlyList<${csType({ ...t.element }, 'event', false)}>`;
         case 'record': return t.name;
     }

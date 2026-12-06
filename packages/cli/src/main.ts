@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareLock, loadFolder, lockOf, type Diagnostic, type Lock } from '@tarol/language';
-import { generateNet } from '@tarol/generator-net';
+import { generateNet, shareProject, type NetOutput } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
 
@@ -94,8 +94,15 @@ async function main(args: string[]): Promise<number> {
     if (!check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) writeFileSync(lockPath, lockText);
     let problems = 0;
     if (config.net !== undefined) {
+        // contexts mapped to the same folder share one project (L-7): one module, each context below a folder of its name
+        const byFolder = new Map<string, [string, NetOutput][]>();
         for (const [context, out] of generateNet(loaded.model)) {
             const folder = config.projects?.[context] ?? context;
+            byFolder.set(folder, [...(byFolder.get(folder) ?? []), [context, out]]);
+        }
+        for (const [folder, group] of byFolder) {
+            const context = group.length === 1 ? group[0]![0] : folder.split('/').at(-1)!;
+            const out = group.length === 1 ? group[0]![1] : shareProject(context, group);
             const r = writeGenerated(join(project, config.net, folder), out.files, { check, force });
             report(`net/${context}`, r);
             problems += r.problems.length;

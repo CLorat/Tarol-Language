@@ -14,7 +14,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
 | seeding data by unique key | a hand-written seeder | not filed |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
-| cross-context messaging, sagas, notifications, external systems, search | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
+| projections over another context's events, sagas, notifications, external systems, search (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
 

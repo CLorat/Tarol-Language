@@ -414,6 +414,7 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 |---|---|
 | `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
+| `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
 | `label en "…"` | the command's text in the UI catalogue |
@@ -795,7 +796,7 @@ can't read it; a reverse question; a role's read condition that is no owner colu
 
 Planned, in the order of `docs/roadmap.md`:
 
-- cross-context contracts and messaging (`[Publishes]`/`[Consumes]`);
+- cross-context contracts beyond reactions (projections over another context's events, contracts projects; reactions are D-40, D-41);
 - sagas;
 - notifications and effects;
 - external systems;

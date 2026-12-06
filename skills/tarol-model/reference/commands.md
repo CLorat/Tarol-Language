@@ -29,6 +29,7 @@
 | `command C on A implemented in code` | the behaviour is `public partial Result C(…)` in your `*.Code.cs` |
 | `guard g implemented in code raises E` | `private partial bool G(…)` |
 | `reactsTo A.E [after dueField] { input <- event.x }` | a reaction to an event; no HTTP entry |
+| `reactsTo Ctx.A.E { a <- event.a }` | another context's `event E published`; `a <- …` picks the aggregate to change; share a project (`projects`) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | a job; no HTTP entry |
 
 Uniqueness is `unique` on the aggregate, never a guard over a list. A state no command may change is `frozen`, not a guard per command.

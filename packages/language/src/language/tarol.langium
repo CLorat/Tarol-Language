@@ -148,7 +148,7 @@ BuiltinTypeOrUser returns string:
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
 // event Returned en "Returned" de "Zurückgegeben" { … }: the event's texts (the change history's `event.<…>` messages).
 EventDecl:
-    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
+    docs+=DOC* 'event' name=ID (published?='published')? (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
     (statements+=EventStatement)* (upcasts+=UpcastDecl)* ('->' to=ID)? '}';
 
 // What an event changes beyond its same-name fields, in order:
@@ -252,6 +252,7 @@ Mapping:
     field=Name '<-' value=Expression;
 
 // reactsTo Rental.Returned { input <- expression }: a reaction to an own event ([OnEvent<T>]).
+// reactsTo Assets.Asset.Created { … }: a reaction to another context's published event (L-7); both share one project.
 ReactsToDecl:
     'reactsTo' event=QualifiedName ('after' due=Name)? '{' (mappings+=Mapping)* '}';
 

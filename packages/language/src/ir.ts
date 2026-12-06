@@ -54,6 +54,8 @@ export interface EventIR {
     /** The entity the event targets, or undefined for the root. */
     entity?: string;
     role?: 'creates' | 'deletes';
+    /** Published: other contexts may react to it (L-7). */
+    published: boolean;
     version: number;
     fields: FieldIR[];
     /** The state the event moves its aggregate to. */
@@ -178,7 +180,7 @@ export interface CommandIR {
     /** Conditions under which the command succeeds without an event. */
     skips: ExprIR[];
     emits: EmitIR[];
-    reactsTo?: { aggregate: string, event: string, due?: string, mappings: MappingIR[] };
+    reactsTo?: { aggregate: string, event: string, due?: string, mappings: MappingIR[], /** another context's published event (L-7) */ context?: string };
     schedule?: { cron: string, zone?: string, perTenant: boolean };
     labels: Labels;
     docs: string[];

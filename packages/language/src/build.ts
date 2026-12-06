@@ -112,7 +112,7 @@ function errorRef(ref: { ref?: ast.ErrorDecl, $refText: string }, node: AstNode,
 
 function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir.EventIR {
     return {
-        name: e.name, entity, role: e.role as ir.EventIR['role'], version: e.version === undefined ? 1 : Number(e.version),
+        name: e.name, entity, role: e.role as ir.EventIR['role'], published: e.published, version: e.version === undefined ? 1 : Number(e.version),
         fields: e.fields.map(f => field(f, d)), to: e.to, labels: labels(e.labels), docs: docs(e.docs),
         applies: e.statements.filter(ast.isApply).map(a => ({ field: a.field, value: expression(a.value) })),
         statements: e.statements.map((x): ir.EventStatementIR => {
@@ -252,6 +252,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         }),
         reactsTo: reacts ? {
             aggregate: reacts.event.split('.').slice(-2)[0]!, event: reacts.event.split('.').at(-1)!, due: reacts.due,
+            context: reacts.event.split('.').length === 3 && reacts.event.split('.')[0] !== contextOf(c) ? reacts.event.split('.')[0] : undefined,
             mappings: reacts.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
         } : undefined,
         schedule: schedule ? { cron: unquote(schedule.cron), zone: schedule.zone ? unquote(schedule.zone) : undefined, perTenant: schedule.perTenant } : undefined,
@@ -416,6 +417,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
         contexts.push(context);
         check(context, group, d);
     }
+    checkAcross(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
     for (const c of contexts) for (const f of c.findings) {
@@ -427,6 +429,24 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
 }
 
 // ---- checks ----
+
+/** L-7: a reaction to another context's event names a published event of a declared context. */
+function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    for (const c of contexts) for (const cmd of c.commands) {
+        const r = cmd.reactsTo;
+        if (!r?.context) continue;
+        const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
+        const other = contexts.find(x => x.name === r.context);
+        const ev = other?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
+        if (!other) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, but there is no context ${r.context}`); continue; }
+        if (!ev) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, which isn't declared`); continue; }
+        if (!ev.published) d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}: another context reacts only to a published event (write \`event ${r.event} published { … }\` in ${r.context})`);
+        for (const i of cmd.inputs) {
+            if (!r.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
+        }
+        for (const m of r.mappings) if (!cmd.inputs.some(i => i.name === m.field) && !(cmd.kind !== 'create' && m.field === cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1))) d.error(at, `${cmd.name} has no input ${m.field} (map the aggregate to change by its name, e.g. ${cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1)} <- event.x)`);
+    }
+}
 
 function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     const node = <T extends AstNode>(is: (n: unknown) => n is T, name: string): AstNode =>
@@ -652,7 +672,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
             for (const m of e.mappings) if (!ev.fields.some(f => f.name === m.field)) d.error(at, `${cmd.name}: ${ev.name} has no field ${m.field}`);
         }
-        if (cmd.reactsTo) {
+        if (cmd.reactsTo && !cmd.reactsTo.context) {
             const source = agg(cmd.reactsTo.aggregate);
             const ev = source?.events.find(e => e.name === cmd.reactsTo!.event);
             if (!ev) d.error(at, `${cmd.name} reacts to ${cmd.reactsTo.aggregate}.${cmd.reactsTo.event}, which isn't declared`);
