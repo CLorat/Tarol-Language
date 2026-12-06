@@ -7,6 +7,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - Reactions across contexts (D-40): `event X published` and `reactsTo Context.Aggregate.Event`; a mapping to the
   command's aggregate picks the aggregate a reaction changes. Several contexts can share one project (D-41).
+- `messages.ts` names a record's members (`field.<Record>.<member>`), and a command input without labels takes the labels
+  of its aggregate's field of the same name.
 
 ## [0.1.0]
 

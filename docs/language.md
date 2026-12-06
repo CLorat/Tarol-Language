@@ -590,7 +590,7 @@ The catalogue keys in `messages.ts`:
 | error | its code |
 | screen | `screen.<Name>` |
 | command | `command.<Name>` |
-| command input, aggregate field, entity field | `field.<Command, Aggregate or Entity>.<field>` (the field's label, else its value's) |
+| command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
 | event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state | `state.<Aggregate>.<State>` |

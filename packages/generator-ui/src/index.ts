@@ -75,7 +75,8 @@ export function fieldEnumsOf(c: ContextIR): Record<string, string> {
 }
 
 /**
- * The texts of the model per language: error codes, screens, commands, fields, states, enum members, roles, and the
+ * The texts of the model per language: error codes, screens, commands, fields (a command input without labels takes its
+ * aggregate's field of the same name), record members, states, enum members, roles, and the
  * change history's events (`event.<Aggregate>[.<Entity>].<Event>`, its labels, else a readable English name) and event
  * fields (`field.<Owner>.<field>`: the owner's field of that name, else the event field's labels, else its value's).
  */
@@ -91,11 +92,17 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
     const valueLabel = (t: { kind: string, name?: string }) => t.kind === 'value' ? c.values.find(v => v.name === t.name)?.labels ?? {} : {};
     for (const e of c.errors) put(e.code, e.labels);
     for (const s of c.screens) put(`screen.${s.name}`, s.title);
+    const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
     for (const cmd of c.commands) {
         put(`command.${cmd.name}`, cmd.labels);
-        for (const f of cmd.inputs) put(`field.${cmd.name}.${f.name}`, Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type));
+        // an input without labels takes those of its aggregate's field of the same name, else its value's
+        const target = c.aggregates.find(a => a.name === cmd.aggregate);
+        for (const f of cmd.inputs) {
+            const same = target?.fields.find(x => x.name === f.name);
+            put(`field.${cmd.name}.${f.name}`, Object.keys(f.labels).length > 0 ? f.labels : same !== undefined ? fieldLabel(same) : valueLabel(f.type));
+        }
     }
-    const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
+    for (const r of c.records) for (const f of r.fields) put(`field.${r.name}.${f.name}`, fieldLabel(f));
     for (const a of c.aggregates) {
         for (const f of a.fields) put(`field.${a.name}.${f.name}`, fieldLabel(f));
         for (const s of a.states) {
