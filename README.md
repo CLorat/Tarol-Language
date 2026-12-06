@@ -57,7 +57,20 @@ It is also checked against the frameworks:
 - The 13 generated tests pass through Tarol-Net's change pipeline.
 - The host serves the OpenAPI document. `tarol-codegen` turns that document into `ui/src/lib/api.ts`, and a test checks that every operation the screens and the access map name exists there.
 
-## Use
+## Install in an app
+
+`@clorat/tarol` from GitHub Packages (D-37): the `tarol` command and the `tarol-model` skill, in lockstep with Tarol-Net
+(`@clorat/tarol@X` generates code for Tarol-Net `X`, and `tarol check` refuses another `TarolVersion`).
+
+```bash
+npm install --save-dev --save-exact @clorat/tarol@0.1.0-preview.14   # .npmrc: @clorat:registry=https://npm.pkg.github.com
+npx tarol generate .                                                  # also writes .claude/skills/tarol-model (tarol.json "skills")
+npx tarol generate . --check                                          # in CI
+```
+
+See [packages/tarol/README.md](packages/tarol/README.md).
+
+## Use (this repository)
 
 Node 22 and npm, plus .NET SDK 11 for the C# checks.
 
@@ -69,18 +82,20 @@ npm run tarol -- generate examples/rentals           # write the generated files
 eng/verify-net.sh examples/rentals [feed]            # build the C# and run the generated tests
 eng/client.sh examples/rentals ../Tarol-Svelte       # OpenAPI from the host, then tarol-codegen → ui/src/lib/api.ts
 npm run tarol -- import <folder> [-p] <Type>… -c <Context> -o <file>   # extern declarations from C# (-p: partial aggregate)
+npm run pack                                         # build packages/tarol (@clorat/tarol): bundle, skill, import tool
+node eng/release.mjs check <version> [--dry-run]     # can it be released as <version>
 ```
 
 The Tarol packages come from the owner's GitHub Packages feed. Without access to that feed, pack a Tarol-Net checkout into a folder and pass it to `eng/verify-net.sh` as `feed`:
 
 ```bash
-git worktree add <dir> v0.1.0-preview.13        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
-dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.13 -o <feed>
+git worktree add <dir> v0.1.0-preview.14        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
+dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.14 -o <feed>
 ```
 
 Pack only a release tag under its own version: a package of another commit under that version stays in the global NuGet
 folder (`~/.nuget/packages`) and is used instead of the real one. Delete `~/.nuget/packages/tarol*/<version>` after such a pack.
-The example needs Tarol-Net `0.1.0-preview.13` or later (`[Unique]`, D-33).
+The example pins the Tarol-Net of this repository's version (lockstep, D-37).
 
 ## Layout
 
@@ -90,6 +105,8 @@ The example needs Tarol-Net `0.1.0-preview.13` or later (`[Unique]`, D-33).
 | `packages/generator-net` | the C# generator (`emit.ts`), C# names, types and expressions (`csharp.ts`), the tests from the model (`tests.ts`) |
 | `packages/generator-ui` | screens, access and texts for Tarol-Svelte |
 | `packages/cli` | `tarol check` and `tarol generate`; the generated-files manifest (`files.ts`) |
+| `packages/tarol` | `@clorat/tarol`, the published package: `eng/pack.mjs` bundles the CLI and copies the skill, the import tool and the licence into it |
+| `.github/workflows` | CI; Tag and Release, as in Tarol-Net and Tarol-Svelte (`eng/release.mjs`) |
 | `examples/` | models with their generated and hand-written code |
 | `docs/` | the language reference, the decisions, what the frameworks need, the roadmap |
 | `skills/tarol-model` | the skill for agents writing a model: a small index (`SKILL.md`) and one reference file per topic |
@@ -101,3 +118,8 @@ The example needs Tarol-Net `0.1.0-preview.13` or later (`[Unique]`, D-33).
 - [docs/framework-changes.md](docs/framework-changes.md): what Tarol-Net and Tarol-Svelte need, found by generating against them, with status.
 - [docs/roadmap.md](docs/roadmap.md): what comes next.
 - [docs/from-core.md](docs/from-core.md): from the prototype to version 2.
+
+## Licence
+
+AGPL-3.0-only (`LICENSE`), and the owner also offers a commercial licence (`NOTICE`). Contributions need the owner's CLA
+(`CONTRIBUTING.md`).

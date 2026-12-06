@@ -664,16 +664,21 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 `tarol generate <project>` reads `tarol.json`:
 
 ```json
-{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "projects": { "Anwesenheit": "Tatalu.Anwesenheit" } }
+{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills", "projects": { "Anwesenheit": "Tatalu.Anwesenheit" } }
 ```
 
 `projects` names a context's project folder below `net` when it isn't the context's name.
 
-It writes three things:
+It writes four things:
 
 - `<net>/<Context>/`, the context's project;
 - `<net>/<Context>.Tests/`, with the model's tests and the rules' examples;
-- the UI files.
+- the UI files;
+- `<skills>/tarol-model/`, the skill for the project's coding agents, of the installed version (`skills` defaults to
+  `.claude/skills`; `false` writes none).
+
+**Lockstep** (D-37). `tarol X` writes code for Tarol-Net `X`. When `<net>/Directory.Build.props` (or `Directory.Packages.props`)
+sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version. `tarol --version` prints it.
 
 **Which files it owns.** Every folder it writes carries `tarol.generated.json`, the files it owns with their hashes. The generator:
 
