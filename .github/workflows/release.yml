@@ -1,0 +1,174 @@
+name: Release
+
+# The model of Tarol-Svelte's release.yml (D-37). A tag v<x.y.z>[-pre] publishes @clorat/tarol (pushed, or created by
+# tag.yml, which dispatches this workflow on the tag); every other trigger is a dry run that stops before `publish`. The
+# package goes to GitHub Packages (npm.pkg.github.com), never to the public npm registry.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+      - .github/workflows/tag.yml
+      - eng/release.mjs
+      - eng/pack.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # never cancel a half-done release
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  pack:
+    name: pack
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the tag-on-main check needs origin/main
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: The tag is on main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main"; exit 1
+          fi
+
+      # lockstep: the tag names the version main already carries (the ship commit); nothing is rewritten here
+      - name: Version
+        id: version
+        env:
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ]; then version=$(node eng/release.mjs version "$TAG"); else version=$(node -p "require('./package.json').version"); fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [[ "$version" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          echo "Tarol-Language $version"
+
+      - name: Install and build
+        run: |
+          npm ci --ignore-scripts
+          npm run langium:generate
+          npm run pack
+
+      - name: Release check
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ startsWith(github.ref, 'refs/tags/v') && ' ' || '--dry-run' }}
+        run: node eng/release.mjs check "$VERSION" $DRY_RUN
+
+      - name: Pack
+        run: |
+          mkdir -p artifacts/packages
+          (cd packages/tarol && npm pack --pack-destination "$GITHUB_WORKSPACE/artifacts/packages")
+          ls -l artifacts/packages
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ startsWith(github.ref, 'refs/tags/v') && ' ' || '--dry-run' }}
+        run: |
+          node eng/release.mjs notes "$VERSION" $DRY_RUN > artifacts/release-notes.md
+          cat artifacts/release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            artifacts/packages/*.tgz
+            artifacts/release-notes.md
+          retention-days: 30
+
+  publish:
+    name: publish
+    needs: pack
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release # the owner requires a reviewer here (Settings → Environments)
+    permissions:
+      contents: write # the GitHub release
+      packages: write # GitHub Packages, with GITHUB_TOKEN only
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: '@clorat'
+
+      # the bytes `pack` verified; a version already on the feed is skipped, so a re-run is safe
+      - name: Publish to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          TAG: ${{ needs.pack.outputs.prerelease == 'true' && 'next' || 'latest' }}
+        run: |
+          for tgz in release/packages/*.tgz; do
+            if npm view "@clorat/tarol@$VERSION" version > /dev/null 2>&1; then echo "@clorat/tarol@$VERSION is published already"; continue; fi
+            npm publish "$tgz" --tag "$TAG"
+          done
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          PRERELEASE: ${{ needs.pack.outputs.prerelease == 'true' && '--prerelease' || '' }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "Tarol-Language $VERSION"
+          --notes-file release/release-notes.md
+          $PRERELEASE
+
+  # install what was just published, as an app does, and use it on the example
+  consumer:
+    name: consumer
+    needs: [pack, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: '@clorat'
+
+      - name: Install the published package and use it
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          app=$(mktemp -d)
+          cp -r examples/rentals/. "$app"
+          cd "$app"
+          npm init -y > /dev/null
+          npm install --save-dev --save-exact --ignore-scripts "@clorat/tarol@$VERSION"
+          test "$(npx tarol --version)" = "$VERSION"
+          npx tarol check .
+          npx tarol generate . --check

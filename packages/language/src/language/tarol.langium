@@ -329,7 +329,7 @@ Example:
 //   when r.state == Active and r.dueOn < today - 7 d
 //   names r.bike, r.dueOn as due
 //   en "{bike} is overdue since {due}" de "{bike} ist seit {due} überfällig"
-// A state the domain allows but that should not stay so: not a guard (the change is allowed), read by the server (D-37).
+// A state the domain allows but that should not stay so: not a guard (the change is allowed), read by the server (D-38).
 // The severity may depend on the item (severity if r.rider == null then error else warning); `version` rebuilds the
 // finding's row (like a list's); `implemented in code`: a FindingRule written by hand.
 FindingDecl:
@@ -436,7 +436,8 @@ Primary infers Expression:
 IfExpression:
     'if' condition=Expression 'then' then=Expression 'else' else=Expression;
 
-// any(blocks, b => b.open), count(conflicts), sum(blocks, b => b.minutes)
+// any(blocks, b => b.open), all(lines, l => l.quantity > 0), count(conflicts), sum(blocks, b => b.minutes); `all` is a keyword
+// (shows all), so it is named here
 // any(Links where target == c and state == Active): a reverse question over another aggregate's list (Tarol-Net 07)
 Call:
     function=(Name | 'all') '(' (source=ID 'where' where=Expression | (args+=Argument (',' args+=Argument)*))? ')';

@@ -801,7 +801,7 @@ function paths(e: ir.ExprIR): Extract<ir.ExprIR, { kind: 'path' }>[] {
 }
 
 /**
- * A finding (D-37): its code, severity, condition and message values, and how the server reads it (FD-1): the condition's
+ * A finding (D-38): its code, severity, condition and message values, and how the server reads it (FD-1): the condition's
  * comparisons with today become range filters on the finding's row, the rest a condition the row computes; the row holds the
  * item's fields the finding reads and copies of the referenced items' (the lists' copied columns, D-34).
  */

@@ -1,4 +1,4 @@
-// finding <code> <severity> about <Aggregate> x when … names …: findings declared in the model (D-37), read by the server with
+// finding <code> <severity> about <Aggregate> x when … names …: findings declared in the model (D-38), read by the server with
 // today as a parameter (FD-1). Every check here is triggered by a model that breaks it.
 import { describe, expect, it } from 'vitest';
 import { loadTexts, typeOf, type ContextIR, type FindingIR } from '@tarol/language';

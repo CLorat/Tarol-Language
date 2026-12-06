@@ -1,0 +1,49 @@
+# Expressions
+
+Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `apply` and `derived`.
+
+- Operators: `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, `state in (A, B)`.
+- `if c then a else b`; `min(a, b)`, `max(a, b)`; rules by name (`price(d)`).
+- Lists: `any(l, x => …)`, `any(l)` (has an element), `all(l, x => …)`, `count(l[, x => …])`, `sum(l, x => x.n)`, `map(l, x => x.f)`.
+- Literals: `30`, `2.5`, `"text"`, `true`, `false`, `null`, durations `100 ms`, `5 s`, `30 min`, `2 h`, `1 d`, dates `2026-11-02`,
+  date-times `2026-11-02T10:00` (UTC).
+
+| Name | Means |
+|---|---|
+| `field`, `state`, `Active` | the aggregate's field, its state, a state value |
+| `Kind.Flat`, `Flat` | an enum member |
+| `input.x` | the command's input |
+| `event.x`, `event.stream` | the event (in `apply`, statements, `reactsTo`) |
+| `now`, `today` | the clock, read once |
+| `currentUser` | the actor's subject |
+| `X.field`, `X.state`, `X.Closed` | an aggregate the command `reads` |
+| `a.b.c` | a path into records and `derived` members |
+
+Typing:
+- `DateTime - DateTime` is a `Duration`, `DateTime + Duration` is a `DateTime`, and `Int / Int` is a `Decimal`.
+- An optional value is compared only with `null` and takes part in no arithmetic.
+- A `where` reads no input and no clock.
+
+```tarol
+context Shop
+record Line { sku: String  quantity: Int }
+aggregate Order {
+  lines: List<Line>
+  placedAt: DateTime
+  derived total: Int = sum(lines, l => l.quantity)
+  states Open initial, Sent
+  event Placed { lines: List<Line>  placedAt: DateTime  -> Open }
+  event Sent { -> Sent }
+  error Empty conflict en "Empty."
+  error TooLate conflict en "Too late."
+}
+command PlaceOrder creates Order { lines: List<Line>  emits Placed from input { placedAt <- now } }
+command SendOrder on Order {
+  transitions Open -> Sent
+  guard filled: any(lines) raises Empty
+  guard counted: all(lines, l => l.quantity > 0) raises Empty
+  guard inTime: if count(lines) > 10 then now - placedAt < 2 d else now - placedAt < 1 d raises TooLate
+  emits Sent
+}
+role Clerk { can execute PlaceOrder, SendOrder  can read Order }
+```

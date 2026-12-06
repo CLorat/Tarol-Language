@@ -360,7 +360,7 @@ export type SeverityIR = { kind: 'fixed', severity: Severity } | { kind: 'if', c
 
 /**
  * finding <code> <severity> about <Aggregate> <item> when <condition> names …: a state the domain allows but that should not
- * stay so (D-37). Its expressions read the item through <item> (`r.dueOn`, `r.system.state`).
+ * stay so (D-38). Its expressions read the item through <item> (`r.dueOn`, `r.system.state`).
  */
 export interface FindingIR {
     code: string;

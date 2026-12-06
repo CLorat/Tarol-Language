@@ -242,12 +242,25 @@ From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
   written form (tested byte for byte). Not chosen: copying implicitly without `from input` (an input renamed later would
   silently stop reaching the event, and a new event field would silently take an input), copying by type.
 
+### Licence and distribution (Dec 6, 2026)
+
+- **D-37 `@clorat/tarol`, AGPL-3.0-only, in lockstep with Tarol-Net** (owner, 2026-12-06: "same license as .NET and Svelte;
+  yes lockstep; yes [the skill in the app]"). The repository takes Tarol-Net's and Tarol-Svelte's licence (AGPL-3.0-only plus
+  the owner's commercial licence, the CLA in `CONTRIBUTING.md`). It ships one npm package on GitHub Packages, never the
+  public registry: the CLI bundled with esbuild into one file without dependencies or install scripts, the `tarol-model`
+  skill and the source of the import tool (run with the user's `dotnet`, nothing downloaded). Its version is Tarol-Net's:
+  `tarol X` writes code for Tarol-Net `X`, and `check`/`generate` refuse another `TarolVersion` in the project, so a mismatch
+  is one clear message instead of a compile error. `generate` writes the skill into the app (`skills` in `tarol.json`,
+  default `.claude/skills`) as a generated folder, so an app's agents read the skill of the installed version and an upgrade
+  replaces it. Not chosen: a separate skill plugin or marketplace (it drifts from the installed version), a `postinstall`
+  copy (install scripts stay off), versions of its own with a compatibility table.
+
 ### Findings (Dec 6, 2026)
 
 From Tarol-Atlas's request 06 (`catalogue/docs/upstream/tarol-language-06-findings.md`): 23 findings the catalogue writes by
 hand in TypeScript and computes in the browser over every list.
 
-- **D-37 `finding <code> <severity> about <Aggregate> <item> when … names …`** (language.md §14). The item is named
+- **D-38 `finding <code> <severity> about <Aggregate> <item> when … names …`** (language.md §14). The item is named
   (`c.system.state`, not `system.state`) because a finding reads the item and the items it refers to, and the name says which
   is which. A reference is followed through the same copied columns a list uses (D-34), so the server reads one row per
   finding and keeps it in step without a join. `today` and `now` stand only where the server can read them as a range (a

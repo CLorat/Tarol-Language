@@ -1,0 +1,27 @@
+# Common mistakes and what `tarol check` says
+
+| Mistake | Message |
+|---|---|
+| `note: Text pii` | personal data must be optional (note: Text?) |
+| an event field typed differently from its state field | `Loan.Lent.dueAt is Date but the state field is DateTime` |
+| `transitions Lent -> Returned` but no event `-> Returned` | `ReturnBook transitions to Returned, but none of its events moves there` |
+| an event field left out of `emits` | `Lent.dueAt has no value (dueAt <- …)` |
+| `emits E from input` where no unmapped field has an input of its name | `… from input copies nothing …; remove from input` |
+| reading state in a creating command | `title: a creating command has no state yet; use input.title` |
+| `note == "x"` on an optional field | `compare an optional value with null` |
+| a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
+| leaving a frozen state without `unfreezes` | `X transitions from Retired, where A is frozen; …` |
+| `implemented in code` on a frozen aggregate without `unfreezes` | `… write unfreezes and check the state in your code` |
+| `frozen … raises E` with E not a conflict | `… a frozen stream is a conflict (error E conflict)` |
+| a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
+| a guard reading a field of X read at `x: X?` | `X is read at an optional input and may be absent; …` |
+| an aggregate named `System`, `Tarol` or the namespace's first part | `… hides the namespace System …; rename it (SoftwareSystem, for example)` |
+| `then error Retired` when two aggregates declare `Retired` | `Could not resolve reference … name one: <Aggregate>.Retired.` |
+| `unique note raises E` with `note: String?` | `unique note: note is optional; a key's fields are required` |
+| a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
+| a list's columns changed without `version n` | the lock refuses it; raise the list's version |
+| a stored event's field changed or removed | the lock refuses it; `version n` with `upcast from n-1 { … }` |
+| a guard over a list to keep a name unique | not an error, but wrong under concurrency: use `unique` |
+
+Generated files carry their hashes in `tarol.generated.json`; `tarol generate` refuses to overwrite one edited by hand.
+Change the model, or write the hole in a file of your own (`*.Code.cs`).
