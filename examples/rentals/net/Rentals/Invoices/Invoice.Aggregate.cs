@@ -9,7 +9,7 @@ public partial class Invoice : AggregateRoot<Invoice>
     public bool Paid { get; private set; }
     public InvoiceState State { get; private set; }
 
-    /// <summary>Every returned rental is invoiced.</summary>
+    /// <summary>Every returned rental is invoiced; the station staff may issue one by hand too.</summary>
     public static Result<Invoice> IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)
     {
         if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);

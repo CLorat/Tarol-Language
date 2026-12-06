@@ -13,7 +13,13 @@ export const access = {
   countRide: {
     staff: "always"
   },
+  invoiceDetails: {
+    staff: "always"
+  },
   invoices: {
+    staff: "always"
+  },
+  issueInvoice: {
     staff: "always"
   },
   myRentals: {

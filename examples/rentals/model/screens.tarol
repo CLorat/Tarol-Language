@@ -14,6 +14,14 @@ screen StationScreen {
   actions ReturnBike, ReportDamage
 }
 
+screen InvoicesScreen {
+  route "/invoices"
+  title en "Invoices" de "Rechnungen"
+  shows Invoices, InvoiceDetails
+  actions IssueInvoice, SettleInvoice
+  navigation group "Admin"
+}
+
 screen SettingsScreen {
   route "/settings"
   title en "Settings" de "Einstellungen"

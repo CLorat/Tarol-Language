@@ -21,8 +21,9 @@ aggregate Invoice {
   error RentalNotReturned conflict en "Only a returned rental is invoiced." de "Nur eine zurückgegebene Ausleihe wird abgerechnet."
 }
 
-/// Every returned rental is invoiced.
+/// Every returned rental is invoiced; the station staff may issue one by hand too.
 command IssueInvoice creates Invoice {
+  route POST "/invoices"
   rental: Rental
   amount: Euro
 
@@ -43,6 +44,10 @@ command SettleInvoice on Invoice {
   emits Settled {
     paid <- true
   }
+}
+
+view InvoiceDetails of Invoice {
+  shows all
 }
 
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it.
