@@ -317,3 +317,10 @@ From ThermoSphere (`docs/14-implementation` there), whose six bounded contexts r
   below a folder of its name, the project gets one module attribute named after the folder and one set of global usings that imports every context's namespace, so names must be unique across the contexts of a project.
   Not chosen for now: a contracts project per context with its published events (needs the events outside the aggregate's
   class, and versions checked against the last release); it stays possible when contexts are deployed apart.
+
+- **D-42 A reaction learns what it needs from the events, not by reading another aggregate (Dec 6, 2026).** ThermoSphere's
+  reporting context kept relay aggregates only to learn a quality event's and a deviation's logistics flow. Two ways out
+  were open: let a reaction read another aggregate (a factory that loads before it maps, a Tarol-Net change), or have the
+  events carry what later reactions need. The second needs no framework change and keeps a reaction a pure mapping, which
+  Tarol-Net's reaction contract asks for; with fan-out (N-8) the owning aggregate relays to its parts itself. Chosen: events
+  carry it. Reading another aggregate in a reaction stays in `cannot-say.md`; it may come back with sagas (N-9).
