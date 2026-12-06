@@ -178,3 +178,10 @@ command TakeAccessories on Rental {
   accessories: List<Accessory>
   emits AccessoriesTaken { accessories <- input.accessories }
 }
+
+/// A bike out for more than a week: the station calls the rider. A warning, an error once the rental is marked overdue.
+finding rental-out-long about Rental r
+  severity if r.state == Overdue then error else warning
+  when r.state != Returned and r.startedAt < now - 7 d
+  names r.bike, r.startedAt as since
+  en "Bike {bike} has been out since {since}." de "Rad {bike} ist seit {since} unterwegs."

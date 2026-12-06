@@ -8,7 +8,7 @@ description: >-
 # Writing a Tarol model
 
 Read this page, then open only the reference file for the construct at hand. `reference/cannot-say.md` lists what the language
-can't express yet. Read it before you search for syntax that doesn't exist, or work around it in C# or TypeScript.
+can't express yet. Read it before you search for syntax or work around a gap in C# or TypeScript.
 
 ## Rules
 
@@ -19,7 +19,7 @@ can't express yet. Read it before you search for syntax that doesn't exist, or w
 4. A command runs in a fixed order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
 6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses anything else).
-7. Test the model with `test` blocks. `tarol check` must be clean, then run `tarol generate`.
+7. Test the model with `test` blocks; generate once `tarol check` is clean.
 
 ## Index
 
@@ -43,6 +43,7 @@ can't express yet. Read it before you search for syntax that doesn't exist, or w
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
 | `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
+| `finding c about A x when …` | reported states | [findings](reference/findings.md) |
 | `screen S { route  title  shows  actions  navigation }` | UI manifest and texts | [screens](reference/screens.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
 | diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |

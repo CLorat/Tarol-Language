@@ -22,6 +22,9 @@ the owner's commercial licence).
   (D-33), frozen states and `unfreezes` (D-35), `emits … from input` (D-36), views, lists with list, derived and copied
   columns and set filters (D-29, D-30, D-34), roles and row rules, rules, tests, screens; partial and extern aggregates and
   `tarol import` beside hand-written C#.
+* Findings (D-39): `finding <code> <severity> about <Aggregate> x when … names …` with en/de messages, generated as a
+  projection row and a `FindingRule` Tarol-Net reads at query time (`GET /findings`, FD-1 proposed); `then [no] finding … at …`
+  in tests; `finding.<code>` texts and `tarolFindings` access in the UI files. Needs Tarol-Net 0.1.0-preview.14.
 * The `tarol-model` skill as an index and reference files, checked against the grammar (every keyword named, every page's
   model checked).
 

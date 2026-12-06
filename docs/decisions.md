@@ -267,3 +267,37 @@ From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
     stay without it, so ChangeHistory's own readable fallback shows and a missing translation stays visible. Fields get no
     generated fallback, as before.
   - Open to the owner: a check that every event has a label in each of the model's languages.
+
+### Findings (Dec 6, 2026)
+
+From Tarol-Atlas's request 06 (`catalogue/docs/upstream/tarol-language-06-findings.md`): 23 findings the catalogue writes by
+hand in TypeScript and computes in the browser over every list.
+
+- **D-39 `finding <code> <severity> about <Aggregate> <item> when … names …`** (language.md §14). The item is named
+  (`c.system.state`, not `system.state`) because a finding reads the item and the items it refers to, and the name says which
+  is which. A reference is followed through the same copied columns a list uses (D-34), so the server reads one row per
+  finding and keeps it in step without a join. `today` and `now` stand only where the server can read them as a range (a
+  comparison of a date with them, joined by `and`; any or all over a list as its earliest or latest date); anything else is
+  refused with the form to write, not evaluated somewhere else. Reverse questions (`any(Links where target == c)`) are
+  specified and refused until the generator writes Tarol-Net's rollup columns (merged in Tarol-Net #162; N-23); until
+  then a finding is `implemented in code`, like a guard or a rule. The severity may depend on the item, never on the clock; the values of the message are printable
+  scalars, never personal data (they are plain text for every reader). Each finding has its own row and `version`, so a
+  changed condition rebuilds its own row only.
+
+- **FD-1 Findings are evaluated when they are read, in SQL, with today as a parameter** (proposed for the owner; Tarol-Net
+  `docs/architecture/queries.md` §11). A finding's row holds the columns it reads and its condition without the clock as a
+  computed bool; the comparisons with today are range filters of a list query; `GET /findings` (`MapTarolFindings`) runs one
+  list query per finding, merges them and sorts errors first; `?id=` is the per-item view. Measured on PostgreSQL 17 with
+  100,000 rows of which 1,000 have the finding (minimum of 5 runs, Tarol-Net's `Measure_where_findings_are_evaluated`):
+
+  | Where | Time |
+  |---|---|
+  | query time, in SQL, with the total | 18 ms |
+  | one item (`?id=`) | 3 ms |
+  | reading every row and evaluating in C# (what the browser does today) | 644 ms |
+  | rewriting every row, the cost of a materialized projection's daily job | 2,144 ms |
+
+  Not chosen: a materialized findings projection plus a daily job (wrong between the job's runs for findings that depend on
+  the date, and it rewrites every row every day for a few changes); a per-item `findings` member on the view (the same
+  conditions a second time, in C#; `?id=` answers it from the same rule). A materialized projection stays possible later
+  for notifications ("a finding appeared"), fed by the same rules.

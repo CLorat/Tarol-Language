@@ -7,7 +7,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
 | a list column computed from the rows that reference a row (count of components, who needs this) | compute it in the client from the lists, or an `ISqlProjection` by hand | Tarol-Atlas upstream `tarol-net-07-rollup-columns` |
-| findings: what the model allows but should not stay that way (expired, unused, retired dependency) | hand-written code over the lists | Tarol-Atlas upstream `tarol-language-06-findings` |
+| a finding that asks about the rows referring to it ("no active link targets it") | the finding `implemented in code` | N-23 (rollup columns: in Tarol-Net, not yet generated) |
 | screens that render themselves, command forms from the inputs | pages from Tarol-Svelte's components; `screens.ts` gives routes, reads and actions | Tarol-Atlas upstream `tarol-svelte-04-generated-screens` |
 | a change-history component | read Tarol.Audit's list yourself | Tarol-Atlas upstream `tarol-svelte-05-change-history` |
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |

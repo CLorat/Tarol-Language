@@ -249,7 +249,7 @@ export type StationRentalsQuery = {
   /** Equal to the row's bike; absent: any */
   readonly bike?: string | undefined;
   /** A value (repeat the key for more) in the row's note_texts; absent: any */
-  readonly noteTexts?: string[] | undefined;
+  readonly noteTexts?: readonly string[] | undefined;
   /** The order (default StartedAt); the id breaks ties */
   readonly sort?: "StartedAt" | undefined;
   /** The cursor of the previous page (its next) */
@@ -265,6 +265,27 @@ export type TakeAccessoriesCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" 
 
 /** The input of TakeAccessories. */
 export type TakeAccessoriesInput = { readonly rental: RentalId } & TakeAccessories;
+
+/** The codes TarolFindings answers with, as the backend declares them (x-tarol-errors). */
+export type TarolFindingsCode = "Projection.Building" | "Findings.TooMany" | "Auth.Forbidden" | "Tenant.NotFound";
+
+/** The query-string parameters of TarolFindings. */
+export type TarolFindingsQuery = {
+  /** Only these findings */
+  readonly code?: readonly "rental-out-long"[] | undefined;
+  /** Only these severities */
+  readonly severity?: readonly ("Error" | "Warning" | "Info")[] | undefined;
+  /** Only findings about these aggregates */
+  readonly aggregate?: readonly "Rental"[] | undefined;
+  /** Only the findings of this item */
+  readonly id?: string | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (1 to 200) */
+  readonly limit?: number | undefined;
+  /** Also answer the total */
+  readonly count?: boolean | undefined;
+};
 
 /** Request builders: pass them to the runes (`list(() => requests.x(...))`, `changeForm(requests.y, …)`) or to the client. */
 export const requests = {
@@ -298,6 +319,8 @@ export const requests = {
   stationRentals: (query: StationRentalsQuery = {}): ReadRequest => ({ path: `/station-rentals`, query }),
   /** POST /rentals/{rental}/take-accessories */
   takeAccessories: ({ rental, ...body }: TakeAccessoriesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/take-accessories`, body }),
+  /** GET /findings */
+  tarolFindings: (query: TarolFindingsQuery = {}): ReadRequest => ({ path: `/findings`, query }),
 };
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
@@ -341,6 +364,7 @@ export const errors = {
   startRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Stream.VersionConflict"],
   stationRentals: ["Auth.Forbidden", "Projection.Building"],
   takeAccessories: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
+  tarolFindings: ["Projection.Building", "Findings.TooMany", "Auth.Forbidden", "Tenant.NotFound"],
 } as const;
 
 /** Typed calls over a client: `const api = tarol(client); await api.changes.createAuction({ reserve: 100 })`. */
@@ -405,6 +429,44 @@ export function tarol(client: TarolClient) {
       stationRentals: (query?: StationRentalsQuery): Promise<Result<Page<StationRentalsRow>, StationRentalsCode>> => {
         const r = requests.stationRentals(query);
         return client.read<Page<StationRentalsRow>>(r.path, r.query ? { query: r.query } : {}) as Promise<Result<Page<StationRentalsRow>, StationRentalsCode>>;
+      },
+      /** GET /findings */
+      tarolFindings: (query?: TarolFindingsQuery): Promise<Result<Page<{
+  /** The finding (its message is the client's text of this code) */
+  code: "rental-out-long";
+  /** Error, Warning or Info; the list is sorted errors first */
+  severity: "Error" | "Warning" | "Info";
+  /** The aggregate the finding is about */
+  aggregate: "Rental";
+  /** The item the finding is about */
+  id: string;
+  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
+  values: Record<string, string>;
+}>, TarolFindingsCode>> => {
+        const r = requests.tarolFindings(query);
+        return client.read<Page<{
+  /** The finding (its message is the client's text of this code) */
+  code: "rental-out-long";
+  /** Error, Warning or Info; the list is sorted errors first */
+  severity: "Error" | "Warning" | "Info";
+  /** The aggregate the finding is about */
+  aggregate: "Rental";
+  /** The item the finding is about */
+  id: string;
+  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
+  values: Record<string, string>;
+}>>(r.path, r.query ? { query: r.query } : {}) as Promise<Result<Page<{
+  /** The finding (its message is the client's text of this code) */
+  code: "rental-out-long";
+  /** Error, Warning or Info; the list is sorted errors first */
+  severity: "Error" | "Warning" | "Info";
+  /** The aggregate the finding is about */
+  aggregate: "Rental";
+  /** The item the finding is about */
+  id: string;
+  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
+  values: Record<string, string>;
+}>, TarolFindingsCode>>;
       },
     },
   };

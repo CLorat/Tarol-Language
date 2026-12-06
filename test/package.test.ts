@@ -41,7 +41,7 @@ describe('@clorat/tarol', () => {
         const files: string[] = packed.files.map((f: { path: string }) => f.path);
         expect(files).toEqual(expect.arrayContaining(['dist/tarol.js', 'skills/tarol-model/SKILL.md', 'skills/tarol-model/reference/cannot-say.md',
             'tools/import/Importer.cs', 'tools/import/Tarol.Import.csproj', 'LICENSE', 'NOTICE', 'README.md']));
-        expect(files.filter(f => f.startsWith('skills/'))).toHaveLength(1 + 10);
+        expect(files.filter(f => f.startsWith('skills/'))).toHaveLength(1 + 11);
     });
 
     it('writes the skill into the project as a generated folder, and refuses a hand edit', () => {
@@ -82,7 +82,7 @@ describe('@clorat/tarol', () => {
         const dir = project(props(json.version));
         const r = spawnSync(process.execPath, [join(copy, 'dist', 'tarol.js'), 'generate', '.'], { cwd: dir, encoding: 'utf8' });
         expect(r.status).toBe(0);
-        expect(r.stdout).toContain('skill: 11 written');
+        expect(r.stdout).toContain('skill: 12 written');
     });
 
     it('can be released only as the version everything carries, with its CHANGELOG section', () => {

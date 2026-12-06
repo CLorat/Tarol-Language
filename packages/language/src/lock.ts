@@ -1,6 +1,6 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it.
-import type { ContextIR, EventIR, ModelIR, TypeIR } from './ir.js';
+import type { ContextIR, EventIR, ListIR, ModelIR, TypeIR } from './ir.js';
 import { columnType, exprText, listColumn, typeText } from './ir.js';
 
 /** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
@@ -8,6 +8,8 @@ export interface LockedField { name: string, type: string, pii: boolean, column?
 export interface Lock {
     events: Record<string, { version: number, fields: LockedField[] }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
+    /** A finding's row (FD-1): its columns and what it computes (absent while a model has no finding). */
+    findings?: Record<string, { version: number, columns: LockedField[] }>;
 }
 
 /** Tarol-Net's snake case (Tarol.Primitives.Generators Discovery.Snake): OrderLine → order_line, HTTPServer → http_server. */
@@ -41,19 +43,31 @@ export function lockOf(model: ModelIR): Lock {
                 lock.events[`${c.name}/${snake(a.name)}.started`] = { version: 1, fields: [] };
             for (const e of events) lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => field(f.name, f.type, f.pii)) };
         }
-        for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = {
-            version: l.version,
-            columns: [
-                ...columnsOf(c, l.aggregate, l.columns.filter(x => !x.copy).map(x => x.name), l.forCaller),
-                // a copy (D-34) is a column of the row: where it comes from is part of what the read table stores
-                ...l.columns.filter(x => x.copy).map(x => {
-                    const t = columnType(c, l, x.name);
-                    return { ...(t ? field(x.name, t.type, false) : { name: x.name, type: '?', pii: false }), copied: `${x.copy!.reference}.${x.copy!.member} from ${x.copy!.list ?? '?'}` };
-                })
-            ]
-        };
+        for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = { version: l.version, columns: rowColumns(c, l) };
+        for (const f of c.findings) {
+            if (!f.plan) continue;
+            const row: ListIR = { name: f.code, aggregate: f.aggregate, version: f.version, columns: f.plan.columns, filters: [], labels: {}, docs: [] };
+            // the condition without the clock and a list's earliest or latest date are computed into the row: stored too
+            const computed: LockedField[] = [
+                ...(f.plan.holds.length > 0 ? [{ name: 'holds', type: 'Bool', pii: false, derived: f.plan.holds.map(exprText).join(' and ') }] : []),
+                ...f.plan.extremes.map(x => ({ name: x.name, type: x.type, pii: false, derived: `${x.fn}(${x.list}, ${x.param} => ${x.param}.${x.member})` }))
+            ];
+            (lock.findings ??= {})[`${c.name}/${f.code}`] = { version: f.version, columns: [...rowColumns(c, row), ...computed] };
+        }
     }
     return sortLock(lock);
+}
+
+/** A row's stored columns: its own, then its copies. */
+function rowColumns(c: ContextIR, l: ListIR): LockedField[] {
+    return [
+        ...columnsOf(c, l.aggregate, l.columns.filter(x => !x.copy).map(x => x.name), l.forCaller),
+        // a copy (D-34) is a column of the row: where it comes from is part of what the read table stores
+        ...l.columns.filter(x => x.copy).map(x => {
+            const t = columnType(c, l, x.name);
+            return { ...(t ? field(x.name, t.type, false) : { name: x.name, type: '?', pii: false }), copied: `${x.copy!.reference}.${x.copy!.member} from ${x.copy!.list ?? '?'}` };
+        })
+    ];
 }
 
 function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller?: string): LockedField[] {
@@ -76,7 +90,7 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
 
 function sortLock(l: Lock): Lock {
     const sort = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
-    return { events: sort(l.events), lists: sort(l.lists) };
+    return { events: sort(l.events), lists: sort(l.lists), ...(l.findings ? { findings: sort(l.findings) } : {}) };
 }
 
 const same = (a: LockedField[], b: LockedField[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -100,10 +114,13 @@ export function compareLock(locked: Lock, current: Lock): string[] {
             problems.push(`${key} is stored at version ${old.version}; the next is ${old.version + 1}, not ${now.version}`);
         }
     }
-    for (const [key, old] of Object.entries(locked.lists)) {
-        const now = current.lists[key];
-        if (now && now.version === old.version && !same(old.columns, now.columns)) problems.push(`${key}'s columns changed at version ${old.version}: make it version ${old.version + 1} (the projection rebuilds)`);
-        if (now && now.version < old.version) problems.push(`${key} is at version ${old.version}; a version never goes back`);
+    for (const [kind, locks, nows] of [['list', locked.lists, current.lists], ['finding', locked.findings ?? {}, current.findings ?? {}]] as const) {
+        for (const [key, old] of Object.entries(locks)) {
+            const now = nows[key];
+            const name = kind === 'finding' ? `finding ${key}` : key;
+            if (now && now.version === old.version && !same(old.columns, now.columns)) problems.push(`${name}'s ${kind === 'finding' ? 'row' : 'columns'} changed at version ${old.version}: make it version ${old.version + 1} (the projection rebuilds)`);
+            if (now && now.version < old.version) problems.push(`${name} is at version ${old.version}; a version never goes back`);
+        }
     }
     return problems;
 }

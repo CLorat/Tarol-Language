@@ -49,6 +49,10 @@ export const access = {
   },
   takeAccessories: {
     rider: "when"
+  },
+  tarolFindings: {
+    rider: "always",
+    staff: "always"
   }
 } as const;
 

@@ -2,7 +2,7 @@
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
 import { testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { camel, csType, literal, local, pascal } from './csharp.js';
-import { HEADER } from './emit.js';
+import { HEADER, findingName } from './emit.js';
 
 class Lines {
     readonly out: string[] = [];
@@ -76,6 +76,7 @@ function modelTests(c: ContextIR, ns: string): string {
     w.line('using Tarol.Kernel;');
     w.line('using Tarol.Options;');
     w.line('using Tarol.Primitives;');
+    if (c.tests.some(t => t.steps.some(s => s.kind === 'finding'))) w.line('using Tarol.Queries;');
     w.line('using Tarol.Results;');
     w.line('using Tarol.StronglyTypedId;');
     w.line('using Tarol.Validations;');
@@ -100,7 +101,13 @@ function modelTests(c: ContextIR, ns: string): string {
 function testBody(w: Lines, c: ContextIR, t: TestIR) {
     const first = t.steps.find((s): s is Extract<TestStepIR, { kind: 'given' | 'when' }> => (s.kind === 'given' || s.kind === 'when') && !!s.time);
     const start = first?.time ? literal(first.time.includes('T') ? { kind: 'datetime', value: first.time } : { kind: 'date', value: first.time }) : 'new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)';
-    w.line(`var test = ChangeTest.At(${start}, Json).InTenant(Id<ITenant>.New());`);
+    const timeOf = (time: string) => literal(time.includes('T') ? { kind: 'datetime', value: time } : { kind: 'date', value: time });
+    if (t.steps.some(s => s.kind === 'finding')) {
+        w.line('var tenant = Id<ITenant>.New();');
+        w.line(`var test = ChangeTest.At(${start}, Json).InTenant(tenant);`);
+    } else w.line(`var test = ChangeTest.At(${start}, Json).InTenant(Id<ITenant>.New());`);
+    let time = start;
+    let findings = 0;
     const bound = new Map<string, string>();   // binding → aggregate
     const latest = new Map<string, string>();  // aggregate → its latest binding
     let outcome = 0;
@@ -112,7 +119,8 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             const cmd = c.commands.find(x => x.name === s.command);
             if (!cmd) throw new Error(`${t.name}: unknown command ${s.command}`);
             const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
-            if (s.time) w.line(`test.At(${literal(s.time.includes('T') ? { kind: 'datetime', value: s.time } : { kind: 'date', value: s.time })});`);
+            if (s.time) w.line(`test.At(${timeOf(s.time)});`);
+            if (s.time) time = timeOf(s.time);
             const target = cmd.kind === 'create' || a.perTenant || cmd.key ? undefined : s.target ?? latest.get(a.name);
             if (cmd.kind !== 'create' && !a.perTenant && !cmd.key && !target) throw new Error(`${t.name}: ${s.command} needs a ${a.name} (on <binding>)`);
             const args = changeArgs(cmd, a, target, s.values, bound, c, t.name);
@@ -136,6 +144,22 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             continue;
         }
         if (!current) throw new Error(`${t.name}: a then before any given or when`);
+        if (s.kind === 'finding') {
+            // the finding's row over the test's store, read with the step's today (FD-1)
+            const f = c.findings.find(x => x.code === s.code);
+            if (!f?.plan) throw new Error(`${t.name}: then finding ${s.code}: no finding the generator writes`);
+            const target = s.target ?? latest.get(f.aggregate);
+            if (s.target && bound.get(s.target) !== f.aggregate) throw new Error(`${t.name}: then finding ${s.code} on ${s.target}: ${s.target} is no ${f.aggregate}`);
+            if (!s.no && !target) throw new Error(`${t.name}: then finding ${s.code} needs a ${f.aggregate} (on <binding>)`);
+            const n = ++findings;
+            const name = findingName(f);
+            w.line(`var rows${n} = ProjectionTest<${name}FindingRow>.Over(test.Store);`);
+            w.line(`await rows${n}.CatchUp();`);
+            const query = `new FindingsQuery(tenant.Value, FindingClock.At(${s.time ? timeOf(s.time) : time}, TimeZoneInfo.Utc))${target ? ` { Id = ${local(target)}.Value }` : ''}`;
+            w.line(`var found${n} = (await rows${n}.Findings(${name}Finding.Rule).List(${query}, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();`);
+            w.line(`Assert.${s.no ? 'DoesNotContain' : 'Contains'}(found${n}.Items, f => f.Code == "${f.code}");`);
+            continue;
+        }
         if (s.kind === 'ok') w.line(`Assert.True(${current}.Result.IsSuccess, $"{${current}.Result}");`);
         else if (s.kind === 'nothing') w.line(`Assert.Empty(${current}.Events);`);
         else if (s.kind === 'error') {

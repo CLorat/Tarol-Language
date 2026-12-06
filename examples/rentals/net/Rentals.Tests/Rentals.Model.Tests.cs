@@ -5,6 +5,7 @@ using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Options;
 using Tarol.Primitives;
+using Tarol.Queries;
 using Tarol.Results;
 using Tarol.StronglyTypedId;
 using Tarol.Validations;
@@ -269,5 +270,32 @@ public sealed class RentalsModelTests
         var outcome2 = await test.When(new IssueInvoice(ride, new Euro(6.0m)), Actor.User("rita"));
         Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error RentalNotReturned");
         Assert.Equal(InvoiceErrors.RentalNotReturned, Assert.IsType<Error>(violation2).Code);
+    }
+
+    /// <summary>A ride of more than a week is a finding from the minute it passes the week (today is the step's time), and the return resolves it.</summary>
+    [Fact]
+    public async Task LongRideIsAFinding()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-9"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        var rows1 = ProjectionTest<RentalOutLongFindingRow>.Over(test.Store);
+        await rows1.CatchUp();
+        var found1 = (await rows1.Findings(RentalOutLongFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 9, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.DoesNotContain(found1.Items, f => f.Code == "rental-out-long");
+        var rows2 = ProjectionTest<RentalOutLongFindingRow>.Over(test.Store);
+        await rows2.CatchUp();
+        var found2 = (await rows2.Findings(RentalOutLongFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 9, 10, 1, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.Contains(found2.Items, f => f.Code == "rental-out-long");
+        test.At(new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        var rows3 = ProjectionTest<RentalOutLongFindingRow>.Over(test.Store);
+        await rows3.CatchUp();
+        var found3 = (await rows3.Findings(RentalOutLongFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.DoesNotContain(found3.Items, f => f.Code == "rental-out-long");
     }
 }

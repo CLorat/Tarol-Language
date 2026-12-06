@@ -12,6 +12,7 @@ in-memory store, and the stored state goes through the generated JSON.
 | `then emits E { f <- v }` | exactly one such event, of the aggregate the step acts on |
 | `then emits nothing` | it succeeded without an event (a skip) |
 | `then state S [of binding]` | the aggregate's state |
+| `then finding code [on binding] at 2026-01-09T10:00`, `then no finding code …` | the finding's rows, read at that time ([findings](findings.md)) |
 
 Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker, Support]`, `tags <- []`). Times are UTC.
 When two aggregates declare an error of the same name, write `then error SoftwareSystem.Retired`.

@@ -1,9 +1,9 @@
 // From parsed files to the IR (ir.ts), with the checks a generator relies on. A diagnostic names its file and line.
-import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
+import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
-import { typeOf, type Scope } from './typing.js';
+import { columnType, exprText, freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
+import { presentAfter, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -44,6 +44,7 @@ export function literal(l: ast.Literal): ir.LiteralIR {
 export function expression(e: ast.Expression): ir.ExprIR {
     if (ast.isBinaryExpression(e)) return { kind: 'binary', op: e.op as never, left: expression(e.left), right: expression(e.right) };
     if (ast.isNotExpression(e)) return { kind: 'not', operand: expression(e.operand) };
+    if (ast.isCall(e) && e.source) return { kind: 'across', fn: e.function, list: e.source, where: expression(e.where!) };
     if (ast.isCall(e)) return { kind: 'call', fn: e.function, args: e.args.map(expression) };
     if (ast.isInExpression(e)) return { kind: 'stateIn', states: e.states };
     if (ast.isPathExpression(e)) {
@@ -288,7 +289,31 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
     if (ast.isThenNothing(s)) return { kind: 'nothing' };
     if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
+    if (ast.isThenFinding(s)) return { kind: 'finding', code: s.code, no: s.no, target: s.target, time: s.time };
     return { kind: 'ok' };
+}
+
+function finding(f: ast.FindingDecl, d: Diagnostics): ir.FindingIR {
+    const severity = (e: ast.Expression): ir.SeverityIR => {
+        if (ast.isIfExpression(e)) return { kind: 'if', condition: expression(e.condition), then: severity(e.then), else: severity(e.else) };
+        const name = ast.isPathExpression(e) ? e.path : '';
+        if (name === 'error' || name === 'warning' || name === 'info') return { kind: 'fixed', severity: name };
+        d.error(e, `finding ${f.name}: a severity is error, warning, info or if … then … else … of them, not ${e.$cstNode?.text ?? '?'}`);
+        return { kind: 'fixed', severity: 'warning' };
+    };
+    if (f.severity && f.severityExpr) d.error(f, `finding ${f.name}: one severity (${f.severity}, or severity if … then … else …)`);
+    if (!f.severity && !f.severityExpr) d.error(f, `finding ${f.name}: say its severity (finding ${f.name} warning about …, or severity if … then … else …)`);
+    return {
+        code: f.name, aggregate: f.aggregate.ref?.name ?? f.aggregate.$refText, item: f.item,
+        version: f.version === undefined ? 1 : Number(f.version),
+        severity: f.severityExpr ? severity(f.severityExpr) : { kind: 'fixed', severity: (f.severity ?? 'warning') as ir.Severity },
+        condition: f.condition ? expression(f.condition) : undefined, inCode: f.inCode,
+        names: f.names.map(n => {
+            const value = expression(n.value);
+            return { name: n.name ?? (value.kind === 'path' ? value.segments.at(-1) ?? value.head : ''), value };
+        }),
+        labels: labels(f.labels), docs: docs(f.docs)
+    };
 }
 
 const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
@@ -384,10 +409,18 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 },
                 docs: docs(s.docs)
             })),
-            tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) }))
+            tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
+            findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
         contexts.push(context);
         check(context, group, d);
+    }
+    // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
+    const codes = new Map<string, string>();
+    for (const c of contexts) for (const f of c.findings) {
+        const other = codes.get(f.code);
+        if (other !== undefined) d.error(findingNode(files, f.code, c.name), `finding ${f.code} is declared twice (${other === c.name ? `in ${c.name}` : `in ${other} and ${c.name}`}); a code names one finding`);
+        else codes.set(f.code, c.name);
     }
     return { contexts };
 }
@@ -696,70 +729,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
     }
     // a copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it
+    for (const l of c.lists) resolveCopies(c, l);
     for (const l of c.lists) {
         const a = agg(l.aggregate);
-        for (const col of l.columns) {
-            if (!col.copy || col.copy.list) continue;
-            const r = a?.fields.find(x => x.name === col.copy!.reference);
-            const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
-            if (found.length === 1) col.copy.list = found[0]!.name;
-        }
-    }
-    for (const l of c.lists) {
-        const a = agg(l.aggregate);
-        const at = node(ast.isListDecl, l.name);
-        if (!a) continue;
-        for (const col of l.columns.filter(x => x.copy)) {
-            const { reference, member, list } = col.copy!;
-            const what = `${l.name}: ${reference}.${member}`;
-            const r = a.fields.find(x => x.name === reference);
-            if (!r) { d.error(at, `${what}: ${a.name} has no field ${reference}`); continue; }
-            if (r.type.kind !== 'id') { d.error(at, `${what}: ${reference} is no reference to an aggregate; a column is copied through one`); continue; }
-            if (!l.columns.some(x => x.name === reference && !x.copy)) d.error(at, `${what}: the copy follows ${reference}; add ${reference} to the columns`);
-            const target = r.type.aggregate;
-            const lists = c.lists.filter(x => x.aggregate === target);
-            const from = list ? lists.find(x => x.name === list) : undefined;
-            if (!from) {
-                const having = lists.filter(x => x.columns.some(y => y.name === member));
-                if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
-                else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
-                else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
-                continue;
-            }
-            if (from === l) { d.error(at, `${what}: a list copies from another list's row, not its own`); continue; }
-            if (!from.columns.some(y => y.name === member)) { d.error(at, `${what} from ${from.name}: ${from.name} has no column ${member}`); continue; }
-            const t = columnType(c, l, col.name);
-            if (!t) d.error(at, `${what}: the copies lead in a circle`);
-            else if (t.derived) d.error(at, `${what}: ${from.name}.${member} is derived (computed in the row); copy a stored column`);
-            else if (t.type.kind === 'list') d.error(at, `${what}: ${from.name}.${member} is a list; a copy is one value`);
-            else if (t.pii) d.error(at, `${what}: ${from.name}.${member} is personal data; a copy holds none`);
-            else if (col.sort && t.type.optional) d.error(at, `${l.name}: sort column ${col.name} must be required and not personal data`);
-            if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || l.columns.filter(x => x.name === col.name).length > 1)
-                d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
-        }
-        const columns = [...l.columns.filter(x => !x.copy).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
-        for (const col of columns) {
-            const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
-            if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
-        }
-        rowColumnChecks(d, at, a, l.name, columns);
-        for (const f of l.filters) {
-            const type = columnType(c, l, f)?.type;
-            const kind = type && listColumn(type);
-            if (!columns.includes(f) && !l.columns.some(x => x.copy && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
-            else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
-        }
-        for (const s of l.columns.filter(x => x.sort)) {
-            const f = a.fields.find(x => x.name === s.name);
-            if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
-            else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
-            else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
-        }
-        if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
-        if (l.forCaller) {
-            const f = a.fields.find(x => x.name === l.forCaller);
-            if (f && !(f.type.kind === 'builtin' && f.type.name === 'User')) d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field`);
-        }
+        if (a) checkList(c, l, a, node(ast.isListDecl, l.name), d);
     }
     for (const r of c.roles) {
         for (const g of r.grants) {
@@ -792,6 +765,288 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const res = typeOf(rl.formula, { context: c, inputs: [], creating: false, params: rl.params });
             if ('error' in res) d.error(node(ast.isRuleDecl, rl.name), `${rl.name}: ${res.error}`);
         }
+    }
+    for (const t of c.tests) for (const s of t.steps) {
+        if (s.kind === 'finding' && !c.findings.some(f => f.code === s.code)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${c.name} declares no finding ${s.code}`);
+        if (s.kind === 'finding' && c.findings.some(f => f.code === s.code && f.inCode)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${s.code} is implemented in code; test it where its rule is written`);
+    }
+    for (const f of c.findings) checkFinding(c, f, findingNode(files, f.code, c.name), d);
+}
+
+/** The declaration of a finding (the last of a code, which the duplicate check reports). */
+function findingNode(files: ast.File[], code: string, context: string): AstNode {
+    const found = files.filter(f => f.context === context).flatMap(f => f.declarations.filter(ast.isFindingDecl)).filter(x => x.name === code);
+    return found.at(-1) ?? files[0]!;
+}
+
+const isClock = (n: string) => n === 'today' || n === 'now';
+const readsClock = (e: ir.ExprIR) => freeNames(e).some(isClock);
+const conjuncts = (e: ir.ExprIR): ir.ExprIR[] => e.kind === 'binary' && e.op === 'and' ? [...conjuncts(e.left), ...conjuncts(e.right)] : [e];
+const flip: Record<string, string> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
+const bounds = { '<': 'Below', '<=': 'AtMost', '>': 'Above', '>=': 'AtLeast' } as const;
+const printable = new Set(['String', 'Text', 'Int', 'Long', 'Decimal', 'Bool', 'Date', 'DateTime', 'Time', 'Duration']);
+
+/** Every path in an expression (lambdas' bodies included). */
+function paths(e: ir.ExprIR): Extract<ir.ExprIR, { kind: 'path' }>[] {
+    switch (e.kind) {
+        case 'path': return [e];
+        case 'lambda': return paths(e.body);
+        case 'binary': return [...paths(e.left), ...paths(e.right)];
+        case 'not': return paths(e.operand);
+        case 'call': return e.args.flatMap(paths);
+        case 'if': return [...paths(e.condition), ...paths(e.then), ...paths(e.else)];
+        case 'across': return paths(e.where);
+        default: return [];
+    }
+}
+
+/**
+ * A finding (D-39): its code, severity, condition and message values, and how the server reads it (FD-1): the condition's
+ * comparisons with today become range filters on the finding's row, the rest a condition the row computes; the row holds the
+ * item's fields the finding reads and copies of the referenced items' (the lists' copied columns, D-34).
+ */
+function checkFinding(c: ir.ContextIR, f: ir.FindingIR, at: AstNode, d: Diagnostics) {
+    const what = `finding ${f.code}`;
+    const before = d.errors.length;
+    const decl = at as ast.FindingDecl;
+    const written = decl.$cstNode ? GrammarUtils.findNodeForProperty(decl.$cstNode, 'name')?.text : f.code;
+    if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(f.code) || (written !== undefined && written !== f.code))
+        d.error(at, `${what}: a code is kebab-case without spaces (rental-overdue): clients key its message by it`);
+    const a = c.aggregates.find(x => x.name === f.aggregate);
+    if (!a) { d.error(at, `${what}: unknown aggregate ${f.aggregate}`); return; }
+    const scope: Scope = { context: c, inputs: [], creating: false, about: { item: f.item, aggregate: a } };
+    const noClock = (where: string, e: ir.ExprIR) => {
+        if (readsClock(e)) d.error(at, `${what}: ${where} reads ${freeNames(e).filter(isClock).join(', ')}; a finding's severity and values are the item's (today stands in its when)`);
+    };
+    const condition = (where: string, e: ir.ExprIR, s: Scope) => {
+        const t = typeOf(e, s);
+        if ('error' in t) { d.error(at, `${what}: ${where}: ${t.error}`); return; }
+        if (t.type.kind !== 'builtin' || t.type.name !== 'Bool' || t.type.optional) d.error(at, `${what}: ${where} is ${typeText(t.type)}, not a condition`);
+    };
+    // c.system.state == Retired: a state name stands for a state of the type it is compared with
+    for (const e of [...(f.condition ? [f.condition] : []), ...severityConditions(f.severity)]) qualifyStates(e, scope);
+    if (f.condition) condition('when', f.condition, scope);
+    const severities = (sv: ir.SeverityIR): void => {
+        if (sv.kind === 'fixed') return;
+        condition('severity if', sv.condition, scope);
+        noClock('severity', sv.condition);
+        severities(sv.then);
+        severities(sv.else);
+    };
+    severities(f.severity);
+    const seen = new Set<string>();
+    for (const n of f.names) {
+        const t = typeOf(n.value, scope);
+        const text = exprText(n.value);
+        if ('error' in t) { d.error(at, `${what}: names ${text}: ${t.error}`); continue; }
+        noClock(`names ${text}`, n.value);
+        const base = t.type.kind === 'value' ? t.type.base : t.type.kind === 'builtin' ? t.type.name : undefined;
+        if (t.type.kind !== 'enum' && !(base && printable.has(base)))
+            d.error(at, `${what}: names ${text} is ${typeText(t.type)}, which a message can't print (a text, number, date, time, duration, yes/no or enum is; name what a reader knows it by, ${text}.name)`);
+        const pii = n.value.kind === 'path' ? resolvePath(n.value, scope) : undefined;
+        if (pii && !('error' in pii) && (pii.last?.pii || (pii.target.kind === 'field' && pii.target.field.pii))) d.error(at, `${what}: names ${text} is personal data; a finding's values are plain text for every reader`);
+        if (!/^[A-Za-z][A-Za-z0-9]*$/.test(n.name)) d.error(at, `${what}: names ${text}: name it (${text} as <name>)`);
+        else if (seen.has(n.name)) d.error(at, `${what}: two values named ${n.name}; name one (… as <name>)`);
+        seen.add(n.name);
+    }
+    for (const [lang, text] of Object.entries(f.labels)) {
+        for (const m of text.matchAll(/\{([^}]*)\}/g)) {
+            if (!seen.has(m[1]!)) d.error(at, `${what}: the ${lang} message's {${m[1]}} has no value (names …${seen.size > 0 ? `; it has ${[...seen].map(x => `{${x}}`).join(', ')}` : ''})`);
+        }
+    }
+    if (f.inCode || !f.condition || d.errors.length > before) return;
+    f.plan = planFinding(c, f, a, scope, at, d);
+}
+
+function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope: Scope, at: AstNode, d: Diagnostics): ir.FindingPlan | undefined {
+    const what = `finding ${f.code}`;
+    const before = d.errors.length;
+    const plan: ir.FindingPlan = { columns: [], holds: [], ranges: [], extremes: [] };
+    const own = (name: string) => { if (!plan.columns.some(x => x.name === name && !x.copy)) plan.columns.push({ name, sort: false, descending: false, defaultSort: false }); };
+    /** The row's column of an item path (r.dueOn, r.station.name): an own column, or a copy through a reference. */
+    const column = (p: Extract<ir.ExprIR, { kind: 'path' }>): string | undefined => {
+        if (p.head !== f.item) return undefined;
+        const [first, second, ...rest] = p.segments;
+        if (!first) return undefined;                                     // the item itself: its id
+        own(first);
+        if (!second) return first;
+        const ref = a.fields.find(x => x.name === first);
+        if (ref?.type.kind !== 'id') return first;                       // a member of a value or record (typing checked it)
+        if (rest.length > 0) { d.error(at, `${what}: ${[p.head, ...p.segments].join('.')} follows two references; copy ${second}.${rest.join('.')} into a list of ${ref.type.aggregate} and read that column`); return undefined; }
+        const name = first + second[0]!.toUpperCase() + second.slice(1);
+        if (!plan.columns.some(x => x.name === name)) plan.columns.push({ name, sort: false, descending: false, defaultSort: false, copy: { reference: first, member: second } });
+        return name;
+    };
+    const read = (e: ir.ExprIR) => { for (const p of paths(e)) column(p); };
+    const clockSide = (e: ir.ExprIR): { clock: 'today' | 'now', offsetMs: number } | undefined => {
+        if (e.kind === 'path' && e.segments.length === 0 && isClock(e.head)) return { clock: e.head as 'today', offsetMs: 0 };
+        if (e.kind === 'binary' && (e.op === '+' || e.op === '-') && e.left.kind === 'path' && e.left.segments.length === 0 && isClock(e.left.head)
+            && e.right.kind === 'literal' && e.right.literal.kind === 'duration') {
+            return { clock: e.left.head as 'today', offsetMs: (e.op === '-' ? -1 : 1) * e.right.literal.ms };
+        }
+        return undefined;
+    };
+    const compare = (e: ir.ExprIR) => {
+        if (e.kind !== 'binary' || !(e.op in flip)) return undefined;
+        const right = clockSide(e.right), left = clockSide(e.left);
+        if (right && !readsClock(e.left)) return { other: e.left, op: e.op as keyof typeof bounds, ...right };
+        if (left && !readsClock(e.right)) return { other: e.right, op: flip[e.op] as keyof typeof bounds, ...left };
+        return undefined;
+    };
+    const refuse = (e: ir.ExprIR, why: string) => d.error(at, `${what}: ${exprText(e)}: ${why}`);
+    let narrowed: string[] = [];
+    for (const atom of conjuncts(f.condition!)) {
+        const s: Scope = { ...scope, narrowed };
+        narrowed = [...narrowed, ...presentAfter(atom)];
+        if (!readsClock(atom)) { plan.holds.push(atom); read(atom); continue; }
+        const days = (x: { clock: string, offsetMs: number }) => x.clock !== 'today' || x.offsetMs % 86_400_000 === 0;
+        const cmp = compare(atom);
+        if (cmp) {
+            if (!days(cmp)) { refuse(atom, 'today moves by whole days (today - 7 d)'); continue; }
+            const t = typeOf(cmp.other, s);
+            const want = cmp.clock === 'today' ? 'Date' : 'DateTime';
+            if ('error' in t) continue;                                   // reported by the condition's check
+            if (t.type.kind !== 'builtin' || t.type.name !== want) { refuse(atom, `${cmp.clock} is compared with a ${want}, not ${typeText(t.type)}`); continue; }
+            const name = cmp.other.kind === 'path' ? column(cmp.other) : undefined;
+            if (!name) { refuse(atom, `compare a field of ${f.item} with ${cmp.clock} (${f.item}.<field> ${cmp.op} ${cmp.clock} ± n d): the server reads it as a range of the field's column`); continue; }
+            plan.ranges.push({ column: name, bound: bounds[cmp.op], clock: cmp.clock, offsetMs: cmp.offsetMs });
+            continue;
+        }
+        // any(r.blocks, b => b.until < today): the list's earliest or latest date, as a column of the row
+        if (atom.kind === 'call' && (atom.fn === 'any' || atom.fn === 'all') && atom.args.length === 2 && atom.args[1]!.kind === 'lambda') {
+            const [list, fn] = atom.args as [ir.ExprIR, Extract<ir.ExprIR, { kind: 'lambda' }>];
+            const inner = compare(fn.body);
+            const listColumnName = list.kind === 'path' && list.head === f.item && list.segments.length === 1 ? list.segments[0]! : undefined;
+            const field = a.fields.find(x => x.name === listColumnName);
+            const element = field?.type.kind === 'list' ? field.type.element : undefined;
+            const record = element?.kind === 'record' ? c.records.find(r => r.name === element.name) : undefined;
+            const member = inner?.other.kind === 'path' && inner.other.head === fn.param && inner.other.segments.length === 1 ? record?.fields.find(x => x.name === (inner.other as { segments: string[] }).segments[0]) : undefined;
+            const want = inner?.clock === 'today' ? 'Date' : 'DateTime';
+            if (inner && listColumnName && record && member && !member.type.optional && member.type.kind === 'builtin' && member.type.name === want && days(inner)) {
+                const earliest = (atom.fn === 'any') === (inner.op === '<' || inner.op === '<=');
+                const fnName = earliest ? 'min' : 'max';
+                const name = `${listColumnName}${fnName === 'min' ? 'Earliest' : 'Latest'}${member.name[0]!.toUpperCase()}${member.name.slice(1)}`;
+                own(listColumnName);
+                plan.extremes.push({ name, list: listColumnName, param: fn.param, member: member.name, fn: fnName, type: want, empty: fnName === 'min' ? 'MaxValue' : 'MinValue' });
+                plan.ranges.push({ column: name, bound: bounds[inner.op], clock: inner.clock, offsetMs: inner.offsetMs });
+                continue;
+            }
+            refuse(atom, `${atom.fn} reads ${inner?.clock ?? 'the clock'} where the server can't: inside ${atom.fn}(…) compare one required date of a list of records with it (${atom.fn}(${f.item}.<list>, x => x.<date> < today))`);
+            continue;
+        }
+        refuse(atom, 'today (or now) stands only in a comparison of a date with it (r.due < today - 7 d), joined to the rest by and: not inside or, not, if or a calculation, so that the server reads it as a range');
+    }
+    for (const sv of severityConditions(f.severity)) read(sv);
+    for (const n of f.names) read(n.value);
+    // a finding about X is listed to whoever may read X; a role that may read X only where it owns the item reads the findings
+    // of its own (an IFindingScope over the owner column)
+    const owners = new Set<string>();
+    for (const r of c.roles) for (const g of r.grants) {
+        if (g.action !== 'read' || !g.condition || !g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)) continue;
+        const cond = g.condition;
+        const sides = cond.kind === 'binary' && cond.op === '==' ? [cond.left, cond.right] : [];
+        const fieldSide = sides.find(x => x.kind === 'path' && x.segments.length === 0 && a.fields.some(y => y.name === x.head && y.type.kind === 'builtin' && y.type.name === 'User' && !y.type.optional));
+        const userSide = sides.find(x => x.kind === 'path' && x.head === 'currentUser' && x.segments.length === 0);
+        if (fieldSide && userSide) owners.add((fieldSide as { head: string }).head);
+        else d.error(at, `${what}: ${r.name} may read ${a.name} only where ${exprText(cond)}; findings are restricted by an owner column (where <field> == currentUser), so say it that way or keep the finding off ${a.name}`);
+    }
+    if (owners.size > 1) d.error(at, `${what}: roles read ${a.name} by ${[...owners].join(' and ')}; findings are restricted by one owner column`);
+    if (owners.size === 1) { plan.owner = [...owners][0]!; own(plan.owner); }
+    if (plan.holds.length === 0 && plan.ranges.length === 0 && d.errors.length === before) refuse(f.condition!, 'reads nothing of the item');
+    // the row is a list's row: the same checks of its columns, copies and events
+    const row: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [] };
+    resolveCopies(c, row);
+    checkList(c, row, a, at, d);
+    for (const col of plan.columns.filter(x => !x.copy)) {
+        const field = a.fields.find(x => x.name === col.name);
+        if (field?.type.kind === 'list' && listColumn(field.type) !== 'json' && plan.extremes.some(x => x.list === col.name)) refuse({ kind: 'path', head: f.item, segments: [col.name] }, 'a list of values has no dates to compare');
+    }
+    return d.errors.length > before ? undefined : plan;
+}
+
+/** Qualifies a bare state name compared with another aggregate's state (x.system.state == Retired → SoftwareSystem.Retired). */
+function qualifyStates(e: ir.ExprIR, s: Scope) {
+    if (e.kind === 'binary' && (e.op === '==' || e.op === '!=')) {
+        for (const [bare, other] of [[e.left, e.right], [e.right, e.left]] as const) {
+            if (bare.kind !== 'path' || bare.segments.length > 0) continue;
+            const t = typeOf(other, s);
+            const owner = 'error' in t || t.type.kind !== 'enum' ? undefined : s.context.aggregates.find(a => `${a.name}State` === (t.type as { name: string }).name);
+            if (owner?.states.some(x => x.name === bare.head)) Object.assign(bare, { head: owner.name, segments: [bare.head] });
+        }
+    }
+    if (e.kind === 'binary') { qualifyStates(e.left, { ...s, narrowed: e.op === 'and' ? [...(s.narrowed ?? []), ...presentAfter(e.left)] : s.narrowed }); qualifyStates(e.right, e.op === 'and' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.left)] } : s); }
+    else if (e.kind === 'not') qualifyStates(e.operand, s);
+    else if (e.kind === 'if') { qualifyStates(e.condition, s); qualifyStates(e.then, s); qualifyStates(e.else, s); }
+}
+
+/** The conditions of a severity's if … then … else. */
+export function severityConditions(s: ir.SeverityIR): ir.ExprIR[] {
+    return s.kind === 'fixed' ? [] : [s.condition, ...severityConditions(s.then), ...severityConditions(s.else)];
+}
+
+/** A copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it. */
+function resolveCopies(c: ir.ContextIR, l: ir.ListIR) {
+    const a = c.aggregates.find(x => x.name === l.aggregate);
+    for (const col of l.columns) {
+        if (!col.copy || col.copy.list) continue;
+        const r = a?.fields.find(x => x.name === col.copy!.reference);
+        const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
+        if (found.length === 1) col.copy.list = found[0]!.name;
+    }
+}
+
+/** A list's row: its copies, columns, filters, sorts and caller column (a finding's row too, FD-1). */
+function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
+    for (const col of l.columns.filter(x => x.copy)) {
+        const { reference, member, list } = col.copy!;
+        const what = `${l.name}: ${reference}.${member}`;
+        const r = a.fields.find(x => x.name === reference);
+        if (!r) { d.error(at, `${what}: ${a.name} has no field ${reference}`); continue; }
+        if (r.type.kind !== 'id') { d.error(at, `${what}: ${reference} is no reference to an aggregate; a column is copied through one`); continue; }
+        if (!l.columns.some(x => x.name === reference && !x.copy)) d.error(at, `${what}: the copy follows ${reference}; add ${reference} to the columns`);
+        const target = r.type.aggregate;
+        const lists = c.lists.filter(x => x.aggregate === target);
+        const from = list ? lists.find(x => x.name === list) : undefined;
+        if (!from) {
+            const having = lists.filter(x => x.columns.some(y => y.name === member));
+            if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
+            else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
+            else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
+            continue;
+        }
+        if (from === l) { d.error(at, `${what}: a list copies from another list's row, not its own`); continue; }
+        if (!from.columns.some(y => y.name === member)) { d.error(at, `${what} from ${from.name}: ${from.name} has no column ${member}`); continue; }
+        const t = columnType(c, l, col.name);
+        if (!t) d.error(at, `${what}: the copies lead in a circle`);
+        else if (t.derived) d.error(at, `${what}: ${from.name}.${member} is derived (computed in the row); copy a stored column`);
+        else if (t.type.kind === 'list') d.error(at, `${what}: ${from.name}.${member} is a list; a copy is one value`);
+        else if (t.pii) d.error(at, `${what}: ${from.name}.${member} is personal data; a copy holds none`);
+        else if (col.sort && t.type.optional) d.error(at, `${l.name}: sort column ${col.name} must be required and not personal data`);
+        if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || l.columns.filter(x => x.name === col.name).length > 1)
+            d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
+    }
+    const columns = [...l.columns.filter(x => !x.copy).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+    for (const col of columns) {
+        const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
+        if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
+    }
+    rowColumnChecks(d, at, a, l.name, columns);
+    for (const f of l.filters) {
+        const type = columnType(c, l, f)?.type;
+        const kind = type && listColumn(type);
+        if (!columns.includes(f) && !l.columns.some(x => x.copy && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
+        else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
+    }
+    for (const s of l.columns.filter(x => x.sort)) {
+        const f = a.fields.find(x => x.name === s.name);
+        if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
+        else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
+        else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
+    }
+    if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
+    if (l.forCaller) {
+        const f = a.fields.find(x => x.name === l.forCaller);
+        if (f && !(f.type.kind === 'builtin' && f.type.name === 'User')) d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field`);
     }
 }
 
