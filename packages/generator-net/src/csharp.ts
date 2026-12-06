@@ -226,6 +226,14 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 if ('error' in lt) throw new Error(lt.error);
                 const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };
                 if (e.fn === 'filter') return `${list}.Where(${expr(fn, inner)}).ToList()`;
+                if (e.fn === 'sum') {
+                    // LINQ has no Sum over TimeSpan: durations add up as ticks
+                    const f = fn as { param: string; body: ExprIR };
+                    const body = typeOf(f.body, inner.scope);
+                    if (!('error' in body) && baseType(body.type) === 'TimeSpan') {
+                        return `TimeSpan.FromTicks(${list}.Sum(${f.param} => (${expr(f.body, inner)}).Ticks))`;
+                    }
+                }
                 const method = { any: 'Any', all: 'All', count: 'Count', sum: 'Sum' }[e.fn as 'any'];
                 return `${list}.${method}(${expr(fn, inner)})`;
             }

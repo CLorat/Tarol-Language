@@ -5,6 +5,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- `sum(list, x => duration)` adds durations: the time a list of spans used, e.g. against a budget.
 - `tarol check` refuses a state field named like one of its aggregate's events (`detected` and `event Detected`); both are
   members of the C# aggregate.
 - A reaction's id of another context's aggregate is written in full: `LogisticsFlow.LogisticsFlow` is also a namespace.

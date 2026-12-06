@@ -645,6 +645,7 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 | `any(items)` | the list has an element | `.Any()` |
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
+| `sum(uses, u => u.end - u.start)` | a duration's total | `TimeSpan.FromTicks(….Sum(u => (…).Ticks))` |
 | `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
 | `filter(stops, s => not s.done)` | the elements that hold, in order (`List<Stop>`): the part of a list an event carries for a reaction to fan out over | `.Where(…).ToList()` |
 

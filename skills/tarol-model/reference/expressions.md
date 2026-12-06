@@ -4,7 +4,7 @@ Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `appl
 
 - Operators: `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, `state in (A, B)`.
 - `if c then a else b`; `min(a, b)`, `max(a, b)`; rules by name (`price(d)`).
-- Lists: `any(l, x => …)`, `any(l)` (has an element), `all(l, x => …)`, `count(l[, x => …])`, `sum(l, x => x.n)`, `map(l, x => x.f)`,
+- Lists: `any(l, x => …)`, `any(l)` (has an element), `all(l, x => …)`, `count(l[, x => …])`, `sum(l, x => x.n)` (numbers or durations), `map(l, x => x.f)`,
   `filter(l, x => …)` (the elements that hold, in order).
 - Literals: `30`, `2.5`, `"text"`, `true`, `false`, `null`, durations `100 ms`, `5 s`, `30 min`, `2 h`, `1 d`, dates `2026-11-02`,
   date-times `2026-11-02T10:00` (UTC).

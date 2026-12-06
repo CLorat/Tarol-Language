@@ -330,7 +330,7 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if ('error' in body) return body;
     // filter(list, x => condition): the elements that meet it, in order
     if (e.fn === 'filter') return baseOf(body.type) === 'Bool' && !body.type.optional ? { type: lt.type } : { error: `filter: x => … must be a condition, not ${typeText(body.type)}` };
-    if (e.fn === 'sum') return isNumeric(baseOf(body.type)) && !body.type.optional ? { type: b(baseOf(body.type) as ir.Builtin) } : { error: `sum adds numbers, not ${typeText(body.type)}` };
+    if (e.fn === 'sum') return (isNumeric(baseOf(body.type)) || baseOf(body.type) === 'Duration') && !body.type.optional ? { type: b(baseOf(body.type) as ir.Builtin) } : { error: `sum adds numbers or durations, not ${typeText(body.type)}` };
     if (baseOf(body.type) !== 'Bool') return { error: `${e.fn}: x => … must be a condition, not ${typeText(body.type)}` };
     return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };
 }
