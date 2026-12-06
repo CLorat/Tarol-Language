@@ -68,8 +68,16 @@ description: >-
    - `given C { … } by user at 2026-01-01T10:00 -> binding` (a list input: `roles <- [Maker]`)
    - `when C on binding`
    - `then emits E { … }`, `then error E`, `then state S`, `then ok`
+   - `then finding code on binding at 2026-01-09`, `then no finding code at …` (a finding's rows, read on that day)
 
    They run through Tarol-Net's pipeline; `then emits E` names an event of the step before's aggregate.
+14. **Findings report a state the domain allows but that should not stay so** (never a guard):
+    `finding rental-out-long warning about Rental r when r.state != Returned and r.startedAt < now - 7 d names r.bike, r.startedAt as since`
+    with an en/de message whose `{placeholders}` are the `names` (`severity if r.state == Overdue then error else warning`).
+    The condition reads the item, its references through copied columns (`r.bike.state`; compare an optional reference with
+    `null` first), `any`/`all`/`count` over its lists, and `today`/`now` only in date comparisons joined by `and`. Reverse
+    questions (`any(Links where target == c)`) are refused until Tarol-Net 07; write the finding `implemented in code`.
+    Register `AddFindings(f => f.Add(<Ctx>Findings.Rules))` and `app.MapTarolFindings()` in the host.
 
 ## Example
 

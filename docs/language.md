@@ -21,7 +21,8 @@ and `examples/rentals/net` shows the result.
 - [11. Expressions](#11-expressions)
 - [12. Types](#12-types)
 - [13. What the generator owns](#13-what-the-generator-owns)
-- [14. Not yet in the language](#14-not-yet-in-the-language)
+- [14. Findings](#14-findings)
+- [15. Not yet in the language](#15-not-yet-in-the-language)
 
 ## 1. Files
 
@@ -551,6 +552,8 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then error "<code>"` | it answered that code (for the framework's own codes, such as `"RentalState.NotAllowed"`) |
 | `then emits <Event> { field <- value }` | exactly one such event, with these values. The event is one of the aggregate the command before acts on (two aggregates may share an event's name); `X.Event` names one of its entities' events, or the aggregate itself. `tarol check` refuses an event or field that isn't there |
 | `then state <State> [of <binding>]` | the aggregate's state |
+| `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
+| `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
 
 The tests don't check access yet: the pipeline runs without a principal.
 
@@ -693,7 +696,62 @@ layout of `tarol-application-layout`:
 - files named `Name.Role.cs`;
 - the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root.
 
-## 14. Not yet in the language
+## 14. Findings
+
+A finding is a state the domain allows but that should not stay so: a component of a retired system, a certificate that
+expires within 30 days. It is no guard: the change is allowed, and the finding reports the state afterwards (D-37).
+
+```tarol
+/// A bike out for more than a week: the station calls the rider.
+finding rental-out-long about Rental r
+  severity if r.state == Overdue then error else warning
+  when r.state != Returned and r.startedAt < now - 7 d
+  names r.bike, r.startedAt as since
+  en "Bike {bike} has been out since {since}." de "Rad {bike} ist seit {since} unterwegs."
+```
+
+| Part | Meaning |
+|---|---|
+| `<code>` | kebab-case, stable: a client keys its message by it, and `GET /findings?code=` filters by it. One finding per code in the model |
+| `error`, `warning`, `info` | the severity after the code, or `severity if … then … else …` over the item (no clock) |
+| `about <Aggregate> <item>` | the aggregate and the name its expressions read it by: `r.bike`, `r.state` |
+| `version <n>` | the version of the finding's row (as a list's): a change of what the row stores needs the next one (`tarol.lock.json`) |
+| `when <condition>` | the condition; or `implemented in code`, a `FindingRule` written by hand (a hole, `<Context>Findings.<Name>`) |
+| `names <value> [as <name>], …` | the message's values, `{name}` in its text; named by their last member unless `as` names them |
+| `en "…" de "…"` | the message; every `{placeholder}` must be a value of `names` |
+
+**What a condition reads.** The item's fields, derived members and state; the fields and state of an item it refers to
+(`c.system.state`), read through a column copied from a list of the referenced aggregate (D-34: one list must have that
+column, `tarol check` says which to add); `any`, `all` and `count` over its lists; `today` and `now`. A bare state name is
+the item's (`Active`), or, compared with another aggregate's state, that aggregate's (`c.system.state == Retired`); say
+`SoftwareSystem.Retired` where both have it. A reference that may be absent is compared with null first:
+`c.host != null and c.host.state == Retired`.
+
+**Where `today` stands.** The server evaluates findings when they are read, with today as a parameter (FD-1), so a finding
+that depends on the date is right every day without a job. `today` (a `Date`) and `now` (a `DateTime`) stand only in a
+comparison with a field of the item, joined to the rest by `and`: `r.due < today - 7 d`, `today <= c.expires`,
+`c.expires <= today + 30 d`. Inside `any` or `all` over a list of records the comparison of one required date with them is
+read as the list's earliest or latest date: `any(c.frameworks, u => u.endOfSupport < today)`. Anything else (today inside
+`or`, `not`, `if` or a calculation) is refused with the form to write.
+
+**Reverse questions** ask about other aggregates that point at the item: `not any(Links where target == c and state == Active)`.
+They need Tarol-Net's rollup columns (Tarol-Net 07), which don't exist yet; `tarol check` refuses them until then. Write such a
+finding `implemented in code`.
+
+**What it generates** (`<Aggregate>/<Name>.Finding.cs`): a projection row with the columns the finding reads (`[From<TRow>]`
+for copies) and the condition without the clock as a computed `bool Holds`, and a `FindingRule` whose comparisons with today
+are range filters. `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
+role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
+`Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
+/findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of
+`tarol-ui.json` (codes, severities, message ids, values) and the messages as `finding.<code>` in `messages.ts`.
+
+**Checks.** An unknown aggregate or field; a condition that is no condition; a code declared twice, or not kebab-case; a value
+of `names` a message can't print (an id, a list, a record, a `User`, a `Guid`: name what a reader knows it by), or personal
+data; a placeholder without a value; a reference that may be absent followed without a null check; `today` where the server
+can't read it; a reverse question; a role's read condition that is no owner column.
+
+## 15. Not yet in the language
 
 Planned, in the order of `docs/roadmap.md`:
 
