@@ -1,4 +1,5 @@
 // @tarol/language: the grammar, the model (IR) and its checks.
+export { baselineOf, lockFileOf, type LockFile } from './lock.js';
 export { loadFolder, loadTexts, type LoadedModel } from './load.js';
 export type { Diagnostic } from './build.js';
 export { assignable, durationMs, severityConditions } from './build.js';

@@ -93,7 +93,8 @@ The evaluation's order, steps 1–3:
    - ~~no conditional `emits`~~: done, `emits E when c` (commit "language: emit an event only when a condition holds");
    - ~~fan-out (N-8) is still hand-written~~: done, `reactsTo … for each` (commit "language: fan out a reaction over a list the
      event carries").
-8. **What phase 5 (deviations) ran into.** The lock compares with the last generated model, not the last released one: a
+8. **What phase 5 (deviations) ran into.** ~~The lock compares with the last generated model, not the last released one~~
+   (done: `released` in the lock and `tarol release`, commit "lock: compare with the last release"): a
    prototype without stored data had to rebuild it to add required event fields (ThermoSphere gap 54). Conditional emits
    are written as a chain of reactions with `skip when` (evaluate → exceeded → propose: three hops); done, `emits … when`
    makes it one change and the deviation's creation. Two more hand-written

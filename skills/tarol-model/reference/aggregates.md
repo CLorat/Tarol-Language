@@ -21,7 +21,7 @@ An event's fields set the state fields of the same name; `-> S` moves the state.
   `remove history where n => n.seen`. Inside `update`, `add inner { … }` appends to the matched record's list.
 - `event Started en "Rented" de "Ausgeliehen" { … }`: the event's texts, for the change history (`event.Rental.Started`).
 - `event E version 2 { … upcast from 1 { fee <- 0  tags <- []  rename when to at } }`: a stored event changes only like this.
-  `tarol.lock.json` refuses a removed event or a changed field at the same version.
+  `tarol.lock.json` refuses a removed event or a changed field at the same version, against the last `tarol release`.
 
 ## Errors
 

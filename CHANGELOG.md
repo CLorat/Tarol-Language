@@ -9,6 +9,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   element of a list the event carries, as an `[OnEvent]` factory that returns `IEnumerable<C>`. `tarol check` refuses a
   source that is no list, a `where` that is no condition, a `times` that is no whole number, a name the factory uses and
   `after` with `for each`.
+- `tarol.lock.json` records the last release (`released`): the model is checked against it, not against the last generated
+  model, so shapes generated but never released may still change. `tarol release <project> [--none]` records it (`--none`:
+  nothing released yet). A lock without it counts as released as a whole, as before.
 - `emits E when <condition>`: an event raised only when the condition holds, read after the events emitted before it, so a
   change can evaluate and act in one step instead of a chain of reactions with `skip when`.
 - `+` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.

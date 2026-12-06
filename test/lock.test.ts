@@ -1,6 +1,6 @@
 // Event and projection versions: what tarol.lock.json lets a model change.
 import { describe, expect, it } from 'vitest';
-import { compareLock, loadTexts, lockOf } from '@tarol/language';
+import { baselineOf, compareLock, loadTexts, lockFileOf, lockOf } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';
 
 const model = (event: string, list = 'columns total', emit = 'total <- input.total') => `context Shop
@@ -74,5 +74,21 @@ describe('tarol.lock.json', () => {
     it('an upcast must come from the version before', async () => {
         const r = await loadTexts([{ path: 'shop.tarol', text: model('event Placed version 2 { total: Int }') }]);
         expect(r.diagnostics.map(d => d.message)).toEqual([expect.stringContaining('say how version 1 reads (upcast from 1')]);
+    });
+
+    it('compares with the last release, not the last generated model (gap 54)', async () => {
+        const v1Lock = await lock(model(v1));
+        const changed = await lock(model('event Placed { sum: Int }', 'columns total', 'sum <- input.total'));
+        // nothing released yet: a prototype without stored data may still change what it generated
+        const unreleased = lockFileOf(v1Lock, undefined, null);
+        expect(baselineOf(unreleased)).toBeUndefined();
+        // generating keeps the baseline as it was
+        expect(lockFileOf(changed, unreleased)).toEqual({ ...changed, released: null });
+        // once released, the same change is refused
+        const released = lockFileOf(v1Lock, unreleased, v1Lock);
+        expect(compareLock(baselineOf(released)!, changed)).toEqual([expect.stringContaining('Shop/order.placed changed')]);
+        expect(lockFileOf(changed, released).released).toEqual(v1Lock);
+        // a lock written before releases were recorded counts as released as a whole
+        expect(compareLock(baselineOf(v1Lock)!, changed)).toEqual([expect.stringContaining('Shop/order.placed changed')]);
     });
 });

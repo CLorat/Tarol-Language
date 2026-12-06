@@ -208,7 +208,13 @@ values read the matched record as it was (`l.confirmations` before this event's 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
 - every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value.
 
-It refuses a model that a stored stream or a read table can't take:
+and the shapes of the last release (`released`), which an installation may have stored. `tarol release <project>` records
+the model's shapes as released; `tarol release <project> --none` says nothing is released yet (a prototype without stored
+data), so shapes generated since may still change. `tarol generate` keeps the release as it is. A lock without `released`
+(written before releases were recorded) counts as released as a whole. Run `tarol release` before an installation stores
+the model's events, e.g. with a release of the application.
+
+It refuses a model that the last release's stored streams or read tables can't take:
 
 | Change | At the same version | With the next version |
 |---|---|---|

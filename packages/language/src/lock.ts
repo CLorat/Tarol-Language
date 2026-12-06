@@ -12,6 +12,27 @@ export interface Lock {
     findings?: Record<string, { version: number, columns: LockedField[] }>;
 }
 
+/**
+ * tarol.lock.json: the model's shapes now, and those of the last release (`tarol release`), which an installation may have
+ * stored. `released: null` says nothing is released yet (a prototype without stored data); a lock without `released` was
+ * written before releases were recorded, and counts as released as a whole.
+ */
+export interface LockFile extends Lock { released?: Lock | null }
+
+/** What a model is checked against: the last release, nothing before the first, or the whole lock of an older file. */
+export function baselineOf(file: LockFile | undefined): Lock | undefined {
+    if (!file) return undefined;
+    if (!('released' in file)) return file;
+    return file.released ?? undefined;
+}
+
+/** The lock file written for a model: its shapes, keeping the baseline the file had (if it recorded one). */
+export function lockFileOf(current: Lock, before: LockFile | undefined, released?: Lock | null): LockFile {
+    if (released !== undefined) return { ...current, released };
+    if (before && 'released' in before) return { ...current, released: before.released ?? null };
+    return current;
+}
+
 /** Tarol-Net's snake case (Tarol.Primitives.Generators Discovery.Snake): OrderLine → order_line, HTTPServer → http_server. */
 export function snake(name: string): string {
     let out = '';
