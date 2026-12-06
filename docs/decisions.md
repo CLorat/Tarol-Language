@@ -242,9 +242,22 @@ From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
   written form (tested byte for byte). Not chosen: copying implicitly without `from input` (an input renamed later would
   silently stop reaching the event, and a new event field would silently take an input), copying by type.
 
+### Licence and distribution (Dec 6, 2026)
+
+- **D-37 `@clorat/tarol`, AGPL-3.0-only, in lockstep with Tarol-Net** (owner, 2026-12-06: "same license as .NET and Svelte;
+  yes lockstep; yes [the skill in the app]"). The repository takes Tarol-Net's and Tarol-Svelte's licence (AGPL-3.0-only plus
+  the owner's commercial licence, the CLA in `CONTRIBUTING.md`). It ships one npm package on GitHub Packages, never the
+  public registry: the CLI bundled with esbuild into one file without dependencies or install scripts, the `tarol-model`
+  skill and the source of the import tool (run with the user's `dotnet`, nothing downloaded). Its version is Tarol-Net's:
+  `tarol X` writes code for Tarol-Net `X`, and `check`/`generate` refuse another `TarolVersion` in the project, so a mismatch
+  is one clear message instead of a compile error. `generate` writes the skill into the app (`skills` in `tarol.json`,
+  default `.claude/skills`) as a generated folder, so an app's agents read the skill of the installed version and an upgrade
+  replaces it. Not chosen: a separate skill plugin or marketplace (it drifts from the installed version), a `postinstall`
+  copy (install scripts stay off), versions of its own with a compatibility table.
+
 ### Change-history texts (Dec 6, 2026)
 
-- **D-37 Events have labels; `messages.ts` carries the change history's keys** (Tarol-Svelte's ChangeHistory, request
+- **D-38 Events have labels; `messages.ts` carries the change history's keys** (Tarol-Svelte's ChangeHistory, request
   `tarol-svelte-05-change-history.md` of Tarol Atlas). Keys are `event.<Aggregate>[.<Entity>].<Event>` and
   `field.<Owner>.<field>`, derived from the stored alias so the component can find them from an audit row alone; the
   owner of an entity event's fields is the entity. `fieldEnums` maps `<Owner>.<field>` to its enum.

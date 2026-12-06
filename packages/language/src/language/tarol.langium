@@ -409,9 +409,10 @@ Primary infers Expression:
 IfExpression:
     'if' condition=Expression 'then' then=Expression 'else' else=Expression;
 
-// any(blocks, b => b.open), count(conflicts), sum(blocks, b => b.minutes)
+// any(blocks, b => b.open), all(lines, l => l.quantity > 0), count(conflicts), sum(blocks, b => b.minutes); `all` is a keyword
+// (shows all), so it is named here
 Call:
-    function=Name '(' (args+=Argument (',' args+=Argument)*)? ')';
+    function=(Name | 'all') '(' (args+=Argument (',' args+=Argument)*)? ')';
 
 Argument infers Expression:
     Lambda | Expression;
