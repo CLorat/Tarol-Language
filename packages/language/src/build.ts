@@ -421,7 +421,9 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 actions: s.members.filter(ast.isScreenActions).flatMap(x => x.commands).map(c => c.ref?.name ?? c.$refText),
                 navigation: {
                     hidden: s.members.filter(ast.isScreenNavigation).some(n => n.hidden),
-                    group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0]
+                    group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0],
+                    ...(s.members.some(n => ast.isScreenNavigation(n) && n.labels)
+                        ? { labels: labels(s.members.filter(ast.isScreenNavigation).find(n => n.labels)?.labels) } : {})
                 },
                 docs: docs(s.docs)
             })),
@@ -436,6 +438,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     for (const [context, group] of built) { elementNames(context); check(context, group, d); }
     checkAcross(contexts, files, d);
     checkReactionMappings(contexts, files, d);
+    checkNavigationGroups(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
     for (const c of contexts) for (const f of c.findings) {
@@ -467,6 +470,24 @@ function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
 }
 
 /** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
+/** A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. */
+function checkNavigationGroups(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const seen = new Map<string, { screen: string, labels: ir.Labels }>();
+    for (const c of contexts) for (const s of c.screens) {
+        const { group, labels } = s.navigation;
+        if (!group || !labels) continue;
+        const first = seen.get(group);
+        if (!first) { seen.set(group, { screen: s.name, labels }); continue; }
+        for (const [lang, text] of Object.entries(labels)) {
+            const other = first.labels[lang];
+            if (other !== undefined && other !== text) {
+                const at = files.flatMap(f => f.declarations).find(x => ast.isScreenDecl(x) && x.name === s.name) ?? files[0]!;
+                d.error(at, `${s.name}: the navigation group "${group}" is "${other}" in ${lang} on ${first.screen}, not "${text}"`);
+            }
+        }
+    }
+}
+
 function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     for (const c of contexts) for (const cmd of c.commands) {
         const r = cmd.reactsTo;

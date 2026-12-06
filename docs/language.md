@@ -620,9 +620,12 @@ screen MyRentalsScreen {
   title en "My rentals" de "Meine Ausleihen"
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike, ReportDamage
-  navigation group "Admin"           // or: navigation hidden
+  navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
 }
 ```
+
+A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
+group gives them; `tarol check` refuses two screens that translate one group differently.
 
 The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 
@@ -639,6 +642,7 @@ The catalogue keys in `messages.ts`:
 |---|---|
 | error | its code |
 | screen | `screen.<Name>` |
+| navigation group | `nav.<group>` (the group's name) |
 | command | `command.<Name>` |
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
 | event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |

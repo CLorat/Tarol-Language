@@ -318,7 +318,8 @@ export interface ScreenIR {
     title: Labels;
     shows: { kind: 'view' | 'list', name: string }[];
     actions: string[];
-    navigation: { hidden: boolean, group?: string };
+    /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
+    navigation: { hidden: boolean, group?: string, labels?: Labels };
     docs: string[];
 }
 

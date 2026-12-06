@@ -5,6 +5,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- `navigation group "Assets" en "Assets" de "Anlagen"`: a group's heading is `nav.<group>` in `messages.ts` (Tarol-Svelte
+  S-8); `tarol check` refuses two screens that translate one group differently.
 - Another context's enum member in an expression: `Fleet.Kind.Reefer`.
 - A finding's kebab-case code may contain a keyword after a `-` (`quality-event-open`).
 - `tarol check` refuses a lambda parameter or `for each` element named `e` in an event's statements or a reaction's

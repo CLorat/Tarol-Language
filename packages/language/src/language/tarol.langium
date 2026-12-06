@@ -375,7 +375,7 @@ ScreenMember:
     | {infer ScreenTitle} 'title' labels=Labels
     | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
     | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
-    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING);
+    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?);
 
 type Readable = ViewDecl | ListDecl;
 
