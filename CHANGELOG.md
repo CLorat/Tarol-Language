@@ -5,6 +5,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- `tarol check` refuses a state field named like one of its aggregate's events (`detected` and `event Detected`); both are
+  members of the C# aggregate.
+- A reaction's id of another context's aggregate is written in full: `LogisticsFlow.LogisticsFlow` is also a namespace.
 - `if x != null then x else d` reads `x` as present in the then-branch: an optional value with a default.
 - `filter(list, x => condition)`: the elements that hold, in order, as a list of the same element; an event can carry
   the part of a list a reaction fans out over.

@@ -193,7 +193,11 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             if (declared?.type.optional && !r.type.optional && c.scope.narrowed?.includes(path)) {
                 if (!nullableHere) return `${text}.GetValueOrThrow()`;
                 // if x != null then x else d: a nullable input or row value is the value itself
-                if (c.unwrapNarrowed) return `(${text} ?? default!)`;
+                if (c.unwrapNarrowed) {
+                    const t = declared.type;
+                    // a nullable reference (string?) is the value itself; a nullable struct (decimal?, a value object) its .Value
+                    return t.kind === 'builtin' && t.name === 'String' ? `${text}!` : `${text}.Value`;
+                }
             }
             return text;
         }

@@ -16,3 +16,12 @@ describe('reserved state names', () => {
         expect(await errors('profileVersion')).toEqual([]);
     });
 });
+
+describe('a field named like an event', () => {
+    it('is refused: the property and the event record would share one name in C#', async () => {
+        const text = `context Q\naggregate Reading {\n  detected: Bool\n  states Open initial\n  event Detected { apply detected <- true  -> Open }\n}\ncommand Detect creates Reading internal { emits Detected }`;
+        const r = await loadTexts([{ path: 'q.tarol', text }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message))
+            .toEqual(['Reading.detected has the name of its event Detected; name the field after the state it holds (e.g. fromDetection)']);
+    });
+});

@@ -581,6 +581,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         // Tarol-Net stores a root's state as one object whose "id", "version" and "schema" are its own (TPRM025)
         if (!a.extern) for (const f of a.fields.filter(f => ['id', 'version', 'schema'].includes(f.name)))
             d.error(at, `${a.name}.${f.name}: the state reserves the name ${f.name}; name the field after what it holds (e.g. profileVersion)`);
+        // a field and an event are both members of the C# aggregate (a property and a nested record): one name, CS0102
+        for (const f of [...a.fields, ...a.derived])
+            if (a.events.some(e => e.name === f.name.charAt(0).toUpperCase() + f.name.slice(1)))
+                d.error(at, `${a.name}.${f.name} has the name of its event ${f.name.charAt(0).toUpperCase() + f.name.slice(1)}; name the field after the state it holds (e.g. fromDetection)`);
         if (a.frozen) {
             for (const st of a.frozen.states)
                 if (!a.states.some(x => x.name === st)) d.error(at, `${a.name}: frozen in ${st}, which is no state of ${a.name}`);

@@ -7,14 +7,14 @@ import { generateNet } from '@tarol/generator-net';
 const model = `context Cold
 aggregate Goods {
   limit: Decimal?
-  checked: Decimal
+  checkedLimit: Decimal
   event Limited { limit: Decimal? }
-  event Checked { checked: Decimal }
+  event Checked { checkedLimit: Decimal }
 }
 command LimitGoods creates Goods { limit: Decimal?  emits Limited from input }
 command CheckGoods on Goods {
   fallback: Decimal?
-  emits Checked { checked <- if limit != null then limit else if input.fallback != null then input.fallback else 0.0 }
+  emits Checked { checkedLimit <- if limit != null then limit else if input.fallback != null then input.fallback else 0.0 }
 }
 role Clerk { can execute LimitGoods, CheckGoods }
 `;
@@ -28,7 +28,7 @@ describe('if narrows', () => {
         const r = await load();
         expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
         const files = [...generateNet(r.model).get('Cold')!.files.values()].join('\n');
-        expect(files).toContain('Limit.IsSome ? Limit.GetValueOrThrow() : (fallback is not null ? (fallback ?? default!) : 0.0m)');
+        expect(files).toContain('Limit.IsSome ? Limit.GetValueOrThrow() : (fallback is not null ? fallback.Value : 0.0m)');
     });
 
     it('does not narrow the else-branch', async () => {
