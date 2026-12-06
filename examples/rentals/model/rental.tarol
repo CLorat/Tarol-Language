@@ -53,6 +53,8 @@ aggregate Rental {
     add history { at <- event.returnedAt  text <- "returned"  seen <- false }
     -> Returned
   }
+  /// A long ride is noted for the station staff (emits … when: only for a long one).
+  event RodeLong { at: DateTime }
   event NotesSeen {
     at: DateTime
     update history where n => not n.seen { seen <- true }
@@ -107,6 +109,7 @@ command ReturnBike on Rental {
     returnedAt <- now
     amountDue <- ridePrice(now - startedAt)
   }
+  emits RodeLong when isLongRide(now - startedAt) { at <- now }
 }
 
 /// The rider reports a damage while the bike is out.

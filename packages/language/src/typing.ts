@@ -264,7 +264,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         case 'binary': {
             const l = typeOf(e.left, s);
             // x != null and x.member: the right reads x as present
-            const r = typeOf(e.right, e.op === 'and' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.left)] } : s);
+            const r = typeOf(e.right, e.op === 'and' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.left)] }
+                : e.op === 'or' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentUnless(e.left)] } : s);
             if ('error' in l) return l;
             if ('error' in r) return r;
             const x = baseOf(l.type), y = baseOf(r.type);
@@ -301,6 +302,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             }
         }
     }
+}
+
+/** The paths a condition proves present when it fails: `p == null`, and those of both sides of an `or`. */
+export function presentUnless(e: ir.ExprIR): string[] {
+    if (e.kind === 'binary' && e.op === 'or') return [...presentUnless(e.left), ...presentUnless(e.right)];
+    if (e.kind === 'binary' && e.op === '==') {
+        const [p, n] = e.left.kind === 'path' ? [e.left, e.right] : [e.right, e.left];
+        if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
+    }
+    return [];
 }
 
 /** The paths a condition proves present when it holds: `p != null`, and those of both sides of an `and`. */

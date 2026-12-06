@@ -9,6 +9,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   element of a list the event carries, as an `[OnEvent]` factory that returns `IEnumerable<C>`. `tarol check` refuses a
   source that is no list, a `where` that is no condition, a `times` that is no whole number, a name the factory uses and
   `after` with `for each`.
+- `emits E when <condition>`: an event raised only when the condition holds, read after the events emitted before it, so a
+  change can evaluate and act in one step instead of a chain of reactions with `skip when`.
 - `+` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
 - A reaction passes a `reads` input in the change's member order (it was passed in the input's order and failed in C#).
 - `sum(list, x => duration)` adds durations: the time a list of spans used, e.g. against a budget.

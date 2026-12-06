@@ -347,6 +347,10 @@ command StartRental creates Rental {
 1. The from-state check of `transitions`: `RequireTransitionTo`, or an explicit check when the command allows fewer from-states than the lifecycle.
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
+   `emits E when <condition>` raises `E` only when the condition holds; it reads the state the events before it left (an
+   event applies at once), so one change can evaluate and then act on the result:
+   `emits Evaluated { … }` then `emits Exceeded when exceeded and not proposed { … }`. A creating command's first event has
+   no condition, and at least one event of a command has none (`skip when` says when nothing happens).
 
 **Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
 (`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from

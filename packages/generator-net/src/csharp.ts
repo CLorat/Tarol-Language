@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, listColumn, presentAfter, resolvePath, typeOf } from '@tarol/language';
+import { lambdaScope, listColumn, presentAfter, presentUnless, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -189,7 +189,9 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             const declared = r.last ?? ('field' in t ? t.field : undefined);
             const path = [e.head, ...e.segments].join('.');
             const throughParam = t.kind === 'param';
-            const nullableHere = (c.nullable && !throughParam) || declared?.pii || t.kind === 'input';
+            // an input is T? for a builtin or enum, an Option<T> for anything else (csType)
+            const optionInput = t.kind === 'input' && !declared?.pii && !(declared?.type.kind === 'builtin' || declared?.type.kind === 'enum');
+            const nullableHere = (c.nullable && !throughParam) || declared?.pii || (t.kind === 'input' && !optionInput);
             if (declared?.type.optional && !r.type.optional && c.scope.narrowed?.includes(path)) {
                 if (!nullableHere) return `${text}.GetValueOrThrow()`;
                 // if x != null then x else d: a nullable input or row value is the value itself
@@ -272,7 +274,8 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 }
             }
             // x != null and x.member: the right reads x as present
-            let right = expr(e.right, e.op === 'and' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.left)] } } : c, p + 1);
+            let right = expr(e.right, e.op === 'and' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.left)] } }
+                : e.op === 'or' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentUnless(e.left)] } } : c, p + 1);
             if (e.op === '+' || e.op === '-') {
                 // a date and a duration: whole days from the date (DateOnly has no + TimeSpan)
                 const lt = typeOf(e.left, c.scope);

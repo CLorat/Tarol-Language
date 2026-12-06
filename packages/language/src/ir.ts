@@ -148,6 +148,8 @@ export interface EmitIR {
     /** `from input`: the builder has added `f <- input.f` for every event field without a mapping that has an input f. */
     fromInput: boolean;
     mappings: MappingIR[];
+    /** `emits E when c`: raised only when c holds, read after the events emitted before it. */
+    when?: ExprIR;
 }
 
 /** for each item in list [where …] [times …] [numbered n]: the element is `item`, the running count from 1 is `number`. */

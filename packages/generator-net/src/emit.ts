@@ -527,20 +527,28 @@ export class NetGenerator {
         const created = local(a.name);
         if (creating) w.line(`var ${created} = new ${a.name}(Id<${a.name}>.New(now));`);
         const raises: string[] = [];
-        for (const e of cmd.emits) {
-            const { pre, args } = this.eventArgs(a, cmd, e, ctx);
-            for (const p of pre) w.line(p);
+        // a conditional event's own values are made inside its if: it reads the state the events before it left
+        const conditional = cmd.emits.map(e => this.eventArgs(a, cmd, e, e.when
+            ? { ...ctx, unwrapNarrowed: true, scope: { ...ctx.scope, narrowed: [...(ctx.scope.narrowed ?? []), ...presentAfter(e.when)] } } : ctx));
+        cmd.emits.forEach((e, i) => { if (!e.when) for (const p of conditional[i]!.pre) w.line(p); });
+        for (const [i, e] of cmd.emits.entries()) {
             const type = e.entity ? `${e.entity}.${e.event}` : e.event;
-            raises.push(`${creating ? created + '.' : ''}Raise(new ${type}(${args.join(', ')}))`);
+            raises.push(`${creating ? created + '.' : ''}Raise(new ${type}(${conditional[i]!.args.join(', ')}))`);
         }
         raises.forEach((r, i) => {
+            const e = cmd.emits[i]!;
             const last = i === raises.length - 1;
-            const entityEvent = cmd.emits[i]!.entity !== undefined;
-            if (!last || creating || entityEvent) w.line(`${r};`);
+            if (e.when) {
+                const pre = conditional[i]!.pre;
+                if (pre.length === 0) w.line(`if (${expr(e.when, ctx)}) ${r};`);
+                else { w.open(`if (${expr(e.when, ctx)})`); for (const p of pre) w.line(p); w.line(`${r};`); w.close(); }
+                return;
+            }
+            if (!last || creating || e.entity !== undefined) w.line(`${r};`);
             else w.line(`return ${r};`);
         });
         if (creating) w.line(`return ${created};`);
-        else if (cmd.emits.at(-1)?.entity) w.line('return Result.Success();');
+        else if (cmd.emits.at(-1)?.entity || cmd.emits.at(-1)?.when) w.line('return Result.Success();');
         w.close();
         for (const g of cmd.guards.filter(x => x.inCode)) {
             const ps = this.behaviourParams(a, cmd).filter(p => !p.decl.endsWith('Confirmed')).map(p => p.decl).join(', ');

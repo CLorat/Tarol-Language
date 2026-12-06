@@ -13,7 +13,7 @@
 2. `skip when <condition>`: success without an event (the same value again, a repeated request).
 3. `transitions A, B -> C` checks the from-state (`State.NotAllowed` otherwise).
 4. `guard name: condition raises E [at field]`, in order. `at field` makes an `invalid` error a field error.
-5. `emits E { f <- expr }`, in order. Every required event field needs a value. `emits E from input { … }` copies the input
+5. `emits E [when c] { f <- expr }`, in order; `when`: only if c holds after the events before it. Every required event field needs a value. `emits E from input { … }` copies the input
    of the same name into every field left unmapped (D-36); a written mapping wins, braces may be dropped.
 
 ## Reading and hand-written parts

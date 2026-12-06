@@ -58,6 +58,7 @@ export const en: Readonly<Record<string, string>> = {
   "event.Rental.MarkedOverdue": "Marked overdue",
   "event.Rental.NotesSeen": "Notes seen",
   "event.Rental.Returned": "Returned",
+  "event.Rental.RodeLong": "Rode long",
   "event.Rental.SeenNotesCleared": "Seen notes cleared",
   "event.Rental.Started": "Rented",
   "event.RentalSettings.Changed": "Changed",

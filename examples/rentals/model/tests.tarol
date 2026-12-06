@@ -23,6 +23,13 @@ test BikeFreeAfterReturn {
   then state Active
 }
 
+/// A ride of more than eight hours is noted as long when the bike comes back.
+test LongRideNoted {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T08:00 -> ride
+  when ReturnBike on ride by rita at 2026-11-02T17:00
+  then emits RodeLong
+}
+
 /// A bike can't come back in the minute it was taken.
 test NoReturnInTheSameMinute {
   given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00

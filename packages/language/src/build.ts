@@ -248,7 +248,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             return {
                 event: second ?? first!, entity: second ? first : undefined,
                 at: e.at ? expression({ $type: 'PathExpression', path: e.at } as ast.PathExpression) : undefined,
-                fromInput: e.fromInput,
+                fromInput: e.fromInput, when: e.when ? expression(e.when) : undefined,
                 mappings: e.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
             };
         }),
@@ -712,6 +712,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (e.entity && !entity) { d.error(at, `${cmd.name}: ${a.name} has no entity ${e.entity}`); continue; }
             const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
             if (!ev) { d.error(at, `${cmd.name} emits ${e.entity ? e.entity + '.' : ''}${e.event}, which ${entity?.name ?? a.name} doesn't declare`); continue; }
+            if (e.when) {
+                const w = typeOf(e.when, guardScope);
+                if ('error' in w) d.error(at, `${cmd.name}: emits ${ev.name} when: ${w.error}`);
+                else if (w.type.kind !== 'builtin' || w.type.name !== 'Bool' || w.type.optional) d.error(at, `${cmd.name}: emits ${ev.name} when needs a condition, not ${typeText(w.type)}`);
+                if (cmd.kind === 'create' && e === cmd.emits[0] && !e.entity) d.error(at, `${cmd.name}: a creating command always emits its first event; move the condition to a guard or skip when`);
+                if (cmd.emits.every(x => x.when)) d.error(at, `${cmd.name}: every emits has a condition; say when nothing happens with skip when, and emit one event without when`);
+            }
             if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
             if (e.fromInput) {
                 // the copies are written into the IR as mappings, so the checks below and the generators see plain `f <- input.f`
@@ -719,11 +726,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (copies.length === 0) d.error(at, `${cmd.name}: emits ${ev.name} from input copies nothing (no field of ${ev.name} without a mapping has an input of its name); remove from input`);
                 e.mappings.push(...copies.map(f => ({ field: f.name, value: { kind: 'path' as const, head: 'input', segments: [f.name] } })));
             }
+            // emits E when x != null: the mappings read x as present
+            const emitScope: Scope = e.when ? { ...guardScope, narrowed: [...(guardScope.narrowed ?? []), ...presentAfter(e.when)] } : guardScope;
             for (const f of ev.fields) {
                 const m = e.mappings.find(x => x.field === f.name);
                 if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }
                 // a mapping may read the fields of an aggregate the command reads, as a guard may (copied into the event)
-                const t = typeOf(m.value, guardScope);
+                const t = typeOf(m.value, emitScope);
                 if ('error' in t) { d.error(at, `${cmd.name}: ${ev.name}.${f.name}: ${t.error}`); continue; }
                 if (!assignable(t.type, f.type)) d.error(at, `${cmd.name}: ${ev.name}.${f.name} is ${typeText(f.type)}, the value is ${typeText(t.type)}`);
             }

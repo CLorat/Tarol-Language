@@ -36,7 +36,9 @@ public partial class Rental : AggregateRoot<Rental>
         if (now <= StartedAt + TimeSpan.FromMinutes(1)) return Error.Conflict(RentalErrors.ReturnTooEarly);
         var amountDue = Euro.Create(RentalsRules.RidePrice(now - StartedAt));
         if (amountDue.TryGetValue(out Violation? amountDueInvalid)) return amountDueInvalid;
-        return Raise(new Returned(now, amountDue.GetValueOrThrow()));
+        Raise(new Returned(now, amountDue.GetValueOrThrow()));
+        if (RentalsRules.IsLongRide(now - StartedAt)) Raise(new RodeLong(now));
+        return Result.Success();
     }
 
     /// <summary>The rider reports a damage while the bike is out.</summary>
