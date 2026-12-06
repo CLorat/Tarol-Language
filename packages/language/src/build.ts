@@ -552,7 +552,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         for (const ent of a.entities) {
             if (!ent.events.some(e => e.role === 'creates')) d.error(at, `entity ${ent.name} needs an event that creates it (event Added creates { … })`);
         }
-        for (const k of a.key) if (!a.fields.some(f => f.name === k)) d.error(at, `key ${k} is no field of ${a.name}`);
+        for (const k of a.key) {
+            const f = a.fields.find(x => x.name === k);
+            if (!f) { d.error(at, `key ${k} is no field of ${a.name}`); continue; }
+            // a stream id is derived from Guid, string, int, long and DateOnly parts (Tarol-Net's IdPart); an id, a value
+            // object of those and an enum (its name) become one
+            const base = f.type.kind === 'builtin' ? f.type.name : f.type.kind === 'value' ? f.type.base : undefined;
+            if (base !== undefined && !['Guid', 'String', 'Text', 'Int', 'Long', 'Date'].includes(base))
+                d.error(at, `key ${k} of ${a.name} is ${base}; a key is made of Guid, String, Int, Long, Date, ids and enums (a time as its Date and an Int hour)`);
+        }
         if (!a.partial) for (const f of a.fields.filter(x => x.extern)) d.error(at, `${a.name}.${f.name}: extern marks a hand-written field of a partial aggregate (partial aggregate ${a.name})`);
         if (a.partial) {
             if (a.states.length > 0 || a.entities.length > 0 || a.invariants.length > 0) d.error(at, `partial aggregate ${a.name}: states, entities and invariants stay in its hand-written part`);
