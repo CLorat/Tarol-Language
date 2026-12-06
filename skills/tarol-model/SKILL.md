@@ -91,7 +91,9 @@ test ReturnInTime {
 ## Workflow
 
 ```bash
-npm run tarol -- check <project>           # diagnostics only
-npm run tarol -- generate <project>        # writes C#, tests and UI files; refuses to overwrite hand edits
-npm run tarol -- generate <project> --check
+npx tarol check .              # in the folder with tarol.json: diagnostics only
+npx tarol generate .           # C#, tests, UI files and this skill; refuses to overwrite hand edits
+npx tarol generate . --check   # in CI
 ```
+
+`@clorat/tarol` has the version of the project's `TarolVersion` (lockstep); `tarol check` refuses another.

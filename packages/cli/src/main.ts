@@ -2,9 +2,10 @@
 // tarol: check a model and generate Tarol-Net and Tarol-Svelte code from it.
 //   tarol check <project>
 //   tarol generate <project> [--check] [--force]
-// <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "projects": { "<Context>": "<folder>" } }
-// (paths relative to it).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+//   tarol --version
+// <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills",
+// "projects": { "<Context>": "<folder>" } } (paths relative to it).
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,20 +14,68 @@ import { generateNet } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
 
-/** `projects`: a context's project folder below `net` when it isn't the context's name (Tatalu: Anwesenheit → Tatalu.Anwesenheit). */
-interface Config { model?: string, net?: string, ui?: string, projects?: Record<string, string> }
+/**
+ * `projects`: a context's project folder below `net` when it isn't the context's name (Tatalu: Anwesenheit → Tatalu.Anwesenheit).
+ * `skills`: where the `tarol-model` skill is written for the project's agents (default `.claude/skills`; `false`: not at all).
+ */
+interface Config { model?: string, net?: string, ui?: string, skills?: string | false, projects?: Record<string, string> }
+
+// The package (`@clorat/tarol`) bundles this file into dist/tarol.js and sets the version; run from the repository, the version
+// is the root package.json's. Both lay the skill and the import tool out beside it: <root>/skills, <root>/tools/import.
+declare const TAROL_VERSION: string | undefined;
+const here = dirname(fileURLToPath(import.meta.url));
+const root = [join(here, '..'), join(here, '..', '..', '..')].find(r => existsSync(join(r, 'skills', 'tarol-model', 'SKILL.md')))
+    ?? join(here, '..');
+const resource = (path: string) => join(root, path);
+const version: string = typeof TAROL_VERSION === 'string' ? TAROL_VERSION
+    : JSON.parse(readFileSync(resource('package.json'), 'utf8')).version;
+
+/** The skill's files, as `generate` writes them (path → text). */
+function skillFiles(): Map<string, string> {
+    const root = resource(join('skills', 'tarol-model'));
+    const files = new Map<string, string>();
+    const walk = (dir: string, prefix: string) => {
+        for (const name of readdirSync(dir).sort()) {
+            const full = join(dir, name);
+            if (statSync(full).isDirectory()) walk(full, `${prefix}${name}/`);
+            else if (name.endsWith('.md')) files.set(`${prefix}${name}`, readFileSync(full, 'utf8'));
+        }
+    };
+    walk(root, '');
+    return files;
+}
+
+/**
+ * Lockstep (D-37): this generator writes code for the Tarol-Net of its own version. The project's `TarolVersion` (in
+ * <net>/Directory.Build.props or Directory.Packages.props) must be that version, or the generated code may not compile.
+ */
+function versionProblem(project: string, config: Config): string | undefined {
+    if (config.net === undefined) return undefined;
+    for (const file of ['Directory.Build.props', 'Directory.Packages.props']) {
+        const path = join(project, config.net, file);
+        if (!existsSync(path)) continue;
+        const found = /<TarolVersion>([^<]+)<\/TarolVersion>/.exec(readFileSync(path, 'utf8'))?.[1]?.trim();
+        if (found === undefined) continue;
+        if (found !== version) return `${join(config.net, file)}: TarolVersion is ${found}, but tarol ${version} generates code for Tarol-Net ${version}; use the same version of both (install @clorat/tarol@${found}, or set TarolVersion to ${version})`;
+        return undefined;
+    }
+    return undefined;
+}
 
 const print = (d: Diagnostic) => console.error(`${d.file}:${d.line}: ${d.severity}: ${d.message}`);
 
 async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
+    if (command === '--version' || command === 'version') { console.log(version); return 0; }
     if (command === 'import') return importTypes(project, rest);
     if (command !== 'check' && command !== 'generate') {
-        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
+        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol --version | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
         return 2;
     }
     const configPath = join(project, 'tarol.json');
     const config: Config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+    const mismatch = versionProblem(project, config);
+    if (mismatch) { console.error(mismatch); return 1; }
     const loaded = await loadFolder(join(project, config.model ?? 'model'));
     loaded.diagnostics.forEach(print);
     const errors = loaded.diagnostics.filter(d => d.severity === 'error').length;
@@ -63,6 +112,11 @@ async function main(args: string[]): Promise<number> {
         report('ui', r);
         problems += r.problems.length;
     }
+    if (config.skills !== false) {
+        const r = writeGenerated(join(project, config.skills ?? join('.claude', 'skills'), 'tarol-model'), skillFiles(), { check, force });
+        report('skill', r);
+        problems += r.problems.length;
+    }
     return problems > 0 ? 1 : 0;
 }
 
@@ -72,7 +126,7 @@ function importTypes(folder: string, rest: string[]): number {
     const out = o >= 0 ? rest[o + 1] : undefined;
     const context = c >= 0 ? rest[c + 1] : undefined;
     const types = rest.filter((_, i) => ![o, o + 1, c, c + 1].includes(i) || (i === o + 1 && o < 0) || (i === c + 1 && c < 0));
-    const tool = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'tools', 'import');
+    const tool = resource(join('tools', 'import'));
     const r = spawnSync('dotnet', ['run', '--project', tool, '--', folder, ...types], { encoding: 'utf8' });
     if (r.stderr) process.stderr.write(r.stderr);
     if (r.status !== 0) return r.status ?? 1;
