@@ -92,6 +92,10 @@ export interface AggregateIR {
     perTenant: boolean;
     retentionDays?: number;
     key: string[];
+    /** Keys unique across the aggregate's streams in a tenant ([Unique], claimed in the commit). */
+    unique: UniqueIR[];
+    /** frozen in Retired raises E: commands refuse these states first, unless they unfreeze. */
+    frozen?: FrozenIR;
     /** The aggregate exists in C# (extern): the model names its fields, key and behaviours, the generator writes nothing for it. */
     extern: boolean;
     /** The root is hand-written; the generator writes the fields and events the model owns (not marked extern). */
@@ -107,6 +111,12 @@ export interface AggregateIR {
     derived: DerivedIR[];
     docs: string[];
 }
+
+/** frozen in Retired, Archived raises SystemRetired */
+export interface FrozenIR { states: string[], error: ErrorRef, docs: string[] }
+
+/** unique (system, name) ignoring case raises NameTaken released in Decommissioned */
+export interface UniqueIR { fields: string[], ignoreCase: boolean, error: ErrorRef, released: string[], docs: string[] }
 
 export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid';
 
@@ -136,7 +146,8 @@ export interface EmitIR {
 
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
-export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean }
+/** `optional`: the aggregate may be missing; `maybe`: the id input is optional, none reads nothing (Tarol-Net N-21). */
+export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean, maybe?: boolean }
 
 export interface CommandIR {
     name: string;
@@ -146,6 +157,8 @@ export interface CommandIR {
     inCode: boolean;
     /** No HTTP entry: only jobs, reactions and sagas run it, in process. */
     internal: boolean;
+    /** The command runs in the aggregate's frozen states (frozen … raises …). */
+    unfreezes: boolean;
     inputs: FieldIR[];
     route?: RouteIR;
     reads: ReadIR[];
@@ -178,7 +191,11 @@ export interface ViewIR {
     docs: string[];
 }
 
-export interface ColumnIR { name: string, sort: boolean, descending: boolean, defaultSort: boolean }
+export interface ColumnIR {
+    name: string, sort: boolean, descending: boolean, defaultSort: boolean,
+    /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
+    copy?: { reference: string, member: string, list?: string }
+}
 
 /**
  * How a list column is stored (D-29): a list of values Tarol.Queries keeps as an array column (its Discovery.ArrayColumn: Guid,
@@ -273,9 +290,17 @@ export interface ScreenIR {
     docs: string[];
 }
 
+/** A value of a test step: a literal, a binding (or an enum member), or a list of them (`[Maker, Support]`). */
+export interface TestValueIR {
+    field: string;
+    literal?: LiteralIR;
+    binding?: string;
+    items?: { literal?: LiteralIR, binding?: string }[];
+}
+
 export interface TestRunIR {
     command: string;
-    values: { field: string, literal?: LiteralIR, binding?: string }[];
+    values: TestValueIR[];
     target?: string;
     user?: string;
     time?: string;
@@ -284,7 +309,7 @@ export interface TestRunIR {
 
 export type TestStepIR =
     | ({ kind: 'given' | 'when' } & TestRunIR)
-    | { kind: 'emits', event: string, entity?: string, values: { field: string, literal?: LiteralIR, binding?: string }[] }
+    | { kind: 'emits', event: string, entity?: string, values: TestValueIR[] }
     | { kind: 'error', error?: ErrorRef, code?: string }
     | { kind: 'state', state: string, target?: string }
     | { kind: 'ok' }
@@ -371,4 +396,25 @@ export function testEvent(c: ContextIR, aggregate: string, event: string, qualif
     const ev = a.events.find(e => e.name === event);
     if (ev) return { aggregate: a, event: ev };
     return { error: `${event} is no event of ${a.name} (the command before acts on ${a.name})` };
+}
+
+/**
+ * The type of a list's column: a field, a derived member, the state, or a copy of the referenced list's column (D-34; its list
+ * resolved by the checks; the checks refuse a copy of personal data). Undefined for a name that is none of these, or a copy that leads in a circle.
+ */
+export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<string> = new Set()): { type: TypeIR, pii: boolean, derived: boolean } | undefined {
+    const a = c.aggregates.find(x => x.name === list.aggregate);
+    if (!a) return undefined;
+    const column = list.columns.find(x => x.name === name);
+    if (column?.copy) {
+        const key = `${list.name}.${name}`;
+        const from = c.lists.find(x => x.name === column.copy!.list);
+        if (seen.has(key) || !from) return undefined;
+        return columnType(c, from, column.copy.member, new Set([...seen, key]));
+    }
+    if (name === 'state') return { type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false, derived: false };
+    const f = a.fields.find(x => x.name === name);
+    if (f) return { type: f.type, pii: f.pii, derived: false };
+    const x = a.derived.find(y => y.name === name);
+    return x && { type: x.type, pii: false, derived: true };
 }

@@ -108,7 +108,8 @@
                   "properties": {
                     "id": {
                       "type": "string",
-                      "format": "uuid"
+                      "format": "uuid",
+                      "x-tarol-id": "BikeDay"
                     },
                     "version": {
                       "type": "integer",
@@ -385,6 +386,262 @@
         "x-tarol-errors": [
           "Auth.Forbidden",
           "BikeDay.NotFound"
+        ]
+      }
+    },
+    "/invoices": {
+      "get": {
+        "tags": [
+          "GeneratedEndpoints"
+        ],
+        "operationId": "Invoices",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Equal to the row\u0027s state; absent: any",
+            "schema": {
+              "enum": [
+                "Open",
+                "Paid"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "rentalBike",
+            "in": "query",
+            "description": "Equal to the row\u0027s rental_bike; absent: any",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "The order (default RentalBike); the id breaks ties",
+            "schema": {
+              "enum": [
+                "RentalBike"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The cursor of the previous page (its next)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The page size (default and maximum: the endpoint options)",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Rows to skip, bounded; page deeper with after",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "Also count every row of the filters (total)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "Tarol-Read-After",
+            "in": "header",
+            "description": "Wait until the list contains the change that answered this Tarol-Position (bounded; then Tarol-Stale: true)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag of the page, for If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Position": {
+                "description": "The position read: every change at or before it is in the answer",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Stale": {
+                "description": "true when Tarol-Read-After timed out",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InvoicesRow"
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "null",
+                        "string"
+                      ],
+                      "description": "The cursor of the next page (after); null on the last"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "With count=true: the rows of the filters",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The projection is being built (a new version); Retry-After says when to ask again",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: problem details with errors keyed by JSON paths",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme\u0027s challenge",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also another tenant\u0027s)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          }
+        },
+        "x-tarol-kind": "list",
+        "x-tarol-errors": [
+          "Auth.Forbidden",
+          "Projection.Building"
         ]
       }
     },
@@ -927,7 +1184,8 @@
                   "properties": {
                     "id": {
                       "type": "string",
-                      "format": "uuid"
+                      "format": "uuid",
+                      "x-tarol-id": "Rental"
                     },
                     "version": {
                       "type": "integer",
@@ -1069,6 +1327,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rental.BikeOut",
           "Stream.VersionConflict"
         ]
       }
@@ -1411,6 +1670,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rental.BikeOut",
           "Rental.NotFound",
           "Stream.VersionConflict"
         ]
@@ -1621,6 +1881,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rental.BikeOut",
           "Rental.DamageAfterReturn",
           "Rental.NotFound",
           "Rental.NotYourRental",
@@ -1833,6 +2094,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rental.BikeOut",
           "Rental.NotFound",
           "Rental.NotYourRental",
           "Rental.ReturnTooEarly",
@@ -2045,6 +2307,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rental.BikeOut",
           "Rental.NotFound",
           "Stream.VersionConflict"
         ]
@@ -2255,6 +2518,7 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Rental.BikeOut",
           "Rental.NotFound",
           "Rental.NotYourRental",
           "Stream.VersionConflict"
@@ -2484,7 +2748,8 @@
                   "properties": {
                     "id": {
                       "type": "string",
-                      "format": "uuid"
+                      "format": "uuid",
+                      "x-tarol-id": "RentalSettings"
                     },
                     "version": {
                       "type": "integer",
@@ -2657,6 +2922,17 @@
             "description": "Equal to the row\u0027s bike; absent: any",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "noteTexts",
+            "in": "query",
+            "description": "A value (repeat the key for more) in the row\u0027s note_texts; absent: any",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -3070,6 +3346,42 @@
             "step": 0.01
           }
         ]
+      },
+      "InvoiceState": {
+        "enum": [
+          "Open",
+          "Paid"
+        ],
+        "type": "string"
+      },
+      "InvoicesRow": {
+        "required": [
+          "id",
+          "rental",
+          "amount",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rental": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InvoiceState"
+          },
+          "rentalBike": {
+            "type": "string"
+          }
+        }
       },
       "Location": {
         "required": [

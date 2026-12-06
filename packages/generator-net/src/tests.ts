@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TypeIR } from '@tarol/language';
+import { testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER } from './emit.js';
 
@@ -19,6 +19,15 @@ function value(l: LiteralIR, t: TypeIR, c: ContextIR): string {
     if (t.kind === 'value') return `new ${t.name}(${text})`;
     void c;
     return text;
+}
+
+/** A list value (`[Maker, Support]`, `[web]`) as an array of the list's element type. */
+function listValue(items: NonNullable<TestValueIR['items']>, t: TypeIR, bound: Map<string, string>, c: ContextIR, where: string): string {
+    if (t.kind !== 'list') throw new Error(`${where}: a list value for a field of type ${csType(t, 'event', false)}`);
+    const element = t.element;
+    const one = (i: { literal?: LiteralIR, binding?: string }) =>
+        i.binding ? (bound.has(i.binding) ? local(i.binding) : enumValue(element, i.binding, c)) : value(i.literal!, element, c);
+    return `new ${csType({ ...element, optional: false } as TypeIR, 'event', false)}[] { ${items.map(one).join(', ')} }`.replace('{  }', '{ }');
 }
 
 function expected(l: LiteralIR, t: TypeIR): { left: string, right: (actual: string) => string } {
@@ -116,7 +125,9 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             currentAggregate = a.name;
             // a creation the test expects to fail has no id to bind
             if (cmd.kind === 'create' && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
-                const bind = s.bind ?? camel(a.name);
+                // an unnamed creation is bound by its aggregate's name; a second one of that aggregate gets a number
+                let bind = s.bind ?? camel(a.name);
+                for (let n = 2; !s.bind && bound.has(bind); n++) bind = `${camel(a.name)}${n}`;
                 w.line(`var ${local(bind)} = (Id<${a.name}>)${name}.Result.GetValueOrThrow().StreamId;`);
                 bound.set(bind, a.name);
                 latest.set(a.name, bind);
@@ -143,6 +154,10 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             for (const x of s.values) {
                 const f = ev.fields.find(y => y.name === x.field);
                 if (!f) throw new Error(`${t.name}: ${s.event} has no field ${x.field}`);
+                if (x.items) {
+                    w.line(`Assert.Equal(${listValue(x.items, f.type, bound, c, t.name)}, ${v}.${pascal(f.name)});`);
+                    continue;
+                }
                 if (x.binding) {
                     if (bound.has(x.binding)) w.line(`Assert.Equal(${local(x.binding)}, ${v}.${pascal(f.name)});`);
                     else w.line(`Assert.Equal(${enumValue(f.type, x.binding, c)}, ${v}.${pascal(f.name)});`);
@@ -167,7 +182,7 @@ function enumValue(t: TypeIR, name: string, c: ContextIR): string {
 }
 
 /** The change's constructor arguments in the order the generator declares its members. */
-function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, values: { field: string, literal?: LiteralIR, binding?: string }[],
+function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, values: TestValueIR[],
     bound: Map<string, string>, c: ContextIR, test: string): string[] {
     const args: string[] = [];
     if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) args.push(local(target!));
@@ -178,6 +193,7 @@ function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, 
             if (f.type.optional) return f.type.kind === 'builtin' || f.type.kind === 'enum' ? 'null' : 'Option.None';
             throw new Error(`${test}: ${cmd.name} needs ${f.name}`);
         }
+        if (v.items) return listValue(v.items, f.type, bound, c, test);
         if (v.binding) return bound.has(v.binding) ? local(v.binding) : enumValue(f.type, v.binding, c);
         return value(v.literal!, f.type, c);
     };

@@ -192,3 +192,43 @@ guards raise the component's error, because a plain name went to the first decla
   declares is that one; elsewhere a name two aggregates declare doesn't resolve and the message says to write
   `<Aggregate>.<Name>`. Each aggregate keeps its own error names (`Component.SystemRetired`, `SoftwareSystem.SystemRetired`),
   as Tarol-Net's error codes already do.
+
+### Unique keys (Dec 5, 2026)
+
+From Tarol-Atlas's request 03 (unique system and component names), on Tarol-Net 0.1.0-preview.13's `[Unique]` (N-7).
+
+- **D-33 `unique` is a key the commit claims.** `unique field raises E` or `unique (a, b) [ignoring case] raises E [released in
+  S, …]` on an aggregate writes `[Unique(nameof(A), nameof(B), Error = …, Comparison = …, ReleasedIn = […])]`. The store claims
+  the key with the events, so no guard reads a list (a projection lags, two commands race). `E` is a conflict declared in the
+  same aggregate; Tarol-Net lists it in the `x-tarol-errors` of every change of the aggregate. A key's fields are required,
+  single and not personal data (an empty value claims nothing in Tarol-Net, so an optional field would be unique only where
+  set; it is refused until someone needs that). An `extern` or `partial` aggregate's class is hand-written, so the language
+  refuses `unique` there rather than write a second declaration. The rentals example: one active rental per bike.
+
+### Copied columns and set filters (Dec 5, 2026)
+
+From Tarol-Atlas's request Net 03 (a component's system name in the list of components), on Tarol-Net 0.1.0-preview.13's
+`[From<TRow>]` and its set filters from the request (N-19).
+
+- **D-34 A column copied through a reference: `system.name`.** A list may name a column of the referenced aggregate's list
+  row; the generator writes an `init` member with `[From<TRow>(nameof(Reference), nameof(TRow.Member))]` and Tarol-Net keeps it in
+  step, in the same batch as the referenced row's change. The copy reads a list's row, not the aggregate, because that is what
+  Tarol-Net copies from (another aggregate's event can't reach a row, TQRY003): so the referenced list must have the column, and
+  `from` names it where two lists have it (no silent choice). The name is the reference and the member (`systemName`) unless
+  `as` says otherwise. The reference must be a column, the copied column a stored scalar that is not personal data (a derived
+  member is computed, so Tarol.Queries can't select it from the other table; a copy of personal data would escape erasure's
+  crypto-shredding). A sort on a copy needs a required value. With N-19 released, `filter` on an array column is a set filter
+  from the repeated key, and D-29's refusal goes. The rentals example: `Invoices` shows and sorts by its rental's bike.
+
+### Frozen states (Dec 6, 2026)
+
+From Tarol-Atlas's catalogue, where 8 commands repeated `guard notRetired: state != Retired raises SystemRetired`.
+
+- **D-35 `frozen in S raises E` on the aggregate, `unfreezes` on the command that may still run** (owner, 2026-12-06: "I like
+  the freeze, and commands could ignore it where we actually want to unfreeze"). The refusal is the first line of every
+  generated behaviour, before `skip when` (a repeated request on a frozen stream is still refused, not a silent success) and
+  before `transitions` (the domain's error, not `State.NotAllowed`). Opting out is explicit and visible in the command's header;
+  a command that leaves a frozen state must opt out, so the exits are written down, not inferred. A command implemented in code
+  must opt out too: its behaviour is hand-written, so the generator cannot put the check in it. Tarol-Net needs nothing new: it
+  is a generated `if (State is …) return Error.Conflict(E)`.
+

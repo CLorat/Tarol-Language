@@ -19,6 +19,9 @@ public static class RentalErrors
     /// <summary>None of the listed kinds fits?</summary>
     public const string UnspecificDamage = "Rental.UnspecificDamage";
 
+    /// <summary>The bike is out.</summary>
+    public const string BikeOut = "Rental.BikeOut";
+
     /// <summary>This is not your rental.</summary>
     public const string NotYourRental = "Rental.NotYourRental";
 }

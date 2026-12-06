@@ -71,6 +71,19 @@ describe('a guard reads a read aggregate', () => {
             .toEqual(['AddComponent.systemInUse: SoftwareSystem.state: SoftwareSystem is read optional and may be missing; read it without optional to use its fields']);
     });
 
+    it('reads at an optional input as Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)', async () => {
+        const optional = model.replace('command AddComponent creates Component {\n  system: SoftwareSystem\n', 'command AddComponent creates Component {\n  system: SoftwareSystem?\n')
+            .replace('aggregate Component {\n  system: SoftwareSystem\n', 'aggregate Component {\n  system: SoftwareSystem?\n')
+            .replace('event Added { system: SoftwareSystem  name', 'event Added { system: SoftwareSystem?  name');
+        expect((await generate(optional)).errors).toEqual([
+            'AddComponent.systemInUse: SoftwareSystem.state: SoftwareSystem is read at an optional input and may be absent; make the input required to use its fields']);
+        const exists = optional.replace(`  ${guard}\n`, '');
+        const { errors, out } = await generate(exists);
+        expect(errors).toEqual([]);
+        const change = out!.files.get('Components/AddComponent.Change.cs');
+        expect(change).toContain('[Read] Option<Id<SoftwareSystem>> System');
+    });
+
     it('refuses a state name two read aggregates have', async () => {
         const two = model.replace('aggregate Component {', 'aggregate Team {\n  states Active initial, Retired\n  event Formed { -> Active }\n}\naggregate Component {')
             .replace('  name: String\n  reads SoftwareSystem', '  name: String\n  team: Team\n  reads Team at input.team\n  reads SoftwareSystem')

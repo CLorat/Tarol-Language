@@ -132,6 +132,7 @@ aggregate Rental {
   note: Text? pii                // [PersonalData]: sealed with the subject's key, null once erased
 
   states Active initial, Overdue, Returned
+  unique bike ignoring case raises BikeOut released in Returned   // [Unique]: one active rental per bike
 
   entity Damage in damages {     // EntitySet<Damage> Damages; Damage : Entity<Rental, Damage>
     kind: DamageKind
@@ -150,6 +151,16 @@ aggregate Rental {
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
 - `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state.
+- `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
+  store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
+  `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
+  `pii`; `E` is a conflict of the same aggregate. Not on an `extern` or `partial` aggregate: write `[Unique]` there by hand.
+- `frozen in Retired raises SystemRetired` (D-35): every command on the aggregate refuses a stream in those states with `E`
+  (409), before its `skip when`, its `transitions` and its guards, so a frozen stream never changes by accident and a new
+  command needs no guard for it. A command that may still run there says so in its header: `command ReviveSystem on
+  SoftwareSystem unfreezes { transitions Retired -> Active … }`. `tarol check` refuses a command that `transitions` from a
+  frozen state, or is `implemented in code`, without `unfreezes`; `unfreezes` where nothing is frozen or on a creating command;
+  a state the aggregate lacks; an error that is no conflict. Not on an `extern` or `partial` aggregate.
 - The `[To]` edges of the lifecycle are the union of the commands' `transitions`. No edge is written by hand, so the generated lifecycle and the commands can't disagree.
 
 **Defaults.** A state field may start with a value: `listConfirmation: ConfirmationMode = Digital`, or `= 0`, `= "…"`. Without one
@@ -384,9 +395,11 @@ command IssueInvoice creates Invoice {
 ```
 
 becomes `if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);` in
-`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. `tarol check` refuses the
-fields of an `optional` read (it may be missing), of one of two reads of one type (it can't say which), and a bare state name
-that two reads have (`Team.Retired` says which).
+`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. A read at an optional input
+(`account: Account?`, `reads Account at input.account`) is an optional reference: the change gets `[Read] Option<Id<Account>>`,
+none reads nothing, an id must exist (422 `Account.NotFound`; Tarol-Net N-21, 0.1.0-preview.14). `tarol check` refuses the
+fields of an `optional` read (it may be missing) and of a read at an optional input (it may be absent), of one of two reads
+of one type (it can't say which), and a bare state name that two reads have (`Team.Retired` says which).
 
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 
@@ -420,6 +433,10 @@ list MyRentals of Rental {
   forCaller rider            // [FromClaim("sub")]: the caller's own rows
   filter state
 }
+list Invoices of Invoice {
+  columns rental, rental.bike from StationRentals sort default, amount, state   // rentalBike: copied, kept in step
+  filter state, rentalBike
+}
 ```
 
 **Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
@@ -442,7 +459,7 @@ Columns in a row:
 
   | Field | Row member | Stored | Filter |
   |---|---|---|---|
-  | `List<Tag>` (a value of `String`, `Text`, `Int`, `Long` or `Guid`), `List<String>`, `List<Int>`, `List<Long>`, `List<Guid>`, `List<User>` | `string[]`, `int[]`, `long[]`, `Guid[]` (a value object as its base value) | an array column | a set filter (`SetFilter`: the array shares a value with the set), not yet from the request (N-19) |
+  | `List<Tag>` (a value of `String`, `Text`, `Int`, `Long` or `Guid`), `List<String>`, `List<Int>`, `List<Long>`, `List<Guid>`, `List<User>` | `string[]`, `int[]`, `long[]`, `Guid[]` (a value object as its base value) | an array column | a set filter from the repeated key (`?tags=a&tags=b`: the array shares a value with the set; N-19) |
   | `List<Kind>` (an enum) | `Kind[]` | an array column of numbers | as above |
   | `List<Team>` (a reference) | `Guid[]` | an array column | as above |
   | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
@@ -458,9 +475,15 @@ Columns in a row:
   `columns …, history, noteTexts` becomes `public string[] NoteTexts => [.. History.Select(n => n.Text)];` in the row, a computed
   column Tarol.Queries stores like any other (here an array column). It reads only columns the row holds as the aggregate does,
   and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
-- `filter` on a list column is refused for now: a list of records can't be filtered at all, and Tarol-Net's list endpoints bind
-  no set filter from the request yet (framework change N-19). An `IListScope` or a `ListQuery` with `Sets` filters an array
-  column today (examples/rentals' `ListColumnTests`).
+- `filter` on an array column is a set filter: the query member is a nullable array (`string[]? NoteTexts`) that Tarol-Net
+  reads from the repeated key (N-19, Tarol-Net 0.1.0-preview.13). A list of records can't be filtered.
+- A column may be **copied** from the row of the referenced aggregate's list (D-34): with `system: SoftwareSystem` among the
+  columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
+  nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and
+  it may copy a copy (a link's `source.systemName`). It reads the one list of the referenced aggregate with that column;
+  `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
+  a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
+  where a copy comes from, so adding or changing one needs `version n`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 
@@ -513,7 +536,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `by <user>` | the actor `Actor.User(…)` |
 | `at <time>` | the clock |
 | `-> <binding>` | names the created aggregate |
-| `{ field <- value }` | the input; a literal, an enum member, or a binding |
+| `{ field <- value }` | the input; a literal, an enum member, a binding, or a list of them (`roles <- [Maker, Support]`, `installedOn <- [web]`, `tags <- []`) |
 
 **Then:**
 
@@ -678,5 +701,4 @@ Planned, in the order of `docs/roadmap.md`:
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
-- unique constraints (Tarol-Net lookups);
 - per-tenant time zones (`localNow`).

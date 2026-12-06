@@ -70,6 +70,9 @@ aggregate Rental {
   /// The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.
   derived noteTexts: List<String> = map(history, n => n.text)
 
+  /// A bike is out once: a second rental of it is refused until it is returned (claimed in the commit).
+  unique bike ignoring case raises BikeOut released in Returned
+
   invariant returnedHasAmount: state != Returned or amountDue != null raises InconsistentRental
 
   error InconsistentRental conflict en "The rental is inconsistent." de "Die Ausleihe ist widersprüchlich."
@@ -77,6 +80,7 @@ aggregate Rental {
   error ReturnTooEarly conflict en "A bike can't be returned in the minute it was taken." de "Ein Rad kann nicht in der Minute der Ausleihe zurückgegeben werden."
   error DamageAfterReturn conflict en "Damage can only be reported while the bike is out." de "Schäden können nur während der Ausleihe gemeldet werden."
   error UnspecificDamage confirm en "None of the listed kinds fits?" de "Passt keine der genannten Arten?"
+  error BikeOut conflict en "The bike is out." de "Das Rad ist ausgeliehen."
   error NotYourRental forbidden en "This is not your rental." de "Das ist nicht deine Ausleihe."
 }
 
@@ -148,7 +152,7 @@ list MyRentals of Rental version 2 {
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened.
 list StationRentals of Rental version 2 {
   columns rider, bike, startedAt sort default, state, accessories, history, noteTexts
-  filter state, bike
+  filter state, bike, noteTexts
 }
 
 /// A line of a rental's history.

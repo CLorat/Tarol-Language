@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, FieldIR, ListIR, MappingIR, ModelIR, RoleIR,
     RuleIR, Scope, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, eventAlias, listColumn, resolvePath, typeOf } from '@tarol/language';
+import { assignable, columnType, eventAlias, listColumn, resolvePath, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, xml, type ExprContext
@@ -311,6 +311,14 @@ export class NetGenerator {
             w.docs(a.docs);
             if (a.retentionDays) w.line(`[Retention(Days = ${a.retentionDays})]`);
             if (a.perTenant) w.line('[PerTenant]');
+            for (const u of a.unique) {
+                const options = [
+                    `Error = ${this.errorsClass(u.error)}.${u.error.name}`,
+                    ...(u.ignoreCase ? ['Comparison = UniqueComparison.OrdinalIgnoreCase'] : []),
+                    ...(u.released.length > 0 ? [`ReleasedIn = [${u.released.map(s => `nameof(${a.name}State.${s})`).join(', ')}]`] : [])
+                ];
+                w.line(`[Unique(${u.fields.map(f => `nameof(${pascal(f)})`).join(', ')}, ${options.join(', ')})]`);
+            }
             w.open(`public partial class ${a.name} : AggregateRoot<${a.name}>${startable ? `, IStartable<${a.name}>` : ''}`);
             for (const f of a.fields) { w.docs(f.docs); w.line(this.stateProperty(f)); }
             if (a.states.length > 0) w.line(`public ${a.name}State State { get; private set; }`);
@@ -454,7 +462,9 @@ export class NetGenerator {
             const member = pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate);
             const several = cmd.reads.filter(x => x.aggregate === r.aggregate).length > 1;
             const name = n.inputs.some(f => local(f.name) === local(r.aggregate)) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
-            params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
+            // one that may be missing or absent is passed as X? (hand-written code only: a guard can't read its fields)
+            if ((r.optional || r.maybe) && !several) params.push({ decl: `${r.aggregate}? ${name}`, call: `context.TryRead(out ${r.aggregate}? ${name}Read) ? ${name}Read : null` });
+            else params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
         }
         if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
@@ -477,6 +487,11 @@ export class NetGenerator {
         }
         const creating = cmd.kind === 'create';
         w.open(creating ? `public static Result<${a.name}> ${cmd.name}(${params})` : `public Result ${cmd.name}(${params})`);
+        // frozen in S raises E: refused first, before a skip or a transition says anything (unless the command unfreezes)
+        if (!creating && a.frozen && !cmd.unfreezes) {
+            const states = a.frozen.states.map(st => `${a.name}State.${st}`);
+            w.line(`if (State is ${states.length > 1 ? `(${states.join(' or ')})` : states[0]}) return ${this.raise(a.frozen.error)};`);
+        }
         for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx)}) return Result.Success();`);
         if (cmd.transitions) {
             const into = cmd.transitions.to;
@@ -674,7 +689,8 @@ export class NetGenerator {
         const dir = this.folder(a.name);
         const members: string[] = [];
         if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) members.push(`Id<${a.name}> ${a.name}`);
-        for (const r of cmd.reads) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] Id<${r.aggregate}> ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
+        // a read at an optional input: Option<Id<X>>, none reads nothing (Tarol-Net N-21)
+        for (const r of cmd.reads) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] ${r.maybe ? `Option<Id<${r.aggregate}>>` : `Id<${r.aggregate}>`} ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
         for (const f of cmd.inputs) {
             if (cmd.reads.some(r => (r.at as { segments: string[] }).segments[0] === f.name)) continue;
             const attrs = constraintAttributes(f);
@@ -812,12 +828,18 @@ export class NetGenerator {
         const row = `${l.name}Row`;
         // a derived column (D-30) is a computed member of the row, over the columns it reads; the others are stored
         const isDerived = (n: string) => n !== 'state' && !a.fields.some(x => x.name === n);
-        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns];
+        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy)];
         const columns = all.filter(c => !isDerived(c.name));
         const derived = all.filter(c => isDerived(c.name)).map(c => a.derived.find(x => x.name === c.name)!);
-        const typeOfColumn = (n: string): { type: TypeIR, pii: boolean } => n === 'state'
-            ? { type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false }
-            : (() => { const f = a.fields.find(x => x.name === n) ?? { ...a.derived.find(x => x.name === n)!, pii: false }; return { type: f.type, pii: f.pii }; })();
+        // a copied column (D-34) is an init member the host keeps equal to the referenced row's column ([From<TRow>])
+        const copies = l.columns.filter(c => c.copy).map(c => {
+            const { type } = columnType(this.c, l, c.name)!;
+            const t = csType(type, 'row', false);
+            const init = !type.optional && type.kind !== 'enum' && t === 'string' ? ' = "";' : '';
+            const from = `${c.copy!.list}Row`;
+            return [`[From<${from}>(nameof(${pascal(c.copy!.reference)}), nameof(${from}.${pascal(c.copy!.member)}))]`, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${init}`];
+        });
+        const typeOfColumn = (n: string): { type: TypeIR, pii: boolean } => columnType(this.c, l, n)!;
         const members = ['Guid Id', ...columns.map(c => {
             const { type, pii } = typeOfColumn(c.name);
             return `${pii ? '[property: PersonalData] ' : ''}${c.sort ? '[Sort] ' : ''}${csType(type, 'row', pii)} ${pascal(c.name)}`;
@@ -872,7 +894,7 @@ export class NetGenerator {
                 : rowValue({ name: x.name, type: x.type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
         });
-        const sorts = columns.filter(c => c.sort);
+        const sorts = [...columns, ...l.columns.filter(c => c.copy)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];
         const restricted = this.restrictedLists(a.name);
         const queryMembers = [
@@ -893,6 +915,8 @@ export class NetGenerator {
             w.line(`public static ${row} Empty(RecordedEvent r) => new(${empty.join(', ')});`);
             for (const x of whens) w.line(x);
             for (const x of computed) { w.line(); w.docs(x.docs); w.line(x.line); }
+            if (copies.length > 0) w.line();
+            for (const x of copies) for (const line of x) w.line(line);
             w.close();
             if (sorts.length > 0) {
                 w.line();

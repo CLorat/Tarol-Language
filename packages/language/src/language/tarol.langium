@@ -86,7 +86,13 @@ AggregateDecl:
     docs+=DOC* (extern?='extern' | partial?='partial')? 'aggregate' name=ID (perTenant?='perTenant')? '{' (members+=AggregateMember)* '}';
 
 AggregateMember:
-    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | BehaviourDecl | DerivedDecl;
+    Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | UniqueDecl | BehaviourDecl | DerivedDecl
+    | FrozenDecl;
+
+// frozen in Retired raises SystemRetired: every command on the aggregate refuses a stream in one of these states with the
+// error, before anything else, unless the command says `unfreezes` (the way out, or a change still allowed there).
+FrozenDecl:
+    docs+=DOC* 'frozen' 'in' states+=ID (',' states+=ID)* 'raises' error=[ErrorDecl:QualifiedName];
 
 // behaviour Unlock(confirmed: Bool, actor: User, now: DateTime): a method an extern aggregate already has (does … calls it)
 BehaviourDecl:
@@ -108,6 +114,13 @@ RetentionDecl:
 // of the same fields, a static Begin(…). On an extern aggregate: key (child: Guid, day: Date) names its own IdOf and Begin.
 KeyDecl:
     'key' (fields+=Name (',' fields+=Name)* | '(' params+=Param (',' params+=Param)* ')');
+
+// unique code raises CodeTaken: no two streams of the aggregate in a tenant hold the same value, claimed in the commit
+// ([Unique]). unique (system, name) ignoring case raises NameTaken released in Decommissioned: a key of several fields,
+// compared ignoring case, given up in those states.
+UniqueDecl:
+    docs+=DOC* 'unique' (fields+=Name | '(' fields+=Name (',' fields+=Name)* ')') (ignoreCase?='ignoring' 'case')?
+    'raises' error=[ErrorDecl:QualifiedName] ('released' 'in' released+=ID (',' released+=ID)*)?;
 
 // entity Damage in damages { … }: a child entity with its own events, held in an EntitySet.
 EntityDecl:
@@ -181,11 +194,11 @@ ErrorKind returns string:
 
 // ---- commands ---------------------------------------------------------------------------------------------
 
-// command X creates A | on A [orStart] [internal] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
+// command X creates A | on A [orStart] [internal] [unfreezes] { inputs, reads, transitions, guards, emits, route, reactsTo, schedule }
 CommandDecl:
     docs+=DOC* 'command' name=ID (creates?='creates' | 'on') aggregate=[AggregateDecl:QualifiedName]
     ('key' '(' key+=Expression (',' key+=Expression)* ')')? (orStart?='orStart')?
-    (internal?='internal')? (code?='implemented' 'in' 'code')?
+    (internal?='internal')? (unfreezes?='unfreezes')? (code?='implemented' 'in' 'code')?
     '{' (members+=CommandMember)* '}';
 
 CommandMember:
@@ -271,8 +284,10 @@ ListMember:
 ColumnsDecl:
     'columns' columns+=Column (',' columns+=Column)*;
 
+// system.name: a column copied from the referenced aggregate's list row and kept in step ([From], D-34); named systemName
+// unless `as` names it, from the one list of SoftwareSystem with that column unless `from` names the list.
 Column:
-    name=Name (sort?='sort' (descending?='descending')? (default?='default')?)?;
+    name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
 
 FilterDecl:
     'filter' fields+=Name (',' fields+=Name)*;
@@ -344,7 +359,11 @@ TestInput:
     '{' (values+=TestValue)* '}';
 
 TestValue:
-    field=Name '<-' (literal=Literal | binding=ID);
+    field=Name '<-' (list?='[' (items+=TestItem (',' items+=TestItem)*)? ']' | literal=Literal | binding=ID);
+
+// an element of a list value: [Maker, Support], [web, api], ["iso27001"]
+TestItem:
+    literal=Literal | binding=ID;
 
 // ---- labels -----------------------------------------------------------------------------------------------
 
@@ -422,8 +441,8 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test';
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as';
 
 QualifiedName returns string:
     ID ('.' ID)*;

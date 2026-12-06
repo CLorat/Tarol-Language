@@ -74,13 +74,13 @@ npm run tarol -- import <folder> [-p] <Type>… -c <Context> -o <file>   # exter
 The Tarol packages come from the owner's GitHub Packages feed. Without access to that feed, pack a Tarol-Net checkout into a folder and pass it to `eng/verify-net.sh` as `feed`:
 
 ```bash
-git worktree add <dir> v0.1.0-preview.10        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
-dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.10 -o <feed>
+git worktree add <dir> v0.1.0-preview.13        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
+dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.13 -o <feed>
 ```
 
 Pack only a release tag under its own version: a package of another commit under that version stays in the global NuGet
 folder (`~/.nuget/packages`) and is used instead of the real one. Delete `~/.nuget/packages/tarol*/<version>` after such a pack.
-The example needs Tarol-Net `0.1.0-preview.10` or later (the fixes of CLorat/Tarol-Net#144).
+The example needs Tarol-Net `0.1.0-preview.13` or later (`[Unique]`, D-33).
 
 ## Layout
 

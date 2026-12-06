@@ -2,7 +2,7 @@
 import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
+import { columnType, freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
 import { typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -153,6 +153,14 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     return {
         name: a.name, perTenant: a.perTenant, retentionDays,
         key: a.members.filter(ast.isKeyDecl).flatMap(k => k.fields),
+        unique: a.members.filter(ast.isUniqueDecl).map(u => ({
+            fields: u.fields, ignoreCase: u.ignoreCase, error: errorRef(u.error, u, d), released: u.released, docs: docs(u.docs)
+        })),
+        frozen: (() => {
+            const f = a.members.filter(ast.isFrozenDecl);
+            if (f.length > 1) d.error(f[1]!, `${a.name}: one frozen declaration (frozen in A, B raises E)`);
+            return f[0] ? { states: f[0].states, error: errorRef(f[0].error, f[0], d), docs: docs(f[0].docs) } : undefined;
+        })(),
         extern: a.extern,
         partial: a.partial,
         keyParams: a.members.filter(ast.isKeyDecl).flatMap(k => k.params).map(p => ({ name: p.name, type: type(p.type, d) })),
@@ -185,6 +193,7 @@ function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.Aggregate
         first.perTenant ||= a.perTenant;
         first.retentionDays ??= a.retentionDays;
         first.key.push(...a.key);
+        first.unique.push(...a.unique);
         first.keyParams.push(...a.keyParams);
         first.behaviours.push(...a.behaviours);
         first.fields.push(...a.fields);
@@ -213,7 +222,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const schedule = c.members.find(ast.isScheduleDecl);
     return {
         name: c.name, aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
-        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal,
+        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal, unfreezes: c.unfreezes,
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
         reads: c.members.filter(ast.isReadDecl).map(r => ({
@@ -258,7 +267,10 @@ function rule(r: ast.RuleDecl, d: Diagnostics): ir.RuleIR {
 }
 
 function testValues(input: ast.TestInput | undefined) {
-    return (input?.values ?? []).map(v => ({ field: v.field, literal: v.literal ? literal(v.literal) : undefined, binding: v.binding }));
+    return (input?.values ?? []).map(v => ({
+        field: v.field, literal: v.literal ? literal(v.literal) : undefined, binding: v.binding,
+        items: v.list ? v.items.map(i => ({ literal: i.literal ? literal(i.literal) : undefined, binding: i.binding })) : undefined
+    }));
 }
 
 function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
@@ -332,7 +344,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 version: l.version === undefined ? 1 : Number(l.version),
                 route: route(l.members.find(ast.isRouteDecl)),
                 columns: l.members.filter(ast.isColumnsDecl).flatMap(c => c.columns)
-                    .map(c => ({ name: c.name, sort: c.sort, descending: c.descending, defaultSort: c.default })),
+                    .map(c => ({
+                        name: c.member ? c.alias ?? c.name + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name,
+                        sort: c.sort, descending: c.descending, defaultSort: c.default,
+                        ...(c.member ? { copy: { reference: c.name, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
+                    })),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
                 forCaller: l.members.find(ast.isForCallerDecl)?.field,
                 labels: labels(l.members.find(ast.isLabelDecl)?.labels), docs: docs(l.docs)
@@ -495,6 +511,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
         };
         subjects(a.name, a.fields);
+        if (a.frozen) {
+            for (const st of a.frozen.states)
+                if (!a.states.some(x => x.name === st)) d.error(at, `${a.name}: frozen in ${st}, which is no state of ${a.name}`);
+            if (a.extern || a.partial) d.error(at, `${a.name}: frozen needs a generated aggregate; ${a.name} is ${a.extern ? 'extern' : 'partial'} (check the state in its behaviour)`);
+            const fe = c.errors.find(e => e.name === a.frozen!.error.name && e.aggregate === a.frozen!.error.aggregate);
+            if (fe && fe.kind !== 'conflict') d.error(at, `${a.name}: frozen raises ${fe.name} (${fe.kind}); a frozen stream is a conflict (error ${fe.name} conflict)`);
+        }
         for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) subjects(`${a.name}.${e.name}`, e.fields);
     }
     for (const cmd of c.commands) {
@@ -502,8 +525,18 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const a = agg(cmd.aggregate);
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
+        if (cmd.unfreezes && !a.frozen) d.error(at, `${cmd.name} unfreezes, but ${a.name} is frozen in no state (frozen in S raises E)`);
+        else if (cmd.unfreezes && cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}; a new stream is in no frozen state, drop unfreezes`);
+        if (a.frozen && !cmd.unfreezes && cmd.kind !== 'create') {
+            const from = cmd.transitions?.from.filter(st => a.frozen!.states.includes(st)) ?? [];
+            if (from.length > 0) d.error(at, `${cmd.name} transitions from ${from.join(', ')}, where ${a.name} is frozen; say that it may: command ${cmd.name} on ${a.name} unfreezes`);
+            if (cmd.inCode) d.error(at, `${cmd.name} is implemented in code on ${a.name}, which is frozen in ${a.frozen.states.join(', ')}; write unfreezes and check the state in your code`);
+        }
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         for (const r of cmd.reads) {
+            // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)
+            const t = typeOf(r.at, scope0);
+            if (!('error' in t) && t.type.optional) r.maybe = true;
             const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
             if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does])))
                 d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
@@ -619,6 +652,25 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const a of c.aggregates) {
         derivedChecks(a.name, a.derived, { context: c, aggregate: a, inputs: [], creating: false });
+        for (const u of a.unique) {
+            const at = node(ast.isAggregateDecl, a.name);
+            const key = `${a.name}: unique ${u.fields.length > 1 ? `(${u.fields.join(', ')})` : u.fields[0]}`;
+            if (a.extern || a.partial) d.error(at, `${key}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; declare [Unique] on the hand-written class`);
+            for (const name of u.fields) {
+                const f = a.fields.find(x => x.name === name);
+                if (!f) d.error(at, `${key}: no field ${name}`);
+                else if (f.type.kind === 'list') d.error(at, `${key}: ${name} is a list; a key is made of single values`);
+                else if (f.pii) d.error(at, `${key}: ${name} is personal data; a key is stored in clear`);
+                else if (f.type.optional) d.error(at, `${key}: ${name} is optional; a key's fields are required`);
+            }
+            if (new Set(u.fields).size < u.fields.length) d.error(at, `${key}: a field twice`);
+            const e = errorOf(u.error);
+            if (e && e.kind !== 'conflict') d.error(at, `${key} raises ${e.name} (${e.kind}); a taken key is a conflict (error ${e.name} conflict)`);
+            if (e && e.aggregate !== a.name) d.error(at, `${key} raises ${e.name}; declare the error in ${a.name}`);
+            for (const s of u.released) {
+                if (!a.states.some(x => x.name === s)) d.error(at, `${key}: released in ${s}: ${a.name} has no state ${s}`);
+            }
+        }
         for (const e of a.entities) derivedChecks(`${a.name}.${e.name}`, e.derived, { context: c, aggregate: a, entity: e, inputs: [], creating: false });
     }
     for (const cmd of c.commands) {
@@ -636,22 +688,59 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
         }
     }
+    // a copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it
+    for (const l of c.lists) {
+        const a = agg(l.aggregate);
+        for (const col of l.columns) {
+            if (!col.copy || col.copy.list) continue;
+            const r = a?.fields.find(x => x.name === col.copy!.reference);
+            const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
+            if (found.length === 1) col.copy.list = found[0]!.name;
+        }
+    }
     for (const l of c.lists) {
         const a = agg(l.aggregate);
         const at = node(ast.isListDecl, l.name);
         if (!a) continue;
-        const columns = [...l.columns.map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+        for (const col of l.columns.filter(x => x.copy)) {
+            const { reference, member, list } = col.copy!;
+            const what = `${l.name}: ${reference}.${member}`;
+            const r = a.fields.find(x => x.name === reference);
+            if (!r) { d.error(at, `${what}: ${a.name} has no field ${reference}`); continue; }
+            if (r.type.kind !== 'id') { d.error(at, `${what}: ${reference} is no reference to an aggregate; a column is copied through one`); continue; }
+            if (!l.columns.some(x => x.name === reference && !x.copy)) d.error(at, `${what}: the copy follows ${reference}; add ${reference} to the columns`);
+            const target = r.type.aggregate;
+            const lists = c.lists.filter(x => x.aggregate === target);
+            const from = list ? lists.find(x => x.name === list) : undefined;
+            if (!from) {
+                const having = lists.filter(x => x.columns.some(y => y.name === member));
+                if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
+                else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
+                else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
+                continue;
+            }
+            if (from === l) { d.error(at, `${what}: a list copies from another list's row, not its own`); continue; }
+            if (!from.columns.some(y => y.name === member)) { d.error(at, `${what} from ${from.name}: ${from.name} has no column ${member}`); continue; }
+            const t = columnType(c, l, col.name);
+            if (!t) d.error(at, `${what}: the copies lead in a circle`);
+            else if (t.derived) d.error(at, `${what}: ${from.name}.${member} is derived (computed in the row); copy a stored column`);
+            else if (t.type.kind === 'list') d.error(at, `${what}: ${from.name}.${member} is a list; a copy is one value`);
+            else if (t.pii) d.error(at, `${what}: ${from.name}.${member} is personal data; a copy holds none`);
+            else if (col.sort && t.type.optional) d.error(at, `${l.name}: sort column ${col.name} must be required and not personal data`);
+            if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || l.columns.filter(x => x.name === col.name).length > 1)
+                d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
+        }
+        const columns = [...l.columns.filter(x => !x.copy).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
         for (const col of columns) {
             const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
             if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
         }
         rowColumnChecks(d, at, a, l.name, columns);
         for (const f of l.filters) {
-            const type = (a.fields.find(x => x.name === f) ?? a.derived.find(x => x.name === f))?.type;
+            const type = columnType(c, l, f)?.type;
             const kind = type && listColumn(type);
-            if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
+            if (!columns.includes(f) && !l.columns.some(x => x.copy && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
             else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
-            else if (kind) d.error(at, `${l.name}: filter ${f}: ${f} is an array column; Tarol-Net filters it with a set filter (ListQuery.Sets, IListScope) but its list endpoints bind no set filter from the request yet (framework change N-19)`);
         }
         for (const s of l.columns.filter(x => x.sort)) {
             const f = a.fields.find(x => x.name === s.name);

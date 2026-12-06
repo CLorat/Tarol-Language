@@ -181,6 +181,32 @@
     }
   },
   "lists": {
+    "Rentals/Invoices": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "amount",
+          "type": "Euro",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "InvoiceState",
+          "pii": false
+        },
+        {
+          "name": "rentalBike",
+          "type": "BikeCode",
+          "pii": false,
+          "copied": "rental.bike from StationRentals"
+        }
+      ]
+    },
     "Rentals/MyRentals": {
       "version": 2,
       "columns": [
