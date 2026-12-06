@@ -7,6 +7,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - Reactions across contexts (D-40): `event X published` and `reactsTo Context.Aggregate.Event`; a mapping to the
   command's aggregate picks the aggregate a reaction changes. Several contexts can share one project (D-41).
+- `tarol check` refuses a key field that can't be part of a stream id (a `DateTime`, `Decimal` or `Bool`).
+- Generated C# for optional values: `null` as a value is `default` (an `Option`'s None, no longer `Some(null)`), a narrowed
+  `Option` is unwrapped on the right of `and`, an applied value goes into a row by its own type, a creating command's read of
+  its own aggregate type is named `<x>Aggregate`, and a record member in a finding's row is compared as an `Option`.
 - An `emits` mapping may read the fields of an aggregate the command `reads`, as a guard may.
 - `messages.ts` names a record's members (`field.<Record>.<member>`), and a command input without labels takes the labels
   of its aggregate's field of the same name.

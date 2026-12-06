@@ -464,7 +464,7 @@ export class NetGenerator {
             // two reads of one type are told apart by their member; a name an input has gets the suffix Aggregate
             const member = pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate);
             const several = cmd.reads.filter(x => x.aggregate === r.aggregate).length > 1;
-            const name = n.inputs.some(f => local(f.name) === local(r.aggregate)) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
+            const name = n.inputs.some(f => local(f.name) === local(r.aggregate)) || (cmd.kind === 'create' && r.aggregate === a.name) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
             // one that may be missing or absent is passed as X? (hand-written code only: a guard can't read its fields)
             if ((r.optional || r.maybe) && !several) params.push({ decl: `${r.aggregate}? ${name}`, call: `context.TryRead(out ${r.aggregate}? ${name}Read) ? ${name}Read : null` });
             else params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
@@ -479,7 +479,7 @@ export class NetGenerator {
     private behaviour(w: Writer, a: AggregateIR, cmd: CommandIR, dir: string) {
         const params = this.behaviourParams(a, cmd).map(p => p.decl).join(', ');
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads };
-        const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) ? `${local(agg)}Aggregate` : local(agg);
+        const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) || (cmd.kind === 'create' && agg === a.name) ? `${local(agg)}Aggregate` : local(agg);
         const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : undefined });
         w.docs(cmd.docs);
         if (cmd.inCode) {
@@ -894,7 +894,16 @@ export class NetGenerator {
                 const field = a.fields.find(f => f.name === c.name);
                 const st = field && ev.statements.find(x => (x.kind === 'apply' ? x.field : x.collection) === c.name);
                 if (!field || !st) continue;      // one per event and column (checked)
-                sets.push(`${pascal(c.name)} = ${st.kind === 'apply' ? rowValue(field, expr(st.value, ctx)) : this.listStatement(a, ev, st, field, ctx, pascal(c.name))}`);
+                const applied = () => {
+                    const vt = typeOf(st.kind === 'apply' ? st.value : { kind: 'literal', literal: { kind: 'null' } } as never, ctx.scope);
+                    const optional = !('error' in vt) && vt.type.optional && field.type.optional;
+                    const value = (st as { value: import('@tarol/language').ExprIR }).value;
+                    const plain = expr(value, ctx);
+                    const target = { ...field, type: { ...field.type, optional } };
+                    // a conversion appended to the value (`.ToNullable()`, `.Value`) needs it in parentheses
+                    return rowValue(target, plain) === plain ? plain : rowValue(target, expr(value, ctx, 7));
+                };
+                sets.push(`${pascal(c.name)} = ${st.kind === 'apply' ? applied() : this.listStatement(a, ev, st, field, ctx, pascal(c.name))}`);
             }
             if (ev.to && columns.some(c => c.name === 'state')) sets.push(`State = ${a.name}State.${ev.to}`);
             if (sets.length > 0) whens.push(`public ${row} When(${a.name}.${ev.name} e) => this with { ${sets.join(', ')} };`);

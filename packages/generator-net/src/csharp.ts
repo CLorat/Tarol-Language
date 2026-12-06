@@ -151,7 +151,8 @@ function enumQualifier(enumName: string, c: ExprContext): string {
 export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
     const wrap = (text: string, p: number) => (p < outer ? `(${text})` : text);
     switch (e.kind) {
-        case 'literal': return literal(e.literal);
+        // null as a value is `default`: an Option's None, or null where the type is nullable (a comparison with null is below)
+        case 'literal': return e.literal.kind === 'null' ? 'default' : literal(e.literal);
         case 'path': {
             const r = resolvePath(e, c.scope);
             if ('error' in r) throw new Error(r.error);
@@ -181,7 +182,14 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return c.item(r.members);
             }
             // a lambda's parameter is written as is (b => b.Open), anything else as its C# name
-            return [head, ...r.members.map(pascal)].join('.');
+            const text = [head, ...r.members.map(pascal)].join('.');
+            // x != null and x < y: x is present on the right; an Option (not a nullable row value or input) is unwrapped
+            const declared = r.last ?? ('field' in t ? t.field : undefined);
+            const path = [e.head, ...e.segments].join('.');
+            const throughParam = t.kind === 'param';
+            const nullableHere = (c.nullable && !throughParam) || declared?.pii || t.kind === 'input';
+            if (declared?.type.optional && !r.type.optional && !nullableHere && c.scope.narrowed?.includes(path)) return `${text}.GetValueOrThrow()`;
+            return text;
         }
         case 'lambda': {
             return `${local(e.param)} => ${expr(e.body, c)}`;
@@ -227,7 +235,9 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 // an input's absent enum or primitive is T? (csType), not Option<T>
                 const nullableInput = other.kind === 'path' && other.head === 'input' && other.segments.length === 1 && !('error' in t)
                     && (t.type.kind === 'enum' || t.type.kind === 'builtin');
-                const isOption = !c.nullable && !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
+                // a record's member (through a lambda's parameter) is an Option even in a row, whose own columns are T?
+                const throughParam = other.kind === 'path' && (() => { const r = resolvePath(other, c.scope); return !('error' in r) && r.target.kind === 'param'; })();
+                const isOption = (!c.nullable || throughParam) && !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
                 const text = expr(other, c, 7);
                 if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
