@@ -10,7 +10,7 @@ description: >-
 ## Rules
 
 1. **Every file starts with `context <Name>`.** Declare values, enums, aggregates, errors, commands, views, lists, roles, rules, tests and screens below it, in any order.
-2. **An event says what changed.** Its fields are applied to the state fields of the same name; `-> State` moves the state. Give each event field exactly the type of its state field, and `pii` when the state field has it.
+2. **An event says what changed.** Its fields are applied to the state fields of the same name; `-> State` moves the state. Give each event field exactly the type of its state field, and `pii` when the state field has it. Texts after the name (`event Lent en "Lent" de "Ausgeliehen" { … }`) label it in the change history (`event.Loan.Lent` in `messages.ts`).
 3. **A command decides.** It runs in this order:
    1. A frozen state is refused (rule 5); then `skip when`.
    2. `transitions From -> To` checks the from-state.

@@ -24,14 +24,14 @@ aggregate Rental {
     description: Description? pii
     reportedAt: DateTime
 
-    event Reported creates {
+    event Reported creates en "Damage reported" de "Schaden gemeldet" {
       kind: DamageKind
       description: Description? pii
       reportedAt: DateTime
     }
   }
 
-  event Started {
+  event Started en "Rented" de "Ausgeliehen" {
     rider: User
     bike: BikeCode
     startedAt: DateTime
@@ -39,7 +39,7 @@ aggregate Rental {
     -> Active
   }
   /// Version 2 carries the fee (version 1 had none: such rentals were charged nothing).
-  event MarkedOverdue version 2 {
+  event MarkedOverdue version 2 en "Marked overdue" de "Als überfällig markiert" {
     fee: Decimal
     at: DateTime
     apply overdueFee <- event.fee
@@ -47,7 +47,7 @@ aggregate Rental {
     upcast from 1 { fee <- 0  at <- 2026-01-01T00:00 }
     -> Overdue
   }
-  event Returned {
+  event Returned en "Returned" de "Zurückgegeben" {
     returnedAt: DateTime
     amountDue: Euro
     add history { at <- event.returnedAt  text <- "returned"  seen <- false }

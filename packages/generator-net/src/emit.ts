@@ -643,7 +643,7 @@ export class NetGenerator {
         this.add(`${dir}/${a.name}.Events.cs`, this.file(w => {
             w.open(`public partial class ${a.name}`);
             const events = startable && !a.events.some(e => e.name === 'Started')
-                ? [{ name: 'Started', version: 1, fields: [], applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
+                ? [{ name: 'Started', version: 1, fields: [], labels: {}, applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
             events.forEach((ev, i) => {
                 if (i > 0) w.line();
                 this.eventRecord(w, ev, 'Event', a);

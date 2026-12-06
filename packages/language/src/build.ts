@@ -112,7 +112,7 @@ function errorRef(ref: { ref?: ast.ErrorDecl, $refText: string }, node: AstNode,
 function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir.EventIR {
     return {
         name: e.name, entity, role: e.role as ir.EventIR['role'], version: e.version === undefined ? 1 : Number(e.version),
-        fields: e.fields.map(f => field(f, d)), to: e.to, docs: docs(e.docs),
+        fields: e.fields.map(f => field(f, d)), to: e.to, labels: labels(e.labels), docs: docs(e.docs),
         applies: e.statements.filter(ast.isApply).map(a => ({ field: a.field, value: expression(a.value) })),
         statements: e.statements.map((x): ir.EventStatementIR => {
             if (ast.isApply(x)) return { kind: 'apply', field: x.field, value: expression(x.value) };

@@ -58,6 +58,8 @@ export interface EventIR {
     fields: FieldIR[];
     /** The state the event moves its aggregate to. */
     to?: string;
+    /** The event's texts per language (the change history's `event.<Aggregate>[.<Entity>].<Event>` messages). */
+    labels: Labels;
     /** State fields the event sets under another name (apply field <- event.x). */
     applies: MappingIR[];
     /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
