@@ -240,7 +240,7 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         case 'lambda':
             return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
         case 'across':
-            return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) needs Tarol-Net's rollup columns (Tarol-Net 07), which don't exist yet; until they do, write the finding implemented in code` };
+            return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) isn't generated yet: the language doesn't write Tarol-Net's rollup columns ([Count], [Collect], N-23) for it; until it does, write the finding implemented in code` };
         case 'if': {
             const c = typeOf(e.condition, s);
             if ('error' in c) return c;

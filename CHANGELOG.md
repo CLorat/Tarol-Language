@@ -10,6 +10,10 @@ the owner's commercial licence).
 
 ### Added
 
+* Events take texts after their name (`event Started en "Rented" de "Ausgeliehen" { … }`). `messages.ts` carries the change
+  history's keys for Tarol-Svelte's ChangeHistory: `event.<Aggregate>[.<Entity>].<Event>` (an event without texts gets a
+  readable English name) and `field.<Owner>.<field>` for event and entity fields, and exports `fieldEnums` (D-38).
+
 * The `tarol` command (`check`, `generate`, `import`, `--version`) as one bundled file without dependencies or install scripts.
 * `tarol generate` writes the `tarol-model` skill into the project (`skills` in `tarol.json`, default `.claude/skills`;
   `false` writes none) as a generated folder, so an app's coding agents get the skill of the installed version.
@@ -18,7 +22,7 @@ the owner's commercial licence).
   (D-33), frozen states and `unfreezes` (D-35), `emits … from input` (D-36), views, lists with list, derived and copied
   columns and set filters (D-29, D-30, D-34), roles and row rules, rules, tests, screens; partial and extern aggregates and
   `tarol import` beside hand-written C#.
-* Findings (D-38): `finding <code> <severity> about <Aggregate> x when … names …` with en/de messages, generated as a
+* Findings (D-39): `finding <code> <severity> about <Aggregate> x when … names …` with en/de messages, generated as a
   projection row and a `FindingRule` Tarol-Net reads at query time (`GET /findings`, FD-1 proposed); `then [no] finding … at …`
   in tests; `finding.<code>` texts and `tarolFindings` access in the UI files. Needs Tarol-Net 0.1.0-preview.14.
 * The `tarol-model` skill as an index and reference files, checked against the grammar (every keyword named, every page's

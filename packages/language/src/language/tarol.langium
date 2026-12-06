@@ -146,8 +146,9 @@ BuiltinTypeOrUser returns string:
 
 // event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
+// event Returned en "Returned" de "Zurückgegeben" { … }: the event's texts (the change history's `event.<…>` messages).
 EventDecl:
-    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? '{' (fields+=Field)*
+    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
     (statements+=EventStatement)* (upcasts+=UpcastDecl)* ('->' to=ID)? '}';
 
 // What an event changes beyond its same-name fields, in order:
@@ -329,7 +330,7 @@ Example:
 //   when r.state == Active and r.dueOn < today - 7 d
 //   names r.bike, r.dueOn as due
 //   en "{bike} is overdue since {due}" de "{bike} ist seit {due} überfällig"
-// A state the domain allows but that should not stay so: not a guard (the change is allowed), read by the server (D-38).
+// A state the domain allows but that should not stay so: not a guard (the change is allowed), read by the server (D-39).
 // The severity may depend on the item (severity if r.rider == null then error else warning); `version` rebuilds the
 // finding's row (like a list's); `implemented in code`: a FindingRule written by hand.
 FindingDecl:

@@ -192,7 +192,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             return negate(e.operand, c, outer);
         }
         case 'across':
-            throw new Error(`${e.fn}(${e.list} where …) needs Tarol-Net 07 (rollup columns)`);
+            throw new Error(`${e.fn}(${e.list} where …) needs rollup columns, which the generator doesn't write yet (N-23)`);
         case 'call': {
             if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);

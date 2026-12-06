@@ -1,4 +1,4 @@
-// finding <code> <severity> about <Aggregate> x when … names …: findings declared in the model (D-38), read by the server with
+// finding <code> <severity> about <Aggregate> x when … names …: findings declared in the model (D-39), read by the server with
 // today as a parameter (FD-1). Every check here is triggered by a model that breaks it.
 import { describe, expect, it } from 'vitest';
 import { loadTexts, typeOf, type ContextIR, type FindingIR } from '@tarol/language';
@@ -187,9 +187,9 @@ describe('findings: each check, triggered', () => {
             .toContain('finding hosted-on-retired-system: when: c.host.state: c.host (SoftwareSystem?) may be absent; compare it with null first (c.host != null and …)');
     });
 
-    it('refuses a reverse question until Tarol-Net has rollup columns (Tarol-Net 07)', async () => {
+    it('refuses a reverse question until the language writes rollup columns (N-23)', async () => {
         expect(await errorsOf('when c.host != null and c.host.state == Retired', 'when not any(Components where system == c)'))
-            .toContain('finding hosted-on-retired-system: when: any(Components where system == c): a reverse question (any(<List> where …)) needs Tarol-Net\'s rollup columns (Tarol-Net 07), which don\'t exist yet; until they do, write the finding implemented in code');
+            .toContain('finding hosted-on-retired-system: when: any(Components where system == c): a reverse question (any(<List> where …)) isn\'t generated yet: the language doesn\'t write Tarol-Net\'s rollup columns ([Count], [Collect], N-23) for it; until it does, write the finding implemented in code');
     });
 
     it('refuses today where the server can\'t read it as a range', async () => {

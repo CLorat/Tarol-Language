@@ -645,7 +645,7 @@ export class NetGenerator {
         this.add(`${dir}/${a.name}.Events.cs`, this.file(w => {
             w.open(`public partial class ${a.name}`);
             const events = startable && !a.events.some(e => e.name === 'Started')
-                ? [{ name: 'Started', version: 1, fields: [], applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
+                ? [{ name: 'Started', version: 1, fields: [], labels: {}, applies: [], statements: [], upcasts: [], docs: ['The tenant\'s instance was started (its first event).'] } as EventIR, ...a.events] : a.events;
             events.forEach((ev, i) => {
                 if (i > 0) w.line();
                 this.eventRecord(w, ev, 'Event', a);
@@ -1030,7 +1030,7 @@ export class NetGenerator {
         return names.includes(l.forCaller) && names.includes('currentUser');
     }
 
-    // ---- findings (D-38, FD-1) ----
+    // ---- findings (D-39, FD-1) ----
 
     /** The finding row's computed members (the condition without the clock, a list's earliest or latest date) and the rule. */
     private findingMembers(f: FindingIR, plan: FindingPlan, a: AggregateIR): { members: { docs: string[], line: string }[], rule: string[] } {
@@ -1116,7 +1116,7 @@ export class NetGenerator {
         const inCode = c.findings.filter(f => f.inCode);
         for (const f of inCode) this.holes.push({ file: `${c.name}.Findings.cs`, signature: `${c.name}Findings.${findingName(f)} -> FindingRule`, why: `finding ${f.code} is implemented in code` });
         this.add(`${c.name}.Findings.cs`, this.file(w => {
-            w.line(`/// <summary>The findings of ${c.name} (D-38): <c>AddFindings(f => f.Add(${c.name}Findings.Rules))</c>, served by <c>MapTarolFindings()</c>.</summary>`);
+            w.line(`/// <summary>The findings of ${c.name} (D-39): <c>AddFindings(f => f.Add(${c.name}Findings.Rules))</c>, served by <c>MapTarolFindings()</c>.</summary>`);
             w.open(`public static ${inCode.length > 0 ? 'partial ' : ''}class ${c.name}Findings`);
             w.line('/// <summary>Every finding of the context, in the model\'s order.</summary>');
             w.line(`public static IReadOnlyList<FindingRule> Rules { get; } = [${c.findings.map(f => f.inCode ? findingName(f) : `${findingName(f)}Finding.Rule`).join(', ')}];`);

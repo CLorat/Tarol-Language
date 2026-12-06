@@ -10,7 +10,7 @@ using Tarol.Validations;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: the generated finding rental-out-long (D-38, FD-1) over its generated row. Its severity follows the state, only
+/// Hand-written: the generated finding rental-out-long (D-39, FD-1) over its generated row. Its severity follows the state, only
 /// today moves it, and a rider's scope (the row's owner column, as RentalFindingScope restricts it) hides other riders' rentals.
 /// </summary>
 public sealed class FindingTests

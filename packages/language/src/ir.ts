@@ -58,6 +58,8 @@ export interface EventIR {
     fields: FieldIR[];
     /** The state the event moves its aggregate to. */
     to?: string;
+    /** The event's texts per language (the change history's `event.<Aggregate>[.<Entity>].<Event>` messages). */
+    labels: Labels;
     /** State fields the event sets under another name (apply field <- event.x). */
     applies: MappingIR[];
     /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
@@ -360,7 +362,7 @@ export type SeverityIR = { kind: 'fixed', severity: Severity } | { kind: 'if', c
 
 /**
  * finding <code> <severity> about <Aggregate> <item> when <condition> names …: a state the domain allows but that should not
- * stay so (D-38). Its expressions read the item through <item> (`r.dueOn`, `r.system.state`).
+ * stay so (D-39). Its expressions read the item through <item> (`r.dueOn`, `r.system.state`).
  */
 export interface FindingIR {
     code: string;
@@ -421,7 +423,7 @@ export type ExprIR =
     | { kind: 'literal', literal: LiteralIR }
     | { kind: 'lambda', param: string, body: ExprIR }
     | { kind: 'if', condition: ExprIR, then: ExprIR, else: ExprIR }
-    /** any(Links where target == c): a reverse question over another aggregate's list (Tarol-Net 07); refused until it exists. */
+    /** any(Links where target == c): a reverse question over another aggregate's list (Tarol-Net's rollup columns, N-23); refused until the generator writes them. */
     | { kind: 'across', fn: string, list: string, where: ExprIR };
 
 export const isOptional = (t: TypeIR) => t.optional;

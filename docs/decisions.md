@@ -255,19 +255,32 @@ From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
   replaces it. Not chosen: a separate skill plugin or marketplace (it drifts from the installed version), a `postinstall`
   copy (install scripts stay off), versions of its own with a compatibility table.
 
+### Change-history texts (Dec 6, 2026)
+
+- **D-38 Events have labels; `messages.ts` carries the change history's keys** (Tarol-Svelte's ChangeHistory, request
+  `tarol-svelte-05-change-history.md` of Tarol Atlas). Keys are `event.<Aggregate>[.<Entity>].<Event>` and
+  `field.<Owner>.<field>`, derived from the stored alias so the component can find them from an audit row alone; the
+  owner of an entity event's fields is the entity. `fieldEnums` maps `<Owner>.<field>` to its enum.
+  - Why: the audit row has only the alias and the payload's member names; a key the component can compute needs no
+    mapping table in the app. The owner's field key is the one forms already use, so one text serves both.
+  - Fallback: an event without labels gets its name made readable in English only (`Marked overdue`); other languages
+    stay without it, so ChangeHistory's own readable fallback shows and a missing translation stays visible. Fields get no
+    generated fallback, as before.
+  - Open to the owner: a check that every event has a label in each of the model's languages.
+
 ### Findings (Dec 6, 2026)
 
 From Tarol-Atlas's request 06 (`catalogue/docs/upstream/tarol-language-06-findings.md`): 23 findings the catalogue writes by
 hand in TypeScript and computes in the browser over every list.
 
-- **D-38 `finding <code> <severity> about <Aggregate> <item> when … names …`** (language.md §14). The item is named
+- **D-39 `finding <code> <severity> about <Aggregate> <item> when … names …`** (language.md §14). The item is named
   (`c.system.state`, not `system.state`) because a finding reads the item and the items it refers to, and the name says which
   is which. A reference is followed through the same copied columns a list uses (D-34), so the server reads one row per
   finding and keeps it in step without a join. `today` and `now` stand only where the server can read them as a range (a
   comparison of a date with them, joined by `and`; any or all over a list as its earliest or latest date); anything else is
   refused with the form to write, not evaluated somewhere else. Reverse questions (`any(Links where target == c)`) are
-  specified and refused until Tarol-Net 07's rollup columns exist; until then a finding is `implemented in code`, like a
-  guard or a rule. The severity may depend on the item, never on the clock; the values of the message are printable
+  specified and refused until the generator writes Tarol-Net's rollup columns (merged in Tarol-Net #162; N-23); until
+  then a finding is `implemented in code`, like a guard or a rule. The severity may depend on the item, never on the clock; the values of the message are printable
   scalars, never personal data (they are plain text for every reader). Each finding has its own row and `version`, so a
   changed condition rebuilds its own row only.
 
