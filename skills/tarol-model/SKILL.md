@@ -15,7 +15,8 @@ description: >-
    1. A frozen state is refused (rule 5); then `skip when`.
    2. `transitions From -> To` checks the from-state.
    3. Each `guard name: condition raises Error` runs, in order.
-   4. `emits Event { field <- expression }` gives every required event field a value.
+   4. `emits Event { field <- expression }` gives every required event field a value; `emits Event from input { … }` copies
+      the same-name inputs into the fields left unmapped.
 
    - `creates A` makes a new aggregate. In a creating command, read `input.x`, not state.
    - `on A` changes an existing one.

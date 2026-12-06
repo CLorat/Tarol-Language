@@ -141,6 +141,8 @@ export interface EmitIR {
     entity?: string;
     /** For an entity's event other than its creation: the path naming the entity (input.damage). */
     at?: ExprIR;
+    /** `from input`: the builder has added `f <- input.f` for every event field without a mapping that has an input f. */
+    fromInput: boolean;
     mappings: MappingIR[];
 }
 

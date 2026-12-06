@@ -239,9 +239,10 @@ GuardDecl:
     ('at' field=Name)?;
 
 // emits Returned { field <- expression }; for an entity's event: emits Damage.Reported { … } (creates) or
-// emits Damage.Removed at input.damage (an existing entity)
+// emits Damage.Removed at input.damage (an existing entity). `from input` gives every event field without a mapping the
+// input of the same name: emits Renamed from input, emits Created from input { owner <- currentUser }.
 EmitDecl:
-    'emits' event=EventPath ('at' at=Path)? '{' (mappings+=Mapping)* '}';
+    'emits' event=EventPath ('at' at=Path)? (fromInput?='from' 'input')? ('{' (mappings+=Mapping)* '}')?;
 
 EventPath returns string:
     ID ('.' ID)?;

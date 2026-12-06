@@ -245,6 +245,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             return {
                 event: second ?? first!, entity: second ? first : undefined,
                 at: e.at ? expression({ $type: 'PathExpression', path: e.at } as ast.PathExpression) : undefined,
+                fromInput: e.fromInput,
                 mappings: e.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
             };
         }),
@@ -602,6 +603,12 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
             if (!ev) { d.error(at, `${cmd.name} emits ${e.entity ? e.entity + '.' : ''}${e.event}, which ${entity?.name ?? a.name} doesn't declare`); continue; }
             if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
+            if (e.fromInput) {
+                // the copies are written into the IR as mappings, so the checks below and the generators see plain `f <- input.f`
+                const copies = ev.fields.filter(f => !e.mappings.some(m => m.field === f.name) && cmd.inputs.some(i => i.name === f.name));
+                if (copies.length === 0) d.error(at, `${cmd.name}: emits ${ev.name} from input copies nothing (no field of ${ev.name} without a mapping has an input of its name); remove from input`);
+                e.mappings.push(...copies.map(f => ({ field: f.name, value: { kind: 'path' as const, head: 'input', segments: [f.name] } })));
+            }
             for (const f of ev.fields) {
                 const m = e.mappings.find(x => x.field === f.name);
                 if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }

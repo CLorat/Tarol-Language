@@ -342,6 +342,10 @@ command StartRental creates Rental {
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
 
+**Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
+(`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
+input`. The copy is checked like a written mapping (types, required fields), and `from input` that copies nothing is refused.
+
 **Value objects in mappings.** A value computed into a value-object field goes through `X.Create(…)`, and its violation is returned.
 
 **Nothing to do.** `skip when <condition>` comes before the other checks. When it holds, the command succeeds without an event:

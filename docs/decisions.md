@@ -232,3 +232,12 @@ From Tarol-Atlas's catalogue, where 8 commands repeated `guard notRetired: state
   must opt out too: its behaviour is hand-written, so the generator cannot put the check in it. Tarol-Net needs nothing new: it
   is a generated `if (State is …) return Error.Conflict(E)`.
 
+### Copying inputs (Dec 6, 2026)
+
+From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
+
+- **D-36 `emits E from input`** (owner, 2026-12-06: "implement copying inputs"). Same-name only and opt-in per `emits`, so
+  a reader sees where a value comes from; a written mapping wins (`from input { owner <- currentUser }`). The builder writes
+  the copies into the IR as ordinary mappings, so the checks, the generators and the generated C# are exactly those of the
+  written form (tested byte for byte). Not chosen: copying implicitly without `from input` (an input renamed later would
+  silently stop reaching the event, and a new event field would silently take an input), copying by type.
