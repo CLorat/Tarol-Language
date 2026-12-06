@@ -208,3 +208,10 @@ finding rental-out-long about Rental r
   when r.state != Returned and r.startedAt < now - 7 d
   names r.bike, r.startedAt as since
   en "Bike {bike} has been out since {since}." de "Rad {bike} ist seit {since} unterwegs."
+
+/// A ride returned without a charge (shorter than the free minutes): the station checks the bike was really out. A code may
+/// hold a keyword (not); after `== null or`, the right side reads the amount as present.
+finding rental-not-charged info about Rental r
+  when r.state == Returned and (r.amountDue == null or r.amountDue == 0)
+  names r.bike, r.returnedAt as returned
+  en "Bike {bike} was returned on {returned} without a charge." de "Rad {bike} wurde am {returned} ohne Betrag zurückgegeben."

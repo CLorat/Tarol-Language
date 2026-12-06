@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { eventOwner, lambdaScope, listColumn, presentAfter, presentUnless, resolvePath, typeOf } from '@tarol/language';
+import { eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -144,7 +144,8 @@ const isNull = (e: ExprIR) => e.kind === 'literal' && e.literal.kind === 'null';
  */
 function enumQualifier(enumName: string, c: ExprContext): string {
     if (c.self) return '';
-    const holders = [c.scope.entity, c.scope.aggregate];
+    // a finding's row holds its item's fields (Authentication? Authentication in a link's row)
+    const holders = [c.scope.entity, c.scope.aggregate, c.scope.about?.aggregate];
     const clash = holders.some(h => h?.fields.some(f => pascal(f.name) === enumName
         && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional)));
     return clash ? `global::${c.scope.context.namespace}.` : '';
@@ -243,6 +244,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 const method = { any: 'Any', all: 'All', count: 'Count', sum: 'Sum' }[e.fn as 'any'];
                 return `${list}.${method}(${expr(fn, inner)})`;
             }
+            if (e.fn === 'days') return `TimeSpan.FromDays(${expr(e.args[0]!, c)})`;
             const args = e.args.map(a => expr(a, c));
             if (e.fn === 'min' || e.fn === 'max') {
                 const t = typeOf(e.args[0]!, c.scope);
@@ -278,14 +280,14 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 }
             }
             // x != null and x.member: the right reads x as present
-            let right = expr(e.right, e.op === 'and' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.left)] } }
-                : e.op === 'or' ? { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentUnless(e.left)] } } : c, p + 1);
+            let right = expr(e.right, { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentRight(e.op, e.left)] } }, p + 1);
             if (e.op === '+' || e.op === '-') {
                 // a date and a duration: whole days from the date (DateOnly has no + TimeSpan)
                 const lt = typeOf(e.left, c.scope);
                 if (!('error' in lt) && lt.type.kind === 'builtin' && lt.type.name === 'Date') {
                     const sign = e.op === '-' ? '-' : '';
                     if (e.right.kind === 'literal' && e.right.literal.kind === 'duration') return `${expr(e.left, c, 7)}.AddDays(${sign}${Math.trunc(e.right.literal.ms / 86_400_000)})`;
+                    if (e.right.kind === 'call' && e.right.fn === 'days') return `${expr(e.left, c, 7)}.AddDays(${sign}${expr(e.right.args[0]!, c, 6)})`;
                     return `DateOnly.FromDateTime(${expr(e.left, c, 7)}.ToDateTime(TimeOnly.MinValue) ${e.op} ${expr(e.right, c, 6)})`;
                 }
             }

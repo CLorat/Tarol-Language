@@ -813,7 +813,7 @@ finding rental-out-long about Rental r
 
 | Part | Meaning |
 |---|---|
-| `<code>` | kebab-case, stable (any word after a `-`, `quality-event-open`): a client keys its message by it, and `GET /findings?code=` filters by it. One finding per code in the model |
+| `<code>` | kebab-case, stable: a client keys its message by it, and `GET /findings?code=` filters by it. One finding per code in the model. A segment may be a keyword (`link-to-retired`, `rental-not-charged`) |
 | `error`, `warning`, `info` | the severity after the code, or `severity if … then … else …` over the item (no clock) |
 | `about <Aggregate> <item>` | the aggregate and the name its expressions read it by: `r.bike`, `r.state` |
 | `version <n>` | the version of the finding's row (as a list's): a change of what the row stores needs the next one (`tarol.lock.json`) |
@@ -825,15 +825,26 @@ finding rental-out-long about Rental r
 (`c.system.state`), read through a column copied from a list of the referenced aggregate (D-34: one list must have that
 column, `tarol check` says which to add); `any`, `all` and `count` over its lists; `today` and `now`. A bare state name is
 the item's (`Active`), or, compared with another aggregate's state, that aggregate's (`c.system.state == Retired`); say
-`SoftwareSystem.Retired` where both have it. A reference that may be absent is compared with null first:
-`c.host != null and c.host.state == Retired`.
+`SoftwareSystem.Retired` where both have it; a bare enum member compared with an enum is that enum's (`l.account.kind ==
+Service`, though another enum has a `Service` too). A reference that may be absent is compared with null first:
+`c.host != null and c.host.state == Retired`, or `l.authentication == null or l.authentication != ServiceAccount` (the right
+side of `or` reads what its left side compared `== null` as present). `names` reads the item where the finding holds, so a
+value through a reference `when` compared with null needs no check of its own (`names l.account.name`).
+
+Two references (`l.target.system.state`) are read through the copy a list of the first one's aggregate already holds
+(`list Components of Component { columns system, system.state }`); `tarol check` names the column to add. A reference in an
+element of a list (`any(c.frameworks, u => u.framework.category == DatabaseEngine)`) is refused: the row copies only what the
+item's own references hold, one value each. Keep the value in the element (copy it when the element is added), or write the
+finding `implemented in code`.
 
 **Where `today` stands.** The server evaluates findings when they are read, with today as a parameter (FD-1), so a finding
 that depends on the date is right every day without a job. `today` (a `Date`) and `now` (a `DateTime`) stand only in a
 comparison with a field of the item, joined to the rest by `and`: `r.due < today - 7 d`, `today <= c.expires`,
 `c.expires <= today + 30 d`. Inside `any` or `all` over a list of records the comparison of one required date with them is
-read as the list's earliest or latest date: `any(c.frameworks, u => u.endOfSupport < today)`. Anything else (today inside
-`or`, `not`, `if` or a calculation) is refused with the form to write.
+read as the list's earliest or latest date: `any(c.frameworks, u => u.endOfSupport < today)`. A date the item's fields give
+is a computed column of the row, compared with today as a range: `a.rotatedOn + days(a.rotationDays) < today` (`days(n)`
+turns a whole number into a duration of n days; the null checks of `when` before it keep the column empty where a value is
+absent). Anything else (today inside `or`, `not`, `if` or a calculation) is refused with the form to write.
 
 **Reverse questions** ask about other aggregates that point at the item: `not any(Links where target == c and state == Active)`.
 They are answered by Tarol-Net's rollup columns (`[Count]`, `[Collect]`, Tarol-Net #162), which the generator doesn't write yet
@@ -849,8 +860,13 @@ role reads the aggregate only `where <field> == currentUser`, an `IFindingScope`
 
 **Checks.** An unknown aggregate or field; a condition that is no condition; a code declared twice, or not kebab-case; a value
 of `names` a message can't print (an id, a list, a record, a `User`, a `Guid`: name what a reader knows it by), or personal
-data; a placeholder without a value; a reference that may be absent followed without a null check; `today` where the server
-can't read it; a reverse question; a role's read condition that is no owner column.
+data; a placeholder without a value; a reference that may be absent followed without a null check; a reference in an element
+of a list; two references without a list's copy, or three; `today` where the server can't read it; `days` of no whole number
+or of one that may be absent; a reverse question; a role's read condition that is no owner column.
+
+**In tests**, `then finding <code> on <binding> at <time>` reads the finding with that time's today; a date alone is the start
+of that day (UTC). `-> <binding>` names what a creating step made, or the stream a keyed command (`key (…) orStart`) found or
+started; on another command it is refused.
 
 ## 15. Not yet in the language
 

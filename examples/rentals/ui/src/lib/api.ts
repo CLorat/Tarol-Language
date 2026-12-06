@@ -296,7 +296,7 @@ export type TarolFindingsCode = "Projection.Building" | "Findings.TooMany" | "Au
 /** The query-string parameters of TarolFindings. */
 export type TarolFindingsQuery = {
   /** Only these findings */
-  readonly code?: readonly "rental-out-long"[] | undefined;
+  readonly code?: readonly ("rental-not-charged" | "rental-out-long")[] | undefined;
   /** Only these severities */
   readonly severity?: readonly ("Error" | "Warning" | "Info")[] | undefined;
   /** Only findings about these aggregates */
@@ -780,7 +780,7 @@ export const shapes = {
       fields: {
         code: {
           type: "enum",
-          values: ["rental-out-long"],
+          values: ["rental-not-charged", "rental-out-long"],
         },
         severity: {
           type: "enum",
@@ -802,7 +802,7 @@ export const shapes = {
           type: "list",
           of: {
             type: "enum",
-            values: ["rental-out-long"],
+            values: ["rental-not-charged", "rental-out-long"],
           },
           optional: true,
         },
@@ -996,7 +996,7 @@ export function tarol(client: TarolClient) {
       /** GET /findings */
       tarolFindings: (query?: TarolFindingsQuery): Promise<Result<Page<{
   /** The finding (its message is the client's text of this code) */
-  code: "rental-out-long";
+  code: "rental-not-charged" | "rental-out-long";
   /** Error, Warning or Info; the list is sorted errors first */
   severity: "Error" | "Warning" | "Info";
   /** The aggregate the finding is about */
@@ -1009,7 +1009,7 @@ export function tarol(client: TarolClient) {
         const r = requests.tarolFindings(query);
         return client.read<Page<{
   /** The finding (its message is the client's text of this code) */
-  code: "rental-out-long";
+  code: "rental-not-charged" | "rental-out-long";
   /** Error, Warning or Info; the list is sorted errors first */
   severity: "Error" | "Warning" | "Info";
   /** The aggregate the finding is about */
@@ -1020,7 +1020,7 @@ export function tarol(client: TarolClient) {
   values: Record<string, string>;
 }>>(r.path, r.query ? { query: r.query } : {}) as Promise<Result<Page<{
   /** The finding (its message is the client's text of this code) */
-  code: "rental-out-long";
+  code: "rental-not-charged" | "rental-out-long";
   /** Error, Warning or Info; the list is sorted errors first */
   severity: "Error" | "Warning" | "Info";
   /** The aggregate the finding is about */

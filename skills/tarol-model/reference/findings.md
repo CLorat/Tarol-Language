@@ -14,10 +14,14 @@ finding <code> [error | warning | info] about <Aggregate> <item> [version n]
 
 Rules:
 
-- The code is kebab-case (`quality-event-open`: any word after a `-`) and unique across the model; clients key their texts by it (`finding.<code>` in `messages.ts`).
+- The code is kebab-case and unique across the model (keywords allowed: `link-to-retired`); clients key their texts by it
+  (`finding.<code>` in `messages.ts`).
 - The condition is `Boolean` and reads through the item: `l.dueAt`, `l.state`, `any(l.reminders, r => r.sent)`, and the
   aggregates it refers to (`c.system.state`, copied into the finding's row like a list's copied column). An optional
-  reference is compared with `null` first: `c.host != null and c.host.state == Retired`.
+  reference is compared with `null` first: `c.host != null and …`, or `x == null or x != Api`. `names` may then read it.
+- Two references (`l.target.system.state`) need a list of the middle aggregate with that copy (`columns system, system.state`).
+  A reference in a list's element (`u.framework.category` inside `any`) is refused: keep the value in the element.
+- A date from fields compares with today too: `a.rotatedOn + days(a.rotationDays) < today` (a computed column).
 - `today` and `now` appear only in comparisons with a date, joined by `and` (`l.dueAt < now - 7 d`); the server reads them as
   a range, so a finding changes with the day without a job or a write. The severity may not read them.
 - Every `{placeholder}` of a message has a `names` value; a value is a printable scalar (text, number, date, enum, id), never
@@ -27,7 +31,8 @@ Rules:
 - Changing the condition or the names changes the finding's row: `tarol.lock.json` asks for `version n+1`.
 - The host registers `AddFindings(f => f.Add(<Context>Findings.Rules))` and `app.MapTarolFindings()`.
 
-Test it at a fixed time: `then finding <code> [on binding] at <time>`, `then no finding <code> [on binding] at <time>`.
+Test it at a fixed time: `then finding <code> [on binding] at <time>`, `then no finding <code> [on binding] at <time>` (a
+date alone is that day's start). A keyed command binds its stream: `given AddLink { … } -> link`.
 
 ```tarol
 context Library

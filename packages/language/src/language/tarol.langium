@@ -353,9 +353,19 @@ FindingDecl:
     (inCode?='implemented' 'in' 'code' | 'when' condition=Expression)
     ('names' names+=NamedValue (',' names+=NamedValue)*)? labels=Labels?;
 
-// kebab-case, stable: clients key their messages by it
+// kebab-case, stable: clients key their messages by it. A segment may be any word, keywords included (link-to-retired).
 FindingCode returns string:
-    Name ('-' (Name | Keyword | INT))*;
+    CodeWord ('-' (CodeWord | INT))*;
+
+// Name and every other keyword (test/findings.test.ts checks that the grammar adds none without it)
+CodeWord returns string:
+    Name | 'aggregate' | 'all' | 'and' | 'can' | 'command' | 'context' | 'creates' | 'currentUser' | 'de' | 'deletes'
+    | 'descending' | 'else' | 'emits' | 'en' | 'enum' | 'es' | 'event' | 'example' | 'execute' | 'extern' | 'false'
+    | 'forCaller' | 'forbidden' | 'fr' | 'from' | 'given' | 'global' | 'guard' | 'if' | 'implemented' | 'initial' | 'input'
+    | 'internal' | 'invariant' | 'it' | 'list' | 'namespace' | 'navigation' | 'nl' | 'not' | 'notEmpty' | 'notFound'
+    | 'nothing' | 'now' | 'null' | 'ok' | 'or' | 'orStart' | 'partial' | 'perTenant' | 'pii' | 'raises' | 'reactsTo'
+    | 'read' | 'restricted' | 'retention' | 'routePrefix' | 'rule' | 'screen' | 'states' | 'tenancy' | 'then' | 'to'
+    | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where' | 'entry' | 'published';
 
 Severity returns string:
     'error' | 'warning' | 'info';
@@ -482,16 +492,6 @@ Path returns string:
 
 PathHead returns string:
     Name | 'input' | 'event' | 'now' | 'currentUser' | 'today';
-
-// A name may be any of these keywords: the position tells them apart (version: Int, min(a, b)).
-// a keyword after a '-' of a kebab-case code (finding quality-event-open): unambiguous there
-Keyword returns string:
-    'aggregate' | 'all' | 'and' | 'can' | 'command' | 'context' | 'creates' | 'de' | 'deletes' | 'descending' | 'else'
-    | 'emits' | 'en' | 'entry' | 'enum' | 'es' | 'event' | 'example' | 'execute' | 'extern' | 'false' | 'forbidden'
-    | 'fr' | 'from' | 'given' | 'global' | 'guard' | 'if' | 'implemented' | 'initial' | 'input' | 'internal'
-    | 'invariant' | 'it' | 'list' | 'namespace' | 'navigation' | 'nl' | 'not' | 'nothing' | 'now' | 'null' | 'ok' | 'or'
-    | 'partial' | 'pii' | 'published' | 'raises' | 'read' | 'restricted' | 'retention' | 'rule' | 'screen' | 'states'
-    | 'tenancy' | 'then' | 'to' | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where';
 
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'

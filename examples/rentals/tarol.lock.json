@@ -323,6 +323,42 @@
     }
   },
   "findings": {
+    "Rentals/rental-not-charged": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "state",
+          "type": "RentalState",
+          "pii": false
+        },
+        {
+          "name": "amountDue",
+          "type": "Euro?",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "returnedAt",
+          "type": "DateTime?",
+          "pii": false
+        },
+        {
+          "name": "rider",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "holds",
+          "type": "Bool",
+          "pii": false,
+          "derived": "r.state == Rental.Returned and (r.amountDue == null) or (r.amountDue == 0)"
+        }
+      ]
+    },
     "Rentals/rental-out-long": {
       "version": 1,
       "columns": [

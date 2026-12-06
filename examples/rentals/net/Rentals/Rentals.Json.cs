@@ -41,6 +41,7 @@ namespace Rentals;
 [JsonSerializable(typeof(MyRentalsRow))]
 [JsonSerializable(typeof(StationRentalsRow))]
 [JsonSerializable(typeof(RentalOutLongFindingRow))]
+[JsonSerializable(typeof(RentalNotChargedFindingRow))]
 [JsonSerializable(typeof(Accessory))]
 [JsonSerializable(typeof(BikeCode))]
 [JsonSerializable(typeof(Description))]

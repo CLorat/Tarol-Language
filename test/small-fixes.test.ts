@@ -1,6 +1,4 @@
 // Roadmap item 7, what ThermoSphere's live monitoring ran into: each was worked around in the model.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadTexts } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';
@@ -95,14 +93,4 @@ describe('small language fixes (roadmap item 7)', () => {
         expect((await load(notList)).errors).toEqual([expect.stringContaining('add slots for each t in …: String is no list')]);
     });
 
-    it('lists every lowercase keyword in Keyword or Name, so a code may contain any of them', () => {
-        const grammar = readFileSync(join(import.meta.dirname, '..', 'packages/language/src/language/tarol.langium'), 'utf8');
-        const words = (rule: string) => {
-            const start = grammar.indexOf(`${rule} returns string:`);
-            return new Set([...grammar.slice(start, grammar.indexOf(';', start)).matchAll(/'([a-z]+)'/g)].map(m => m[1]!));
-        };
-        const covered = new Set([...words('Name'), ...words('Keyword')]);
-        const all = [...new Set([...grammar.matchAll(/'([a-z]+)'/g)].map(m => m[1]!))];
-        expect(all.filter(k => !covered.has(k))).toEqual([]);
-    });
 });

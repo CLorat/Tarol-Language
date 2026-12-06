@@ -71,7 +71,8 @@ export function lockOf(model: ModelIR): Lock {
             // the condition without the clock and a list's earliest or latest date are computed into the row: stored too
             const computed: LockedField[] = [
                 ...(f.plan.holds.length > 0 ? [{ name: 'holds', type: 'Bool', pii: false, derived: f.plan.holds.map(exprText).join(' and ') }] : []),
-                ...f.plan.extremes.map(x => ({ name: x.name, type: x.type, pii: false, derived: `${x.fn}(${x.list}, ${x.param} => ${x.param}.${x.member})` }))
+                ...f.plan.extremes.map(x => ({ name: x.name, type: x.type, pii: false, derived: `${x.fn}(${x.list}, ${x.param} => ${x.param}.${x.member})` })),
+                ...f.plan.computed.map(x => ({ name: x.name, type: x.type, pii: false, derived: exprText(x.value) }))
             ];
             (lock.findings ??= {})[`${c.name}/${f.code}`] = { version: f.version, columns: [...rowColumns(c, row), ...computed] };
         }

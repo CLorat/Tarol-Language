@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, snake, typeOf } from '@tarol/language';
+import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, snake, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, useContext, xml, baseType, type ExprContext
@@ -1137,6 +1137,15 @@ export class NetGenerator {
                 line: `public ${t} ${pascal(x.name)} => ${list}.Count == 0 ? ${t}.${x.empty} : ${list}.${x.fn === 'min' ? 'Min' : 'Max'}(static ${local(x.param)} => ${local(x.param)}.${pascal(x.member)});`
             });
         }
+        for (const x of plan.computed) {
+            const t = x.type === 'Date' ? 'DateOnly' : 'DateTimeOffset';
+            const value = expr(x.value, this.findingCtx(f, a, '', x.present), x.present.length > 0 ? 2 : 0);
+            const present = x.present.map(p => { const [head, ...segments] = p.split('.'); return expr({ kind: 'binary', op: '!=', left: { kind: 'path', head: head!, segments }, right: { kind: 'literal', literal: { kind: 'null' } } } as ExprIR, this.findingCtx(f, a, ''), 3); });
+            members.push({
+                docs: [`${exprText(x.value)}, compared with ${x.type === 'Date' ? 'today' : 'now'}${x.present.length > 0 ? ` (none unless ${x.present.join(', ')} ${x.present.length > 1 ? 'are' : 'is'} present)` : ''}.`],
+                line: x.present.length > 0 ? `public ${t}? ${pascal(x.name)} => ${present.join(' && ')} ? ${value} : null;` : `public ${t} ${pascal(x.name)} => ${value};`
+            });
+        }
         const name = findingName(f);
         const row = `${name}FindingRow`;
         const rowCtx = this.findingCtx(f, a, 'r.');
@@ -1151,13 +1160,18 @@ export class NetGenerator {
             ...(plan.holds.length > 0 ? [`Filters = [new("${snake(holds)}", true)]`] : []),
             ...(plan.ranges.length > 0 ? [`Ranges = [${plan.ranges.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${clock(r)})`).join(', ')}]`] : [])
         ];
+        // a value is read where the finding holds (what when compares with null is present), but a copy through an optional
+        // reference is a nullable column of the row all the same
+        const present = f.condition ? presentAfter(f.condition) : [];
         const scope = this.findingScope(f, a);
         const values = f.names.map(n => {
             const t = typeOf(n.value, scope);
             if ('error' in t) throw new Error(t.error);
             const text = expr(n.value, rowCtx, 7);
             const format = (v: string) => t.type.kind === 'enum' ? `FindingValues.Name(${v})` : `FindingValues.Of(${v})`;
-            return `["${n.name}"] = ${t.type.optional ? `${text} is { } ${local(n.name)} ? ${format(local(n.name))} : FindingValues.None` : format(text)}`;
+            const v = n.value;
+            const throughChecked = v.kind === 'path' && v.segments.some((_, i) => present.includes([v.head, ...v.segments.slice(0, i + 1)].join('.')));
+            return `["${n.name}"] = ${t.type.optional || throughChecked ? `${text} is { } ${local(n.name)} ? ${format(local(n.name))} : FindingValues.None` : format(text)}`;
         });
         const rule = [
             ...(f.docs.length > 0 ? [`/// <summary>${xml(f.docs.join(' '))}</summary>`] : [`/// <summary>The finding ${f.code}.</summary>`]),
@@ -1175,18 +1189,28 @@ export class NetGenerator {
     }
 
     private findingScope(f: FindingIR, a: AggregateIR): Scope {
-        return { context: this.c, inputs: [], creating: false, about: { item: f.item, aggregate: a } };
+        // read where the finding holds: what its when compares with null is present
+        return { context: this.c, inputs: [], creating: false, about: { item: f.item, aggregate: a }, narrowed: f.condition ? presentAfter(f.condition) : [] };
     }
 
     /** A finding's expressions over its row: `prefix` + the row's member of an item path; an absent value is null. */
-    private findingCtx(f: FindingIR, a: AggregateIR, prefix: string): ExprContext {
+    private findingCtx(f: FindingIR, a: AggregateIR, prefix: string, unwrap: string[] = []): ExprContext {
+        const structs = new Set(['Int', 'Long', 'Decimal', 'Bool', 'Date', 'DateTime', 'Time', 'Duration', 'Guid']);
         return this.ctx(this.findingScope(f, a), {
             nullable: true,
             item: members => {
                 const [first, second, ...rest] = members;
                 if (!first) return `${prefix}Id`;
                 const field = a.fields.find(x => x.name === first);
-                if (second && field?.type.kind === 'id') return `${prefix}${pascal(first + pascal(second))}`;
+                // a field the computed column checked for null: its value (a nullable struct of the row)
+                const t = field?.type;
+                if (!second && t && unwrap.includes(`${f.item}.${first}`) && (t.kind === 'enum' || (t.kind === 'builtin' && structs.has(t.name)) || (t.kind === 'value' && structs.has(t.base))))
+                    return `${prefix}${pascal(first)}.Value`;
+                if (second && field?.type.kind === 'id') {
+                    // two references: the copy of the list of the first one's aggregate that holds second.third (as the checks planned)
+                    const via = rest.length === 1 ? copyColumn(this.c, field.type.aggregate, second, rest[0]!) : undefined;
+                    return `${prefix}${pascal(first + pascal(via ? via.column : second))}`;
+                }
                 // a value object is its base value in a row
                 if (second === 'value' && field?.type.kind === 'value') return `${prefix}${pascal(first)}${rest.map(x => '.' + pascal(x)).join('')}`;
                 return `${prefix}${[first, ...(second ? [second] : []), ...rest].map(pascal).join('.')}`;
