@@ -9,8 +9,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareLock, loadFolder, lockOf, type Diagnostic, type Lock } from '@tarol/language';
-import { generateNet } from '@tarol/generator-net';
+import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
+import { generateNet, shareProject, type NetOutput } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
 
@@ -68,8 +68,8 @@ async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
     if (command === '--version' || command === 'version') { console.log(version); return 0; }
     if (command === 'import') return importTypes(project, rest);
-    if (command !== 'check' && command !== 'generate') {
-        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol --version | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
+    if (command !== 'check' && command !== 'generate' && command !== 'release') {
+        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol release <project> [--none] | tarol --version | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
         return 2;
     }
     const configPath = join(project, 'tarol.json');
@@ -80,22 +80,39 @@ async function main(args: string[]): Promise<number> {
     loaded.diagnostics.forEach(print);
     const errors = loaded.diagnostics.filter(d => d.severity === 'error').length;
     if (errors > 0) { console.error(`${errors} error(s)`); return 1; }
-    // L-8: what is stored is forever; the model is checked against tarol.lock.json before anything is written
+    // L-8: what is stored is forever; the model is checked against the last release in tarol.lock.json before anything is
+    // written (gap 54: a shape generated but never released was stored nowhere, so it may still change)
     const lockPath = join(project, 'tarol.lock.json');
     const lock = lockOf(loaded.model);
-    const locked: Lock | undefined = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, 'utf8')) : undefined;
-    const breaking = locked ? compareLock(locked, lock) : [];
+    const locked: LockFile | undefined = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, 'utf8')) : undefined;
+    // release --none says no installation stores anything: there is nothing to keep compatible with
+    const baseline = command === 'release' && rest.includes('--none') ? undefined : baselineOf(locked);
+    const breaking = baseline ? compareLock(baseline, lock) : [];
     for (const b of breaking) console.error(`tarol.lock.json: ${b}`);
     if (breaking.length > 0) { console.error(`${breaking.length} change(s) to stored shapes`); return 1; }
     if (command === 'check') { console.log(`${loaded.files.length} files, ${loaded.model.contexts.length} context(s), no errors`); return 0; }
+    if (command === 'release') {
+        // the shapes an installation may store from now on; --none: nothing is released yet (no installation stores data)
+        const none = rest.includes('--none');
+        writeFileSync(lockPath, JSON.stringify(lockFileOf(lock, locked, none ? null : lock), null, 2) + '\n');
+        console.log(none ? 'tarol.lock.json: nothing released; generated shapes may change until tarol release' : 'tarol.lock.json: released the model\'s shapes');
+        return 0;
+    }
     const check = rest.includes('--check'), force = rest.includes('--force');
-    const lockText = JSON.stringify(lock, null, 2) + '\n';
+    const lockText = JSON.stringify(lockFileOf(lock, locked), null, 2) + '\n';
     if (check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) { console.error('tarol.lock.json: stale (run tarol generate)'); return 1; }
     if (!check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) writeFileSync(lockPath, lockText);
     let problems = 0;
     if (config.net !== undefined) {
+        // contexts mapped to the same folder share one project (L-7): one module, each context below a folder of its name
+        const byFolder = new Map<string, [string, NetOutput][]>();
         for (const [context, out] of generateNet(loaded.model)) {
             const folder = config.projects?.[context] ?? context;
+            byFolder.set(folder, [...(byFolder.get(folder) ?? []), [context, out]]);
+        }
+        for (const [folder, group] of byFolder) {
+            const context = group.length === 1 ? group[0]![0] : folder.split('/').at(-1)!;
+            const out = group.length === 1 ? group[0]![1] : shareProject(context, group, group.map(([c]) => loaded.model.contexts.find(x => x.name === c)!.namespace));
             const r = writeGenerated(join(project, config.net, folder), out.files, { check, force });
             report(`net/${context}`, r);
             problems += r.problems.length;

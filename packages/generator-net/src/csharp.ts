@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, listColumn, presentRight, resolvePath, typeOf } from '@tarol/language';
+import { eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -31,11 +31,15 @@ const referenceTypes = new Set(['string']);
  */
 export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
 
+/** The context being generated and every context's namespace: an id of another context's aggregate is written in full (L-7). */
+const current = { context: '', namespaces: new Map<string, string>() };
+export function useContext(context: string, namespaces: Map<string, string>) { current.context = context; current.namespaces = namespaces; }
+
 export function baseType(t: TypeIR): string {
     switch (t.kind) {
         case 'builtin': return builtin[t.name]!;
         case 'value': case 'enum': return t.name;
-        case 'id': return `Id<${t.aggregate}>`;
+        case 'id': return t.context !== current.context && current.namespaces.has(t.context) ? `Id<global::${current.namespaces.get(t.context)}.${t.aggregate}>` : `Id<${t.aggregate}>`;
         case 'list': return `IReadOnlyList<${csType({ ...t.element }, 'event', false)}>`;
         case 'record': return t.name;
     }
@@ -105,6 +109,8 @@ export function mapped(e: Extract<ExprIR, { kind: 'call' }>, c: ExprContext): st
 /** How names in an expression are written where it stands. */
 export interface ExprContext {
     scope: Scope;
+    /** The then-branch of an if: a narrowed nullable is unwrapped, not only compared. */
+    unwrapNarrowed?: boolean;
     /** The aggregate's state: `Field` inside the aggregate, `rental.Field` in a row rule. */
     self: string;
     now: string;
@@ -148,7 +154,8 @@ function enumQualifier(enumName: string, c: ExprContext): string {
 export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
     const wrap = (text: string, p: number) => (p < outer ? `(${text})` : text);
     switch (e.kind) {
-        case 'literal': return literal(e.literal);
+        // null as a value is `default`: an Option's None, or null where the type is nullable (a comparison with null is below)
+        case 'literal': return e.literal.kind === 'null' ? 'default' : literal(e.literal);
         case 'path': {
             const r = resolvePath(e, c.scope);
             if ('error' in r) throw new Error(r.error);
@@ -159,7 +166,11 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'field': return at(t.field.name);
                 case 'param': return local(t.name);
                 case 'event': return `${c.event ?? 'e'}.${pascal(t.field.name)}`;
-                case 'eventStream': return c.stream ?? 'recorded.StreamId';
+                case 'eventStream': {
+                    const owner = eventOwner(c.scope);
+                    const stream = c.stream ?? 'recorded.StreamId';
+                    return owner ? `(${baseType({ kind: 'id', aggregate: owner.aggregate, context: owner.context, optional: false })})${stream}` : stream;
+                }
                 case 'now': return c.now;
                 case 'today': return c.today ?? `DateOnly.FromDateTime(${c.now}.UtcDateTime)`;
                 case 'currentUser': return c.actor;
@@ -178,13 +189,31 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return c.item(r.members);
             }
             // a lambda's parameter is written as is (b => b.Open), anything else as its C# name
-            return [head, ...r.members.map(pascal)].join('.');
+            const text = [head, ...r.members.map(pascal)].join('.');
+            // x != null and x < y: x is present on the right; an Option (not a nullable row value or input) is unwrapped
+            const declared = r.last ?? ('field' in t ? t.field : undefined);
+            const path = [e.head, ...e.segments].join('.');
+            const throughParam = t.kind === 'param';
+            // an input is T? for a builtin or enum, an Option<T> for anything else (csType)
+            const optionInput = t.kind === 'input' && !declared?.pii && !(declared?.type.kind === 'builtin' || declared?.type.kind === 'enum');
+            const nullableHere = (c.nullable && !throughParam) || declared?.pii || (t.kind === 'input' && !optionInput);
+            if (declared?.type.optional && !r.type.optional && c.scope.narrowed?.includes(path)) {
+                if (!nullableHere) return `${text}.GetValueOrThrow()`;
+                // if x != null then x else d: a nullable input or row value is the value itself
+                if (c.unwrapNarrowed) {
+                    const t = declared.type;
+                    // a nullable reference (string?) is the value itself; a nullable struct (decimal?, a value object) its .Value
+                    return t.kind === 'builtin' && t.name === 'String' ? `${text}!` : `${text}.Value`;
+                }
+            }
+            return text;
         }
         case 'lambda': {
             return `${local(e.param)} => ${expr(e.body, c)}`;
         }
         case 'if':
-            return wrap(`${expr(e.condition, c, 1)} ? ${expr(e.then, c, 1)} : ${expr(e.else, c, 1)}`, 0);
+            const then = { ...c, unwrapNarrowed: true, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentAfter(e.condition)] } };
+            return wrap(`${expr(e.condition, c, 1)} ? ${expr(e.then, then, 1)} : ${expr(e.else, c, 1)}`, 0);
         case 'stateIn': {
             const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
             return wrap(`${c.self ? c.self + '.' : ''}State is ${states.join(' or ')}`, 3);
@@ -195,7 +224,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
         case 'across':
             throw new Error(`${e.fn}(${e.list} where …) needs rollup columns, which the generator doesn't write yet (N-23)`);
         case 'call': {
-            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
+            if (['any', 'all', 'count', 'sum', 'map', 'filter'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
                 if (e.fn === 'map') return `${mapped(e, c)}.ToList()`;
@@ -203,6 +232,15 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);
                 const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };
+                if (e.fn === 'filter') return `${list}.Where(${expr(fn, inner)}).ToList()`;
+                if (e.fn === 'sum') {
+                    // LINQ has no Sum over TimeSpan: durations add up as ticks
+                    const f = fn as { param: string; body: ExprIR };
+                    const body = typeOf(f.body, inner.scope);
+                    if (!('error' in body) && baseType(body.type) === 'TimeSpan') {
+                        return `TimeSpan.FromTicks(${list}.Sum(${f.param} => (${expr(f.body, inner)}).Ticks))`;
+                    }
+                }
                 const method = { any: 'Any', all: 'All', count: 'Count', sum: 'Sum' }[e.fn as 'any'];
                 return `${list}.${method}(${expr(fn, inner)})`;
             }
@@ -225,12 +263,22 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 // an input's absent enum or primitive is T? (csType), not Option<T>
                 const nullableInput = other.kind === 'path' && other.head === 'input' && other.segments.length === 1 && !('error' in t)
                     && (t.type.kind === 'enum' || t.type.kind === 'builtin');
-                const isOption = !c.nullable && !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
+                // a record's member (through a lambda's parameter) is an Option even in a row, whose own columns are T?
+                const throughParam = other.kind === 'path' && (() => { const r = resolvePath(other, c.scope); return !('error' in r) && r.target.kind === 'param'; })();
+                const isOption = (!c.nullable || throughParam) && !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
                 const text = expr(other, c, 7);
                 if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
             }
             let left = expr(e.left, c, p);
+            // text joined: a value object is its Value ("Trailer · " + n)
+            if (e.op === '+') {
+                const whole = typeOf(e, c.scope);
+                if (!('error' in whole) && whole.type.kind === 'builtin' && whole.type.name === 'String') {
+                    const side = (x: ExprIR, q: number) => { const t = typeOf(x, c.scope); return `${expr(x, c, q)}${!('error' in t) && t.type.kind === 'value' ? '.Value' : ''}`; };
+                    return wrap(`${side(e.left, p)} + ${side(e.right, 7)}`, p);
+                }
+            }
             // x != null and x.member: the right reads x as present
             let right = expr(e.right, { ...c, scope: { ...c.scope, narrowed: [...(c.scope.narrowed ?? []), ...presentRight(e.op, e.left)] } }, p + 1);
             if (e.op === '+' || e.op === '-') {

@@ -49,7 +49,7 @@ command RenameSystem on SoftwareSystem { name: Name  emits Renamed from input }
 `);
         expect(errors).toEqual([]);
         const root = out!.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
-        expect(root).toContain('Raise(new Added(name, actor, null));');
+        expect(root).toContain('Raise(new Added(name, actor, default));');
     });
 
     it('still asks for an event field no input gives', async () => {

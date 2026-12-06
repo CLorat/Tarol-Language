@@ -66,6 +66,20 @@ public sealed class RentalsModelTests
         Assert.Equal(RentalState.Active, test.Load(rental).State);
     }
 
+    /// <summary>A ride of more than eight hours is noted as long when the bike comes back.</summary>
+    [Fact]
+    public async Task LongRideNoted()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 17, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"));
+        var rodeLong2 = Assert.Single(outcome2.Events.OfType<Rental.RodeLong>());
+    }
+
     /// <summary>A bike can't come back in the minute it was taken.</summary>
     [Fact]
     public async Task NoReturnInTheSameMinute()

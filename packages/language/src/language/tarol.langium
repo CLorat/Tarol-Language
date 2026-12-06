@@ -98,12 +98,12 @@ FrozenDecl:
 BehaviourDecl:
     'behaviour' name=ID '(' (params+=Param (',' params+=Param)*)? ')';
 
-// states Active initial, Overdue, Returned
+// states Active initial, Overdue, Returned; `entry`: a creation may also start in it (Proposed initial, Raised entry)
 StatesDecl:
     'states' states+=StateDecl (',' states+=StateDecl)*;
 
 StateDecl:
-    name=ID (initial?='initial')? labels=Labels?;
+    name=ID (initial?='initial' | entry?='entry')? labels=Labels?;
 
 // retention 3650 d (whole days): the stream is deleted that many days after its last event ([Retention(Days)]).
 RetentionDecl:
@@ -148,7 +148,7 @@ BuiltinTypeOrUser returns string:
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
 // event Returned en "Returned" de "Zurückgegeben" { … }: the event's texts (the change history's `event.<…>` messages).
 EventDecl:
-    docs+=DOC* 'event' name=ID (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
+    docs+=DOC* 'event' name=ID (published?='published')? (role=('creates' | 'deletes'))? ('version' version=INT)? labels=Labels? '{' (fields+=Field)*
     (statements+=EventStatement)* (upcasts+=UpcastDecl)* ('->' to=ID)? '}';
 
 // What an event changes beyond its same-name fields, in order:
@@ -163,8 +163,9 @@ EventStatement:
 Apply:
     'apply' field=Name '<-' value=Expression;
 
+// add slots for each t in event.trucks { truck <- t }: one element per element of a list
 AddItem:
-    'add' collection=Name '{' (mappings+=Mapping)* '}';
+    'add' collection=Name ('for' 'each' item=ID 'in' list=Expression)? '{' (mappings+=Mapping)* '}';
 
 UpdateItems:
     'update' collection=Name 'where' where=Lambda '{' (mappings+=Mapping | adds+=AddItem)* '}';
@@ -178,6 +179,7 @@ UpcastDecl:
 
 UpcastStep:
     {infer UpcastSet} field=Name '<-' value=Literal
+    | {infer UpcastEmpty} field=Name '<-' '[' ']'
     | {infer UpcastRename} 'rename' from=Name 'to' to=Name;
 
 // invariant name: condition raises Error
@@ -242,8 +244,9 @@ GuardDecl:
 // emits Returned { field <- expression }; for an entity's event: emits Damage.Reported { … } (creates) or
 // emits Damage.Removed at input.damage (an existing entity). `from input` gives every event field without a mapping the
 // input of the same name: emits Renamed from input, emits Created from input { owner <- currentUser }.
+// emits Exceeded when exceeded and not proposed { … }: only when the condition holds, read after the events before it.
 EmitDecl:
-    'emits' event=EventPath ('at' at=Path)? (fromInput?='from' 'input')? ('{' (mappings+=Mapping)* '}')?;
+    'emits' event=EventPath ('at' at=Path)? ('when' when=Expression)? (fromInput?='from' 'input')? ('{' (mappings+=Mapping)* '}')?;
 
 EventPath returns string:
     ID ('.' ID)?;
@@ -252,8 +255,15 @@ Mapping:
     field=Name '<-' value=Expression;
 
 // reactsTo Rental.Returned { input <- expression }: a reaction to an own event ([OnEvent<T>]).
+// reactsTo Assets.Asset.Created { … }: a reaction to another context's published event (L-7); both share one project.
+// reactsTo Asset.Created for each c in event.fixedChildren [where c.count > 0] [times c.count] [numbered n] { … }: a
+// fan-out (N-8), one change for each element of a list the event carries (an [OnEvent] factory that returns IEnumerable);
+// where skips elements, times repeats one, numbered n counts the changes from 1.
 ReactsToDecl:
-    'reactsTo' event=QualifiedName ('after' due=Name)? '{' (mappings+=Mapping)* '}';
+    'reactsTo' event=QualifiedName ('after' due=Name)? forEach=ForEach? '{' (mappings+=Mapping)* '}';
+
+ForEach:
+    'for' 'each' item=ID 'in' list=Expression ('where' where=Expression)? ('times' times=Expression)? ('numbered' number=ID)?;
 
 // schedule "0 2 * * *" zone "Europe/Berlin": a scheduled change ([Scheduled]).
 ScheduleDecl:
@@ -355,7 +365,7 @@ CodeWord returns string:
     | 'internal' | 'invariant' | 'it' | 'list' | 'namespace' | 'navigation' | 'nl' | 'not' | 'notEmpty' | 'notFound'
     | 'nothing' | 'now' | 'null' | 'ok' | 'or' | 'orStart' | 'partial' | 'perTenant' | 'pii' | 'raises' | 'reactsTo'
     | 'read' | 'restricted' | 'retention' | 'routePrefix' | 'rule' | 'screen' | 'states' | 'tenancy' | 'then' | 'to'
-    | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where';
+    | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where' | 'entry' | 'published';
 
 Severity returns string:
     'error' | 'warning' | 'info';
@@ -375,7 +385,7 @@ ScreenMember:
     | {infer ScreenTitle} 'title' labels=Labels
     | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
     | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
-    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING);
+    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?);
 
 type Readable = ViewDecl | ListDecl;
 
@@ -483,13 +493,12 @@ Path returns string:
 PathHead returns string:
     Name | 'input' | 'event' | 'now' | 'currentUser' | 'today';
 
-// A name may be any of these keywords: the position tells them apart (version: Int, min(a, b)).
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered';
 
 QualifiedName returns string:
     ID ('.' ID)*;

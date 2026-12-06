@@ -2,8 +2,8 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, copyColumn, exprText, freeNames, hasEndpoint, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { presentAfter, presentRight, resolvePath, typeOf, type Scope } from './typing.js';
+import { columnType, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
+import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -112,22 +112,30 @@ function errorRef(ref: { ref?: ast.ErrorDecl, $refText: string }, node: AstNode,
 
 function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir.EventIR {
     return {
-        name: e.name, entity, role: e.role as ir.EventIR['role'], version: e.version === undefined ? 1 : Number(e.version),
+        name: e.name, entity, role: e.role as ir.EventIR['role'], published: e.published, version: e.version === undefined ? 1 : Number(e.version),
         fields: e.fields.map(f => field(f, d)), to: e.to, labels: labels(e.labels), docs: docs(e.docs),
         applies: e.statements.filter(ast.isApply).map(a => ({ field: a.field, value: expression(a.value) })),
         statements: e.statements.map((x): ir.EventStatementIR => {
             if (ast.isApply(x)) return { kind: 'apply', field: x.field, value: expression(x.value) };
-            if (ast.isAddItem(x)) return { kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+            if (ast.isAddItem(x)) return {
+                kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
+                ...(x.item && x.list ? { forEach: { item: x.item, list: expression(x.list) } } : {})
+            };
             if (ast.isUpdateItems(x)) return {
                 kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
-                adds: x.adds.map(a => ({ collection: a.collection, mappings: a.mappings.map(m => ({ field: m.field, value: expression(m.value) })) }))
+                adds: x.adds.map(a => {
+                    if (a.item) d.error(a, `update ${x.collection}: add ${a.collection} for each: add one element per element only outside an update`);
+                    return { collection: a.collection, mappings: a.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+                })
             };
             const r = x as ast.RemoveItems;
             return { kind: 'remove', collection: r.collection, param: r.where.param, where: expression(r.where.body) };
         }),
         upcasts: e.upcasts.map(u => ({
             from: Number(u.version),
-            steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) } : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
+            steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) }
+                : ast.isUpcastEmpty(st) ? { kind: 'empty' as const, field: st.field }
+                : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
         }))
     };
 }
@@ -142,7 +150,7 @@ function invariant(i: ast.InvariantDecl, d: Diagnostics): ir.InvariantIR {
 
 function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     const states = a.members.filter(ast.isStatesDecl).flatMap(s => s.states)
-        .map(s => ({ name: s.name, initial: s.initial, labels: labels(s.labels) }));
+        .map(s => ({ name: s.name, initial: s.initial, entry: s.entry, labels: labels(s.labels) }));
     if (states.length > 0 && !states.some(s => s.initial)) states[0]!.initial = true;
     const retention = a.members.find(ast.isRetentionDecl);
     let retentionDays: number | undefined;
@@ -246,13 +254,19 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             return {
                 event: second ?? first!, entity: second ? first : undefined,
                 at: e.at ? expression({ $type: 'PathExpression', path: e.at } as ast.PathExpression) : undefined,
-                fromInput: e.fromInput,
+                fromInput: e.fromInput, when: e.when ? expression(e.when) : undefined,
                 mappings: e.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
             };
         }),
         reactsTo: reacts ? {
             aggregate: reacts.event.split('.').slice(-2)[0]!, event: reacts.event.split('.').at(-1)!, due: reacts.due,
-            mappings: reacts.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
+            context: reacts.event.split('.').length === 3 && reacts.event.split('.')[0] !== contextOf(c) ? reacts.event.split('.')[0] : undefined,
+            mappings: reacts.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
+            forEach: reacts.forEach ? {
+                item: reacts.forEach.item, list: expression(reacts.forEach.list),
+                where: reacts.forEach.where ? expression(reacts.forEach.where) : undefined,
+                times: reacts.forEach.times ? expression(reacts.forEach.times) : undefined, number: reacts.forEach.number
+            } : undefined
         } : undefined,
         schedule: schedule ? { cron: unquote(schedule.cron), zone: schedule.zone ? unquote(schedule.zone) : undefined, perTenant: schedule.perTenant } : undefined,
         labels: labels(c.members.find(ast.isLabelDecl)?.labels),
@@ -324,6 +338,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     const byContext = new Map<string, ast.File[]>();
     for (const f of files) byContext.set(f.context, [...(byContext.get(f.context) ?? []), f]);
     const contexts: ir.ContextIR[] = [];
+    const built: [ir.ContextIR, Parameters<typeof check>[1]][] = [];
     for (const [name, group] of [...byContext].sort(([a], [b]) => a.localeCompare(b))) {
         const bodies = group.filter(f => f.body);
         if (bodies.length > 1) d.error(bodies[1]!, `context ${name} has a second context block; keep one`);
@@ -406,7 +421,9 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 actions: s.members.filter(ast.isScreenActions).flatMap(x => x.commands).map(c => c.ref?.name ?? c.$refText),
                 navigation: {
                     hidden: s.members.filter(ast.isScreenNavigation).some(n => n.hidden),
-                    group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0]
+                    group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0],
+                    ...(s.members.some(n => ast.isScreenNavigation(n) && n.labels)
+                        ? { labels: labels(s.members.filter(ast.isScreenNavigation).find(n => n.labels)?.labels) } : {})
                 },
                 docs: docs(s.docs)
             })),
@@ -414,8 +431,14 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
         contexts.push(context);
-        check(context, group, d);
+        registerContexts(context, contexts);
+        built.push([context, group]);
     }
+    // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
+    for (const [context, group] of built) { elementNames(context); check(context, group, d); }
+    checkAcross(contexts, files, d);
+    checkReactionMappings(contexts, files, d);
+    checkNavigationGroups(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
     for (const c of contexts) for (const f of c.findings) {
@@ -428,9 +451,117 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
 
 // ---- checks ----
 
+/** L-7: a reaction to another context's event names a published event of a declared context. */
+function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    for (const c of contexts) for (const cmd of c.commands) {
+        const r = cmd.reactsTo;
+        if (!r?.context) continue;
+        const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
+        const other = contexts.find(x => x.name === r.context);
+        const ev = other?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
+        if (!other) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, but there is no context ${r.context}`); continue; }
+        if (!ev) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, which isn't declared`); continue; }
+        if (!ev.published) d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}: another context reacts only to a published event (write \`event ${r.event} published { … }\` in ${r.context})`);
+        for (const i of cmd.inputs) {
+            if (!r.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
+        }
+        for (const m of r.mappings) if (!cmd.inputs.some(i => i.name === m.field) && !(cmd.kind !== 'create' && m.field === cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1))) d.error(at, `${cmd.name} has no input ${m.field} (map the aggregate to change by its name, e.g. ${cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1)} <- event.x)`);
+    }
+}
+
+/** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
+/** A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. */
+function checkNavigationGroups(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const seen = new Map<string, { screen: string, labels: ir.Labels }>();
+    for (const c of contexts) for (const s of c.screens) {
+        const { group, labels } = s.navigation;
+        if (!group || !labels) continue;
+        const first = seen.get(group);
+        if (!first) { seen.set(group, { screen: s.name, labels }); continue; }
+        for (const [lang, text] of Object.entries(labels)) {
+            const other = first.labels[lang];
+            if (other !== undefined && other !== text) {
+                const at = files.flatMap(f => f.declarations).find(x => ast.isScreenDecl(x) && x.name === s.name) ?? files[0]!;
+                d.error(at, `${s.name}: the navigation group "${group}" is "${other}" in ${lang} on ${first.screen}, not "${text}"`);
+            }
+        }
+    }
+}
+
+function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    for (const c of contexts) for (const cmd of c.commands) {
+        const r = cmd.reactsTo;
+        if (!r) continue;
+        const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
+        const source = contexts.find(x => x.name === (r.context ?? c.name));
+        const ev = source?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
+        if (!ev) continue;
+        const base = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
+        if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
+        const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
+        if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
+        for (const m of r.mappings) {
+            const t = typeOf(m.value, fan.scope);
+            if ('error' in t) { d.error(at, `${cmd.name}: ${m.field}: ${t.error}`); continue; }
+            const target = cmd.inputs.find(i => i.name === m.field)?.type
+                ?? (m.field === cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1) ? { kind: 'id' as const, aggregate: cmd.aggregate, context: c.name, optional: false } : undefined);
+            if (target && !assignable(t.type, target) && !(target.kind === 'id' && t.type.kind === 'builtin' && t.type.name === 'Guid' && !t.type.optional))
+                d.error(at, `${cmd.name}: ${m.field} is ${typeText(target)}, the value is ${typeText(t.type)}`);
+        }
+    }
+}
+
+/**
+ * In an `update … where x => …` mapping a bare name of the element's field reads the element (`minutes <- minutes + 1` is
+ * `x.minutes + 1`); it wins over a state field of the same name, as the element is what the mapping changes.
+ */
+function elementNames(c: ir.ContextIR) {
+    const qualify = (e: ir.ExprIR, fields: string[], param: string, bound: string[]): ir.ExprIR => {
+        switch (e.kind) {
+            case 'path': return !bound.includes(e.head) && fields.includes(e.head) ? { ...e, head: param, segments: [e.head, ...e.segments] } : e;
+            case 'lambda': return { ...e, body: qualify(e.body, fields, param, [...bound, e.param]) };
+            case 'binary': return { ...e, left: qualify(e.left, fields, param, bound), right: qualify(e.right, fields, param, bound) };
+            case 'not': return { ...e, operand: qualify(e.operand, fields, param, bound) };
+            case 'call': return { ...e, args: e.args.map(x => qualify(x, fields, param, bound)) };
+            case 'if': return { ...e, condition: qualify(e.condition, fields, param, bound), then: qualify(e.then, fields, param, bound), else: qualify(e.else, fields, param, bound) };
+            default: return e;
+        }
+    };
+    for (const a of c.aggregates) for (const ev of [...a.events, ...a.entities.flatMap(x => x.events)]) {
+        const owner = ev.entity ? a.entities.find(x => x.name === ev.entity)?.fields : a.fields;
+        for (const st of ev.statements) {
+            if (st.kind !== 'update') continue;
+            const list = owner?.find(f => f.name === st.collection)?.type;
+            const record = list?.kind === 'list' && list.element.kind === 'record' ? c.records.find(r => r.name === (list.element as { name: string }).name) : undefined;
+            if (!record) continue;
+            const fields = record.fields.map(f => f.name);
+            const bound = [st.param, 'event'];
+            st.mappings = st.mappings.map(m => ({ ...m, value: qualify(m.value, fields, st.param, bound) }));
+            st.adds = st.adds.map(x => ({ ...x, mappings: x.mappings.map(m => ({ ...m, value: qualify(m.value, fields, st.param, bound) })) }));
+        }
+    }
+}
+
 function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     const node = <T extends AstNode>(is: (n: unknown) => n is T, name: string): AstNode =>
         files.flatMap(f => AstUtils.streamAllContents(f).filter(is).toArray()).find(n => (n as { name?: string }).name === name) ?? files[0]!;
+    // the generated C# names the event e in a reaction's factory and in an On handler: a lambda or element named e there hides it
+    const eventVariable = (where: string, at: AstNode, names: string[]) => {
+        if (names.includes('e')) d.error(at, `${where}: e names the event in the generated code; call the parameter something else (x)`);
+    };
+    for (const cmd of c.commands) {
+        const r = cmd.reactsTo;
+        if (!r) continue;
+        const exprs = [...r.mappings.map(m => m.value), ...(r.forEach ? [r.forEach.list, ...(r.forEach.where ? [r.forEach.where] : []), ...(r.forEach.times ? [r.forEach.times] : [])] : [])];
+        eventVariable(`${cmd.name} reacts to ${r.aggregate}.${r.event}`, node(ast.isCommandDecl, cmd.name),
+            [...exprs.flatMap(lambdaParams), ...(r.forEach ? [r.forEach.item, ...(r.forEach.number ? [r.forEach.number] : [])] : [])]);
+    }
+    for (const a of c.aggregates) for (const ev of [...a.events, ...a.entities.flatMap(x => x.events)]) {
+        const params = ev.statements.flatMap(st => st.kind === 'apply' ? lambdaParams(st.value)
+            : [...(st.kind === 'add' ? (st.forEach ? [st.forEach.item, ...lambdaParams(st.forEach.list)] : []) : [st.param, ...lambdaParams(st.where)]), ...(st.kind === 'remove' ? [] : st.mappings.flatMap(m => lambdaParams(m.value))),
+                ...(st.kind === 'update' ? st.adds.flatMap(x => x.mappings.flatMap(m => lambdaParams(m.value))) : [])]);
+        eventVariable(`${a.name}.${ev.name}`, node(ast.isAggregateDecl, a.name), params);
+    }
     const names = new Map<string, string>();
     for (const [kind, list] of [['value', c.values], ['enum', c.enums], ['aggregate', c.aggregates], ['command', c.commands],
         ['view', c.views], ['list', c.lists], ['role', c.roles], ['screen', c.screens]] as const) {
@@ -487,7 +618,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 const element = list?.type.kind === 'list' ? list.type.element : undefined;
                 const record = element?.kind === 'record' ? c.records.find(r => r.name === element.name) : undefined;
                 if (!record || !element) { d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection}: no list of records in the state`); continue; }
-                const inner: Scope = st.kind === 'add' ? evScope : { ...evScope, params: [{ name: st.param, type: element }] };
+                let inner: Scope = st.kind === 'add' ? evScope : { ...evScope, params: [{ name: st.param, type: element }] };
+                if (st.kind === 'add' && st.forEach) {
+                    const l = typeOf(st.forEach.list, evScope);
+                    if ('error' in l) { d.error(at, `${a.name}.${e.name}: add ${st.collection} for each: ${l.error}`); continue; }
+                    if (l.type.kind !== 'list' || l.type.optional) { d.error(at, `${a.name}.${e.name}: add ${st.collection} for each ${st.forEach.item} in …: ${typeText(l.type)} is no list`); continue; }
+                    inner = { ...evScope, params: [{ name: st.forEach.item, type: l.type.element }] };
+                }
                 if (st.kind !== 'add') {
                     const w = typeOf(st.where, inner);
                     if ('error' in w) d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection} where: ${w.error}`);
@@ -521,8 +658,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             for (const u of e.upcasts) {
                 if (u.from !== e.version - 1) d.error(at, `${a.name}.${e.name}: version ${e.version} upcasts from ${e.version - 1}, not ${u.from}`);
                 for (const st of u.steps) {
-                    const name = st.kind === 'set' ? st.field : st.to;
-                    if (!e.fields.some(f => f.name === name)) d.error(at, `${a.name}.${e.name}: upcast ${name}: no field of the event`);
+                    const name = st.kind === 'rename' ? st.to : st.field;
+                    const f = e.fields.find(x => x.name === name);
+                    if (!f) d.error(at, `${a.name}.${e.name}: upcast ${name}: no field of the event`);
+                    else if (st.kind === 'empty' && f.type.kind !== 'list') d.error(at, `${a.name}.${e.name}: upcast ${name} <- []: ${name} is no list`);
                 }
             }
             if (e.version > 1 && !e.upcasts.some(u => u.from === e.version - 1)) d.error(at, `${a.name}.${e.name} is version ${e.version}: say how version ${e.version - 1} reads (upcast from ${e.version - 1} { … })`);
@@ -532,7 +671,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         for (const ent of a.entities) {
             if (!ent.events.some(e => e.role === 'creates')) d.error(at, `entity ${ent.name} needs an event that creates it (event Added creates { … })`);
         }
-        for (const k of a.key) if (!a.fields.some(f => f.name === k)) d.error(at, `key ${k} is no field of ${a.name}`);
+        for (const k of a.key) {
+            const f = a.fields.find(x => x.name === k);
+            if (!f) { d.error(at, `key ${k} is no field of ${a.name}`); continue; }
+            // a stream id is derived from Guid, string, int, long and DateOnly parts (Tarol-Net's IdPart); an id, a value
+            // object of those and an enum (its name) become one
+            const base = f.type.kind === 'builtin' ? f.type.name : f.type.kind === 'value' ? f.type.base : undefined;
+            if (base !== undefined && !['Guid', 'String', 'Text', 'Int', 'Long', 'Date'].includes(base))
+                d.error(at, `key ${k} of ${a.name} is ${base}; a key is made of Guid, String, Int, Long, Date, ids and enums (a time as its Date and an Int hour)`);
+        }
         if (!a.partial) for (const f of a.fields.filter(x => x.extern)) d.error(at, `${a.name}.${f.name}: extern marks a hand-written field of a partial aggregate (partial aggregate ${a.name})`);
         if (a.partial) {
             if (a.states.length > 0 || a.entities.length > 0 || a.invariants.length > 0) d.error(at, `partial aggregate ${a.name}: states, entities and invariants stay in its hand-written part`);
@@ -546,6 +693,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
         };
         subjects(a.name, a.fields);
+        // Tarol-Net stores a root's state as one object whose "id", "version" and "schema" are its own (TPRM025)
+        if (!a.extern) for (const f of a.fields.filter(f => ['id', 'version', 'schema'].includes(f.name)))
+            d.error(at, `${a.name}.${f.name}: the state reserves the name ${f.name}; name the field after what it holds (e.g. profileVersion)`);
+        // a field and an event are both members of the C# aggregate (a property and a nested record): one name, CS0102
+        for (const f of [...a.fields, ...a.derived])
+            if (a.events.some(e => e.name === f.name.charAt(0).toUpperCase() + f.name.slice(1)))
+                d.error(at, `${a.name}.${f.name} has the name of its event ${f.name.charAt(0).toUpperCase() + f.name.slice(1)}; name the field after the state it holds (e.g. fromDetection)`);
         if (a.frozen) {
             for (const st of a.frozen.states)
                 if (!a.states.some(x => x.name === st)) d.error(at, `${a.name}: frozen in ${st}, which is no state of ${a.name}`);
@@ -586,8 +740,16 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 else if (!passable(t.type, params[i]!.type)) d.error(at, `${cmd.name}: key ${params[i]!.name} is ${typeText(params[i]!.type)}, the value is ${typeText(t.type)}`);
             });
             if (cmd.kind === 'create') d.error(at, `${cmd.name}: a creating command has no key target; use on ${a.name} key (…) orStart`);
-            if (cmd.kind === 'orStart' && !a.extern && !a.partial && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
+            const started = a.events.find(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name)));
+            if (cmd.kind === 'orStart' && !a.extern && !a.partial && !started)
                 d.error(at, `${cmd.name}: starting ${a.name} by its key needs an event Started with the key fields (${params.map(p => p.name).join(', ')})`);
+            // Started's other fields come from the command's inputs of the same name; an optional one without an input is empty
+            if (cmd.kind === 'orStart' && started && !a.extern && !a.partial)
+                for (const f of started.fields.filter(f => !params.some(p => p.name === f.name) && !f.type.optional)) {
+                    const input = cmd.inputs.find(i => i.name === f.name);
+                    if (!input) d.error(at, `${cmd.name}: starting ${a.name} raises Started, whose ${f.name} is no key field: give ${cmd.name} an input ${f.name}: ${typeText(f.type)}`);
+                    else if (typeText(input.type) !== typeText(f.type)) d.error(at, `${cmd.name}: Started.${f.name} is ${typeText(f.type)}, the input ${f.name} is ${typeText(input.type)}`);
+                }
         }
         if ((a.extern || a.partial) && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; call its behaviour (does Method(…))`); continue; }
         if (cmd.does) {
@@ -614,6 +776,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.kind === 'create') {
             const first = cmd.emits[0];
             if (!first || first.entity) d.error(at, `${cmd.name} creates ${a.name}: its first event must be one of ${a.name}'s own events`);
+            const to = first && !first.entity ? a.events.find(x => x.name === first.event)?.to : undefined;
+            const start = to ? a.states.find(s => s.name === to) : undefined;
+            if (start && !start.initial && !start.entry) d.error(at, `${cmd.name} creates ${a.name} in ${to}, which is no entry state: mark it (states …, ${to} entry) or start in ${a.states.find(s => s.initial)?.name}`);
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
@@ -636,6 +801,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (e.entity && !entity) { d.error(at, `${cmd.name}: ${a.name} has no entity ${e.entity}`); continue; }
             const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
             if (!ev) { d.error(at, `${cmd.name} emits ${e.entity ? e.entity + '.' : ''}${e.event}, which ${entity?.name ?? a.name} doesn't declare`); continue; }
+            if (e.when) {
+                const w = typeOf(e.when, guardScope);
+                if ('error' in w) d.error(at, `${cmd.name}: emits ${ev.name} when: ${w.error}`);
+                else if (w.type.kind !== 'builtin' || w.type.name !== 'Bool' || w.type.optional) d.error(at, `${cmd.name}: emits ${ev.name} when needs a condition, not ${typeText(w.type)}`);
+                if (cmd.kind === 'create' && e === cmd.emits[0] && !e.entity) d.error(at, `${cmd.name}: a creating command always emits its first event; move the condition to a guard or skip when`);
+                if (cmd.emits.every(x => x.when)) d.error(at, `${cmd.name}: every emits has a condition; say when nothing happens with skip when, and emit one event without when`);
+            }
             if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
             if (e.fromInput) {
                 // the copies are written into the IR as mappings, so the checks below and the generators see plain `f <- input.f`
@@ -643,16 +815,19 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (copies.length === 0) d.error(at, `${cmd.name}: emits ${ev.name} from input copies nothing (no field of ${ev.name} without a mapping has an input of its name); remove from input`);
                 e.mappings.push(...copies.map(f => ({ field: f.name, value: { kind: 'path' as const, head: 'input', segments: [f.name] } })));
             }
+            // emits E when x != null: the mappings read x as present
+            const emitScope: Scope = e.when ? { ...guardScope, narrowed: [...(guardScope.narrowed ?? []), ...presentAfter(e.when)] } : guardScope;
             for (const f of ev.fields) {
                 const m = e.mappings.find(x => x.field === f.name);
                 if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }
-                const t = typeOf(m.value, scope);
+                // a mapping may read the fields of an aggregate the command reads, as a guard may (copied into the event)
+                const t = typeOf(m.value, emitScope);
                 if ('error' in t) { d.error(at, `${cmd.name}: ${ev.name}.${f.name}: ${t.error}`); continue; }
                 if (!assignable(t.type, f.type)) d.error(at, `${cmd.name}: ${ev.name}.${f.name} is ${typeText(f.type)}, the value is ${typeText(t.type)}`);
             }
             for (const m of e.mappings) if (!ev.fields.some(f => f.name === m.field)) d.error(at, `${cmd.name}: ${ev.name} has no field ${m.field}`);
         }
-        if (cmd.reactsTo) {
+        if (cmd.reactsTo && !cmd.reactsTo.context) {
             const source = agg(cmd.reactsTo.aggregate);
             const ev = source?.events.find(e => e.name === cmd.reactsTo!.event);
             if (!ev) d.error(at, `${cmd.name} reacts to ${cmd.reactsTo.aggregate}.${cmd.reactsTo.event}, which isn't declared`);

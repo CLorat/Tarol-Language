@@ -32,6 +32,13 @@ public partial class Rental
         State = RentalState.Returned;
     }
 
+    /// <summary>A long ride is noted for the station staff (emits … when: only for a long one).</summary>
+    public sealed record RodeLong(DateTimeOffset At) : Event;
+    private void On(RodeLong e)
+    {
+        // changes no state: the event is the record of what happened
+    }
+
     public sealed record NotesSeen(DateTimeOffset At) : Event;
     private void On(NotesSeen e) => History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)];
 

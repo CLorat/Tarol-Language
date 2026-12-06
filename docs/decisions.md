@@ -301,3 +301,26 @@ hand in TypeScript and computes in the browser over every list.
   the date, and it rewrites every row every day for a few changes); a per-item `findings` member on the view (the same
   conditions a second time, in C#; `?id=` answers it from the same rule). A materialized projection stays possible later
   for notifications ("a finding appeared"), fed by the same rules.
+
+### Contexts that depend on each other (Dec 6, 2026)
+
+From ThermoSphere (`docs/14-implementation` there), whose six bounded contexts react to each other's events both ways
+(asset management ↔ sensor ingress, logistics flows ↔ quality events). The first step of L-7.
+
+- **D-40 `event X published`; `reactsTo Context.Aggregate.Event`.** Another context reacts only to a published event, so what
+  a context offers others is visible in its model; `tarol check` names the event that isn't. A reaction that changes an
+  aggregate other than the event's own stream picks it with a mapping to the aggregate's name (`asset <- event.asset`); without
+  it the reaction changes the event's stream, as before. Another context's aggregate is named by id (`asset: Assets.Asset`),
+  written in full in C# (`Id<global::Plant.Assets.Asset>`); its fields are never read (L-7).
+- **D-41 Contexts that react to each other share one project.** C# projects can't reference each other both ways, and Tarol-Net
+  has one module per assembly, so `tarol.json`'s `projects` may map several contexts to one folder: each context is written
+  below a folder of its name, the project gets one module attribute named after the folder and one set of global usings that imports every context's namespace, so names must be unique across the contexts of a project.
+  Not chosen for now: a contracts project per context with its published events (needs the events outside the aggregate's
+  class, and versions checked against the last release); it stays possible when contexts are deployed apart.
+
+- **D-42 A reaction learns what it needs from the events, not by reading another aggregate (Dec 6, 2026).** ThermoSphere's
+  reporting context kept relay aggregates only to learn a quality event's and a deviation's logistics flow. Two ways out
+  were open: let a reaction read another aggregate (a factory that loads before it maps, a Tarol-Net change), or have the
+  events carry what later reactions need. The second needs no framework change and keeps a reaction a pure mapping, which
+  Tarol-Net's reaction contract asks for; with fan-out (N-8) the owning aggregate relays to its parts itself. Chosen: events
+  carry it. Reading another aggregate in a reaction stays in `cannot-say.md`; it may come back with sagas (N-9).

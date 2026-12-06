@@ -53,6 +53,8 @@ aggregate Rental {
     add history { at <- event.returnedAt  text <- "returned"  seen <- false }
     -> Returned
   }
+  /// A long ride is noted for the station staff (emits … when: only for a long one).
+  event RodeLong { at: DateTime }
   event NotesSeen {
     at: DateTime
     update history where n => not n.seen { seen <- true }
@@ -107,6 +109,7 @@ command ReturnBike on Rental {
     returnedAt <- now
     amountDue <- ridePrice(now - startedAt)
   }
+  emits RodeLong when isLongRide(now - startedAt) { at <- now }
 }
 
 /// The rider reports a damage while the bike is out.
@@ -179,6 +182,24 @@ command ClearSeenRentalNotes on Rental {
 command TakeAccessories on Rental {
   accessories: List<Accessory>
   emits AccessoriesTaken { accessories <- input.accessories }
+}
+
+/// An accessory lent with a rental, tagged with its number among the rental's accessories.
+aggregate AccessoryLoan {
+  rental: Rental
+  accessory: Accessory
+  tag: String
+  states Out initial
+  event Lent { rental: Rental  accessory: Accessory  tag: String  -> Out }
+}
+
+/// Each accessory taken along is lent: a fan-out, one loan per accessory of the event.
+command LendAccessory creates AccessoryLoan internal {
+  rental: Rental
+  accessory: Accessory
+  tag: String
+  reactsTo Rental.AccessoriesTaken for each a in event.accessories numbered n { rental <- event.stream  accessory <- a  tag <- a + " #" + n }
+  emits Lent from input
 }
 
 /// A bike out for more than a week: the station calls the rider. A warning, an error once the rental is marked overdue.

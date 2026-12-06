@@ -6,7 +6,7 @@ screen MyRentalsScreen {
   title en "My rentals" de "Meine Ausleihen"
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike
-  navigation group "Admin"           // or: navigation hidden
+  navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
 }
 ```
 
@@ -19,11 +19,12 @@ The UI generator writes to the folder `ui` in `tarol.json`:
 | `access.ts` | `access[op][role]`: `'always'` or `'when'` (a row condition the server checks); `may(op, roles)` |
 | `messages.ts` | one catalogue per language; `fieldEnums` (`<Owner>.<field>` → enum) for ChangeHistory's `enums` |
 
-Message keys: an error's code; `screen.<Name>`; `command.<Name>`; `field.<Command or Aggregate>.<field>`;
+Message keys: an error's code; `screen.<Name>`; `nav.<group>`; `command.<Name>`; `field.<Command or Aggregate>.<field>`;
 `state.<Aggregate>.<State>` (also `enum.<Aggregate>State.<State>`); `enum.<Enum>.<Member>`; `role.<Name>`; for the change history `event.<Aggregate>[.<Entity>].<Event>`
 (the stored alias in PascalCase; no label: a readable English name) and `field.<Owner>.<field>` for event fields (the entity
-of an entity event, else the aggregate). Texts come from `en "…" de "…"` on values, enum members, errors, roles, screens,
-events and `label` on commands.
+of an entity event, else the aggregate). Texts come from `en "…" de "…"` on values, fields and record members
+(`field.<Record>.<member>`), enum members, errors, roles, screens, events and `label` on commands. A command input without
+labels takes its aggregate's field of the same name.
 
 Operations are named as Tarol-Net names them (the C# type) and as tarol-codegen exports them (`requests.<camelCase>`).
 A screen shows its first list at its route and its first view by id at `<route>/:id`. Tarol-Svelte's `ScreenApp` renders

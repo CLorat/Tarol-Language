@@ -1,5 +1,25 @@
 {
   "events": {
+    "Rentals/accessory_loan.lent": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "accessory",
+          "type": "Accessory",
+          "pii": false
+        },
+        {
+          "name": "tag",
+          "type": "String",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/bike_day.ride_counted": {
       "version": 1,
       "fields": [
@@ -140,6 +160,16 @@
         {
           "name": "amountDue",
           "type": "Euro",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.rode_long": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
           "pii": false
         }
       ]

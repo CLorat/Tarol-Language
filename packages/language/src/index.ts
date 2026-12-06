@@ -1,7 +1,8 @@
 // @tarol/language: the grammar, the model (IR) and its checks.
+export { baselineOf, lockFileOf, type LockFile } from './lock.js';
 export { loadFolder, loadTexts, type LoadedModel } from './load.js';
 export type { Diagnostic } from './build.js';
 export { assignable, durationMs, severityConditions } from './build.js';
 export * from './ir.js';
-export { lambdaScope, membersOf, presentAfter, presentRight, presentUnless, resolvePath, typeOf, type PathTarget, type Scope } from './typing.js';
+export { eventOwner, fanOutScope, lambdaScope, membersOf, presentAfter, presentRight, presentUnless, resolvePath, typeOf, type PathTarget, type Scope } from './typing.js';
 export { compareLock, eventAlias, lockOf, snake, type Lock } from './lock.js';

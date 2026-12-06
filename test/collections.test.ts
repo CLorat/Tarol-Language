@@ -38,7 +38,7 @@ describe('collections and records', () => {
 
     it('any, all, count and sum take a list and a condition of its elements', async () => {
         expect(await check(['count(input.lines) > 0', 'count(input.due) > 0'])).toEqual([expect.stringContaining('count takes a list, not Date')]);
-        expect(await check(['sum(lines, l => l.quantity)', 'sum(lines, l => l.sku)'])).toEqual([expect.stringContaining('sum adds numbers, not String')]);
+        expect(await check(['sum(lines, l => l.quantity)', 'sum(lines, l => l.sku)'])).toEqual([expect.stringContaining('sum adds numbers or durations, not String')]);
         expect(await check(['count(input.lines) > 0', 'any(input.lines, l => l.quantity)'])).toEqual([expect.stringContaining('x => … must be a condition, not Int')]);
         expect(await check(['sum(lines, l => l.quantity)', 'sum(lines, l => l.weight)'])).toEqual([expect.stringContaining('Line has no member weight')]);
     });

@@ -29,6 +29,8 @@ export interface Scope {
     about?: { item: string, aggregate: ir.AggregateIR };
     /** Paths compared with null before (`x.system != null and …`): present where this scope reads them. */
     narrowed?: string[];
+    /** Every context of the model: a record another context's event carries is read through its members (a fan-out over it). */
+    others?: ir.ContextIR[];
 }
 
 export type PathTarget =
@@ -53,7 +55,14 @@ export type PathTarget =
     | { kind: 'item' };
 
 /** The members of a record or entity type: its fields and derived members (a derived one as a field of its type). */
-export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefined {
+export function membersOf(t: ir.TypeIR, c: ir.ContextIR, others: ir.ContextIR[] = []): ir.FieldIR[] | undefined {
+    const own = ownMembersOf(t, c);
+    if (own) return own;
+    for (const o of others) { if (o === c) continue; const m = ownMembersOf(t, o); if (m) return m; }
+    return undefined;
+}
+
+function ownMembersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefined {
     const asField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.type, pii: false, constraints: [], labels: {}, docs: d.docs });
     if (t.kind === 'record') {
         const r = c.records.find(x => x.name === t.name);
@@ -100,7 +109,7 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
             // a finding's row copies what its item's references hold, one value each (D-34); an element of a list has no such copy
             if (type.kind === 'id' && s.about && head.target.kind !== 'item')
                 return { error: `${[e.head, ...e.segments].join('.')}: ${prefix} is a reference in an element of a list, and a finding's row copies only what ${s.about.item}'s own references hold; keep the value in the element (copy it when the element is added) or write the finding implemented in code` };
-            const fields = type.kind === 'id' && s.about ? aggregateMembers(type.aggregate, s.context) : membersOf(type, s.context);
+            const fields = type.kind === 'id' && s.about ? aggregateMembers(type.aggregate, s.context) : membersOf(type, s.context, s.others);
             const f = fields?.find(x => x.name === m);
             if (!f) return { error: `${typeText(type)} has no ${type.kind === 'id' ? 'field' : 'member'} ${m}` };
             type = f.type.optional && narrowed(take + i + 1) ? { ...f.type, optional: false } : f.type;
@@ -109,6 +118,22 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         return { target: head.target, type, members, last };
     }
     return { error: `unknown name ${e.head}` };
+}
+
+/** The contexts of each context's model, so an expression may name another context's enum member; the IR stays plain data. */
+const peers = new WeakMap<ir.ContextIR, ir.ContextIR[]>();
+
+/** Registers the model's contexts for <c>context</c> (the builder does it as it builds each one). */
+export function registerContexts(context: ir.ContextIR, contexts: ir.ContextIR[]): void {
+    peers.set(context, contexts);
+}
+
+/** The aggregate (and its context) that raises the event a reaction reads, found among the model's contexts. */
+export function eventOwner(s: Scope): { aggregate: string, context: string } | undefined {
+    if (!s.event) return undefined;
+    for (const c of [s.context, ...(s.others ?? peers.get(s.context) ?? [])])
+        for (const a of c.aggregates) if (a.events.includes(s.event)) return { aggregate: a.name, context: c.name };
+    return undefined;
 }
 
 function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR } | { error: string } {
@@ -121,7 +146,11 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     }
     if (e.head === 'event') {
         if (!s.event) return { error: `event is only known in a reaction (${text})` };
-        if (e.segments[0] === 'stream' && e.segments.length === 1) return { target: { kind: 'eventStream' }, type: b('Guid') };
+        if (e.segments[0] === 'stream' && e.segments.length === 1) {
+            // the id of the aggregate that raised it, so `if … then event.stream else parent` types
+            const owner = eventOwner(s);
+            return { target: { kind: 'eventStream' }, type: owner ? { kind: 'id', aggregate: owner.aggregate, context: owner.context, optional: false } : b('Guid') };
+        }
         const f = s.event.fields.find(x => x.name === e.segments[0]);
         if (!f || e.segments.length !== 1) return { error: `${s.event.name} has no field ${e.segments.join('.')}` };
         return { target: { kind: 'event', field: f }, type: f.type };
@@ -146,6 +175,12 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
         const en = s.context.enums.find(x => x.name === e.head);
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
             return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]! }, type: { kind: 'enum', name: en.name, optional: false } };
+        }
+        // Fleet.Kind.Reefer: a member of another context's enum (each context's namespace is imported, so it is written Kind.Reefer)
+        const other = e.segments.length === 2 ? (s.others ?? peers.get(s.context) ?? []).find(x => x.name === e.head && x !== s.context) : undefined;
+        const foreign = other?.enums.find(x => x.name === e.segments[0]);
+        if (foreign?.members.some(m => m.name === e.segments[1])) {
+            return { target: { kind: 'enumMember', enumName: foreign.name, member: e.segments[1]! }, type: { kind: 'enum', name: foreign.name, optional: false } };
         }
         return { error: `unknown name ${text}` };
     }
@@ -218,7 +253,7 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             return baseOf(t.type) === 'Bool' ? { type: b('Bool') } : { error: `not needs a condition, not ${typeText(t.type)}` };
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) return collectionCall(e, s);
+            if (['any', 'all', 'count', 'sum', 'map', 'filter'].includes(e.fn)) return collectionCall(e, s);
             if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count, sum and map do` };
             const args = e.args.map(a => typeOf(a, s));
             const bad = args.find(a => 'error' in a);
@@ -255,7 +290,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             const c = typeOf(e.condition, s);
             if ('error' in c) return c;
             if (c.type.kind !== 'builtin' || c.type.name !== 'Bool' || c.type.optional) return { error: `if needs a condition, not ${typeText(c.type)}` };
-            const t = typeOf(e.then, s), f = typeOf(e.else, s);
+            // if x != null then x else d: x is present in then
+            const t = typeOf(e.then, { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.condition)] }), f = typeOf(e.else, s);
             if ('error' in t) return t;
             if ('error' in f) return f;
             if (typeText({ ...t.type, optional: false }) !== typeText({ ...f.type, optional: false })) return { error: `if: then is ${typeText(t.type)}, else is ${typeText(f.type)}` };
@@ -284,6 +320,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                     return { error: `orders ${typeText(l.type)} and ${typeText(r.type)}` };
                 case '+': case '-': {
                     if (optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: arithmetic on an optional value` };
+                    // text joined with text or a number: "Trailer · " + n
+                    if (e.op === '+' && ((texts(x) && (texts(y) || isNumeric(y))) || (isNumeric(x) && texts(y)))) return { type: b('String') };
                     if (x === 'DateTime' && y === 'Duration') return { type: b('DateTime') };
                     if (x === 'Date' && y === 'Duration') return { type: b('Date') };
                     if (x === 'Duration' && y === 'Duration') return { type: b('Duration') };
@@ -302,6 +340,17 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
     }
 }
 
+/** The paths a condition proves present when it fails: `p == null`, and those of both sides of an `or`. */
+export function presentUnless(e: ir.ExprIR): string[] {
+    if (e.kind === 'binary' && e.op === 'or') return [...presentUnless(e.left), ...presentUnless(e.right)];
+    if (e.kind === 'not') return presentAfter(e.operand);
+    if (e.kind === 'binary' && e.op === '==') {
+        const [p, n] = e.left.kind === 'path' ? [e.left, e.right] : [e.right, e.left];
+        if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
+    }
+    return [];
+}
+
 /** The paths a condition proves present when it holds: `p != null`, and those of both sides of an `and`. */
 export function presentAfter(e: ir.ExprIR): string[] {
     if (e.kind === 'binary' && e.op === 'and') return [...presentAfter(e.left), ...presentAfter(e.right)];
@@ -313,15 +362,33 @@ export function presentAfter(e: ir.ExprIR): string[] {
     return [];
 }
 
-/** The paths a condition proves present when it fails: `p == null`, and those of both sides of an `or`. */
-export function presentUnless(e: ir.ExprIR): string[] {
-    if (e.kind === 'binary' && e.op === 'or') return [...presentUnless(e.left), ...presentUnless(e.right)];
-    if (e.kind === 'not') return presentAfter(e.operand);
-    if (e.kind === 'binary' && e.op === '==') {
-        const [p, n] = e.left.kind === 'path' ? [e.left, e.right] : [e.right, e.left];
-        if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
+/**
+ * The scope of a fan-out's mappings (for each item in list where … times … numbered n): `item` is one element, read as present
+ * where `where` compared it with null, and `n` counts the changes from 1.
+ */
+export function fanOutScope(s: Scope, f: ir.ForEachIR): { scope: Scope } | { error: string } {
+    for (const name of [f.item, f.number].filter((x): x is string => !!x)) {
+        if (name === 'e' || name === 'recorded' || name === 'repeat') return { error: `for each: ${name} is a name of the generated factory; call it something else` };
+        if (s.inputs.some(i => i.name === name) || s.event?.fields.some(x => x.name === name)) return { error: `for each: ${name} is already a field's name; call it something else` };
     }
-    return [];
+    if (f.number && f.number === f.item) return { error: `for each: ${f.item} names both the element and the count` };
+    const lt = typeOf(f.list, s);
+    if ('error' in lt) return { error: `for each: ${lt.error}` };
+    if (lt.type.kind !== 'list' || lt.type.optional) return { error: `for each takes a list, not ${typeText(lt.type)}` };
+    let inner = lambdaScope(lt.type, f.item, s);
+    if (f.where) {
+        const w = typeOf(f.where, inner);
+        if ('error' in w) return { error: `for each … where: ${w.error}` };
+        if (baseOf(w.type) !== 'Bool' || w.type.optional) return { error: `for each … where needs a condition, not ${typeText(w.type)}` };
+        inner = { ...inner, narrowed: [...(inner.narrowed ?? []), ...presentAfter(f.where)] };
+    }
+    if (f.times) {
+        const t = typeOf(f.times, inner);
+        if ('error' in t) return { error: `for each … times: ${t.error}` };
+        if (!['Int', 'Long'].includes(baseOf(t.type)) || t.type.optional) return { error: `for each … times needs a whole number, not ${typeText(t.type)}` };
+    }
+    if (f.number) inner = { ...inner, params: [...(inner.params ?? []), { name: f.number, type: b('Int') }] };
+    return { scope: inner };
 }
 
 /** What the right side of `left and …` (left held) or `left or …` (left failed) reads as present. */
@@ -355,7 +422,9 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: `${e.fn}(list, x => …) takes a list and a condition` };
     const body = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
     if ('error' in body) return body;
-    if (e.fn === 'sum') return isNumeric(baseOf(body.type)) && !body.type.optional ? { type: b(baseOf(body.type) as ir.Builtin) } : { error: `sum adds numbers, not ${typeText(body.type)}` };
+    // filter(list, x => condition): the elements that meet it, in order
+    if (e.fn === 'filter') return baseOf(body.type) === 'Bool' && !body.type.optional ? { type: lt.type } : { error: `filter: x => … must be a condition, not ${typeText(body.type)}` };
+    if (e.fn === 'sum') return (isNumeric(baseOf(body.type)) || baseOf(body.type) === 'Duration') && !body.type.optional ? { type: b(baseOf(body.type) as ir.Builtin) } : { error: `sum adds numbers or durations, not ${typeText(body.type)}` };
     if (baseOf(body.type) !== 'Bool') return { error: `${e.fn}: x => … must be a condition, not ${typeText(body.type)}` };
     return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };
 }

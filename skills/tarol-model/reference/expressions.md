@@ -3,17 +3,18 @@
 Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `apply` and `derived`.
 
 - Operators: `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, `state in (A, B)`.
-- `if c then a else b`; `min(a, b)`, `max(a, b)`; rules by name (`price(d)`).
-- Lists: `any(l, x => …)`, `any(l)` (has an element), `all(l, x => …)`, `count(l[, x => …])`, `sum(l, x => x.n)`, `map(l, x => x.f)`.
+- `if c then a else b`; `min(a, b)`, `max(a, b)`; rules by name (`price(d)`). `+` joins text with text or a number.
+- Lists: `any(l, x => …)`, `any(l)` (has an element), `all(l, x => …)`, `count(l[, x => …])`, `sum(l, x => x.n)` (numbers or durations), `map(l, x => x.f)`,
+  `filter(l, x => …)` (the elements that hold, in order).
 - Literals: `30`, `2.5`, `"text"`, `true`, `false`, `null`, durations `100 ms`, `5 s`, `30 min`, `2 h`, `1 d`, dates `2026-11-02`,
   date-times `2026-11-02T10:00` (UTC).
 
 | Name | Means |
 |---|---|
 | `field`, `state`, `Active` | the aggregate's field, its state, a state value |
-| `Kind.Flat`, `Flat` | an enum member |
+| `Kind.Flat`, `Flat`, `Fleet.Kind.Flat` | an enum member (of another context) |
 | `input.x` | the command's input |
-| `event.x`, `event.stream` | the event (in `apply`, statements, `reactsTo`) |
+| `event.x`, `event.stream` | the event, its aggregate's id, never a `key` field's (in `apply`, statements, `reactsTo`); never name a lambda `e` there |
 | `now`, `today` | the clock, read once |
 | `currentUser` | the actor's subject |
 | `X.field`, `X.state`, `X.Closed` | an aggregate the command `reads` |
@@ -21,7 +22,8 @@ Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `appl
 
 Typing:
 - `DateTime - DateTime` is a `Duration`, `DateTime + Duration` is a `DateTime`, and `Int / Int` is a `Decimal`.
-- An optional value is compared only with `null` and takes part in no arithmetic.
+- An optional value is compared only with `null` and takes part in no arithmetic. `x != null and …` and `if x != null then x else d`
+  read `x` as present after the check (a default for an optional).
 - A `where` reads no input and no clock.
 
 ```tarol

@@ -49,8 +49,15 @@ describe('a partial context', () => {
     });
 
     it('starts a field with its default, applies a field of another name and skips an unchanged command', async () => {
-        const { out } = await generate();
+        const { out } = await generate(model.replace('view SettingsView', `command Note on Settings orStart {
+  active: Bool
+  quiet: Bool
+  skip when input.quiet
+  emits Changed from input
+}
+view SettingsView`));
         const aggregate = out!.files.get('Settings/Settings.Aggregate.cs')!;
+        console.log(aggregate);
         expect(aggregate).toContain('public Mode Mode { get; private set; } = Mode.Digital;');
         expect(aggregate).toContain('if (Active == active) return Result.Success();');
         expect(out!.files.get('Settings/Settings.Events.cs')).toContain('private void On(ModeSet e) => Mode = e.Value;');
@@ -75,5 +82,18 @@ describe('a partial context', () => {
             expect.stringContaining('SetOn has an HTTP entry but no role may run it'),
             expect.stringContaining('SetMode has an HTTP entry but no role may run it'),
             expect.stringContaining('SettingsView: no role may read it')]);
+    });
+
+    it('passes an input that only skip when reads to the behaviour', async () => {
+        const { out } = await generate(model.replace('view SettingsView', `command Note on Settings orStart {
+  active: Bool
+  quiet: Bool
+  skip when input.quiet
+  emits Changed from input
+}
+view SettingsView`));
+        const aggregate = out!.files.get('Settings/Settings.Aggregate.cs')!;
+        expect(aggregate).toContain('public Result Note(bool active, bool quiet)');
+        expect(aggregate).toContain('if (quiet) return Result.Success();');
     });
 });

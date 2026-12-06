@@ -5,6 +5,55 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- `navigation group "Assets" en "Assets" de "Anlagen"`: a group's heading is `nav.<group>` in `messages.ts` (Tarol-Svelte
+  S-8); `tarol check` refuses two screens that translate one group differently.
+- Another context's enum member in an expression: `Fleet.Kind.Reefer`.
+- A finding's kebab-case code may contain a keyword after a `-` (`quality-event-open`).
+- `tarol check` refuses a lambda parameter or `for each` element named `e` in an event's statements or a reaction's
+  mappings, where the generated C# names the event `e` (it failed to build).
+- `event.stream` is the id of the aggregate that raised the event, not a `Guid`: `if … then event.stream else parent` types.
+- `tarol check` types every reaction's mappings, not only a fan-out's: `sensor <- event.stream` from an aggregate keyed by
+  a sensor is refused (its id is derived from the key, it is not the sensor's id); carry the key on the event instead.
+- `add list for each t in event.items { … }` adds one record per element; in an `update … where` mapping a bare name of the
+  element's field reads the element.
+- `states … X entry`: a creating command may also start in X (Tarol-Net `[Entry]`, N-26), e.g. a deviation proposed by the
+  system or raised by a person. `tarol check` refuses a creation into a state that is neither initial nor `entry`.
+- A command whose `skip when` reads an input that no guard or emit reads passes that input to its behaviour (the generated C#
+  named an unknown variable, CS0103).
+- Fan-out (N-8): `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` runs the change once per
+  element of a list the event carries, as an `[OnEvent]` factory that returns `IEnumerable<C>`. `tarol check` refuses a
+  source that is no list, a `where` that is no condition, a `times` that is no whole number, a name the factory uses and
+  `after` with `for each`.
+- `tarol.lock.json` records the last release (`released`): the model is checked against it, not against the last generated
+  model, so shapes generated but never released may still change. `tarol release <project> [--none]` records it (`--none`:
+  nothing released yet). A lock without it counts as released as a whole, as before.
+- `emits E when <condition>`: an event raised only when the condition holds, read after the events emitted before it, so a
+  change can evaluate and act in one step instead of a chain of reactions with `skip when`.
+- `+` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
+- A reaction passes a `reads` input in the change's member order (it was passed in the input's order and failed in C#).
+- `sum(list, x => duration)` adds durations: the time a list of spans used, e.g. against a budget.
+- `tarol check` refuses a state field named like one of its aggregate's events (`detected` and `event Detected`); both are
+  members of the C# aggregate.
+- A reaction's id of another context's aggregate is written in full: `LogisticsFlow.LogisticsFlow` is also a namespace.
+- `if x != null then x else d` reads `x` as present in the then-branch: an optional value with a default.
+- `filter(list, x => condition)`: the elements that hold, in order, as a list of the same element; an event can carry
+  the part of a list a reaction fans out over.
+- Reactions across contexts (D-40): `event X published` and `reactsTo Context.Aggregate.Event`; a mapping to the
+  command's aggregate picks the aggregate a reaction changes. Several contexts can share one project (D-41).
+- An upcast gives a list the version before lacked an empty list: `upcast from 1 { tags <- [] }`.
+- A keyed `orStart` fills `Started`'s required fields beyond the key from the command's inputs of the same name; they were
+  `default` before. `tarol check` refuses a starting command without them.
+- Reactions: a command found by key gets no target id from its reaction, and an optional event field becomes the optional
+  input's nullable value. Both compiled in the model and failed in C#.
+- `tarol check` refuses a state field named `id`, `version` or `schema`, which Tarol-Net's stored state reserves.
+- `tarol check` refuses a key field that can't be part of a stream id (a `DateTime`, `Decimal` or `Bool`).
+- Generated C# for optional values: `null` as a value is `default` (an `Option`'s None, no longer `Some(null)`), a narrowed
+  `Option` is unwrapped on the right of `and`, an applied value goes into a row by its own type, a creating command's read of
+  its own aggregate type is named `<x>Aggregate`, and a record member in a finding's row is compared as an `Option`.
+- An `emits` mapping may read the fields of an aggregate the command `reads`, as a guard may.
+- `messages.ts` names a record's members (`field.<Record>.<member>`), and a command input without labels takes the labels
+  of its aggregate's field of the same name.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

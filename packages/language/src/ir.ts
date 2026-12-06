@@ -54,6 +54,8 @@ export interface EventIR {
     /** The entity the event targets, or undefined for the root. */
     entity?: string;
     role?: 'creates' | 'deletes';
+    /** Published: other contexts may react to it (L-7). */
+    published: boolean;
     version: number;
     fields: FieldIR[];
     /** The state the event moves its aggregate to. */
@@ -65,13 +67,13 @@ export interface EventIR {
     /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
     statements: EventStatementIR[];
     /** How a stored payload of an older version reads as this one. */
-    upcasts: { from: number, steps: ({ kind: 'set', field: string, value: LiteralIR } | { kind: 'rename', from: string, to: string })[] }[];
+    upcasts: { from: number, steps: ({ kind: 'set', field: string, value: LiteralIR } | { kind: 'empty', field: string } | { kind: 'rename', from: string, to: string })[] }[];
     docs: string[];
 }
 
 export type EventStatementIR =
     | { kind: 'apply', field: string, value: ExprIR }
-    | { kind: 'add', collection: string, mappings: MappingIR[] }
+    | { kind: 'add', collection: string, mappings: MappingIR[], forEach?: { item: string, list: ExprIR } }
     | { kind: 'update', collection: string, param: string, where: ExprIR, mappings: MappingIR[], adds: { collection: string, mappings: MappingIR[] }[] }
     | { kind: 'remove', collection: string, param: string, where: ExprIR };
 
@@ -87,7 +89,7 @@ export interface EntityIR {
     docs: string[];
 }
 
-export interface StateIR { name: string, initial: boolean, labels: Labels }
+export interface StateIR { name: string, initial: boolean, /** A creation may also start in it (N-26). */ entry: boolean, labels: Labels }
 
 export interface AggregateIR {
     name: string;
@@ -146,7 +148,12 @@ export interface EmitIR {
     /** `from input`: the builder has added `f <- input.f` for every event field without a mapping that has an input f. */
     fromInput: boolean;
     mappings: MappingIR[];
+    /** `emits E when c`: raised only when c holds, read after the events emitted before it. */
+    when?: ExprIR;
 }
+
+/** for each item in list [where …] [times …] [numbered n]: the element is `item`, the running count from 1 is `number`. */
+export interface ForEachIR { item: string, list: ExprIR, where?: ExprIR, times?: ExprIR, number?: string }
 
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
@@ -178,7 +185,11 @@ export interface CommandIR {
     /** Conditions under which the command succeeds without an event. */
     skips: ExprIR[];
     emits: EmitIR[];
-    reactsTo?: { aggregate: string, event: string, due?: string, mappings: MappingIR[] };
+    reactsTo?: {
+        aggregate: string, event: string, due?: string, mappings: MappingIR[], /** another context's published event (L-7) */ context?: string,
+        /** A fan-out (N-8): one change per element of a list the event carries. */
+        forEach?: ForEachIR
+    };
     schedule?: { cron: string, zone?: string, perTenant: boolean };
     labels: Labels;
     docs: string[];
@@ -239,6 +250,19 @@ export function exprText(e: ExprIR): string {
     }
 }
 
+/** The parameters of the lambdas inside an expression. */
+export function lambdaParams(e: ExprIR): string[] {
+    switch (e.kind) {
+        case 'lambda': return [e.param, ...lambdaParams(e.body)];
+        case 'binary': return [...lambdaParams(e.left), ...lambdaParams(e.right)];
+        case 'not': return lambdaParams(e.operand);
+        case 'call': return e.args.flatMap(lambdaParams);
+        case 'if': return [...lambdaParams(e.condition), ...lambdaParams(e.then), ...lambdaParams(e.else)];
+        case 'across': return lambdaParams(e.where);
+        case 'path': case 'stateIn': case 'literal': return [];
+    }
+}
+
 /** The names an expression reads that no lambda inside it binds (a path's head). */
 export function freeNames(e: ExprIR, bound: string[] = []): string[] {
     switch (e.kind) {
@@ -294,7 +318,8 @@ export interface ScreenIR {
     title: Labels;
     shows: { kind: 'view' | 'list', name: string }[];
     actions: string[];
-    navigation: { hidden: boolean, group?: string };
+    /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
+    navigation: { hidden: boolean, group?: string, labels?: Labels };
     docs: string[];
 }
 

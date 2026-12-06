@@ -151,7 +151,7 @@ aggregate Rental {
 **State.** Each field becomes a property `{ get; private set; }` of `partial class Rental : AggregateRoot<Rental>`.
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
-- `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state.
+- `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state. A state marked `entry` (`states Proposed initial, Raised entry, Confirmed`) is one more state a creating command may start in, marked `[Entry]` (Tarol-Net N-26); `tarol check` refuses a creating command whose first event moves to a state that is neither.
 - `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
   store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
   `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
@@ -198,6 +198,11 @@ event SeenNotesCleared { at: DateTime  remove history where n => n.seen }
 | `update … where` | `History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)]` |
 | `remove … where` | `History = [.. History.Where(n => !(n.Seen))]` |
 | `add` inside `update` | `n with { Marks = [.. n.Marks, new Mark(…)] }`: a record appended to the matched record's list |
+| `add history for each t in event.items { … }` | `History = [.. History, .. e.Items.Select(t => new RentalNote(…))]`: one record per element (not inside `update`) |
+
+In an `update … where n => …` mapping a bare name of the element's field reads the element (`seen <- not seen` is
+`n.seen`); it wins over a state field of the same name. A lambda parameter or `for each` element may not be named `e` in an
+event's statements or a reaction's mappings: the generated code names the event `e` there.
 | `apply` | a field from any expression over the event (`event.x`) and the state before it |
 
 A list field of the record that `add` doesn't set starts empty (`[]`); an optional field it doesn't set is absent. Inside `update`, the
@@ -208,7 +213,13 @@ values read the matched record as it was (`l.confirmations` before this event's 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
 - every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value.
 
-It refuses a model that a stored stream or a read table can't take:
+and the shapes of the last release (`released`), which an installation may have stored. `tarol release <project>` records
+the model's shapes as released; `tarol release <project> --none` says nothing is released yet (a prototype without stored
+data), so shapes generated since may still change. `tarol generate` keeps the release as it is. A lock without `released`
+(written before releases were recorded) counts as released as a whole. Run `tarol release` before an installation stores
+the model's events, e.g. with a release of the application.
+
+It refuses a model that the last release's stored streams or read tables can't take:
 
 | Change | At the same version | With the next version |
 |---|---|---|
@@ -224,6 +235,9 @@ event MarkedOverdue version 2 {
   -> Overdue
 }
 ```
+
+An upcast step sets a field to a literal (`fee <- 0`), gives a list the version before lacked an empty list (`tags <- []`), or
+renames a field (`rename when to at`).
 
 The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
 `[EventType("rental.marked_overdue", 2)]` on the event.
@@ -244,7 +258,9 @@ public static Id<BikeDay> IdOf(BikeCode bike, DateOnly day) => Id<BikeDay>.Deriv
 
 A key part is passed to `Derive` as Tarol-Net's `IdPart` takes it: an id or a value object as its `Value`, an enum as its name
 (`kind.ToString()`), so reordering an enum's members keeps every id. The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
-generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5).
+generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5). `Started`'s other required
+fields come from the starting command's inputs of the same name and type (`tarol check` refuses a command without them); an
+optional one is empty.
 
 **An aggregate that exists in C#.** `extern aggregate` declares one without generating it. It names:
 
@@ -342,6 +358,10 @@ command StartRental creates Rental {
 1. The from-state check of `transitions`: `RequireTransitionTo`, or an explicit check when the command allows fewer from-states than the lifecycle.
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
+   `emits E when <condition>` raises `E` only when the condition holds; it reads the state the events before it left (an
+   event applies at once), so one change can evaluate and then act on the result:
+   `emits Evaluated { … }` then `emits Exceeded when exceeded and not proposed { … }`. A creating command's first event has
+   no condition, and at least one event of a command has none (`skip when` says when nothing happens).
 
 **Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
 (`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
@@ -387,8 +407,9 @@ are checked against its parameters and passed as C# expects them:
 The arguments can also be `Child.status`, a field of a `reads` aggregate (`context.Read<Child>().Status`), a loaded value, or an
 extern constant.
 
-**Guards on a read aggregate.** A guard may read the fields and the state of an aggregate the command `reads`. The behaviour then
-receives it (D-25):
+**Guards on a read aggregate.** A guard, and a mapping of `emits`, may read the fields and the state of an aggregate the command
+`reads` (a mapping copies the value into the event, e.g. an asset type's policies into a new asset). The behaviour then receives
+it (D-25):
 
 ```tarol
 command IssueInvoice creates Invoice {
@@ -414,6 +435,8 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 |---|---|
 | `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
+| `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
+| `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
 | `label en "…"` | the command's text in the UI catalogue |
@@ -427,6 +450,34 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 | change of a `perTenant` aggregate | `POST /<aggregates>/<command>` |
 
 Idempotency is Tarol-Net's protocol (`Idempotency-Key`). A command needs no request-id field.
+
+**Fan-out.** A reaction runs its change once for each element of a list the event carries:
+
+```tarol
+command CreateFixedChild creates Asset internal {
+  parent: Asset
+  name: AssetName
+  assetType: AssetType
+  reactsTo Asset.Created for each child in event.fixedChildren times child.count numbered n {
+    parent <- event.stream  assetType <- child.assetType  name <- event.name + " · " + n
+  }
+  emits Created from input
+}
+command EndQualityEvent on QualityEvent internal {
+  at: DateTime
+  reactsTo FlowWatch.Recovered for each g in event.left where g.qualityEvent != null { qualityEvent <- g.qualityEvent  at <- event.at }
+  emits Ended { end <- input.at }
+}
+```
+
+- `for each x in <list>` names the element; the mappings read it (`x.member`) beside `event.…`.
+- `where <condition>` skips the elements it fails; an optional it compares with `null` is present in the mappings.
+- `times <whole number>` repeats the change for an element; `numbered n` counts the changes from 1 across all elements.
+- The generated factory is a `foreach` that `yield return`s each change; Tarol-Net runs each through the pipeline with its
+  own idempotency key. A value object input is made as it is (`new AssetName(…)`) and validated with the change.
+- `tarol check` refuses a list that is no list, a `where` that is no condition, a `times` that is no whole number, a name
+  the factory uses (`e`, `recorded`, `repeat`) or a field has, a mapping of another type, and `after` with `for each`.
+- The rows of a query are not a source yet: the event carries the list (`filter(…)` picks its part, D-30).
 
 ## 6. Reads
 
@@ -569,9 +620,12 @@ screen MyRentalsScreen {
   title en "My rentals" de "Meine Ausleihen"
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike, ReportDamage
-  navigation group "Admin"           // or: navigation hidden
+  navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
 }
 ```
+
+A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
+group gives them; `tarol check` refuses two screens that translate one group differently.
 
 The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 
@@ -588,8 +642,9 @@ The catalogue keys in `messages.ts`:
 |---|---|
 | error | its code |
 | screen | `screen.<Name>` |
+| navigation group | `nav.<group>` (the group's name) |
 | command | `command.<Name>` |
-| command input, aggregate field, entity field | `field.<Command, Aggregate or Entity>.<field>` (the field's label, else its value's) |
+| command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
 | event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state | `state.<Aggregate>.<State>` |
@@ -638,7 +693,12 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 | `any(items)` | the list has an element | `.Any()` |
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
+| `sum(uses, u => u.end - u.start)` | a duration's total | `TimeSpan.FromTicks(….Sum(u => (…).Ticks))` |
 | `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
+| `filter(stops, s => not s.done)` | the elements that hold, in order (`List<Stop>`): the part of a list an event carries for a reaction to fan out over | `.Where(…).ToList()` |
+
+`if x != null then x else d` reads `x` as present in the then-branch, like `x != null and …` does on the right: an optional
+value with a default.
 
 Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
 
@@ -650,6 +710,7 @@ Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `der
 Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 
 - **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
+- **Text:** `a + b` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
 - **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
 - **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
 - **Literals:**
@@ -670,9 +731,9 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `field` | the aggregate's (or entity's) state | `Field` | `rental.Field` |
 | `state` | the aggregate's state | `State` | `rental.State` |
 | `Active` (a state) | a state value | `RentalState.Active` | |
-| `Flat`, `DamageKind.Flat` | an enum member | `DamageKind.Flat` | |
+| `Flat`, `DamageKind.Flat`, `Fleet.Kind.Reefer` | an enum member, also of another context | `DamageKind.Flat`, `Kind.Reefer` | |
 | `input.x` | the command's input | the parameter `x` | — |
-| `event.x`, `event.stream` | the reacted-to event, its stream id | `e.X`, `recorded.StreamId` | — |
+| `event.x`, `event.stream` | the reacted-to event, the id of the aggregate that raised it (an aggregate with a `key` has an id derived from it: map the key, not the stream) | `e.X`, `(Id<A>)recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
 | `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
@@ -811,7 +872,7 @@ started; on another command it is refused.
 
 Planned, in the order of `docs/roadmap.md`:
 
-- cross-context contracts and messaging (`[Publishes]`/`[Consumes]`);
+- cross-context contracts beyond reactions (projections over another context's events, contracts projects; reactions are D-40, D-41);
 - sagas;
 - notifications and effects;
 - external systems;
