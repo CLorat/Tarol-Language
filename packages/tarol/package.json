@@ -1,12 +1,29 @@
 {
   "name": "@clorat/tarol",
-  "version": "0.1.0-preview.14",
+  "version": "0.1.0-preview.15",
   "description": "The Tarol language: check a model and generate Tarol-Net and Tarol-Svelte code from it (the tarol command and the tarol-model skill)",
   "license": "AGPL-3.0-only",
-  "repository": { "type": "git", "url": "git+https://github.com/CLorat/Tarol-Language.git", "directory": "packages/tarol" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CLorat/Tarol-Language.git",
+    "directory": "packages/tarol"
+  },
   "type": "module",
-  "engines": { "node": ">=22" },
-  "bin": { "tarol": "dist/tarol.js" },
-  "files": ["dist", "skills", "tools", "LICENSE", "NOTICE", "README.md"],
-  "publishConfig": { "registry": "https://npm.pkg.github.com" }
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "tarol": "dist/tarol.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "tools",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
 }

@@ -7,7 +7,7 @@ write for [Tarol-Net](https://github.com/CLorat/Tarol-Net) and [Tarol-Svelte](ht
 `tarol check` refuses another.
 
 ```bash
-npm install --save-dev --save-exact @clorat/tarol@0.1.0-preview.14   # from GitHub Packages (@clorat:registry in .npmrc)
+npm install --save-dev --save-exact @clorat/tarol@0.1.0-preview.15   # from GitHub Packages (@clorat:registry in .npmrc)
 npx tarol check .                     # the folder with tarol.json
 npx tarol generate .                  # C#, tests, UI files and the agents' skill; refuses to overwrite hand edits
 npx tarol generate . --check          # in CI: fails on any difference

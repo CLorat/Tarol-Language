@@ -63,7 +63,7 @@ It is also checked against the frameworks:
 (`@clorat/tarol@X` generates code for Tarol-Net `X`, and `tarol check` refuses another `TarolVersion`).
 
 ```bash
-npm install --save-dev --save-exact @clorat/tarol@0.1.0-preview.14   # .npmrc: @clorat:registry=https://npm.pkg.github.com
+npm install --save-dev --save-exact @clorat/tarol@0.1.0-preview.15   # .npmrc: @clorat:registry=https://npm.pkg.github.com
 npx tarol generate .                                                  # also writes .claude/skills/tarol-model (tarol.json "skills")
 npx tarol generate . --check                                          # in CI
 ```
@@ -89,8 +89,8 @@ node eng/release.mjs check <version> [--dry-run]     # can it be released as <ve
 The Tarol packages come from the owner's GitHub Packages feed. Without access to that feed, pack a Tarol-Net checkout into a folder and pass it to `eng/verify-net.sh` as `feed`:
 
 ```bash
-git worktree add <dir> v0.1.0-preview.14        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
-dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.14 -o <feed>
+git worktree add <dir> v0.1.0-preview.15        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
+dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.1.0-preview.15 -o <feed>
 ```
 
 Pack only a release tag under its own version: a package of another commit under that version stays in the global NuGet
