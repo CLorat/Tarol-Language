@@ -1,3 +1,7 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
 using Rentals;
 using Tarol.Changes;
 using Tarol.Changes.AspNetCore;
@@ -7,10 +11,17 @@ using Tarol.Security;
 var builder = WebApplication.CreateSlimBuilder(args);
 var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new SecurityModule(RentalsSecurity.Map)))
     .UseInMemoryStore()
+    .UseInMemoryReadModels()
     .AddSecurity(roles => { })
     .AddEndpoints();
+// the lists of the model, projected in this process (one host for writes and reads)
+tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();
-builder.Services.AddAuthentication();
+// Development only: a sign-in for the browser's end-to-end tests (Tarol-Svelte apps/screens), never in production.
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddAuthentication(DevSignIn.Name).AddScheme<AuthenticationSchemeOptions, DevSignIn>(DevSignIn.Name, null);
+else
+    builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddOpenApi(o => tarol.Modules.ConfigureOpenApi(o));
 
@@ -34,3 +45,26 @@ if (args is ["openapi", var file])
 }
 
 app.Run();
+
+/// <summary>
+/// The development sign-in: <c>Authorization: Bearer dev:&lt;user&gt;:&lt;role&gt;[,&lt;role&gt;]</c> is that user with those roles
+/// in one fixed tenant. Registered in the Development environment only.
+/// </summary>
+sealed class DevSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string Name = "Dev";
+    static readonly string Tenant = "0193f5a0-0000-7000-8000-000000000001";
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer dev:", StringComparison.Ordinal)) return Task.FromResult(AuthenticateResult.NoResult());
+        var parts = header["Bearer dev:".Length..].Split(':');
+        if (parts is not [var user, var roles] || user.Length == 0) return Task.FromResult(AuthenticateResult.Fail("dev:<user>:<roles>"));
+        var claims = new List<Claim> { new("sub", user), new("tenant", Tenant) };
+        claims.AddRange(roles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("role", r)));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Name, "sub", "role"));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Name)));
+    }
+}
