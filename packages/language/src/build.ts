@@ -2,8 +2,8 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, exprText, freeNames, hasEndpoint, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { presentAfter, resolvePath, typeOf, type Scope } from './typing.js';
+import { columnType, copyColumn, exprText, freeNames, hasEndpoint, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
+import { presentAfter, presentRight, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -769,7 +769,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     for (const t of c.tests) {
         let current: string | undefined;
         for (const s of t.steps) {
-            if (s.kind === 'given' || s.kind === 'when') { current = c.commands.find(x => x.name === s.command)?.aggregate; continue; }
+            if (s.kind === 'given' || s.kind === 'when') {
+                const cmd = c.commands.find(x => x.name === s.command);
+                current = cmd?.aggregate;
+                // -> x names the stream a step creates, or the one a keyed command found or started
+                if (cmd && s.bind && cmd.kind !== 'create' && !cmd.key)
+                    d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} -> ${s.bind}: ${s.command} acts on a ${cmd.aggregate} it is given (on <binding>); only a creating or keyed command names a new one`);
+                continue;
+            }
             if (s.kind !== 'emits' || !current) continue;
             const found = testEvent(c, current, s.event, s.entity);
             if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }
@@ -853,8 +860,10 @@ function checkFinding(c: ir.ContextIR, f: ir.FindingIR, at: AstNode, d: Diagnost
     };
     severities(f.severity);
     const seen = new Set<string>();
+    // a value is read where the finding holds: what its when compares with null is present (names c.host.name after c.host != null)
+    const holding: Scope = { ...scope, narrowed: f.condition ? presentAfter(f.condition) : [] };
     for (const n of f.names) {
-        const t = typeOf(n.value, scope);
+        const t = typeOf(n.value, holding);
         const text = exprText(n.value);
         if ('error' in t) { d.error(at, `${what}: names ${text}: ${t.error}`); continue; }
         noClock(`names ${text}`, n.value);
@@ -879,7 +888,7 @@ function checkFinding(c: ir.ContextIR, f: ir.FindingIR, at: AstNode, d: Diagnost
 function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope: Scope, at: AstNode, d: Diagnostics): ir.FindingPlan | undefined {
     const what = `finding ${f.code}`;
     const before = d.errors.length;
-    const plan: ir.FindingPlan = { columns: [], holds: [], ranges: [], extremes: [] };
+    const plan: ir.FindingPlan = { columns: [], holds: [], ranges: [], extremes: [], computed: [] };
     const own = (name: string) => { if (!plan.columns.some(x => x.name === name && !x.copy)) plan.columns.push({ name, sort: false, descending: false, defaultSort: false }); };
     /** The row's column of an item path (r.dueOn, r.station.name): an own column, or a copy through a reference. */
     const column = (p: Extract<ir.ExprIR, { kind: 'path' }>): string | undefined => {
@@ -890,9 +899,12 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
         if (!second) return first;
         const ref = a.fields.find(x => x.name === first);
         if (ref?.type.kind !== 'id') return first;                       // a member of a value or record (typing checked it)
-        if (rest.length > 0) { d.error(at, `${what}: ${[p.head, ...p.segments].join('.')} follows two references; copy ${second}.${rest.join('.')} into a list of ${ref.type.aggregate} and read that column`); return undefined; }
-        const name = first + second[0]!.toUpperCase() + second.slice(1);
-        if (!plan.columns.some(x => x.name === name)) plan.columns.push({ name, sort: false, descending: false, defaultSort: false, copy: { reference: first, member: second } });
+        // two references (l.target.system.state): the copy a list of the first one's aggregate holds (columns system.state there)
+        const via = rest.length === 1 ? copyColumn(c, ref.type.aggregate, second, rest[0]!) : undefined;
+        if (rest.length > 0 && !via) { d.error(at, `${what}: ${[p.head, ...p.segments].join('.')} follows ${rest.length + 1} references; a finding reads two through a copy: add the column ${second}.${rest.join('.')} to a list of ${ref.type.aggregate}`); return undefined; }
+        const member = via ? via.column : second;
+        const name = first + member[0]!.toUpperCase() + member.slice(1);
+        if (!plan.columns.some(x => x.name === name)) plan.columns.push({ name, sort: false, descending: false, defaultSort: false, copy: { reference: first, member, ...(via ? { list: via.list } : {}) } });
         return name;
     };
     const read = (e: ir.ExprIR) => { for (const p of paths(e)) column(p); };
@@ -925,7 +937,13 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
             const want = cmp.clock === 'today' ? 'Date' : 'DateTime';
             if ('error' in t) continue;                                   // reported by the condition's check
             if (t.type.kind !== 'builtin' || t.type.name !== want) { refuse(atom, `${cmp.clock} is compared with a ${want}, not ${typeText(t.type)}`); continue; }
-            const name = cmp.other.kind === 'path' ? column(cmp.other) : undefined;
+            let name = cmp.other.kind === 'path' ? column(cmp.other) : undefined;
+            // a date the item's fields give (a.rotatedOn + days(a.rotationDays)): a computed column of the row
+            if (!name && cmp.other.kind !== 'path' && freeNames(cmp.other).every(n => n === f.item)) {
+                name = `${f.code.replace(/-([a-z0-9])/g, (_, x: string) => x.toUpperCase())}${want === 'Date' ? 'Date' : 'Time'}${plan.computed.length > 0 ? plan.computed.length + 1 : ''}`;
+                plan.computed.push({ name, value: cmp.other, type: want, present: s.narrowed ?? [] });
+                read(cmp.other);
+            }
             if (!name) { refuse(atom, `compare a field of ${f.item} with ${cmp.clock} (${f.item}.<field> ${cmp.op} ${cmp.clock} ± n d): the server reads it as a range of the field's column`); continue; }
             plan.ranges.push({ column: name, bound: bounds[cmp.op], clock: cmp.clock, offsetMs: cmp.offsetMs });
             continue;
@@ -982,7 +1000,7 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
     return d.errors.length > before ? undefined : plan;
 }
 
-/** Qualifies a bare state name compared with another aggregate's state (x.system.state == Retired → SoftwareSystem.Retired). */
+/** Qualifies a bare state or enum member compared with another aggregate's state or an enum (x.system.state == Retired → SoftwareSystem.Retired). */
 function qualifyStates(e: ir.ExprIR, s: Scope) {
     if (e.kind === 'binary' && (e.op === '==' || e.op === '!=')) {
         for (const [bare, other] of [[e.left, e.right], [e.right, e.left]] as const) {
@@ -990,9 +1008,12 @@ function qualifyStates(e: ir.ExprIR, s: Scope) {
             const t = typeOf(other, s);
             const owner = 'error' in t || t.type.kind !== 'enum' ? undefined : s.context.aggregates.find(a => `${a.name}State` === (t.type as { name: string }).name);
             if (owner?.states.some(x => x.name === bare.head)) Object.assign(bare, { head: owner.name, segments: [bare.head] });
+            // l.account.kind == Service: the member of the other side's enum, though another enum has a Service too
+            const en = !owner && !('error' in t) && t.type.kind === 'enum' ? s.context.enums.find(x => x.name === (t.type as { name: string }).name) : undefined;
+            if (en?.members.some(m => m.name === bare.head)) Object.assign(bare, { head: en.name, segments: [bare.head] });
         }
     }
-    if (e.kind === 'binary') { qualifyStates(e.left, { ...s, narrowed: e.op === 'and' ? [...(s.narrowed ?? []), ...presentAfter(e.left)] : s.narrowed }); qualifyStates(e.right, e.op === 'and' ? { ...s, narrowed: [...(s.narrowed ?? []), ...presentAfter(e.left)] } : s); }
+    if (e.kind === 'binary') { qualifyStates(e.left, s); qualifyStates(e.right, { ...s, narrowed: [...(s.narrowed ?? []), ...presentRight(e.op, e.left)] }); }
     else if (e.kind === 'not') qualifyStates(e.operand, s);
     else if (e.kind === 'if') { qualifyStates(e.condition, s); qualifyStates(e.then, s); qualifyStates(e.else, s); }
 }

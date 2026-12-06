@@ -5,6 +5,25 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+* Findings (Tarol-Atlas upstream 08): a code segment may be a keyword (`link-to-retired`); two references are read through
+  the copy a list of the middle aggregate holds (`l.target.system.state`); `names` reads a reference `when` compared with
+  null; `x == null or …` reads `x` as present on the right (everywhere, like `x != null and …`); a bare enum member compared
+  with an enum is that enum's; `days(n)` makes a duration of a whole number, and a date computed from fields
+  (`a.rotatedOn + days(a.rotationDays) < today`) is a computed column of the row, read as a range.
+* Model tests: `-> x` binds the stream a keyed command (`key (…) orStart`) found or started.
+
+### Fixed
+
+* A reference followed from an element of a list inside `any`/`all` (`u.framework.category`) passed `tarol check` and
+  generated C# that didn't compile (CS1061); it is refused now with what to write instead.
+* `then finding … at <date>` generated a `DateOnly` where `FindingClock.At` takes an instant (CS1503); a date is that day's
+  start.
+* An enum hidden by a finding row's property of the same name (`Authentication? Authentication`) is written with its
+  namespace (CS1061).
+* `-> x` on a command that neither creates nor is keyed bound nothing and stopped the generator; `tarol check` refuses it.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

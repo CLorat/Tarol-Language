@@ -32,6 +32,16 @@ describe('an enum member hidden by a member', () => {
             .toContain('if (!(credential != global::Ids.Credential.Certificate || certificate is not null))');
     });
 
+    it('is written with its namespace in a finding\'s row, whose property has the optional field\'s name', async () => {
+        const text = model('credential: Credential?') + `
+finding password-only info about Account a
+  when a.credential == null or a.credential != Certificate`;
+        const r = await loadTexts([{ path: 'ids.tarol', text }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
+        expect(generateNet(r.model).get('Ids')!.files.get('Accounts/PasswordOnly.Finding.cs'))
+            .toContain('public bool Holds => Credential is null || Credential != global::Ids.Credential.Certificate;');
+    });
+
     it('stays short where the field is the enum itself (C# resolves it) or no field has its name', async () => {
         expect(await behaviour('credential: Credential')).toContain('if (!(credential != Credential.Certificate || certificate is not null))');
         expect(await behaviour('proof: Credential?')).toContain('if (!(credential != Credential.Certificate || certificate is not null))');

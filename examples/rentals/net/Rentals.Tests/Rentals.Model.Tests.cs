@@ -298,4 +298,34 @@ public sealed class RentalsModelTests
         var found3 = (await rows3.Findings(RentalOutLongFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
         Assert.DoesNotContain(found3.Items, f => f.Code == "rental-out-long");
     }
+
+    /// <summary>A ride returned within the free minutes is charged nothing: a finding; a paid ride is none.</summary>
+    [Fact]
+    public async Task FreeRideIsAFinding()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var free = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 5, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(free), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        var rows1 = ProjectionTest<RentalNotChargedFindingRow>.Over(test.Store);
+        await rows1.CatchUp();
+        var found1 = (await rows1.Findings(RentalNotChargedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 5, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = free.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.Contains(found1.Items, f => f.Code == "rental-not-charged");
+        test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
+        Assert.True(outcome3.Result.IsSuccess, $"given StartRental: {outcome3.Result}");
+        var paid = (Id<Rental>)outcome3.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 13, 0, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new ReturnBike(paid), Actor.User("rita"));
+        Assert.True(outcome4.Result.IsSuccess, $"given ReturnBike: {outcome4.Result}");
+        var rows2 = ProjectionTest<RentalNotChargedFindingRow>.Over(test.Store);
+        await rows2.CatchUp();
+        var found2 = (await rows2.Findings(RentalNotChargedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 13, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = paid.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.DoesNotContain(found2.Items, f => f.Code == "rental-not-charged");
+    }
 }

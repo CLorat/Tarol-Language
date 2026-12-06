@@ -3539,6 +3539,7 @@
               "type": "array",
               "items": {
                 "enum": [
+                  "rental-not-charged",
                   "rental-out-long"
                 ],
                 "type": "string"
@@ -3679,6 +3680,7 @@
                         "properties": {
                           "code": {
                             "enum": [
+                              "rental-not-charged",
                               "rental-out-long"
                             ],
                             "type": "string",

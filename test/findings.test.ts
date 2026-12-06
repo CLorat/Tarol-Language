@@ -1,5 +1,6 @@
 // finding <code> <severity> about <Aggregate> x when … names …: findings declared in the model (D-39), read by the server with
 // today as a parameter (FD-1). Every check here is triggered by a model that breaks it.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadTexts, typeOf, type ContextIR, type FindingIR } from '@tarol/language';
 
@@ -132,6 +133,18 @@ describe('findings: the declaration and how the server reads it', () => {
         expect(plan.columns.map(x => x.name)).toContain('owner');
     });
 
+    it('takes any word as a segment of a code, keywords included (link-to-retired)', async () => {
+        const grammar = readFileSync(new URL('../packages/language/src/language/tarol.langium', import.meta.url), 'utf8');
+        const words = [...new Set([...grammar.matchAll(/'([a-z][a-z]*)'/g)].map(m => m[1]!))];
+        expect(words).toContain('to');
+        for (const w of words) {
+            const code = `${w}-${w}-to-1`;
+            const { errors, model } = await load(catalogue.replace('finding hosted-on-retired-system info', `finding ${code} info`));
+            expect(errors, code).toEqual([]);
+            expect(model.contexts[0]!.findings.map(f => f.code), code).toContain(code);
+        }
+    });
+
     it('types Date ± Duration as a Date', async () => {
         const c = (await load()).model.contexts[0]!;
         const t = typeOf({ kind: 'binary', op: '-', left: { kind: 'path', head: 'today', segments: [] }, right: { kind: 'literal', literal: { kind: 'duration', value: '7 d', ms: 7 * 86_400_000 } } },
@@ -185,6 +198,75 @@ describe('findings: each check, triggered', () => {
             .toContain('finding hosted-on-retired-system: when: c.host.state: c.host (SoftwareSystem?) may be absent; compare it with null first (c.host != null and …)');
         expect(await errorsOf('when c.host != null and c.host.state == Retired', 'when c.host.state == Retired and c.host != null'))
             .toContain('finding hosted-on-retired-system: when: c.host.state: c.host (SoftwareSystem?) may be absent; compare it with null first (c.host != null and …)');
+        // names reads the item where the finding holds: what when compared with null is present
+        const named = catalogue.replace('when c.host != null and c.host.state == Retired', 'when c.host != null and c.host.state == Retired\n  names c.host.name as host');
+        expect((await load(named)).errors).toEqual([]);
+        expect(await errorsOf('when c.host != null and c.host.state == Retired', 'when c.host.state != Active\n  names c.host.name as host'))
+            .toContain('finding hosted-on-retired-system: names c.host.name: c.host.name: c.host (SoftwareSystem?) may be absent; compare it with null first (c.host != null and …)');
+    });
+
+    it('refuses a reference followed from an element of a list, which the row has no copy of', async () => {
+        const text = catalogue.replace('record FrameworkUse { framework: String  endOfSupport: Date }', 'record FrameworkUse { framework: String  endOfSupport: Date  vendor: SoftwareSystem? }');
+        const errors = (await load(text.replace('any(c.frameworks, u => u.endOfSupport < today)', 'any(c.frameworks, u => u.endOfSupport < today) and any(c.frameworks, u => u.vendor != null and u.vendor.state == Retired)'))).errors;
+        expect(errors).toContain('finding framework-out-of-support: when: u.vendor.state: u.vendor is a reference in an element of a list, and a finding\'s row copies only what c\'s own references hold; keep the value in the element (copy it when the element is added) or write the finding implemented in code');
+        expect((await load(text)).errors).toEqual([]);
+    });
+
+    it('reads two references through the copy a list of the first one\'s aggregate holds, and refuses them without it', async () => {
+        const links = catalogue.replace('role Architect {', `aggregate Link {
+  target: Component
+  states Active initial
+  event Added { target: Component  -> Active }
+}
+list Components of Component { columns name, system, system.state, system.name as systemTitle }
+command AddLink creates Link { target: Component  emits Added from input }
+finding link-to-retired warning about Link l
+  when l.state == Active and l.target.system.state == Retired
+  names l.target.name as component, l.target.system.name as system
+  en "{component} of the retired {system}"
+role Architect {
+  can execute AddLink
+  can read Link`);
+        const { errors, model } = await load(links);
+        expect(errors).toEqual([]);
+        const plan = finding(model.contexts[0]!, 'link-to-retired').plan!;
+        expect(plan.columns.filter(x => x.copy)).toEqual([
+            { name: 'targetSystemState', sort: false, descending: false, defaultSort: false, copy: { reference: 'target', member: 'systemState', list: 'Components' } },
+            { name: 'targetName', sort: false, descending: false, defaultSort: false, copy: { reference: 'target', member: 'name', list: 'Components' } },
+            { name: 'targetSystemTitle', sort: false, descending: false, defaultSort: false, copy: { reference: 'target', member: 'systemTitle', list: 'Components' } },
+        ]);
+        const { generateNet } = await import('@tarol/generator-net');
+        const cs = generateNet(model).get('Catalogue')!.files.get('Links/LinkToRetired.Finding.cs')!;
+        expect(cs).toContain('public bool Holds => State == LinkState.Active && TargetSystemState == SoftwareSystemState.Retired;');
+        expect(cs).toContain('[From<ComponentsRow>(nameof(Target), nameof(ComponentsRow.SystemState))]');
+        expect(cs).toContain('["system"] = FindingValues.Of(r.TargetSystemTitle)');
+        expect((await load(links.replace(', system.state, system.name as systemTitle', ''))).errors)
+            .toContain('finding link-to-retired: l.target.system.state follows 2 references; a finding reads two through a copy: add the column system.state to a list of Component');
+    });
+
+    it('turns a date the item\'s fields give (days(n) from a whole number) into a computed column compared with today', async () => {
+        const rotated = catalogue
+            .replace('  frameworks: List<FrameworkUse>\n', '  frameworks: List<FrameworkUse>\n  rotatedOn: Date?\n  rotationDays: Int?\n')
+            .replace('  event Retired { -> Retired }\n}\nlist', '  event Rotated { rotatedOn: Date?  rotationDays: Int? }\n  event Retired { -> Retired }\n}\nlist')
+            .replace('role Architect {', `command RotateComponent on Component { rotatedOn: Date?  rotationDays: Int?  emits Rotated from input }
+finding rotation-overdue warning about Component c
+  when c.rotatedOn != null and c.rotationDays != null and c.rotatedOn + days(c.rotationDays) < today
+  names c.name
+role Architect {
+  can execute RotateComponent`);
+        const { errors, model } = await load(rotated);
+        expect(errors).toEqual([]);
+        const plan = finding(model.contexts[0]!, 'rotation-overdue').plan!;
+        expect(plan.computed).toEqual([{ name: 'rotationOverdueDate', value: expect.objectContaining({ kind: 'binary', op: '+' }), type: 'Date', present: ['c.rotatedOn', 'c.rotationDays'] }]);
+        expect(plan.ranges).toEqual([{ column: 'rotationOverdueDate', bound: 'Below', clock: 'today', offsetMs: 0 }]);
+        const { generateNet } = await import('@tarol/generator-net');
+        const cs = generateNet(model).get('Catalogue')!.files.get('Components/RotationOverdue.Finding.cs')!;
+        expect(cs).toContain('public DateOnly? RotationOverdueDate => RotatedOn is not null && RotationDays is not null ? RotatedOn.Value.AddDays(RotationDays.Value) : null;');
+        expect(cs).toContain('new("rotation_overdue_date", RangeBound.Below, c.Today)');
+        // days takes a whole number that is present
+        expect((await load(rotated.replace('c.rotationDays != null and c.rotatedOn + days(c.rotationDays)', 'c.rotatedOn + days(c.rotationDays)')).then(x => x.errors)))
+            .toContain('finding rotation-overdue: when: days(c.rotationDays): Int? may be absent; compare it with null first');
+        expect((await load(rotated.replace('days(c.rotationDays)', 'days(c.name)'))).errors).toContain('finding rotation-overdue: when: days takes a whole number, not String');
     });
 
     it('refuses a reverse question until the language writes rollup columns (N-23)', async () => {
@@ -249,6 +331,9 @@ describe('findings: what the generators write', () => {
         expect(frameworks).toContain('public DateOnly FrameworksEarliestEndOfSupport => Frameworks.Count == 0 ? DateOnly.MaxValue : Frameworks.Min(static u => u.EndOfSupport);');
         expect(frameworks).toContain('new("frameworks_earliest_end_of_support", RangeBound.Below, c.Today)');
         expect(out.files.get('Components/HostedOnRetiredSystem.Finding.cs')).toContain('public bool Holds => Host is not null && HostState == SoftwareSystemState.Retired;');
+        // a value through a reference when checked: present where the finding holds, a nullable copy in the row all the same
+        const named = generateNet((await load(catalogue.replace('when c.host != null and c.host.state == Retired', 'when c.host != null and c.host.state == Retired\n  names c.host.name as host'))).model).get('Catalogue')!;
+        expect(named.files.get('Components/HostedOnRetiredSystem.Finding.cs')).toContain('["host"] = r.HostName is { } host ? FindingValues.Of(host) : FindingValues.None');
         const index = out.files.get('Catalogue.Findings.cs')!;
         expect(index).toContain('public static IReadOnlyList<FindingRule> Rules { get; } = [ComponentOfRetiredSystemFinding.Rule, CertificateExpiringFinding.Rule, FrameworkOutOfSupportFinding.Rule, HostedOnRetiredSystemFinding.Rule, TransitiveProtection];');
         expect(index).toContain('public static partial FindingRule TransitiveProtection { get; }');
@@ -289,8 +374,11 @@ test RetiredSystem {
         expect(tests).toContain('var rows1 = ProjectionTest<ComponentOfRetiredSystemFindingRow>.Over(test.Store);');
         expect(tests).toContain('FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = api.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();');
         expect(tests).toContain('Assert.DoesNotContain(found1.Items, f => f.Code == "component-of-retired-system");');
-        expect(tests).toContain('FindingClock.At(new DateOnly(2026, 12, 6)');
+        // a date alone is the start of that day: FindingClock.At takes an instant
+        expect(tests).toContain('FindingClock.At(new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)');
         expect(tests).toContain('Assert.Contains(found2.Items, f => f.Code == "component-of-retired-system");');
+        expect((await load(text.replace('given RetireSystem on shop', 'given RetireSystem on shop -> retired'))).errors)
+            .toContain('RetiredSystem: RetireSystem -> retired: RetireSystem acts on a SoftwareSystem it is given (on <binding>); only a creating or keyed command names a new one');
         expect((await load(text.replace('then finding component-of-retired-system on api at', 'then finding transitive-protection on api at'))).errors)
             .toContain('RetiredSystem: then finding transitive-protection: transitive-protection is implemented in code; test it where its rule is written');
     });
