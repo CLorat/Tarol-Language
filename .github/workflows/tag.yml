@@ -1,7 +1,8 @@
 name: Tag
 
 # The model of Tarol-Svelte's and Tarol-Net's tag.yml: creates the release tag v<version> on main's head and starts
-# release.yml for it, so a release needs no local git. `publish` there still waits for the "release" environment.
+# release.yml for it, so a release needs no local git. A tag pushed with GITHUB_TOKEN starts no workflow by itself, so this
+# one dispatches release.yml on the tag; `publish` there still waits for the "release" environment.
 on:
   workflow_dispatch:
     inputs:
