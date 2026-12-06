@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, resolvePath, typeOf } from '@tarol/language';
+import { lambdaScope, listColumn, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -26,7 +26,7 @@ const referenceTypes = new Set(['string']);
 /**
  * Where a type stands decides how its absence is written:
  * - state, event, input, view: `Option<T>`, except personal data, which is `T?` (an erased subject reads as null);
- * - row: `T?` (a nullable scalar is a column) and a value object stored as its base type;
+ * - row: `T?` (a nullable scalar is a column), a value object stored as its base type, a list of values as an array;
  * - param: as the input it comes from.
  */
 export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
@@ -43,7 +43,10 @@ export function baseType(t: TypeIR): string {
 
 export function csType(t: TypeIR, position: Position, pii: boolean): string {
     if (position === 'row') {
-        const base = t.kind === 'value' ? builtin[t.base]! : baseType(t);
+        // a value object is its base value, an aggregate reference its Guid: both are columns Tarol.Queries can filter;
+        // a list of them an array of them (an array column), any other list stays as it is, in the row's JSON (D-29)
+        const base = t.kind === 'value' ? builtin[t.base]! : t.kind === 'id' ? 'Guid'
+            : t.kind === 'list' && listColumn(t) !== 'json' ? `${csType({ ...t.element, optional: false }, 'row', false)}[]` : baseType(t);
         return t.optional || pii ? base + '?' : base;
     }
     const base = baseType(t);
@@ -91,6 +94,14 @@ export function literal(l: LiteralIR): string {
     }
 }
 
+/** map(list, x => value) as the Select it is, without the list it becomes (`[.. …]` or `.ToList()` where it stands). */
+export function mapped(e: Extract<ExprIR, { kind: 'call' }>, c: ExprContext): string {
+    const lt = typeOf(e.args[0]!, c.scope);
+    if ('error' in lt) throw new Error(lt.error);
+    const fn = e.args[1] as Extract<ExprIR, { kind: 'lambda' }>;
+    return `${expr(e.args[0]!, c, 7)}.Select(${expr(fn, { ...c, scope: lambdaScope(lt.type, fn.param, c.scope) })})`;
+}
+
 /** How names in an expression are written where it stands. */
 export interface ExprContext {
     scope: Scope;
@@ -116,6 +127,19 @@ const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=
 
 const isNull = (e: ExprIR) => e.kind === 'literal' && e.literal.kind === 'null';
 
+/**
+ * `global::Namespace.` where a member of the aggregate (or entity) the code stands in has the enum's name and another type:
+ * inside `Account`, `Credential.Certificate` would read the property `Option<Credential> Credential`. C#'s "Color Color" rule
+ * only resolves it when the property's type is the enum itself, so an optional field or another type needs the namespace.
+ */
+function enumQualifier(enumName: string, c: ExprContext): string {
+    if (c.self) return '';
+    const holders = [c.scope.entity, c.scope.aggregate];
+    const clash = holders.some(h => h?.fields.some(f => pascal(f.name) === enumName
+        && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional)));
+    return clash ? `global::${c.scope.context.namespace}.` : '';
+}
+
 export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
     const wrap = (text: string, p: number) => (p < outer ? `(${text})` : text);
     switch (e.kind) {
@@ -135,8 +159,8 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'today': return c.today ?? `DateOnly.FromDateTime(${c.now}.UtcDateTime)`;
                 case 'currentUser': return c.actor;
                 case 'state': return at('state');
-                case 'stateName': return `${c.scope.aggregate!.name}State.${t.name}`;
-                case 'enumMember': return `${t.enumName}.${t.member}`;
+                case 'stateName': return `${t.aggregate ?? c.scope.aggregate!.name}State.${t.name}`;
+                case 'enumMember': return `${enumQualifier(t.enumName, c)}${t.enumName}.${t.member}`;
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';
@@ -149,6 +173,8 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
         case 'lambda': {
             return `${local(e.param)} => ${expr(e.body, c)}`;
         }
+        case 'if':
+            return wrap(`${expr(e.condition, c, 1)} ? ${expr(e.then, c, 1)} : ${expr(e.else, c, 1)}`, 0);
         case 'stateIn': {
             const states = e.states.map(s => `${c.scope.aggregate!.name}State.${s}`);
             return wrap(`${c.self ? c.self + '.' : ''}State is ${states.join(' or ')}`, 3);
@@ -157,10 +183,11 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             return negate(e.operand, c, outer);
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum'].includes(e.fn)) {
+            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
-                if (!fn) return `${list}.Count`;
+                if (e.fn === 'map') return `${mapped(e, c)}.ToList()`;
+                if (!fn) return e.fn === 'any' ? `${list}.Any()` : `${list}.Count`;
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);
                 const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };
@@ -182,7 +209,10 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             if ((e.op === '==' || e.op === '!=') && (isNull(e.left) || isNull(e.right))) {
                 const other = isNull(e.left) ? e.right : e.left;
                 const t = typeOf(other, c.scope);
-                const isOption = !('error' in t) && t.type.optional && !piiOf(other, c.scope);
+                // an input's absent enum or primitive is T? (csType), not Option<T>
+                const nullableInput = other.kind === 'path' && other.head === 'input' && other.segments.length === 1 && !('error' in t)
+                    && (t.type.kind === 'enum' || t.type.kind === 'builtin');
+                const isOption = !('error' in t) && t.type.optional && !piiOf(other, c.scope) && !nullableInput;
                 const text = expr(other, c, 7);
                 if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);

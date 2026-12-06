@@ -43,9 +43,14 @@ context Rentals {
 - **A partial context.** `partial` is for a model inside a hand-written project, one aggregate at a time:
   - the generator writes no module, no global usings, no JSON options and no role map;
   - each file carries its usings;
-  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json`;
+  - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-31);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
-- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`.
+- **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
+  a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
+  those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
+  hides them. `tarol check` refuses it and asks for a name that says what it is (`SoftwareSystem` for `System`). An `extern`
+  type keeps its name.
+- **Name lookup.** A declaration is visible by its name in its own context and as `<Context>.<Name>` everywhere. A declaration inside an aggregate (an error, an entity) is also visible as `<Aggregate>.<Name>`. When two aggregates declare the same name (an error `SystemRetired` on the system and on the component), the plain name inside one of them, or in a command on it, is its own; anywhere else, such as a test, write `<Aggregate>.<Name>` (D-32).
 
 ## 2. Values and enums
 
@@ -99,11 +104,16 @@ It writes the named types and the types they reference:
 
 - an enum with its members;
 - a value object with its rules;
-- a record;
+- a record, with its fields when each has a model type and keeps its name (`extern record Mark { subject: String  at: DateTime }`),
+  so the model can read them and build one (`add … { … }`);
+- `[PersonalData]` as `pii`, with `Subject = nameof(X.Child)` as `pii of child`;
 - an aggregate, with:
   - its state (public properties with a setter);
   - its key (the `IdOf` overload that a `Begin` takes too);
   - its behaviours (public methods that return `Result`).
+
+`-p AttendanceMonth` writes that aggregate as `partial aggregate`, its fields marked `extern`, for a model that owns part of it
+(§3). The files tarol generated are not read: they are the model's part.
 
 It reports what it can't write, such as a method with a delegate parameter. It reads the source as syntax only, so nothing is
 compiled or run. It needs the .NET SDK 11.
@@ -122,6 +132,7 @@ aggregate Rental {
   note: Text? pii                // [PersonalData]: sealed with the subject's key, null once erased
 
   states Active initial, Overdue, Returned
+  unique bike ignoring case raises BikeOut released in Returned   // [Unique]: one active rental per bike
 
   entity Damage in damages {     // EntitySet<Damage> Damages; Damage : Entity<Rental, Damage>
     kind: DamageKind
@@ -140,6 +151,16 @@ aggregate Rental {
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
 - `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state.
+- `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
+  store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
+  `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
+  `pii`; `E` is a conflict of the same aggregate. Not on an `extern` or `partial` aggregate: write `[Unique]` there by hand.
+- `frozen in Retired raises SystemRetired` (D-35): every command on the aggregate refuses a stream in those states with `E`
+  (409), before its `skip when`, its `transitions` and its guards, so a frozen stream never changes by accident and a new
+  command needs no guard for it. A command that may still run there says so in its header: `command ReviveSystem on
+  SoftwareSystem unfreezes { transitions Retired -> Active … }`. `tarol check` refuses a command that `transitions` from a
+  frozen state, or is `implemented in code`, without `unfreezes`; `unfreezes` where nothing is frozen or on a creating command;
+  a state the aggregate lacks; an error that is no conflict. Not on an `extern` or `partial` aggregate.
 - The `[To]` edges of the lifecycle are the union of the commands' `transitions`. No edge is written by hand, so the generated lifecycle and the commands can't disagree.
 
 **Defaults.** A state field may start with a value: `listConfirmation: ConfirmationMode = Digital`, or `= 0`, `= "…"`. Without one
@@ -175,12 +196,16 @@ event SeenNotesCleared { at: DateTime  remove history where n => n.seen }
 | `add` | `History = [.. History, new RentalNote(…)]` |
 | `update … where` | `History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)]` |
 | `remove … where` | `History = [.. History.Where(n => !(n.Seen))]` |
+| `add` inside `update` | `n with { Marks = [.. n.Marks, new Mark(…)] }`: a record appended to the matched record's list |
 | `apply` | a field from any expression over the event (`event.x`) and the state before it |
+
+A list field of the record that `add` doesn't set starts empty (`[]`); an optional field it doesn't set is absent. Inside `update`, the
+values read the matched record as it was (`l.confirmations` before this event's `add confirmations`).
 
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
-- every list's columns.
+- every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value.
 
 It refuses a model that a stored stream or a read table can't take:
 
@@ -189,7 +214,7 @@ It refuses a model that a stored stream or a read table can't take:
 | an event gains an optional field | allowed (old payloads read null) | — |
 | an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before |
 | an event is removed | refused | refused |
-| a list's columns change | refused | allowed (the projection rebuilds) |
+| a list's columns change, how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`), or a derived column's value | refused | allowed (the projection rebuilds) |
 
 ```tarol
 event MarkedOverdue version 2 {
@@ -216,7 +241,8 @@ State is therefore changed only in `On`, as Tarol-Net requires (TPRM013/014), an
 public static Id<BikeDay> IdOf(BikeCode bike, DateOnly day) => Id<BikeDay>.Derive("bike-day", bike.Value, day);
 ```
 
-The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
+A key part is passed to `Derive` as Tarol-Net's `IdPart` takes it: an id or a value object as its `Value`, an enum as its name
+(`kind.ToString()`), so reordering an enum's members keeps every id. The same key gives the same stream on every device, offline too. With an event `Started` that carries the key fields, the
 generator also writes `Begin(…)`, which starts the aggregate. A command then finds it by its key (§5).
 
 **An aggregate that exists in C#.** `extern aggregate` declares one without generating it. It names:
@@ -231,6 +257,32 @@ extern aggregate AttendanceMonth {
   behaviour Unlock(confirmed: Bool, actor: User, time: DateTime)
 }
 ```
+
+**Part of an aggregate.** `partial aggregate` is an aggregate whose root is hand-written while the model owns some of its fields
+and events. Its declarations merge, like C#'s partial classes, so one can come from `tarol import -p` and one from the model:
+
+```tarol
+// imported.tarol (tarol import -p AttendanceMonth …)
+partial aggregate AttendanceMonth {
+  extern blocks: List<AttendanceBlock>
+  extern notes: List<HandoverNote>? pii of child
+  key (child: Guid, day: Date)
+  behaviour Confirm(version: Int, subject: String, nowValue: DateTime)
+}
+
+// attendance-month.tarol
+partial aggregate AttendanceMonth {
+  lists: List<AttendanceList>
+  event ListInvalidated { version: Int  at: DateTime  update lists where l => l.version == event.version { status <- Invalidated } }
+}
+```
+
+- The generator writes `<Name>.Model.cs`: one more part of the class with the fields not marked `extern` and the events with their `On`.
+- The root's base class, its key, its behaviours, its other events and the `extern` fields stay hand-written. The hand-written
+  behaviours raise the generated events, and a hand-written `On` may set a generated field.
+- States, entities and invariants stay in the hand-written part. The key is named by its parameters, as for an extern aggregate.
+- Commands call its behaviours with `does`.
+- An event's same-name fields apply only to the fields the model owns. A hand-written field changes only through `apply`.
 
 **Invariants** become `[Invariant] private Result Name() => condition ? Result.Success() : Error.Conflict(code)`. They run before every commit.
 
@@ -290,6 +342,10 @@ command StartRental creates Rental {
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
 
+**Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
+(`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
+input`. The copy is checked like a written mapping (types, required fields), and `from input` that copies nothing is refused.
+
 **Value objects in mappings.** A value computed into a value-object field goes through `X.Create(…)`, and its violation is returned.
 
 **Nothing to do.** `skip when <condition>` comes before the other checks. When it holds, the command succeeds without an event:
@@ -330,13 +386,32 @@ are checked against its parameters and passed as C# expects them:
 The arguments can also be `Child.status`, a field of a `reads` aggregate (`context.Read<Child>().Status`), a loaded value, or an
 extern constant.
 
+**Guards on a read aggregate.** A guard may read the fields and the state of an aggregate the command `reads`. The behaviour then
+receives it (D-25):
+
+```tarol
+command IssueInvoice creates Invoice {
+  rental: Rental
+  …
+  reads Rental at input.rental
+  guard returned: Rental.state == Returned raises RentalNotReturned
+}
+```
+
+becomes `if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);` in
+`Invoice.IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)`. A read at an optional input
+(`account: Account?`, `reads Account at input.account`) is an optional reference: the change gets `[Read] Option<Id<Account>>`,
+none reads nothing, an id must exist (422 `Account.NotFound`; Tarol-Net N-21, 0.1.0-preview.14). `tarol check` refuses the
+fields of an `optional` read (it may be missing) and of a read at an optional input (it may be absent), of one of two reads
+of one type (it can't say which), and a bare state name that two reads have (`Team.Retired` says which).
+
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 
 **Other members:**
 
 | Member | Generates |
 |---|---|
-| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`; the behaviour receives the `Child` |
+| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
@@ -362,6 +437,10 @@ list MyRentals of Rental {
   forCaller rider            // [FromClaim("sub")]: the caller's own rows
   filter state
 }
+list Invoices of Invoice {
+  columns rental, rental.bike from StationRentals sort default, amount, state   // rentalBike: copied, kept in step
+  filter state, rentalBike
+}
 ```
 
 **Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
@@ -373,13 +452,42 @@ list MyRentals of Rental {
 
 **Lists.** A `list` becomes three things:
 
-- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`.
+- a projection row `[Projection("my-rentals", Version = n)] MyRentalsRow`, with `Empty` and one `When` per event that sets a column. A column takes its value from the event field of the same name, and the state from the event's `-> State`. A column also follows the event's `apply` on its field, and a list column its `add`, `update` and `remove`.
 - a `Sort` enum.
 - an `IQuery<MyRentalsRow>` with `[Endpoint("GET …")]`. Its route defaults to `GET /<list-in-kebab-case>`.
 
 Columns in a row:
 
-- A column is scalar: a value object is stored as its base value, and an absent value as `null`.
+- A column is scalar: a value object is stored as its base value, a reference to another aggregate as its `Guid` (so a list filters by it), and an absent value as `null`.
+- A column may be a list (D-29):
+
+  | Field | Row member | Stored | Filter |
+  |---|---|---|---|
+  | `List<Tag>` (a value of `String`, `Text`, `Int`, `Long` or `Guid`), `List<String>`, `List<Int>`, `List<Long>`, `List<Guid>`, `List<User>` | `string[]`, `int[]`, `long[]`, `Guid[]` (a value object as its base value) | an array column | a set filter from the repeated key (`?tags=a&tags=b`: the array shares a value with the set; N-19) |
+  | `List<Kind>` (an enum) | `Kind[]` | an array column of numbers | as above |
+  | `List<Team>` (a reference) | `Guid[]` | an array column | as above |
+  | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
+
+  A list column is never a sort and holds no personal data.
+- A row is built from events, and holds only its columns. A column's `When` replays the event's statements on its field
+  (`OverdueFee = e.Fee`, `[.. History, new RentalNote(e.At, "overdue", false)]`), so they may read the event, the element
+  (`n => …`), enum members, constants, and the columns the row holds as the aggregate does: a builtin, an enum or a list of
+  records (`apply total <- total + 1`). A value object or reference column is its base value in the row, so it can't be read
+  there. A statement may not read a column the event changed before it (the row would read the old value). One statement per
+  event and column, and not beside a same-name event field.
+- A `derived` member can be a column (D-30): `derived noteTexts: List<String> = map(history, n => n.text)` in
+  `columns …, history, noteTexts` becomes `public string[] NoteTexts => [.. History.Select(n => n.Text)];` in the row, a computed
+  column Tarol.Queries stores like any other (here an array column). It reads only columns the row holds as the aggregate does,
+  and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
+- `filter` on an array column is a set filter: the query member is a nullable array (`string[]? NoteTexts`) that Tarol-Net
+  reads from the repeated key (N-19, Tarol-Net 0.1.0-preview.13). A list of records can't be filtered.
+- A column may be **copied** from the row of the referenced aggregate's list (D-34): with `system: SoftwareSystem` among the
+  columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
+  nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and
+  it may copy a copy (a link's `source.systemName`). It reads the one list of the referenced aggregate with that column;
+  `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
+  a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
+  where a copy comes from, so adding or changing one needs `version n`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 
@@ -432,7 +540,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `by <user>` | the actor `Actor.User(…)` |
 | `at <time>` | the clock |
 | `-> <binding>` | names the created aggregate |
-| `{ field <- value }` | the input; a literal, an enum member, or a binding |
+| `{ field <- value }` | the input; a literal, an enum member, a binding, or a list of them (`roles <- [Maker, Support]`, `installedOn <- [web]`, `tags <- []`) |
 
 **Then:**
 
@@ -441,7 +549,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then ok` | the command succeeded |
 | `then error <Error>` | it answered that error |
 | `then error "<code>"` | it answered that code (for the framework's own codes, such as `"RentalState.NotAllowed"`) |
-| `then emits <Event> { field <- value }` | exactly one such event, with these values |
+| `then emits <Event> { field <- value }` | exactly one such event, with these values. The event is one of the aggregate the command before acts on (two aggregates may share an event's name); `X.Event` names one of its entities' events, or the aggregate itself. `tarol check` refuses an event or field that isn't there |
 | `then state <State> [of <binding>]` | the aggregate's state |
 
 The tests don't check access yet: the pipeline runs without a principal.
@@ -489,8 +597,10 @@ Operations are named as Tarol-Net's OpenAPI and tarol-codegen name them: the C# 
 |---|---|---|
 | `any(damages, d => d.kind == Brakes)` | some element holds | `Damages.Any(d => d.Kind == DamageKind.Brakes)` |
 | `all(lines, l => l.quantity > 0)` | every element holds | `.All(…)` |
+| `any(items)` | the list has an element | `.Any()` |
 | `count(items)`, `count(items, x => …)` | how many | `.Count`, `.Count(…)` |
 | `sum(lines, l => l.quantity)` | a number's total | `.Sum(…)` |
+| `map(uses, u => u.major)` | each element's value, in order (`List<Major>`) | `.Select(…).ToList()`; `[.. Uses.Select(…)]` as a derived member |
 
 Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `derived` members can be read like fields.
 
@@ -502,6 +612,7 @@ Paths go into records: `input.at.dock`, `b.open`. A record's or aggregate's `der
 Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 
 - **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
+- **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
 - **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
 - **Literals:**
 
@@ -526,6 +637,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `event.x`, `event.stream` | the reacted-to event, its stream id | `e.X`, `recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
+| `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
+| `Child.Closed`, `Closed` | a state value of a read aggregate; bare when neither the command's aggregate nor another read has it | `ChildState.Closed` | — |
 
 **Typing rules:**
 
@@ -542,8 +655,9 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 |---|---|---|
 | `T?` | `Option<T>` | `T?` |
 | `T? pii` | `T?` (a view: `Option<T>`) | `T?`, `[PersonalData]` |
+| `T? pii of child` | `T?`, `[PersonalData(Subject = nameof(Child))]`: sealed with the key of the subject `child` names | |
 | value object `V` | `V` | its base value (`string`, `decimal`) |
-| `A` (aggregate) | `Id<A>` | — |
+| `A` (aggregate) | `Id<A>` | `Guid` |
 
 ## 13. What the generator owns
 
@@ -591,5 +705,4 @@ Planned, in the order of `docs/roadmap.md`:
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
-- unique constraints (Tarol-Net lookups);
 - per-tenant time zones (`localNow`).

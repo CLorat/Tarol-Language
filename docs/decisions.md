@@ -101,3 +101,143 @@ is open to the owner. Each entry gives its reason.
 - **D-19 A load-or-start view answers the started state.** A per-tenant aggregate with an `orStart` command is `IStartable`, so its
   view answers 200 with the defaults before the first change, not 404. This is Tarol-Net's documented behaviour. The first client
   it met (Tatalu) handles both.
+
+### Part of an aggregate (Nov 30, 2026)
+
+- **D-20 `partial aggregate`: the model owns some fields and events of a hand-written root.** Its declarations merge like C#'s
+  partial classes, so `tarol import -p` keeps the hand-written part regenerable beside the model's part. The generator writes one
+  more part of the class (`<Name>.Model.cs`). Adoption then goes one event at a time inside an aggregate, as D-16 does one
+  aggregate at a time inside a context.
+- **D-21 Same-name fields apply only to the state the model owns.** An event of the model never writes a hand-written (`extern`)
+  field by accident; it does so only through `apply`. Found by the test that first combined both.
+- **D-22 An event whose fold needs a hand-written helper stays hand-written.** In Tatalu, `ListObjected` also seals a comment into
+  `Notes` through `AttendanceFold.Note`; the model would need a rule over a personal-data list for it, so the event stays in C#.
+  The model owns `MonthLocked`, `ListGenerated`, `ListConfirmed` and `ListInvalidated`.
+
+### References between aggregates (Dec 5, 2026)
+
+From Tarol-Atlas's `Link` (an aggregate keyed by two components and a kind), built against Tarol-Net 0.1.0-preview.10.
+
+- **D-23 An enum in a key is its name.** `IdPart` takes no enum; its name rather than its number keeps every derived id when
+  the enum's members are reordered. Renaming a member changes the ids, as renaming any key value does.
+- **D-24 A reference in a list row is its `Guid`.** Tarol.Queries has no column for `Id<T>`, so the row kept it only in its JSON
+  and a filter on it matched nothing; as a `Guid` it is a column, filtered like any other.
+- **D-25 A `reads` is passed to the behaviour only when the behaviour reads its fields.** Reading only to check existence is the
+  common case (the pipeline answers `X.NotFound`); the behaviour then takes nothing it doesn't use, and two reads of one type
+  don't collide.
+- **D-26 `then emits E` names an event of the aggregate the command before acts on**, so two aggregates may share an event's
+  name; `tarol check` refuses an event or a field that isn't there (it used to pass and `generate` crashed).
+
+### Reserved names (Dec 5, 2026)
+
+From Tarol-Atlas's request 05: its catalogue has a `System` aggregate.
+
+- **D-27 A generated type may not hide a namespace the generated C# names.** `System`, `Tarol` and the first part of the
+  context's namespace are refused with a rename to suggest, rather than written as `global::System…`: the generated code stays
+  what a person writes, and hand-written code beside it would trip over the same name.
+
+### Guards on a read aggregate (Dec 5, 2026)
+
+From Tarol-Atlas's request 02: `AddComponent` reads the `SoftwareSystem` it belongs to and refuses a retired one.
+
+- **D-28 A guard reads the aggregate its command `reads`**: its fields and its state, through the one read of that type (D-25
+  refuses fields of two). The behaviour receives the read only then, as before. A state is named by its aggregate
+  (`SoftwareSystem.Retired`) or bare when only one read has it; a bare name the command's own aggregate has stays its own. The
+  fields of an `optional` read are refused: it may be missing, and the behaviour would read off nothing.
+
+### List columns (Dec 5, 2026)
+
+From Tarol-Atlas's request 04 ("who is still on .NET 6?": a component lists the framework majors it uses), built against
+Tarol-Net 0.1.0-preview.10.
+
+- **D-29 A list column is an array column for a list of values, JSON only for a list of records, and never a sort.** A list of
+  values, enums or references is what Tarol.Queries stores as an array column (`T[]` of `Guid`, `string`, `int`, `long` or an int
+  enum, TN-6): it is written as the base values (`string[]` for a value object of a string, `Guid[]` for references) and takes
+  set filters. A list of records, or of a type Tarol.Queries has no array for (`Decimal`, dates), stays in the row's JSON: it
+  is returned and can't be filtered. Neither can be a sort (Tarol.Queries refuses one, TQRY004). The row's `When` replays the
+  event's `apply`, `add`, `update` and `remove` on the field, so those may read only the event, not the state the row doesn't
+  hold. `tarol.lock.json` records how a list column is stored, so a change the type text hides (a value's base type) needs
+  `version n` too. `filter` on an array column waits for Tarol-Net to bind a set filter from the request (N-19): the language
+  refuses it rather than generate a filter the endpoint would refuse (TQRY005) or silently drop.
+
+### Derived columns and apply in rows (Dec 5, 2026)
+
+The rest of Tarol-Atlas's request 04, and a gap found doing D-29.
+
+- **D-30 `map`, derived columns, and `apply` on any column.** `map(list, x => value)` makes a list of each element's value
+  (`.Select`). A `derived` member may be a list's column: the row gets it as a computed member over its other columns, which
+  Tarol.Queries stores and filters like any column (an array column for a list of values), never a sort. A row's `When` now also
+  follows `apply` on a scalar column, which it used to skip (a column set by `apply` stayed at its start value). All of these run
+  on the row, not the aggregate, so they read only the event and the columns the row holds as the aggregate does (a builtin, an
+  enum, a list of records), and never a column the event changed before them; anything else is refused with what to do. The lock
+  records a derived column's value, so changing it rebuilds the projection. The language has no string building yet, so
+  Atlas's "framework and major" needs a column per framework asked about (`map(frameworks, f => if f.framework == DotNet then
+  f.major else 0)`) or a record field that holds the key.
+
+### JSON contexts (Dec 5, 2026)
+
+From Tarol-Atlas's catalogue: its seed failed to load a stored event.
+
+- **D-31 The JSON context is metadata only** (`GenerationMode = JsonSourceGenerationMode.Metadata`). The serialization fast
+  path writes a value object of the context's own assembly with the context's metadata (`{"value":"x"}`), past
+  `ValueObjectJson`'s resolver; reading goes through the resolver and wants `"x"`, so an event with a value object failed to
+  load from the store. A hand-written context of a `partial` model needs the same setting (Tarol-Net change N-20).
+
+### Names two aggregates share (Dec 5, 2026)
+
+From Tarol-Atlas's catalogue: `SystemRetired` on the component (no component in a retired system) made the system's own
+guards raise the component's error, because a plain name went to the first declaration found.
+
+- **D-32 A plain name is the referring aggregate's own.** Inside an aggregate, or in a command on it, a name its aggregate
+  declares is that one; elsewhere a name two aggregates declare doesn't resolve and the message says to write
+  `<Aggregate>.<Name>`. Each aggregate keeps its own error names (`Component.SystemRetired`, `SoftwareSystem.SystemRetired`),
+  as Tarol-Net's error codes already do.
+
+### Unique keys (Dec 5, 2026)
+
+From Tarol-Atlas's request 03 (unique system and component names), on Tarol-Net 0.1.0-preview.13's `[Unique]` (N-7).
+
+- **D-33 `unique` is a key the commit claims.** `unique field raises E` or `unique (a, b) [ignoring case] raises E [released in
+  S, …]` on an aggregate writes `[Unique(nameof(A), nameof(B), Error = …, Comparison = …, ReleasedIn = […])]`. The store claims
+  the key with the events, so no guard reads a list (a projection lags, two commands race). `E` is a conflict declared in the
+  same aggregate; Tarol-Net lists it in the `x-tarol-errors` of every change of the aggregate. A key's fields are required,
+  single and not personal data (an empty value claims nothing in Tarol-Net, so an optional field would be unique only where
+  set; it is refused until someone needs that). An `extern` or `partial` aggregate's class is hand-written, so the language
+  refuses `unique` there rather than write a second declaration. The rentals example: one active rental per bike.
+
+### Copied columns and set filters (Dec 5, 2026)
+
+From Tarol-Atlas's request Net 03 (a component's system name in the list of components), on Tarol-Net 0.1.0-preview.13's
+`[From<TRow>]` and its set filters from the request (N-19).
+
+- **D-34 A column copied through a reference: `system.name`.** A list may name a column of the referenced aggregate's list
+  row; the generator writes an `init` member with `[From<TRow>(nameof(Reference), nameof(TRow.Member))]` and Tarol-Net keeps it in
+  step, in the same batch as the referenced row's change. The copy reads a list's row, not the aggregate, because that is what
+  Tarol-Net copies from (another aggregate's event can't reach a row, TQRY003): so the referenced list must have the column, and
+  `from` names it where two lists have it (no silent choice). The name is the reference and the member (`systemName`) unless
+  `as` says otherwise. The reference must be a column, the copied column a stored scalar that is not personal data (a derived
+  member is computed, so Tarol.Queries can't select it from the other table; a copy of personal data would escape erasure's
+  crypto-shredding). A sort on a copy needs a required value. With N-19 released, `filter` on an array column is a set filter
+  from the repeated key, and D-29's refusal goes. The rentals example: `Invoices` shows and sorts by its rental's bike.
+
+### Frozen states (Dec 6, 2026)
+
+From Tarol-Atlas's catalogue, where 8 commands repeated `guard notRetired: state != Retired raises SystemRetired`.
+
+- **D-35 `frozen in S raises E` on the aggregate, `unfreezes` on the command that may still run** (owner, 2026-12-06: "I like
+  the freeze, and commands could ignore it where we actually want to unfreeze"). The refusal is the first line of every
+  generated behaviour, before `skip when` (a repeated request on a frozen stream is still refused, not a silent success) and
+  before `transitions` (the domain's error, not `State.NotAllowed`). Opting out is explicit and visible in the command's header;
+  a command that leaves a frozen state must opt out, so the exits are written down, not inferred. A command implemented in code
+  must opt out too: its behaviour is hand-written, so the generator cannot put the check in it. Tarol-Net needs nothing new: it
+  is a generated `if (State is …) return Error.Conflict(E)`.
+
+### Copying inputs (Dec 6, 2026)
+
+From Tarol-Atlas's catalogue: 102 of its 119 event mappings were `f <- input.f`.
+
+- **D-36 `emits E from input`** (owner, 2026-12-06: "implement copying inputs"). Same-name only and opt-in per `emits`, so
+  a reader sees where a value comes from; a written mapping wins (`from input { owner <- currentUser }`). The builder writes
+  the copies into the IR as ordinary mappings, so the checks, the generators and the generated C# are exactly those of the
+  written form (tested byte for byte). Not chosen: copying implicitly without `from input` (an input renamed later would
+  silently stop reaching the event, and a new event field would silently take an input), copying by type.

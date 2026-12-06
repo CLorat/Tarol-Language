@@ -1,9 +1,10 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it.
 import type { ContextIR, EventIR, ModelIR, TypeIR } from './ir.js';
-import { typeText } from './ir.js';
+import { columnType, exprText, listColumn, typeText } from './ir.js';
 
-export interface LockedField { name: string, type: string, pii: boolean }
+/** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
+export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string, copied?: string }
 export interface Lock {
     events: Record<string, { version: number, fields: LockedField[] }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
@@ -40,7 +41,17 @@ export function lockOf(model: ModelIR): Lock {
                 lock.events[`${c.name}/${snake(a.name)}.started`] = { version: 1, fields: [] };
             for (const e of events) lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => field(f.name, f.type, f.pii)) };
         }
-        for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = { version: l.version, columns: columnsOf(c, l.aggregate, l.columns.map(x => x.name), l.forCaller) };
+        for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = {
+            version: l.version,
+            columns: [
+                ...columnsOf(c, l.aggregate, l.columns.filter(x => !x.copy).map(x => x.name), l.forCaller),
+                // a copy (D-34) is a column of the row: where it comes from is part of what the read table stores
+                ...l.columns.filter(x => x.copy).map(x => {
+                    const t = columnType(c, l, x.name);
+                    return { ...(t ? field(x.name, t.type, false) : { name: x.name, type: '?', pii: false }), copied: `${x.copy!.reference}.${x.copy!.member} from ${x.copy!.list ?? '?'}` };
+                })
+            ]
+        };
     }
     return sortLock(lock);
 }
@@ -50,7 +61,16 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
     return [...(forCaller && !columns.includes(forCaller) ? [forCaller] : []), ...columns].map(name => {
         if (name === 'state') return { name, type: `${aggregate}State`, pii: false };
         const f = a?.fields.find(x => x.name === name);
-        return f ? field(name, f.type, f.pii) : { name, type: '?', pii: false };
+        const x = a?.derived.find(y => y.name === name);
+        if (!f && x) {
+            // a derived column is computed from the row: its value is part of what the read table stores
+            const column = listColumn(x.type);
+            return { ...field(name, x.type, false), ...(column ? { column } : {}), derived: exprText(x.value) };
+        }
+        if (!f) return { name, type: '?', pii: false };
+        // a list's storage follows its element's base type, which its type text doesn't show (List<Tag> of String or of Long)
+        const column = listColumn(f.type);
+        return column ? { ...field(name, f.type, f.pii), column } : field(name, f.type, f.pii);
     });
 }
 
@@ -64,7 +84,7 @@ const same = (a: LockedField[], b: LockedField[]) => JSON.stringify(a) === JSON.
 /**
  * What a model changes against the lock that a stored stream or a read table can't take. An event may gain optional fields (old
  * payloads read null); any other change of its fields needs the next version with an upcast. A list's columns change with a
- * new version (it rebuilds).
+ * new version (it rebuilds), and so does how a list column is stored (its array type, or the row's JSON).
  */
 export function compareLock(locked: Lock, current: Lock): string[] {
     const problems: string[] = [];

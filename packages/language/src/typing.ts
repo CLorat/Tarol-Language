@@ -34,7 +34,8 @@ export type PathTarget =
     | { kind: 'today' }
     | { kind: 'currentUser' }
     | { kind: 'state' }
-    | { kind: 'stateName', name: string }
+    /** A state value: of the aggregate in scope, or of a read aggregate (`aggregate`). */
+    | { kind: 'stateName', name: string, aggregate?: string }
     | { kind: 'enumMember', enumName: string, member: string }
     | { kind: 'id' }
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
@@ -56,6 +57,9 @@ export function membersOf(t: ir.TypeIR, c: ir.ContextIR): ir.FieldIR[] | undefin
     if (t.kind === 'value') return [{ name: 'value', type: { kind: 'builtin', name: t.base, optional: false }, pii: false, constraints: [], labels: {}, docs: [] }];
     return undefined;
 }
+
+/** An aggregate's state as a field of a read aggregate (Child.state). */
+const stateField = (a: ir.AggregateIR): ir.FieldIR => ({ name: 'state', type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false, constraints: [], labels: {}, docs: [] });
 
 const derivedField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.type, pii: false, constraints: [], labels: {}, docs: d.docs });
 
@@ -104,8 +108,13 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     }
     if (e.segments.length === 1 && s.reads?.some(r => r.aggregate === e.head)) {
         const agg = s.context.aggregates.find(x => x.name === e.head);
-        const f = agg?.fields.find(x => x.name === e.segments[0]);
-        if (!f) return { error: `${e.head} has no field ${e.segments[0]}` };
+        const name = e.segments[0]!;
+        // Child.Closed: a state value of the read aggregate, compared with Child.state
+        if (agg?.states.some(x => x.name === name)) return { target: { kind: 'stateName', name, aggregate: agg.name }, type: { kind: 'enum', name: `${agg.name}State`, optional: false } };
+        if (s.reads.filter(r => r.aggregate === e.head).every(r => r.optional)) return { error: `${text}: ${e.head} is read optional and may be missing; read it without optional to use its fields` };
+        if (s.reads.filter(r => r.aggregate === e.head).every(r => r.optional || r.maybe)) return { error: `${text}: ${e.head} is read at an optional input and may be absent; make the input required to use its fields` };
+        const f = name === 'state' && agg && agg.states.length > 0 ? stateField(agg) : agg?.fields.find(x => x.name === name);
+        if (!f) return { error: `${e.head} has no field ${name}` };
         return { target: { kind: 'read', aggregate: e.head, field: f }, type: f.type };
     }
     if (e.segments.length > 0) {
@@ -145,6 +154,11 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     for (const en of s.context.enums) {
         if (en.members.some(m => m.name === e.head)) return { target: { kind: 'enumMember', enumName: en.name, member: e.head }, type: { kind: 'enum', name: en.name, optional: false } };
     }
+    // a state of exactly one read aggregate (Child.state == Closed); one the aggregate in scope has too is its own
+    const owners = [...new Set((s.reads ?? []).map(r => r.aggregate))].map(n => s.context.aggregates.find(x => x.name === n))
+        .filter(x => x?.states.some(y => y.name === e.head));
+    if (owners.length === 1) return { target: { kind: 'stateName', name: e.head, aggregate: owners[0]!.name }, type: { kind: 'enum', name: `${owners[0]!.name}State`, optional: false } };
+    if (owners.length > 1) return { error: `${e.head} is a state of ${owners.map(x => x!.name).join(' and ')}; say which (${owners[0]!.name}.${e.head})` };
     return { error: `unknown name ${e.head}` };
 }
 
@@ -176,8 +190,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
             return baseOf(t.type) === 'Bool' ? { type: b('Bool') } : { error: `not needs a condition, not ${typeText(t.type)}` };
         }
         case 'call': {
-            if (['any', 'all', 'count', 'sum'].includes(e.fn)) return collectionCall(e, s);
-            if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count and sum do` };
+            if (['any', 'all', 'count', 'sum', 'map'].includes(e.fn)) return collectionCall(e, s);
+            if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count, sum and map do` };
             const args = e.args.map(a => typeOf(a, s));
             const bad = args.find(a => 'error' in a);
             if (bad) return bad;
@@ -200,6 +214,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         }
         case 'lambda':
             return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
+        case 'if': {
+            const c = typeOf(e.condition, s);
+            if ('error' in c) return c;
+            if (c.type.kind !== 'builtin' || c.type.name !== 'Bool' || c.type.optional) return { error: `if needs a condition, not ${typeText(c.type)}` };
+            const t = typeOf(e.then, s), f = typeOf(e.else, s);
+            if ('error' in t) return t;
+            if ('error' in f) return f;
+            if (typeText({ ...t.type, optional: false }) !== typeText({ ...f.type, optional: false })) return { error: `if: then is ${typeText(t.type)}, else is ${typeText(f.type)}` };
+            return { type: { ...t.type, optional: t.type.optional || f.type.optional } };
+        }
         case 'binary': {
             const l = typeOf(e.left, s), r = typeOf(e.right, s);
             if ('error' in l) return l;
@@ -250,6 +274,16 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if ('error' in lt) return lt;
     if (lt.type.kind !== 'list') return { error: `${e.fn} takes a list, not ${typeText(lt.type)}` };
     if (e.fn === 'count' && !fn) return { type: b('Int') };
+    if (e.fn === 'any' && !fn) return { type: b('Bool') };             // any(list): it has an element
+    if (e.fn === 'map') {
+        // map(list, x => value): the value of each element, in order (D-30)
+        if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: 'map(list, x => …) takes a list and a value of its element' };
+        const value = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
+        if ('error' in value) return value;
+        if (value.type.optional) return { error: `map: the value may be absent (${typeText(value.type)}); a list holds values` };
+        if (value.type.kind === 'list') return { error: 'map: the value is a list; a list holds no lists' };
+        return { type: { kind: 'list', element: value.type, optional: false } };
+    }
     if (!fn || fn.kind !== 'lambda' || e.args.length !== 2) return { error: `${e.fn}(list, x => …) takes a list and a condition` };
     const body = typeOf(fn.body, lambdaScope(lt.type, fn.param, s));
     if ('error' in body) return body;

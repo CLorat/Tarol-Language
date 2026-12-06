@@ -8,6 +8,21 @@ test ReturnPricesTheRide {
   then state Returned of ride
 }
 
+/// A bike is out once: its second rental is refused, whatever the case of its code.
+test BikeOutOnce {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00
+  when StartRental { bike <- "b-1" } by rolf at 2026-11-02T10:05
+  then error BikeOut
+}
+
+/// A returned bike can be rented again.
+test BikeFreeAfterReturn {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> ride
+  given ReturnBike on ride by rita at 2026-11-02T11:00
+  when StartRental { bike <- "B-1" } by rolf at 2026-11-02T11:05
+  then state Active
+}
+
 /// A bike can't come back in the minute it was taken.
 test NoReturnInTheSameMinute {
   given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00
@@ -100,4 +115,11 @@ test OverdueCarriesTheFee {
   given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00
   when MarkRentalOverdue by system at 2026-11-03T10:00
   then emits MarkedOverdue { fee <- 50 }
+}
+
+/// A rental still out is not invoiced.
+test NoInvoiceWhileOut {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> ride
+  when IssueInvoice { rental <- ride  amount <- 6 } by rita at 2026-11-02T10:30
+  then error RentalNotReturned
 }

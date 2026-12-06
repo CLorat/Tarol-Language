@@ -121,6 +121,9 @@
     "countRide": {
       "staff": "always"
     },
+    "invoices": {
+      "staff": "always"
+    },
     "myRentals": {
       "rider": "always",
       "staff": "always"
@@ -151,6 +154,9 @@
     },
     "stationRentals": {
       "staff": "always"
+    },
+    "takeAccessories": {
+      "rider": "when"
     }
   }
 }

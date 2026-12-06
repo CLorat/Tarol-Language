@@ -2,7 +2,7 @@
 import { AstUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { required, sameType, typeText } from './ir.js';
+import { columnType, freeNames, listColumn, required, sameType, testEvent, typeText } from './ir.js';
 import { typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -52,6 +52,7 @@ export function expression(e: ast.Expression): ir.ExprIR {
     }
     if (ast.isLiteralExpression(e)) return { kind: 'literal', literal: literal(e.literal) };
     if (ast.isLambda(e)) return { kind: 'lambda', param: e.param, body: expression(e.body) };
+    if (ast.isIfExpression(e)) return { kind: 'if', condition: expression(e.condition), then: expression(e.then), else: expression(e.else) };
     throw new Error(`unknown expression ${(e as AstNode).$type}`);
 }
 
@@ -89,7 +90,7 @@ function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
     const t = type(f.type, d);
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
-        name: f.name, type: t, pii: f.pii, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
+        name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
         initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined
     };
 }
@@ -116,7 +117,10 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
         statements: e.statements.map((x): ir.EventStatementIR => {
             if (ast.isApply(x)) return { kind: 'apply', field: x.field, value: expression(x.value) };
             if (ast.isAddItem(x)) return { kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
-            if (ast.isUpdateItems(x)) return { kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+            if (ast.isUpdateItems(x)) return {
+                kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
+                adds: x.adds.map(a => ({ collection: a.collection, mappings: a.mappings.map(m => ({ field: m.field, value: expression(m.value) })) }))
+            };
             const r = x as ast.RemoveItems;
             return { kind: 'remove', collection: r.collection, param: r.where.param, where: expression(r.where.body) };
         }),
@@ -149,7 +153,16 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     return {
         name: a.name, perTenant: a.perTenant, retentionDays,
         key: a.members.filter(ast.isKeyDecl).flatMap(k => k.fields),
+        unique: a.members.filter(ast.isUniqueDecl).map(u => ({
+            fields: u.fields, ignoreCase: u.ignoreCase, error: errorRef(u.error, u, d), released: u.released, docs: docs(u.docs)
+        })),
+        frozen: (() => {
+            const f = a.members.filter(ast.isFrozenDecl);
+            if (f.length > 1) d.error(f[1]!, `${a.name}: one frozen declaration (frozen in A, B raises E)`);
+            return f[0] ? { states: f[0].states, error: errorRef(f[0].error, f[0], d), docs: docs(f[0].docs) } : undefined;
+        })(),
         extern: a.extern,
+        partial: a.partial,
         keyParams: a.members.filter(ast.isKeyDecl).flatMap(k => k.params).map(p => ({ name: p.name, type: type(p.type, d) })),
         behaviours: a.members.filter(ast.isBehaviourDecl).map(b => ({ name: b.name, params: b.params.map(p => ({ name: p.name, type: type(p.type, d) })) })),
         fields: a.members.filter(ast.isField).map(f => field(f, d)),
@@ -169,6 +182,31 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     };
 }
 
+/** The declarations of a partial aggregate (one may come from tarol import -p) are one aggregate, like C#'s partial classes. */
+function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.AggregateIR[] {
+    const out: ir.AggregateIR[] = [];
+    for (const decl of decls) {
+        const a = aggregate(decl, d);
+        const first = out.find(x => x.name === a.name);
+        if (!first) { out.push(a); continue; }
+        if (!first.partial || !a.partial) { out.push(a); continue; }       // the duplicate check reports it
+        first.perTenant ||= a.perTenant;
+        first.retentionDays ??= a.retentionDays;
+        first.key.push(...a.key);
+        first.unique.push(...a.unique);
+        first.keyParams.push(...a.keyParams);
+        first.behaviours.push(...a.behaviours);
+        first.fields.push(...a.fields);
+        first.states.push(...a.states);
+        first.entities.push(...a.entities);
+        first.events.push(...a.events);
+        first.invariants.push(...a.invariants);
+        first.derived.push(...a.derived);
+        first.docs = first.docs.length > 0 ? first.docs : a.docs;
+    }
+    return out;
+}
+
 function error(e: ast.ErrorDecl): ir.ErrorIR {
     const aggregate = AstUtils.getContainerOfType(e.$container, ast.isAggregateDecl);
     const owner = aggregate?.name ?? contextOf(e);
@@ -184,7 +222,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const schedule = c.members.find(ast.isScheduleDecl);
     return {
         name: c.name, aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
-        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal,
+        kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal, unfreezes: c.unfreezes,
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
         reads: c.members.filter(ast.isReadDecl).map(r => ({
@@ -207,6 +245,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             return {
                 event: second ?? first!, entity: second ? first : undefined,
                 at: e.at ? expression({ $type: 'PathExpression', path: e.at } as ast.PathExpression) : undefined,
+                fromInput: e.fromInput,
                 mappings: e.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
             };
         }),
@@ -229,7 +268,10 @@ function rule(r: ast.RuleDecl, d: Diagnostics): ir.RuleIR {
 }
 
 function testValues(input: ast.TestInput | undefined) {
-    return (input?.values ?? []).map(v => ({ field: v.field, literal: v.literal ? literal(v.literal) : undefined, binding: v.binding }));
+    return (input?.values ?? []).map(v => ({
+        field: v.field, literal: v.literal ? literal(v.literal) : undefined, binding: v.binding,
+        items: v.list ? v.items.map(i => ({ literal: i.literal ? literal(i.literal) : undefined, binding: i.binding })) : undefined
+    }));
 }
 
 function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
@@ -282,7 +324,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             constants: of(ast.isConstantDecl).map(k => ({ name: k.name, type: type(k.type, d), csharp: unquote(k.csharp), docs: docs(k.docs) })),
             uses: body.filter(ast.isUsesStmt).map(u => unquote(u.value)),
             enums: of(ast.isEnumDecl).map(e => ({ name: e.name, members: e.members.map(m => ({ name: m.name, labels: labels(m.labels) })), docs: docs(e.docs), extern: e.extern })),
-            aggregates: aggregates.map(a => aggregate(a, d)),
+            aggregates: mergePartials(aggregates, d),
             errors: [...of(ast.isErrorDecl), ...aggregates.flatMap(a => a.members.filter(ast.isErrorDecl))].map(error),
             commands: of(ast.isCommandDecl).map(c => command(c, d)),
             views: of(ast.isViewDecl).map(v => {
@@ -303,7 +345,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 version: l.version === undefined ? 1 : Number(l.version),
                 route: route(l.members.find(ast.isRouteDecl)),
                 columns: l.members.filter(ast.isColumnsDecl).flatMap(c => c.columns)
-                    .map(c => ({ name: c.name, sort: c.sort, descending: c.descending, defaultSort: c.default })),
+                    .map(c => ({
+                        name: c.member ? c.alias ?? c.name + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name,
+                        sort: c.sort, descending: c.descending, defaultSort: c.default,
+                        ...(c.member ? { copy: { reference: c.name, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
+                    })),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
                 forCaller: l.members.find(ast.isForCallerDecl)?.field,
                 labels: labels(l.members.find(ast.isLabelDecl)?.labels), docs: docs(l.docs)
@@ -359,6 +405,26 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             names.set(x.name, kind);
         }
     }
+    // A type of the context's namespace (or nested in an aggregate) named like a namespace the generated C# names in full
+    // (System.Text.Json…, Tarol.Changes…, the context's own namespace in its tests) hides that namespace there, and the
+    // generated code no longer compiles. Extern types are left alone: their C# exists, and so does their name.
+    const roots = [...new Set(['System', 'Tarol', c.namespace.split('.')[0]!])];
+    const types: [string, string, AstNode][] = [
+        ...c.values.filter(x => !x.extern).map(x => ['value', x.name, node(ast.isValueDecl, x.name)] as [string, string, AstNode]),
+        ...c.enums.filter(x => !x.extern).map(x => ['enum', x.name, node(ast.isEnumDecl, x.name)] as [string, string, AstNode]),
+        ...c.records.filter(x => !x.extern).map(x => ['record', x.name, node(ast.isRecordDecl, x.name)] as [string, string, AstNode]),
+        ...c.aggregates.filter(x => !x.extern).flatMap(a => [
+            ['aggregate', a.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode],
+            ...a.entities.map(x => [`entity of ${a.name}`, x.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode]),
+            ...[...a.events, ...a.entities.flatMap(x => x.events)].map(x => [`event of ${a.name}`, x.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode]),
+        ]),
+        ...c.commands.map(x => ['command', x.name, node(ast.isCommandDecl, x.name)] as [string, string, AstNode]),
+        ...c.views.map(x => ['view', x.name, node(ast.isViewDecl, x.name)] as [string, string, AstNode]),
+        ...c.lists.map(x => ['list', x.name, node(ast.isListDecl, x.name)] as [string, string, AstNode]),
+    ];
+    for (const [kind, name, at] of types) {
+        if (roots.includes(name)) d.error(at, `${c.name}.${name}: ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} named ${name} hides the namespace ${name} that the generated C# uses; rename it to say what it is (${name === 'System' ? 'SoftwareSystem' : c.name + name}, for example)`);
+    }
     const agg = (name: string) => c.aggregates.find(a => a.name === name);
     for (const a of c.aggregates) {
         const at = node(ast.isAggregateDecl, a.name);
@@ -400,7 +466,22 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                     valueOk(`${st.collection}.${m.field}`, m.value, f, inner);
                 }
                 if (st.kind === 'add') for (const f of record.fields) {
-                    if (!f.type.optional && !st.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${st.collection} gives ${f.name} no value`);
+                    if (!f.type.optional && f.type.kind !== 'list' && !st.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${st.collection} gives ${f.name} no value`);
+                }
+                if (st.kind === 'update') for (const x of st.adds) {
+                    const sub = record.fields.find(f => f.name === x.collection);
+                    const subElement = sub?.type.kind === 'list' ? sub.type.element : undefined;
+                    const subRecord = subElement?.kind === 'record' ? c.records.find(r => r.name === subElement.name) : undefined;
+                    if (!subRecord) { d.error(at, `${a.name}.${e.name}: add ${x.collection}: ${record.name} has no list of records ${x.collection}`); continue; }
+                    if (st.mappings.some(m => m.field === x.collection)) d.error(at, `${a.name}.${e.name}: ${st.collection}.${x.collection} is set and added to`);
+                    for (const m of x.mappings) {
+                        const f = subRecord.fields.find(y => y.name === m.field);
+                        if (!f) { d.error(at, `${a.name}.${e.name}: ${subRecord.name} has no field ${m.field}`); continue; }
+                        valueOk(`${st.collection}.${x.collection}.${m.field}`, m.value, f, inner);
+                    }
+                    for (const f of subRecord.fields) {
+                        if (!f.type.optional && f.type.kind !== 'list' && !x.mappings.some(m => m.field === f.name)) d.error(at, `${a.name}.${e.name}: add ${x.collection} gives ${f.name} no value`);
+                    }
                 }
             }
             for (const u of e.upcasts) {
@@ -418,15 +499,51 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (!ent.events.some(e => e.role === 'creates')) d.error(at, `entity ${ent.name} needs an event that creates it (event Added creates { … })`);
         }
         for (const k of a.key) if (!a.fields.some(f => f.name === k)) d.error(at, `key ${k} is no field of ${a.name}`);
+        if (!a.partial) for (const f of a.fields.filter(x => x.extern)) d.error(at, `${a.name}.${f.name}: extern marks a hand-written field of a partial aggregate (partial aggregate ${a.name})`);
+        if (a.partial) {
+            if (a.states.length > 0 || a.entities.length > 0 || a.invariants.length > 0) d.error(at, `partial aggregate ${a.name}: states, entities and invariants stay in its hand-written part`);
+            if (a.key.length > 0) d.error(at, `partial aggregate ${a.name}: name its key's parameters, key (child: Guid, day: Date)`);
+        }
+        const subjects = (owner: string, fields: ir.FieldIR[]) => {
+            for (const f of fields.filter(x => x.piiSubject)) {
+                const s = fields.find(x => x.name === f.piiSubject);
+                if (!f.pii) d.error(at, `${owner}.${f.name}: of ${f.piiSubject} needs pii`);
+                else if (!s) d.error(at, `${owner}.${f.name}: pii of ${f.piiSubject}: no field ${f.piiSubject} beside it`);
+            }
+        };
+        subjects(a.name, a.fields);
+        if (a.frozen) {
+            for (const st of a.frozen.states)
+                if (!a.states.some(x => x.name === st)) d.error(at, `${a.name}: frozen in ${st}, which is no state of ${a.name}`);
+            if (a.extern || a.partial) d.error(at, `${a.name}: frozen needs a generated aggregate; ${a.name} is ${a.extern ? 'extern' : 'partial'} (check the state in its behaviour)`);
+            const fe = c.errors.find(e => e.name === a.frozen!.error.name && e.aggregate === a.frozen!.error.aggregate);
+            if (fe && fe.kind !== 'conflict') d.error(at, `${a.name}: frozen raises ${fe.name} (${fe.kind}); a frozen stream is a conflict (error ${fe.name} conflict)`);
+        }
+        for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) subjects(`${a.name}.${e.name}`, e.fields);
     }
     for (const cmd of c.commands) {
         const at = node(ast.isCommandDecl, cmd.name);
         const a = agg(cmd.aggregate);
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
+        if (cmd.unfreezes && !a.frozen) d.error(at, `${cmd.name} unfreezes, but ${a.name} is frozen in no state (frozen in S raises E)`);
+        else if (cmd.unfreezes && cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}; a new stream is in no frozen state, drop unfreezes`);
+        if (a.frozen && !cmd.unfreezes && cmd.kind !== 'create') {
+            const from = cmd.transitions?.from.filter(st => a.frozen!.states.includes(st)) ?? [];
+            if (from.length > 0) d.error(at, `${cmd.name} transitions from ${from.join(', ')}, where ${a.name} is frozen; say that it may: command ${cmd.name} on ${a.name} unfreezes`);
+            if (cmd.inCode) d.error(at, `${cmd.name} is implemented in code on ${a.name}, which is frozen in ${a.frozen.states.join(', ')}; write unfreezes and check the state in your code`);
+        }
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
+        for (const r of cmd.reads) {
+            // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)
+            const t = typeOf(r.at, scope0);
+            if (!('error' in t) && t.type.optional) r.maybe = true;
+            const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
+            if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does])))
+                d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
+        }
         if (cmd.key) {
-            const params = a.extern ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
+            const params = a.extern || a.partial ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
             if (params.length === 0) d.error(at, `${cmd.name}: ${a.name} has no key (key child, day)`);
             else if (params.length !== cmd.key.length) d.error(at, `${cmd.name}: ${a.name}'s key takes ${params.length} values`);
             else cmd.key.forEach((k, i) => {
@@ -435,13 +552,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 else if (!passable(t.type, params[i]!.type)) d.error(at, `${cmd.name}: key ${params[i]!.name} is ${typeText(params[i]!.type)}, the value is ${typeText(t.type)}`);
             });
             if (cmd.kind === 'create') d.error(at, `${cmd.name}: a creating command has no key target; use on ${a.name} key (…) orStart`);
-            if (cmd.kind === 'orStart' && !a.extern && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
+            if (cmd.kind === 'orStart' && !a.extern && !a.partial && !a.events.some(e => e.name === 'Started' && params.every(p => e.fields.some(f => f.name === p.name))))
                 d.error(at, `${cmd.name}: starting ${a.name} by its key needs an event Started with the key fields (${params.map(p => p.name).join(', ')})`);
         }
-        if (a.extern && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is extern; call its behaviour (does Method(…))`); continue; }
+        if ((a.extern || a.partial) && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; call its behaviour (does Method(…))`); continue; }
         if (cmd.does) {
             const b = a.behaviours.find(x => x.name === cmd.does!.behaviour);
-            if (!a.extern) d.error(at, `${cmd.name}: does calls an extern aggregate's behaviour; ${a.name} is generated (emits …)`);
+            if (!a.extern && !a.partial) d.error(at, `${cmd.name}: does calls the behaviour of an extern or partial aggregate; ${a.name} is generated (emits …)`);
             else if (!b) d.error(at, `${cmd.name}: ${a.name} has no behaviour ${cmd.does.behaviour}`);
             else if (b.params.length !== cmd.does.args.length) d.error(at, `${cmd.name}: ${b.name} takes ${b.params.length} values, not ${cmd.does.args.length}`);
             else cmd.does.args.forEach((x, i) => {
@@ -465,9 +582,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (!first || first.entity) d.error(at, `${cmd.name} creates ${a.name}: its first event must be one of ${a.name}'s own events`);
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
+        // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
+        const guardScope: Scope = { ...scope, reads: cmd.reads };
         for (const g of cmd.guards) {
             if (g.condition) {
-                const t = typeOf(g.condition, scope);
+                const t = typeOf(g.condition, guardScope);
                 if ('error' in t) d.error(at, `${cmd.name}.${g.name}: ${t.error}`);
                 else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}.${g.name} is ${typeText(t.type)}, not a condition`);
             }
@@ -484,6 +603,12 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
             if (!ev) { d.error(at, `${cmd.name} emits ${e.entity ? e.entity + '.' : ''}${e.event}, which ${entity?.name ?? a.name} doesn't declare`); continue; }
             if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
+            if (e.fromInput) {
+                // the copies are written into the IR as mappings, so the checks below and the generators see plain `f <- input.f`
+                const copies = ev.fields.filter(f => !e.mappings.some(m => m.field === f.name) && cmd.inputs.some(i => i.name === f.name));
+                if (copies.length === 0) d.error(at, `${cmd.name}: emits ${ev.name} from input copies nothing (no field of ${ev.name} without a mapping has an input of its name); remove from input`);
+                e.mappings.push(...copies.map(f => ({ field: f.name, value: { kind: 'path' as const, head: 'input', segments: [f.name] } })));
+            }
             for (const f of ev.fields) {
                 const m = e.mappings.find(x => x.field === f.name);
                 if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }
@@ -534,6 +659,25 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const a of c.aggregates) {
         derivedChecks(a.name, a.derived, { context: c, aggregate: a, inputs: [], creating: false });
+        for (const u of a.unique) {
+            const at = node(ast.isAggregateDecl, a.name);
+            const key = `${a.name}: unique ${u.fields.length > 1 ? `(${u.fields.join(', ')})` : u.fields[0]}`;
+            if (a.extern || a.partial) d.error(at, `${key}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; declare [Unique] on the hand-written class`);
+            for (const name of u.fields) {
+                const f = a.fields.find(x => x.name === name);
+                if (!f) d.error(at, `${key}: no field ${name}`);
+                else if (f.type.kind === 'list') d.error(at, `${key}: ${name} is a list; a key is made of single values`);
+                else if (f.pii) d.error(at, `${key}: ${name} is personal data; a key is stored in clear`);
+                else if (f.type.optional) d.error(at, `${key}: ${name} is optional; a key's fields are required`);
+            }
+            if (new Set(u.fields).size < u.fields.length) d.error(at, `${key}: a field twice`);
+            const e = errorOf(u.error);
+            if (e && e.kind !== 'conflict') d.error(at, `${key} raises ${e.name} (${e.kind}); a taken key is a conflict (error ${e.name} conflict)`);
+            if (e && e.aggregate !== a.name) d.error(at, `${key} raises ${e.name}; declare the error in ${a.name}`);
+            for (const s of u.released) {
+                if (!a.states.some(x => x.name === s)) d.error(at, `${key}: released in ${s}: ${a.name} has no state ${s}`);
+            }
+        }
         for (const e of a.entities) derivedChecks(`${a.name}.${e.name}`, e.derived, { context: c, aggregate: a, entity: e, inputs: [], creating: false });
     }
     for (const cmd of c.commands) {
@@ -551,20 +695,65 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
         }
     }
+    // a copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it
+    for (const l of c.lists) {
+        const a = agg(l.aggregate);
+        for (const col of l.columns) {
+            if (!col.copy || col.copy.list) continue;
+            const r = a?.fields.find(x => x.name === col.copy!.reference);
+            const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
+            if (found.length === 1) col.copy.list = found[0]!.name;
+        }
+    }
     for (const l of c.lists) {
         const a = agg(l.aggregate);
         const at = node(ast.isListDecl, l.name);
         if (!a) continue;
-        const columns = [...l.columns.map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
-        for (const col of columns) {
-            if (col !== 'state' && !a.fields.some(x => x.name === col)) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
-            const f = a.fields.find(x => x.name === col);
-            if (f && f.type.kind === 'list') d.error(at, `${l.name}: ${col} is a list; a column holds one value`);
+        for (const col of l.columns.filter(x => x.copy)) {
+            const { reference, member, list } = col.copy!;
+            const what = `${l.name}: ${reference}.${member}`;
+            const r = a.fields.find(x => x.name === reference);
+            if (!r) { d.error(at, `${what}: ${a.name} has no field ${reference}`); continue; }
+            if (r.type.kind !== 'id') { d.error(at, `${what}: ${reference} is no reference to an aggregate; a column is copied through one`); continue; }
+            if (!l.columns.some(x => x.name === reference && !x.copy)) d.error(at, `${what}: the copy follows ${reference}; add ${reference} to the columns`);
+            const target = r.type.aggregate;
+            const lists = c.lists.filter(x => x.aggregate === target);
+            const from = list ? lists.find(x => x.name === list) : undefined;
+            if (!from) {
+                const having = lists.filter(x => x.columns.some(y => y.name === member));
+                if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
+                else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
+                else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
+                continue;
+            }
+            if (from === l) { d.error(at, `${what}: a list copies from another list's row, not its own`); continue; }
+            if (!from.columns.some(y => y.name === member)) { d.error(at, `${what} from ${from.name}: ${from.name} has no column ${member}`); continue; }
+            const t = columnType(c, l, col.name);
+            if (!t) d.error(at, `${what}: the copies lead in a circle`);
+            else if (t.derived) d.error(at, `${what}: ${from.name}.${member} is derived (computed in the row); copy a stored column`);
+            else if (t.type.kind === 'list') d.error(at, `${what}: ${from.name}.${member} is a list; a copy is one value`);
+            else if (t.pii) d.error(at, `${what}: ${from.name}.${member} is personal data; a copy holds none`);
+            else if (col.sort && t.type.optional) d.error(at, `${l.name}: sort column ${col.name} must be required and not personal data`);
+            if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || l.columns.filter(x => x.name === col.name).length > 1)
+                d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
         }
-        for (const f of l.filters) if (!columns.includes(f)) d.error(at, `${l.name}: filter ${f} is no column`);
+        const columns = [...l.columns.filter(x => !x.copy).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+        for (const col of columns) {
+            const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
+            if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
+        }
+        rowColumnChecks(d, at, a, l.name, columns);
+        for (const f of l.filters) {
+            const type = columnType(c, l, f)?.type;
+            const kind = type && listColumn(type);
+            if (!columns.includes(f) && !l.columns.some(x => x.copy && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
+            else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
+        }
         for (const s of l.columns.filter(x => x.sort)) {
             const f = a.fields.find(x => x.name === s.name);
-            if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
+            if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
+            else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
+            else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
         }
         if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
         if (l.forCaller) {
@@ -582,6 +771,19 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (!a) continue;
                 const res = typeOf(g.condition, { context: c, aggregate: a, inputs: [], creating: false, rowRule: true });
                 if ('error' in res) d.error(node(ast.isRoleDecl, r.name), `${r.name}: ${res.error}`);
+            }
+        }
+    }
+    // then emits names an event of the aggregate the command before it acts on (two aggregates may share an event's name)
+    for (const t of c.tests) {
+        let current: string | undefined;
+        for (const s of t.steps) {
+            if (s.kind === 'given' || s.kind === 'when') { current = c.commands.find(x => x.name === s.command)?.aggregate; continue; }
+            if (s.kind !== 'emits' || !current) continue;
+            const found = testEvent(c, current, s.event, s.entity);
+            if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }
+            for (const v of s.values) {
+                if (!found.event.fields.some(f => f.name === v.field)) d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.entity ? s.entity + '.' : ''}${s.event} has no field ${v.field}`);
             }
         }
     }
@@ -623,3 +825,51 @@ export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {
 }
 
 const numeric = (b: ir.Builtin) => b === 'Int' || b === 'Long' || b === 'Decimal';
+
+/**
+ * A row's columns (D-29, D-30). The row's When methods replay the events' apply, add, update and remove on a column, and a derived
+ * column is computed from the row: so they read only the event, names that are no state (an enum member, a constant) and the
+ * columns the row holds as the aggregate does (a builtin, an enum, a list of records), and never one the event changed before.
+ * A list column holds no personal data.
+ */
+function rowColumnChecks(d: Diagnostics, at: AstNode, a: ir.AggregateIR, list: string, columns: string[]) {
+    const stateNames = new Set([...a.fields.map(f => f.name), ...a.derived.map(x => x.name), ...a.entities.map(e => e.collection), 'state', 'id', 'now', 'today', 'currentUser']);
+    const rowSafe = (n: string) => {
+        if (!columns.includes(n)) return false;
+        if (n === 'state') return true;
+        const f = a.fields.find(x => x.name === n);
+        if (!f || f.pii) return false;
+        return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
+    };
+    const reads = (e: ir.ExprIR, params: string[]) => [...new Set(freeNames(e, params).filter(n => stateNames.has(n)))];
+    const advice = 'a row has only its columns; read the event, or a column it holds as the aggregate does (a builtin, an enum or a list of records)';
+    for (const col of columns) {
+        const derived = a.derived.find(x => x.name === col);
+        if (derived && !a.fields.some(x => x.name === col)) {
+            const bad = reads(derived.value, []).filter(n => !rowSafe(n));
+            if (bad.length > 0) d.error(at, `${list}: derived column ${col} reads ${bad.join(', ')}: ${advice.replace('read the event, or ', 'read ')}`);
+            continue;
+        }
+        const f = a.fields.find(x => x.name === col);
+        if (!f) continue;
+        if (f.pii && f.type.kind === 'list') d.error(at, `${list}: ${f.name} is personal data in a list; a list column holds none yet`);
+        for (const e of a.events) {
+            const own = e.statements.filter(st => (st.kind === 'apply' ? st.field : st.collection) === f.name);
+            if (own.length > 1) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which changes ${f.name} ${own.length} times: the row takes one statement per event; split the event or make it one`);
+            if (e.fields.some(x => x.name === f.name) && own.length > 0) d.error(at, `${list}: column ${f.name} follows ${a.name}.${e.name}, which sets ${f.name} and changes it again: give the event's field another name`);
+            for (const st of own) {
+                const params = st.kind === 'update' || st.kind === 'remove' ? [st.param] : [];
+                const exprs = st.kind === 'apply' ? [st.value] : st.kind === 'remove' ? [st.where]
+                    : [...(st.kind === 'update' ? [st.where, ...st.adds.flatMap(x => x.mappings.map(m => m.value))] : []), ...st.mappings.map(m => m.value)];
+                const names = [...new Set(exprs.flatMap(x => reads(x, params)))];
+                const bad = names.filter(n => !rowSafe(n));
+                const what = `${list}: column ${f.name} follows ${a.name}.${e.name}, whose ${st.kind} ${f.name} reads`;
+                if (bad.length > 0) { d.error(at, `${what} ${bad.join(', ')}: ${advice}`); continue; }
+                // the aggregate applies same-name fields, then the statements in order; the row's `with` reads the row before the event
+                const before = new Set([...e.fields.map(x => x.name), ...e.statements.slice(0, e.statements.indexOf(st)).map(x => x.kind === 'apply' ? x.field : x.collection)]);
+                const stale = names.filter(n => before.has(n));
+                if (stale.length > 0) d.error(at, `${what} ${stale.join(', ')}, which the event changes before: the row would read the old value; take it from the event`);
+            }
+        }
+    }
+}
