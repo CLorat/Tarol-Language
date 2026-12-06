@@ -20,7 +20,7 @@
 
 | Member | Means |
 |---|---|
-| `reads X at input.x` | `[Read] Id<X>`: X must exist (`X.NotFound`); guards may read `X.field`, `X.state` |
+| `reads X at input.x` | `[Read] Id<X>`: X must exist (`X.NotFound`); guards and `emits` mappings may read `X.field`, `X.state` |
 | `reads X at input.x optional` | X may be missing; its fields can't be read |
 | `reads X at input.x` with `x: X?` | `[Read] Option<Id<X>>`: none reads nothing, an id must exist; fields can't be read |
 | `loads role: EntryRole by "EntryRoles.Of"` | a value from a hand-written loader, passed to the behaviour |

@@ -387,8 +387,9 @@ are checked against its parameters and passed as C# expects them:
 The arguments can also be `Child.status`, a field of a `reads` aggregate (`context.Read<Child>().Status`), a loaded value, or an
 extern constant.
 
-**Guards on a read aggregate.** A guard may read the fields and the state of an aggregate the command `reads`. The behaviour then
-receives it (D-25):
+**Guards on a read aggregate.** A guard, and a mapping of `emits`, may read the fields and the state of an aggregate the command
+`reads` (a mapping copies the value into the event, e.g. an asset type's policies into a new asset). The behaviour then receives
+it (D-25):
 
 ```tarol
 command IssueInvoice creates Invoice {

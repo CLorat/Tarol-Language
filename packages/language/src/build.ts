@@ -666,7 +666,8 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             for (const f of ev.fields) {
                 const m = e.mappings.find(x => x.field === f.name);
                 if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }
-                const t = typeOf(m.value, scope);
+                // a mapping may read the fields of an aggregate the command reads, as a guard may (copied into the event)
+                const t = typeOf(m.value, guardScope);
                 if ('error' in t) { d.error(at, `${cmd.name}: ${ev.name}.${f.name}: ${t.error}`); continue; }
                 if (!assignable(t.type, f.type)) d.error(at, `${cmd.name}: ${ev.name}.${f.name} is ${typeText(f.type)}, the value is ${typeText(t.type)}`);
             }

@@ -66,6 +66,17 @@ describe('a guard reads a read aggregate', () => {
         expect(tests).toContain('var outcome3 = await test.When(new AddComponent(s, "c"), Actor.User("ada"));\n        Assert.True(outcome3.Result.TryGetValue(out Violation? violation3)');
     });
 
+    it('copies a field of the read aggregate into an event (a mapping reads it as a guard does)', async () => {
+        const copied = model
+            .replace('aggregate Component {\n  system: SoftwareSystem\n  name: String\n  event Added { system: SoftwareSystem  name: String }',
+                'aggregate Component {\n  system: SoftwareSystem\n  name: String\n  systemName: String\n  event Added { system: SoftwareSystem  name: String  systemName: String }')
+            .replace('emits Added { system <- input.system  name <- input.name }\n}\nrole', 'emits Added { system <- input.system  name <- input.name  systemName <- SoftwareSystem.name }\n}\nrole');
+        const { errors, out } = await generate(copied);
+        expect(errors).toEqual([]);
+        expect(out!.files.get('Components/Component.Aggregate.cs')).toContain('softwareSystem.Name');
+        expect(out!.files.get('Components/AddComponent.Change.cs')).toContain('context.Read<SoftwareSystem>()');
+    });
+
     it('refuses the fields of an optional read', async () => {
         expect((await generate(model.replace('reads SoftwareSystem at input.system', 'reads SoftwareSystem at input.system optional'))).errors)
             .toEqual(['AddComponent.systemInUse: SoftwareSystem.state: SoftwareSystem is read optional and may be missing; read it without optional to use its fields']);
