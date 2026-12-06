@@ -20,5 +20,9 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | a screen's tabs with fixed filters, a detail listing the rows that refer to it | the list's own filters | S-11 |
 | reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its published events | not filed |
 | labels of a navigation group (`navigation group "Assets"` is one text for every language) | a group name that reads in both languages | S-8 |
+| another context's enum member in an expression (`Other.Kind.Probe`) | carry a `Bool` from where the enum lives | `docs/roadmap.md` |
+| adding several records to a list in one event (`add` takes one element) | one event per element, or a list field the event replaces | `docs/roadmap.md` |
+| an `update … where` mapping that reads the element's own fields (`peak <- max(g.peak, …)`) | compute the value in the command and carry it on the event | `docs/roadmap.md` |
+| a conditional `emits` | `skip when`, or two commands that react to the same event, each with its `skip when` | `docs/roadmap.md` |
 
 A gap you find that isn't listed: say so to the person, and add it to the right request file instead of inventing syntax.

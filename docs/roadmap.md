@@ -83,3 +83,12 @@ The evaluation's order, steps 1–3:
 4. **Reactions with fan-out, sagas, notifications** (N-8, N-9, N-10).
 5. **UI: S-1 to S-5.**
 6. **A language server.**
+7. **What ThermoSphere's live monitoring ran into (phase 4).** Each was worked around in the model, none in generated code:
+   - another context's enum member can't be named in an expression;
+   - a kebab-case name can't contain a keyword (`finding quality-event-open` fails to parse at `event`);
+   - a lambda parameter named `e` shadows the generated C# event variable and fails the build (the check should refuse it,
+     or the generator should rename it);
+   - `event.stream` is typed `Guid`, not the aggregate's id, so `if … then event.stream else parent` doesn't type;
+   - `add` takes one element, and an `update … where` mapping can't read the element's own fields;
+   - no conditional `emits`;
+   - fan-out (N-8) is still hand-written: `JudgeReading.Code.cs` and three factories in `QualityEvents.Code.cs`.
