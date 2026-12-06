@@ -578,6 +578,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
         };
         subjects(a.name, a.fields);
+        // Tarol-Net stores a root's state as one object whose "id", "version" and "schema" are its own (TPRM025)
+        if (!a.extern) for (const f of a.fields.filter(f => ['id', 'version', 'schema'].includes(f.name)))
+            d.error(at, `${a.name}.${f.name}: the state reserves the name ${f.name}; name the field after what it holds (e.g. profileVersion)`);
         if (a.frozen) {
             for (const st of a.frozen.states)
                 if (!a.states.some(x => x.name === st)) d.error(at, `${a.name}: frozen in ${st}, which is no state of ${a.name}`);

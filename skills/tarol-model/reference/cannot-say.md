@@ -18,6 +18,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
 | a screen's tabs with fixed filters, a detail listing the rows that refer to it | the list's own filters | S-11 |
+| reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its published events | not filed |
 | labels of a navigation group (`navigation group "Assets"` is one text for every language) | a group name that reads in both languages | S-8 |
 
 A gap you find that isn't listed: say so to the person, and add it to the right request file instead of inventing syntax.

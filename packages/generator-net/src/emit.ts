@@ -564,7 +564,7 @@ export class NetGenerator {
     }
 
     /** A mapped value in the target field's C# type. */
-    private convert(m: MappingIR, target: FieldIR, ctx: ExprContext, pre: string[], cmd?: CommandIR): string {
+    private convert(m: MappingIR, target: FieldIR, ctx: ExprContext, pre: string[], cmd?: CommandIR, reaction = false): string {
         const t = typeOf(m.value, ctx.scope);
         if ('error' in t) throw new Error(`${cmd?.name}: ${t.error}`);
         const from = t.type;
@@ -581,6 +581,9 @@ export class NetGenerator {
         // an optional input (Option<T>) into personal data (T?), a nullable one (T?) into an option
         if (from.optional && target.pii && this.isOptionSource(m, ctx)) text = `${text}.ToNullable()`;
         else if (from.optional && target.type.optional && !target.pii && this.nullableInput(m.value, ctx)) text = `${text}.ToOption()`;
+        // a reaction: an optional event field (Option<T>) into an optional input of a builtin or enum type (T?)
+        else if (reaction && from.optional && target.type.optional && !target.pii && (target.type.kind === 'builtin' || target.type.kind === 'enum')
+            && m.value.kind === 'path' && m.value.head === 'event' && this.isOptionSource(m, ctx)) text = `${text}.ToNullable()`;
         void assignable;
         return text;
     }
@@ -770,7 +773,8 @@ export class NetGenerator {
         const scope: Scope = { context: this.c, inputs: cmd.inputs, creating: true, event: ev };
         const ctx = this.ctx(scope, { event: 'e', stream: 'recorded.StreamId' });
         const pre: string[] = [];
-        const args = [...(cmd.kind !== 'create' && !this.agg(cmd.aggregate).perTenant ? [{ name: cmd.aggregate, value: undefined as unknown }] : []), ...cmd.inputs].map(f => {
+        // a command that finds its aggregate by key has no target member: the key's inputs find it
+        const args = [...(cmd.kind !== 'create' && !cmd.key && !this.agg(cmd.aggregate).perTenant ? [{ name: cmd.aggregate, value: undefined as unknown }] : []), ...cmd.inputs].map(f => {
             if (!('type' in (f as object))) {
                 // the aggregate to change: the event's own stream, or the one a mapping to its name picks (asset <- event.asset)
                 const target = r.mappings.find(x => x.field === camel(cmd.aggregate));
@@ -780,7 +784,7 @@ export class NetGenerator {
             const field = f as FieldIR;
             const m = r.mappings.find(x => x.field === field.name);
             if (!m) return field.pii ? 'null' : 'Option.None';
-            return this.convert(m, field, ctx, pre, cmd);
+            return this.convert(m, field, ctx, pre, cmd, true);
         });
         if (pre.length > 0) throw new Error(`${cmd.name}: a reaction maps values only; make ${cmd.name}'s inputs the event's types`);
         const due = r.due ? `(DueAt = nameof(${eventType}.${pascal(r.due)}))` : '';

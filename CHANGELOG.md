@@ -10,6 +10,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - An upcast gives a list the version before lacked an empty list: `upcast from 1 { tags <- [] }`.
 - A keyed `orStart` fills `Started`'s required fields beyond the key from the command's inputs of the same name; they were
   `default` before. `tarol check` refuses a starting command without them.
+- Reactions: a command found by key gets no target id from its reaction, and an optional event field becomes the optional
+  input's nullable value. Both compiled in the model and failed in C#.
+- `tarol check` refuses a state field named `id`, `version` or `schema`, which Tarol-Net's stored state reserves.
 - `tarol check` refuses a key field that can't be part of a stream id (a `DateTime`, `Decimal` or `Bool`).
 - Generated C# for optional values: `null` as a value is `default` (an `Option`'s None, no longer `Some(null)`), a narrowed
   `Option` is unwrapped on the right of `and`, an applied value goes into a row by its own type, a creating command's read of
