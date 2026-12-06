@@ -454,7 +454,7 @@ export class NetGenerator {
 
     /** What the behaviour of a command needs from its change: inputs, reads, actor, time, confirmations. */
     private needs(a: AggregateIR, cmd: CommandIR) {
-        const texts = JSON.stringify([cmd.guards, cmd.emits]);
+        const texts = JSON.stringify([cmd.guards, cmd.emits, cmd.skips]);
         const usesNow = /"head":"(now|today)"/.test(texts) || cmd.inCode || cmd.guards.some(g => g.inCode) || cmd.kind === 'create';
         const usesActor = /"head":"currentUser"/.test(texts);
         const confirms = cmd.guards.filter(g => this.error(g.error).kind === 'confirm');

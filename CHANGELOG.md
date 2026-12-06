@@ -5,6 +5,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- A command whose `skip when` reads an input that no guard or emit reads passes that input to its behaviour (the generated C#
+  named an unknown variable, CS0103).
 - Fan-out (N-8): `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` runs the change once per
   element of a list the event carries, as an `[OnEvent]` factory that returns `IEnumerable<C>`. `tarol check` refuses a
   source that is no list, a `where` that is no condition, a `times` that is no whole number, a name the factory uses and
