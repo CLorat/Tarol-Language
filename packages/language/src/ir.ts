@@ -73,7 +73,7 @@ export interface EventIR {
 
 export type EventStatementIR =
     | { kind: 'apply', field: string, value: ExprIR }
-    | { kind: 'add', collection: string, mappings: MappingIR[] }
+    | { kind: 'add', collection: string, mappings: MappingIR[], forEach?: { item: string, list: ExprIR } }
     | { kind: 'update', collection: string, param: string, where: ExprIR, mappings: MappingIR[], adds: { collection: string, mappings: MappingIR[] }[] }
     | { kind: 'remove', collection: string, param: string, where: ExprIR };
 
@@ -247,6 +247,19 @@ export function exprText(e: ExprIR): string {
             const l = e.literal;
             return l.kind === 'string' ? JSON.stringify(l.value) : l.kind === 'null' ? 'null' : String(l.value);
         }
+    }
+}
+
+/** The parameters of the lambdas inside an expression. */
+export function lambdaParams(e: ExprIR): string[] {
+    switch (e.kind) {
+        case 'lambda': return [e.param, ...lambdaParams(e.body)];
+        case 'binary': return [...lambdaParams(e.left), ...lambdaParams(e.right)];
+        case 'not': return lambdaParams(e.operand);
+        case 'call': return e.args.flatMap(lambdaParams);
+        case 'if': return [...lambdaParams(e.condition), ...lambdaParams(e.then), ...lambdaParams(e.else)];
+        case 'across': return lambdaParams(e.where);
+        case 'path': case 'stateIn': case 'literal': return [];
     }
 }
 

@@ -4,5 +4,5 @@ export { loadFolder, loadTexts, type LoadedModel } from './load.js';
 export type { Diagnostic } from './build.js';
 export { assignable, durationMs, severityConditions } from './build.js';
 export * from './ir.js';
-export { fanOutScope, lambdaScope, membersOf, presentAfter, presentUnless, resolvePath, typeOf, type PathTarget, type Scope } from './typing.js';
+export { eventOwner, fanOutScope, lambdaScope, membersOf, presentAfter, presentUnless, resolvePath, typeOf, type PathTarget, type Scope } from './typing.js';
 export { compareLock, eventAlias, lockOf, snake, type Lock } from './lock.js';

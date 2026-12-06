@@ -117,6 +117,22 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
     return { error: `unknown name ${e.head}` };
 }
 
+/** The contexts of each context's model, so an expression may name another context's enum member; the IR stays plain data. */
+const peers = new WeakMap<ir.ContextIR, ir.ContextIR[]>();
+
+/** Registers the model's contexts for <c>context</c> (the builder does it as it builds each one). */
+export function registerContexts(context: ir.ContextIR, contexts: ir.ContextIR[]): void {
+    peers.set(context, contexts);
+}
+
+/** The aggregate (and its context) that raises the event a reaction reads, found among the model's contexts. */
+export function eventOwner(s: Scope): { aggregate: string, context: string } | undefined {
+    if (!s.event) return undefined;
+    for (const c of [s.context, ...(s.others ?? peers.get(s.context) ?? [])])
+        for (const a of c.aggregates) if (a.events.includes(s.event)) return { aggregate: a.name, context: c.name };
+    return undefined;
+}
+
 function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR } | { error: string } {
     const text = [e.head, ...e.segments].join('.');
     if (e.head === 'input') {
@@ -127,7 +143,11 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     }
     if (e.head === 'event') {
         if (!s.event) return { error: `event is only known in a reaction (${text})` };
-        if (e.segments[0] === 'stream' && e.segments.length === 1) return { target: { kind: 'eventStream' }, type: b('Guid') };
+        if (e.segments[0] === 'stream' && e.segments.length === 1) {
+            // the id of the aggregate that raised it, so `if … then event.stream else parent` types
+            const owner = eventOwner(s);
+            return { target: { kind: 'eventStream' }, type: owner ? { kind: 'id', aggregate: owner.aggregate, context: owner.context, optional: false } : b('Guid') };
+        }
         const f = s.event.fields.find(x => x.name === e.segments[0]);
         if (!f || e.segments.length !== 1) return { error: `${s.event.name} has no field ${e.segments.join('.')}` };
         return { target: { kind: 'event', field: f }, type: f.type };
@@ -152,6 +172,12 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
         const en = s.context.enums.find(x => x.name === e.head);
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
             return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]! }, type: { kind: 'enum', name: en.name, optional: false } };
+        }
+        // Fleet.Kind.Reefer: a member of another context's enum (each context's namespace is imported, so it is written Kind.Reefer)
+        const other = e.segments.length === 2 ? (s.others ?? peers.get(s.context) ?? []).find(x => x.name === e.head && x !== s.context) : undefined;
+        const foreign = other?.enums.find(x => x.name === e.segments[0]);
+        if (foreign?.members.some(m => m.name === e.segments[1])) {
+            return { target: { kind: 'enumMember', enumName: foreign.name, member: e.segments[1]! }, type: { kind: 'enum', name: foreign.name, optional: false } };
         }
         return { error: `unknown name ${text}` };
     }

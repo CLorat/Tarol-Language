@@ -198,6 +198,11 @@ event SeenNotesCleared { at: DateTime  remove history where n => n.seen }
 | `update … where` | `History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)]` |
 | `remove … where` | `History = [.. History.Where(n => !(n.Seen))]` |
 | `add` inside `update` | `n with { Marks = [.. n.Marks, new Mark(…)] }`: a record appended to the matched record's list |
+| `add history for each t in event.items { … }` | `History = [.. History, .. e.Items.Select(t => new RentalNote(…))]`: one record per element (not inside `update`) |
+
+In an `update … where n => …` mapping a bare name of the element's field reads the element (`seen <- not seen` is
+`n.seen`); it wins over a state field of the same name. A lambda parameter or `for each` element may not be named `e` in an
+event's statements or a reaction's mappings: the generated code names the event `e` there.
 | `apply` | a field from any expression over the event (`event.x`) and the state before it |
 
 A list field of the record that `add` doesn't set starts empty (`[]`); an optional field it doesn't set is absent. Inside `update`, the
@@ -722,9 +727,9 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `field` | the aggregate's (or entity's) state | `Field` | `rental.Field` |
 | `state` | the aggregate's state | `State` | `rental.State` |
 | `Active` (a state) | a state value | `RentalState.Active` | |
-| `Flat`, `DamageKind.Flat` | an enum member | `DamageKind.Flat` | |
+| `Flat`, `DamageKind.Flat`, `Fleet.Kind.Reefer` | an enum member, also of another context | `DamageKind.Flat`, `Kind.Reefer` | |
 | `input.x` | the command's input | the parameter `x` | — |
-| `event.x`, `event.stream` | the reacted-to event, its stream id | `e.X`, `recorded.StreamId` | — |
+| `event.x`, `event.stream` | the reacted-to event, the id of the aggregate that raised it (an aggregate with a `key` has an id derived from it: map the key, not the stream) | `e.X`, `(Id<A>)recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
 | `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
@@ -804,7 +809,7 @@ finding rental-out-long about Rental r
 
 | Part | Meaning |
 |---|---|
-| `<code>` | kebab-case, stable: a client keys its message by it, and `GET /findings?code=` filters by it. One finding per code in the model |
+| `<code>` | kebab-case, stable (any word after a `-`, `quality-event-open`): a client keys its message by it, and `GET /findings?code=` filters by it. One finding per code in the model |
 | `error`, `warning`, `info` | the severity after the code, or `severity if … then … else …` over the item (no clock) |
 | `about <Aggregate> <item>` | the aggregate and the name its expressions read it by: `r.bike`, `r.state` |
 | `version <n>` | the version of the finding's row (as a list's): a change of what the row stores needs the next one (`tarol.lock.json`) |

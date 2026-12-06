@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { lambdaScope, listColumn, presentAfter, presentUnless, resolvePath, typeOf } from '@tarol/language';
+import { eventOwner, lambdaScope, listColumn, presentAfter, presentUnless, resolvePath, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -165,7 +165,11 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'field': return at(t.field.name);
                 case 'param': return local(t.name);
                 case 'event': return `${c.event ?? 'e'}.${pascal(t.field.name)}`;
-                case 'eventStream': return c.stream ?? 'recorded.StreamId';
+                case 'eventStream': {
+                    const owner = eventOwner(c.scope);
+                    const stream = c.stream ?? 'recorded.StreamId';
+                    return owner ? `(${baseType({ kind: 'id', aggregate: owner.aggregate, context: owner.context, optional: false })})${stream}` : stream;
+                }
                 case 'now': return c.now;
                 case 'today': return c.today ?? `DateOnly.FromDateTime(${c.now}.UtcDateTime)`;
                 case 'currentUser': return c.actor;

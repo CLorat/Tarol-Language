@@ -163,8 +163,9 @@ EventStatement:
 Apply:
     'apply' field=Name '<-' value=Expression;
 
+// add slots for each t in event.trucks { truck <- t }: one element per element of a list
 AddItem:
-    'add' collection=Name '{' (mappings+=Mapping)* '}';
+    'add' collection=Name ('for' 'each' item=ID 'in' list=Expression)? '{' (mappings+=Mapping)* '}';
 
 UpdateItems:
     'update' collection=Name 'where' where=Lambda '{' (mappings+=Mapping | adds+=AddItem)* '}';
@@ -354,7 +355,7 @@ FindingDecl:
 
 // kebab-case, stable: clients key their messages by it
 FindingCode returns string:
-    Name ('-' (Name | INT))*;
+    Name ('-' (Name | Keyword | INT))*;
 
 Severity returns string:
     'error' | 'warning' | 'info';
@@ -483,6 +484,15 @@ PathHead returns string:
     Name | 'input' | 'event' | 'now' | 'currentUser' | 'today';
 
 // A name may be any of these keywords: the position tells them apart (version: Int, min(a, b)).
+// a keyword after a '-' of a kebab-case code (finding quality-event-open): unambiguous there
+Keyword returns string:
+    'aggregate' | 'all' | 'and' | 'can' | 'command' | 'context' | 'creates' | 'de' | 'deletes' | 'descending' | 'else'
+    | 'emits' | 'en' | 'entry' | 'enum' | 'es' | 'event' | 'example' | 'execute' | 'extern' | 'false' | 'forbidden'
+    | 'fr' | 'from' | 'given' | 'global' | 'guard' | 'if' | 'implemented' | 'initial' | 'input' | 'internal'
+    | 'invariant' | 'it' | 'list' | 'namespace' | 'navigation' | 'nl' | 'not' | 'nothing' | 'now' | 'null' | 'ok' | 'or'
+    | 'partial' | 'pii' | 'published' | 'raises' | 'read' | 'restricted' | 'retention' | 'rule' | 'screen' | 'states'
+    | 'tenancy' | 'then' | 'to' | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where';
+
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'

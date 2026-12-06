@@ -12,9 +12,9 @@ Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `appl
 | Name | Means |
 |---|---|
 | `field`, `state`, `Active` | the aggregate's field, its state, a state value |
-| `Kind.Flat`, `Flat` | an enum member |
+| `Kind.Flat`, `Flat`, `Fleet.Kind.Flat` | an enum member (of another context) |
 | `input.x` | the command's input |
-| `event.x`, `event.stream` | the event (in `apply`, statements, `reactsTo`) |
+| `event.x`, `event.stream` | the event, its aggregate's id, never a `key` field's (in `apply`, statements, `reactsTo`); never name a lambda `e` there |
 | `now`, `today` | the clock, read once |
 | `currentUser` | the actor's subject |
 | `X.field`, `X.state`, `X.Closed` | an aggregate the command `reads` |

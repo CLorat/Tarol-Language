@@ -659,6 +659,12 @@ export class NetGenerator {
             if (!m) return f.type.kind === 'list' && !f.type.optional ? '[]' : f.type.optional && !f.pii ? 'Option.None' : 'null';
             return this.convert(m, f, c, [], undefined);
         }).join(', ')})`;
+        if (st.kind === 'add' && st.forEach) {
+            const l = typeOf(st.forEach.list, ctx.scope);
+            if ('error' in l || l.type.kind !== 'list') throw new Error(`${a.name}.${ev.name}: add ${st.collection} for each: no list`);
+            const item = { ...ctx, scope: { ...ctx.scope, params: [{ name: st.forEach.item, type: l.type.element }] } };
+            return `[.. ${list}, .. ${expr(st.forEach.list, ctx)}.Select(${local(st.forEach.item)} => ${create(record, st.mappings, item)})]`;
+        }
         if (st.kind === 'add') return `[.. ${list}, ${create(record, st.mappings, ctx)}]`;
         const inner = { ...ctx, scope: { ...ctx.scope, params: [{ name: st.param, type: element! }] } };
         const where = expr(st.where, inner);

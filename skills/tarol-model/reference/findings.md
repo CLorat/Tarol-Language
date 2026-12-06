@@ -14,7 +14,7 @@ finding <code> [error | warning | info] about <Aggregate> <item> [version n]
 
 Rules:
 
-- The code is kebab-case and unique across the model; clients key their texts by it (`finding.<code>` in `messages.ts`).
+- The code is kebab-case (`quality-event-open`: any word after a `-`) and unique across the model; clients key their texts by it (`finding.<code>` in `messages.ts`).
 - The condition is `Boolean` and reads through the item: `l.dueAt`, `l.state`, `any(l.reminders, r => r.sent)`, and the
   aggregates it refers to (`c.system.state`, copied into the finding's row like a list's copied column). An optional
   reference is compared with `null` first: `c.host != null and c.host.state == Retired`.

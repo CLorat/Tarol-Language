@@ -2,8 +2,8 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, exprText, freeNames, hasEndpoint, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { fanOutScope, presentAfter, resolvePath, typeOf, type Scope } from './typing.js';
+import { columnType, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
+import { fanOutScope, presentAfter, registerContexts, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -117,10 +117,16 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
         applies: e.statements.filter(ast.isApply).map(a => ({ field: a.field, value: expression(a.value) })),
         statements: e.statements.map((x): ir.EventStatementIR => {
             if (ast.isApply(x)) return { kind: 'apply', field: x.field, value: expression(x.value) };
-            if (ast.isAddItem(x)) return { kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+            if (ast.isAddItem(x)) return {
+                kind: 'add', collection: x.collection, mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
+                ...(x.item && x.list ? { forEach: { item: x.item, list: expression(x.list) } } : {})
+            };
             if (ast.isUpdateItems(x)) return {
                 kind: 'update', collection: x.collection, param: x.where.param, where: expression(x.where.body), mappings: x.mappings.map(m => ({ field: m.field, value: expression(m.value) })),
-                adds: x.adds.map(a => ({ collection: a.collection, mappings: a.mappings.map(m => ({ field: m.field, value: expression(m.value) })) }))
+                adds: x.adds.map(a => {
+                    if (a.item) d.error(a, `update ${x.collection}: add ${a.collection} for each: add one element per element only outside an update`);
+                    return { collection: a.collection, mappings: a.mappings.map(m => ({ field: m.field, value: expression(m.value) })) };
+                })
             };
             const r = x as ast.RemoveItems;
             return { kind: 'remove', collection: r.collection, param: r.where.param, where: expression(r.where.body) };
@@ -332,6 +338,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     const byContext = new Map<string, ast.File[]>();
     for (const f of files) byContext.set(f.context, [...(byContext.get(f.context) ?? []), f]);
     const contexts: ir.ContextIR[] = [];
+    const built: [ir.ContextIR, Parameters<typeof check>[1]][] = [];
     for (const [name, group] of [...byContext].sort(([a], [b]) => a.localeCompare(b))) {
         const bodies = group.filter(f => f.body);
         if (bodies.length > 1) d.error(bodies[1]!, `context ${name} has a second context block; keep one`);
@@ -422,10 +429,13 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
         contexts.push(context);
-        check(context, group, d);
+        registerContexts(context, contexts);
+        built.push([context, group]);
     }
+    // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
+    for (const [context, group] of built) { elementNames(context); check(context, group, d); }
     checkAcross(contexts, files, d);
-    checkFanOuts(contexts, files, d);
+    checkReactionMappings(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
     for (const c of contexts) for (const f of c.findings) {
@@ -457,16 +467,17 @@ function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
 }
 
 /** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
-function checkFanOuts(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     for (const c of contexts) for (const cmd of c.commands) {
         const r = cmd.reactsTo;
-        if (!r?.forEach) continue;
+        if (!r) continue;
         const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
         const source = contexts.find(x => x.name === (r.context ?? c.name));
         const ev = source?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
         if (!ev) continue;
-        if (r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
-        const fan = fanOutScope({ context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts }, r.forEach);
+        const base = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
+        if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
+        const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
         if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
         for (const m of r.mappings) {
             const t = typeOf(m.value, fan.scope);
@@ -479,9 +490,57 @@ function checkFanOuts(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostic
     }
 }
 
+/**
+ * In an `update … where x => …` mapping a bare name of the element's field reads the element (`minutes <- minutes + 1` is
+ * `x.minutes + 1`); it wins over a state field of the same name, as the element is what the mapping changes.
+ */
+function elementNames(c: ir.ContextIR) {
+    const qualify = (e: ir.ExprIR, fields: string[], param: string, bound: string[]): ir.ExprIR => {
+        switch (e.kind) {
+            case 'path': return !bound.includes(e.head) && fields.includes(e.head) ? { ...e, head: param, segments: [e.head, ...e.segments] } : e;
+            case 'lambda': return { ...e, body: qualify(e.body, fields, param, [...bound, e.param]) };
+            case 'binary': return { ...e, left: qualify(e.left, fields, param, bound), right: qualify(e.right, fields, param, bound) };
+            case 'not': return { ...e, operand: qualify(e.operand, fields, param, bound) };
+            case 'call': return { ...e, args: e.args.map(x => qualify(x, fields, param, bound)) };
+            case 'if': return { ...e, condition: qualify(e.condition, fields, param, bound), then: qualify(e.then, fields, param, bound), else: qualify(e.else, fields, param, bound) };
+            default: return e;
+        }
+    };
+    for (const a of c.aggregates) for (const ev of [...a.events, ...a.entities.flatMap(x => x.events)]) {
+        const owner = ev.entity ? a.entities.find(x => x.name === ev.entity)?.fields : a.fields;
+        for (const st of ev.statements) {
+            if (st.kind !== 'update') continue;
+            const list = owner?.find(f => f.name === st.collection)?.type;
+            const record = list?.kind === 'list' && list.element.kind === 'record' ? c.records.find(r => r.name === (list.element as { name: string }).name) : undefined;
+            if (!record) continue;
+            const fields = record.fields.map(f => f.name);
+            const bound = [st.param, 'event'];
+            st.mappings = st.mappings.map(m => ({ ...m, value: qualify(m.value, fields, st.param, bound) }));
+            st.adds = st.adds.map(x => ({ ...x, mappings: x.mappings.map(m => ({ ...m, value: qualify(m.value, fields, st.param, bound) })) }));
+        }
+    }
+}
+
 function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     const node = <T extends AstNode>(is: (n: unknown) => n is T, name: string): AstNode =>
         files.flatMap(f => AstUtils.streamAllContents(f).filter(is).toArray()).find(n => (n as { name?: string }).name === name) ?? files[0]!;
+    // the generated C# names the event e in a reaction's factory and in an On handler: a lambda or element named e there hides it
+    const eventVariable = (where: string, at: AstNode, names: string[]) => {
+        if (names.includes('e')) d.error(at, `${where}: e names the event in the generated code; call the parameter something else (x)`);
+    };
+    for (const cmd of c.commands) {
+        const r = cmd.reactsTo;
+        if (!r) continue;
+        const exprs = [...r.mappings.map(m => m.value), ...(r.forEach ? [r.forEach.list, ...(r.forEach.where ? [r.forEach.where] : []), ...(r.forEach.times ? [r.forEach.times] : [])] : [])];
+        eventVariable(`${cmd.name} reacts to ${r.aggregate}.${r.event}`, node(ast.isCommandDecl, cmd.name),
+            [...exprs.flatMap(lambdaParams), ...(r.forEach ? [r.forEach.item, ...(r.forEach.number ? [r.forEach.number] : [])] : [])]);
+    }
+    for (const a of c.aggregates) for (const ev of [...a.events, ...a.entities.flatMap(x => x.events)]) {
+        const params = ev.statements.flatMap(st => st.kind === 'apply' ? lambdaParams(st.value)
+            : [...(st.kind === 'add' ? (st.forEach ? [st.forEach.item, ...lambdaParams(st.forEach.list)] : []) : [st.param, ...lambdaParams(st.where)]), ...(st.kind === 'remove' ? [] : st.mappings.flatMap(m => lambdaParams(m.value))),
+                ...(st.kind === 'update' ? st.adds.flatMap(x => x.mappings.flatMap(m => lambdaParams(m.value))) : [])]);
+        eventVariable(`${a.name}.${ev.name}`, node(ast.isAggregateDecl, a.name), params);
+    }
     const names = new Map<string, string>();
     for (const [kind, list] of [['value', c.values], ['enum', c.enums], ['aggregate', c.aggregates], ['command', c.commands],
         ['view', c.views], ['list', c.lists], ['role', c.roles], ['screen', c.screens]] as const) {
@@ -538,7 +597,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 const element = list?.type.kind === 'list' ? list.type.element : undefined;
                 const record = element?.kind === 'record' ? c.records.find(r => r.name === element.name) : undefined;
                 if (!record || !element) { d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection}: no list of records in the state`); continue; }
-                const inner: Scope = st.kind === 'add' ? evScope : { ...evScope, params: [{ name: st.param, type: element }] };
+                let inner: Scope = st.kind === 'add' ? evScope : { ...evScope, params: [{ name: st.param, type: element }] };
+                if (st.kind === 'add' && st.forEach) {
+                    const l = typeOf(st.forEach.list, evScope);
+                    if ('error' in l) { d.error(at, `${a.name}.${e.name}: add ${st.collection} for each: ${l.error}`); continue; }
+                    if (l.type.kind !== 'list' || l.type.optional) { d.error(at, `${a.name}.${e.name}: add ${st.collection} for each ${st.forEach.item} in …: ${typeText(l.type)} is no list`); continue; }
+                    inner = { ...evScope, params: [{ name: st.forEach.item, type: l.type.element }] };
+                }
                 if (st.kind !== 'add') {
                     const w = typeOf(st.where, inner);
                     if ('error' in w) d.error(at, `${a.name}.${e.name}: ${st.kind} ${st.collection} where: ${w.error}`);

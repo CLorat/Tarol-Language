@@ -5,6 +5,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+- Another context's enum member in an expression: `Fleet.Kind.Reefer`.
+- A finding's kebab-case code may contain a keyword after a `-` (`quality-event-open`).
+- `tarol check` refuses a lambda parameter or `for each` element named `e` in an event's statements or a reaction's
+  mappings, where the generated C# names the event `e` (it failed to build).
+- `event.stream` is the id of the aggregate that raised the event, not a `Guid`: `if … then event.stream else parent` types.
+- `tarol check` types every reaction's mappings, not only a fan-out's: `sensor <- event.stream` from an aggregate keyed by
+  a sensor is refused (its id is derived from the key, it is not the sensor's id); carry the key on the event instead.
+- `add list for each t in event.items { … }` adds one record per element; in an `update … where` mapping a bare name of the
+  element's field reads the element.
 - `states … X entry`: a creating command may also start in X (Tarol-Net `[Entry]`, N-26), e.g. a deviation proposed by the
   system or raised by a person. `tarol check` refuses a creation into a state that is neither initial nor `entry`.
 - A command whose `skip when` reads an input that no guard or emit reads passes that input to its behaviour (the generated C#
