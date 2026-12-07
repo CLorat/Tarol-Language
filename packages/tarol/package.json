@@ -1,6 +1,6 @@
 {
   "name": "@clorat/tarol",
-  "version": "0.1.0-preview.17",
+  "version": "0.1.0-preview.18",
   "description": "The Tarol language: check a model and generate Tarol-Net and Tarol-Svelte code from it (the tarol command and the tarol-model skill)",
   "license": "AGPL-3.0-only",
   "repository": {
