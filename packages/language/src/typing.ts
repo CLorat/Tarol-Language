@@ -45,7 +45,7 @@ export type PathTarget =
     | { kind: 'state' }
     /** A state value: of the aggregate in scope, or of a read aggregate (`aggregate`). */
     | { kind: 'stateName', name: string, aggregate?: string }
-    | { kind: 'enumMember', enumName: string, member: string }
+    | { kind: 'enumMember', enumName: string, member: string, /** the context that declares the enum */ context?: string }
     | { kind: 'id' }
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
     | { kind: 'data', name: string }
@@ -174,13 +174,13 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
         if (owner) return { target: { kind: 'stateName', name: e.segments[0]!, aggregate: owner.name }, type: { kind: 'enum', name: `${owner.name}State`, optional: false } };
         const en = s.context.enums.find(x => x.name === e.head);
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
-            return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]! }, type: { kind: 'enum', name: en.name, optional: false } };
+            return { target: { kind: 'enumMember', enumName: en.name, member: e.segments[0]!, context: s.context.name }, type: { kind: 'enum', name: en.name, optional: false, context: s.context.name } };
         }
         // Fleet.Kind.Reefer: a member of another context's enum (each context's namespace is imported, so it is written Kind.Reefer)
         const other = e.segments.length === 2 ? (s.others ?? peers.get(s.context) ?? []).find(x => x.name === e.head && x !== s.context) : undefined;
         const foreign = other?.enums.find(x => x.name === e.segments[0]);
         if (foreign?.members.some(m => m.name === e.segments[1])) {
-            return { target: { kind: 'enumMember', enumName: foreign.name, member: e.segments[1]! }, type: { kind: 'enum', name: foreign.name, optional: false } };
+            return { target: { kind: 'enumMember', enumName: foreign.name, member: e.segments[1]!, context: other!.name }, type: { kind: 'enum', name: foreign.name, optional: false, context: other!.name } };
         }
         return { error: `unknown name ${text}` };
     }
@@ -212,7 +212,7 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     }
     if (a?.states.some(x => x.name === e.head)) return { target: { kind: 'stateName', name: e.head }, type: { kind: 'enum', name: `${a.name}State`, optional: false } };
     for (const en of s.context.enums) {
-        if (en.members.some(m => m.name === e.head)) return { target: { kind: 'enumMember', enumName: en.name, member: e.head }, type: { kind: 'enum', name: en.name, optional: false } };
+        if (en.members.some(m => m.name === e.head)) return { target: { kind: 'enumMember', enumName: en.name, member: e.head, context: s.context.name }, type: { kind: 'enum', name: en.name, optional: false, context: s.context.name } };
     }
     // a state of exactly one read aggregate (Child.state == Closed), or of one a finding's item refers to; one the aggregate in
     // scope has too is its own

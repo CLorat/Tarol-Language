@@ -6,11 +6,12 @@ export type Builtin = 'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 
 
 export type TypeIR =
     | { kind: 'builtin', name: Builtin, optional: boolean }
-    | { kind: 'value', name: string, base: Builtin, optional: boolean }
-    | { kind: 'enum', name: string, optional: boolean }
+    // context: the context that declares the type, where a reference names it (absent for a context's own state enum)
+    | { kind: 'value', name: string, base: Builtin, optional: boolean, context?: string }
+    | { kind: 'enum', name: string, optional: boolean, context?: string }
     | { kind: 'id', aggregate: string, context: string, optional: boolean }
     | { kind: 'list', element: TypeIR, optional: boolean }
-    | { kind: 'record', name: string, optional: boolean };
+    | { kind: 'record', name: string, optional: boolean, context?: string };
 
 export type Labels = Record<string, string>;
 
@@ -186,7 +187,11 @@ export interface CommandIR {
     skips: ExprIR[];
     emits: EmitIR[];
     reactsTo?: {
-        aggregate: string, event: string, due?: string, mappings: MappingIR[], /** another context's published event (L-7) */ context?: string,
+        aggregate: string, event: string, due?: string, mappings: MappingIR[],
+        /** Another context: the one whose contract event the command reacts to (D-46). */
+        context?: string,
+        /** The contract event of `context` (then aggregate and event name the context and the contract, for messages). */
+        contract?: string,
         /** A fan-out (N-8): one change per element of a list the event carries. */
         forEach?: ForEachIR
     };
@@ -399,6 +404,36 @@ export interface ContextIR {
     screens: ScreenIR[];
     tests: TestIR[];
     findings: FindingIR[];
+    /** The context's public interface (D-46): contract events other contexts react to. */
+    contracts: ContractIR[];
+}
+
+/**
+ * contract event QualityEventEnded v1 from QualityEvent.Ended { … } (D-46): a versioned record named <context>.<name>, mapped
+ * from a domain event and the aggregate's state right after it. Other contexts react to it through the outbox and the inbox.
+ */
+export interface ContractIR {
+    kind: 'event';
+    name: string;
+    version: number;
+    /** The message type: kebab(context).kebab(name), e.g. quality-events.quality-event-ended. */
+    topic: string;
+    aggregate: string;
+    event: string;
+    /** Each field and the value it is filled with: event.x (the event's), x (the state's) or an expression over both. */
+    fields: { field: FieldIR, value: ExprIR }[];
+    labels: Labels;
+    docs: string[];
+}
+
+/** A contract event as the event a reaction reads (event.x): its fields, nothing stored. */
+export function contractEvent(c: ContractIR): EventIR {
+    return { name: c.name, published: false, version: c.version, fields: c.fields.map(f => f.field), labels: c.labels, applies: [], statements: [], upcasts: [], docs: c.docs };
+}
+
+/** The latest version of a context's contract event of that name (a receiver reads it). */
+export function contractOf(context: ContextIR | undefined, name: string): ContractIR | undefined {
+    return context?.contracts.filter(x => x.name === name).sort((a, b) => b.version - a.version)[0];
 }
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -567,4 +602,61 @@ export function hasEndpoint(cmd: CommandIR): boolean {
 /** The aggregate a reference input points to (`Id<X>`, `X?`, `List<Id<X>>`), or none. */
 export function referenceOf(t: TypeIR): string | undefined {
     return t.kind === 'id' ? t.aggregate : t.kind === 'list' && t.element.kind === 'id' ? t.element.aggregate : undefined;
+}
+
+/** A type in the Contracts project (D-46): a value, enum or record another context or a contract names, or an aggregate's id marker. */
+export interface SharedType { context: string, name: string, kind: 'value' | 'enum' | 'record' | 'marker' }
+
+/**
+ * What the Contracts project holds (D-46): each context's project references only it, so every type a context names of
+ * another context lives there, and so does every type a contract event carries. An aggregate named by id from outside (or
+ * by a contract) gets a marker class of its name there (Id<Contracts.Assets.Asset>). A shared record's fields share their
+ * types too. Found by walking each context's model for references whose context is another one.
+ */
+export function sharedTypes(model: ModelIR): Map<string, SharedType> {
+    const out = new Map<string, SharedType>();
+    const owner = (context: string) => model.contexts.find(x => x.name === context);
+    const add = (t: SharedType) => {
+        const key = `${t.context}/${t.name}${t.kind === 'marker' ? '#' : ''}`;
+        if (out.has(key)) return;
+        out.set(key, t);
+        if (t.kind !== 'record') return;
+        // a shared record's own types go with it; its other contexts' types are found by the walk of its context
+        const r = owner(t.context)?.records.find(x => x.name === t.name);
+        for (const f of r?.fields ?? []) share(f.type, t.context, true);
+    };
+    const share = (t: TypeIR, from: string, sameToo: boolean) => {
+        if (t.kind === 'list') return share(t.element, from, sameToo);
+        if (t.kind === 'builtin') return;
+        const context = t.kind === 'id' ? t.context : t.context;
+        if (!context || (context === from && !sameToo)) return;
+        if (t.kind === 'id') add({ context, name: t.aggregate, kind: 'marker' });
+        else add({ context, name: t.name, kind: t.kind });
+    };
+    for (const c of model.contexts) {
+        const seen = new Set<object>();
+        const walk = (x: unknown) => {
+            if (x === null || typeof x !== 'object' || seen.has(x)) return;
+            seen.add(x);
+            if (Array.isArray(x)) { x.forEach(walk); return; }
+            const o = x as Record<string, unknown>;
+            if (typeof o.kind === 'string' && ['value', 'enum', 'record', 'id'].includes(o.kind) && typeof o.context === 'string' && typeof o.optional === 'boolean')
+                share(o as TypeIR, c.name, false);
+            // Fleet.Kind.Reefer: another context's enum member in an expression
+            if (o.kind === 'path' && typeof o.head === 'string' && Array.isArray(o.segments) && o.segments.length === 2 && o.head !== c.name) {
+                const en = owner(o.head)?.enums.find(e => e.name === (o.segments as string[])[0]);
+                if (en) add({ context: o.head, name: en.name, kind: 'enum' });
+            }
+            for (const [k, v] of Object.entries(o)) if (k !== 'contracts') walk(v);
+        };
+        walk(c);
+        for (const k of c.contracts) for (const f of k.fields) share(f.field.type, c.name, true);
+    }
+    return new Map([...out].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** The Contracts project's namespace: <Root>.Contracts, Root the first part of the contexts' namespaces. */
+export function contractsNamespace(model: ModelIR): string {
+    const root = model.contexts[0]?.namespace.split('.')[0] ?? 'App';
+    return `${root}.Contracts`;
 }

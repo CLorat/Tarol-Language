@@ -25,7 +25,17 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | ContractDecl;
+
+// contract event QualityEventEnded v1 from QualityEvent.Ended { flow  goods  used <- budgetUsed }: the context's public event
+// (D-46), a versioned record named <context>.<name> that other contexts react to (reactsTo QualityEvents.QualityEventEnded).
+// A field without a value copies the event's field of that name, else the aggregate's (its state right after the event); a
+// value reads the event as event.x and the state by name.
+ContractDecl:
+    docs+=DOC* 'contract' 'event' name=ID version=ID 'from' event=QualifiedName labels=Labels? '{' (fields+=ContractField)* '}';
+
+ContractField:
+    docs+=DOC* name=Name ('<-' value=Expression)?;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -255,7 +265,7 @@ Mapping:
     field=Name '<-' value=Expression;
 
 // reactsTo Rental.Returned { input <- expression }: a reaction to an own event ([OnEvent<T>]).
-// reactsTo Assets.Asset.Created { … }: a reaction to another context's published event (L-7); both share one project.
+// reactsTo Assets.AssetCreated { … }: a reaction to another context's contract event (D-46), through the outbox and the inbox.
 // reactsTo Asset.Created for each c in event.fixedChildren [where c.count > 0] [times c.count] [numbered n] { … }: a
 // fan-out (N-8), one change for each element of a list the event carries (an [OnEvent] factory that returns IEnumerable);
 // where skips elements, times repeats one, numbered n counts the changes from 1.
@@ -517,7 +527,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'contract';
 
 QualifiedName returns string:
     ID ('.' ID)*;

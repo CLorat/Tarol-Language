@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
+import { columnType, contractEvent, contractOf, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, sharedTypes, testEvent, typeText } from './ir.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -79,9 +79,9 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
         d.error(t, `unknown type ${t.ref?.$refText}`);
         return { kind: 'builtin', name: 'String', optional };
     }
-    if (ast.isValueDecl(target)) return { kind: 'value', name: target.name, base: target.base as ir.Builtin, optional };
-    if (ast.isRecordDecl(target)) return { kind: 'record', name: target.name, optional };
-    if (ast.isEnumDecl(target)) return { kind: 'enum', name: target.name, optional };
+    if (ast.isValueDecl(target)) return { kind: 'value', name: target.name, base: target.base as ir.Builtin, optional, context: contextOf(target) };
+    if (ast.isRecordDecl(target)) return { kind: 'record', name: target.name, optional, context: contextOf(target) };
+    if (ast.isEnumDecl(target)) return { kind: 'enum', name: target.name, optional, context: contextOf(target) };
     if (ast.isAggregateDecl(target)) return { kind: 'id', aggregate: target.name, context: contextOf(target), optional };
     d.error(t, `${target.name} is an entity: refer to it through its aggregate`);
     return { kind: 'builtin', name: 'Guid', optional };
@@ -111,6 +111,10 @@ function errorRef(ref: { ref?: ast.ErrorDecl, $refText: string }, node: AstNode,
 }
 
 function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir.EventIR {
+    if (e.published) {
+        const a = AstUtils.getContainerOfType(e.$container, ast.isAggregateDecl)?.name ?? '<Aggregate>';
+        d.error(e, `event ${e.name} published: other contexts react to contract events, not to domain events (D-46); declare \`contract event ${a}${e.name} v1 from ${a}.${e.name} { … }\` and remove published`);
+    }
     return {
         name: e.name, entity, role: e.role as ir.EventIR['role'], published: e.published, version: e.version === undefined ? 1 : Number(e.version),
         fields: e.fields.map(f => field(f, d)), to: e.to, labels: labels(e.labels), docs: docs(e.docs),
@@ -339,6 +343,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     for (const f of files) byContext.set(f.context, [...(byContext.get(f.context) ?? []), f]);
     const contexts: ir.ContextIR[] = [];
     const built: [ir.ContextIR, Parameters<typeof check>[1]][] = [];
+    const contractDecls = new Map<string, ast.ContractDecl[]>();
     for (const [name, group] of [...byContext].sort(([a], [b]) => a.localeCompare(b))) {
         const bodies = group.filter(f => f.body);
         if (bodies.length > 1) d.error(bodies[1]!, `context ${name} has a second context block; keep one`);
@@ -441,15 +446,21 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 docs: docs(s.docs)
             })),
             tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
-            findings: of(ast.isFindingDecl).map(f => finding(f, d))
+            findings: of(ast.isFindingDecl).map(f => finding(f, d)),
+            contracts: []
         };
+        contractDecls.set(name, of(ast.isContractDecl));
         contexts.push(context);
         registerContexts(context, contexts);
         built.push([context, group]);
     }
+    // contract events (D-46) read their aggregate's events and state; reactions name them as <Context>.<Contract>
+    for (const c of contexts) c.contracts = (contractDecls.get(c.name) ?? []).map(x => contract(c, x, d)).filter(x => x !== undefined);
+    resolveContractReactions(contexts, files, d);
     // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
     for (const [context, group] of built) { elementNames(context); check(context, group, d); }
     checkAcross(contexts, files, d);
+    checkProjects(contexts, files, d);
     checkReactionMappings(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
@@ -463,24 +474,136 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     return { contexts };
 }
 
+// ---- contracts (D-46) ----
+
+/** contract event Name vN from Aggregate.Event { … }: each field typed from the event and the aggregate's state after it. */
+function contract(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.ContractIR | undefined {
+    const where = `contract event ${x.name}`;
+    if (!/^v[1-9]\d*$/.test(x.version)) d.error(x, `${where}: a contract's version is v1, v2, … (not ${x.version})`);
+    const version = /^v[1-9]\d*$/.test(x.version) ? Number(x.version.slice(1)) : 1;
+    const [aggregate, eventName, ...rest] = x.event.split('.');
+    const a = c.aggregates.find(y => y.name === aggregate);
+    const ev = a?.events.find(e => e.name === eventName && !e.entity);
+    if (rest.length > 0 || !a || !ev) {
+        d.error(x, `${where} from ${x.event}: a contract is mapped from an event of an aggregate of ${c.name} (<Aggregate>.<Event>)`);
+        return undefined;
+    }
+    const scope: Scope = { context: c, aggregate: a, event: ev, creating: false, inputs: [] };
+    const fields: ir.ContractIR['fields'] = [];
+    for (const f of x.fields) {
+        if (fields.some(y => y.field.name === f.name)) { d.error(f, `${where}: ${f.name} is named twice`); continue; }
+        const own = ev.fields.some(y => y.name === f.name);
+        if (!f.value && !own && !a.fields.some(y => y.name === f.name) && !a.derived.some(y => y.name === f.name) && !(f.name === 'state' && a.states.length > 0)) {
+            d.error(f, `${where}: ${a.name}.${ev.name} and ${a.name} have no ${f.name} to fill it with; give it a value (${f.name} <- …)`);
+            continue;
+        }
+        const value: ir.ExprIR = f.value ? expression(f.value) : own ? { kind: 'path', head: 'event', segments: [f.name] } : { kind: 'path', head: f.name, segments: [] };
+        const clock = ['now', 'today', 'currentUser'].find(h => JSON.stringify(value).includes(`"head":"${h}"`));
+        if (clock) { d.error(f, `${where}: ${f.name} reads ${clock}, which a publication doesn't know (it runs later, as a system); put it in ${a.name}.${ev.name}`); continue; }
+        const t = typeOf(value, scope);
+        if ('error' in t) { d.error(f, `${where}: ${f.name}: ${t.error}`); continue; }
+        if (value.kind === 'path') {
+            const r = resolvePath(value, scope);
+            const pii = !('error' in r) && (r.last?.pii || ('field' in r.target && (r.target.field as ir.FieldIR).pii));
+            if (pii) { d.error(f, `${where}: ${f.name} is personal data; a contract carries no personal data (send the id it belongs to)`); continue; }
+        }
+        if (t.type.kind === 'list' && t.type.element.kind === 'list') { d.error(f, `${where}: ${f.name} is a list of lists`); continue; }
+        fields.push({ field: { name: f.name, type: t.type, pii: false, constraints: [], labels: {}, docs: docs(f.docs) }, value });
+    }
+    return { kind: 'event', name: x.name, version, topic: `${kebab(c.name)}.${kebab(x.name)}`, aggregate: a.name, event: ev.name, fields, labels: labels(x.labels), docs: docs(x.docs) };
+}
+
+/** reactsTo QualityEvents.QualityEventEnded: <Context>.<Contract> where the first name isn't an own aggregate. */
+function resolveContractReactions(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    for (const c of contexts) {
+        const seen = new Set<string>();
+        for (const k of c.contracts) {
+            const key = `${k.name} v${k.version}`;
+            if (seen.has(key)) d.error(files.flatMap(f => f.declarations).find(x => ast.isContractDecl(x) && x.name === k.name && contextOf(x) === c.name) ?? files[0]!, `${c.name}: contract event ${key} is declared twice`);
+            seen.add(key);
+        }
+        for (const cmd of c.commands) {
+            const r = cmd.reactsTo;
+            if (!r || r.context || c.aggregates.some(a => a.name === r.aggregate)) continue;
+            const other = contexts.find(x => x.name === r.aggregate && x !== c);
+            if (!other) continue;
+            r.context = other.name;
+            r.contract = r.event;
+        }
+    }
+}
+
+/**
+ * D-46: each context is one project that references only the Contracts project, so what another context names of it lives
+ * there: a value, an enum, a record with no checks, derived members or id of its own context's aggregates, never an extern
+ * type (a list copies only from its own context's lists: its reference names no other). Anything else would be a reference
+ * between context projects, both ways once two contexts react to each other: a project cycle.
+ */
+function checkProjects(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    if (contexts.length < 2) return;
+    const decl = (context: string, name: string) => files.filter(f => f.context === context).flatMap(f => f.declarations)
+        .find(x => (x as { name?: string }).name === name) ?? files[0]!;
+    for (const t of sharedTypes({ contexts }).values()) {
+        const c = contexts.find(x => x.name === t.context);
+        if (!c) continue;
+        const why = `${t.context}.${t.name} is named by another context or a contract, so it lives in the Contracts project (D-46)`;
+        if (t.kind === 'marker') {
+            if (c.aggregates.find(a => a.name === t.name)?.extern) d.error(decl(t.context, t.name), `${why}, but it is extern: the Contracts project can't name a hand-written aggregate; give the other context a Guid`);
+            continue;
+        }
+        const x = t.kind === 'value' ? c.values.find(v => v.name === t.name) : t.kind === 'enum' ? c.enums.find(v => v.name === t.name) : c.records.find(v => v.name === t.name);
+        if (!x) continue;
+        const at = decl(t.context, t.name);
+        if (x.extern) { d.error(at, `${why}, but it is extern: its C# is in ${t.context}'s project, which Contracts can't reference (a project cycle)`); continue; }
+        if (t.kind !== 'record') continue;
+        const r = x as ir.RecordIR;
+        if (r.checks.length > 0) d.error(at, `${why}, but its checks raise ${t.context}'s errors, which Contracts can't reference (a project cycle); check the fields where ${t.context} takes them`);
+        if (r.derived.length > 0) d.error(at, `${why}, but it has derived members, which Contracts can't compute (a project cycle); derive them where they are read`);
+        const element = (y: ir.TypeIR): ir.TypeIR => y.kind === 'list' ? element(y.element) : y;
+        for (const f of r.fields) {
+            const e = element(f.type);
+            if (e.kind === 'id' && e.context === t.context) d.error(at, `${why}, but its field ${f.name} names ${t.context}'s aggregate ${e.aggregate}, which Contracts can't reference (a project cycle); carry the id in a contract field instead`);
+        }
+    }
+
+}
+
 // ---- checks ----
 
-/** L-7: a reaction to another context's event names a published event of a declared context. */
+/** D-46: a reaction to another context reads one of its contract events, never its domain events. */
 function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     for (const c of contexts) for (const cmd of c.commands) {
         const r = cmd.reactsTo;
         if (!r?.context) continue;
         const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
         const other = contexts.find(x => x.name === r.context);
-        const ev = other?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
         if (!other) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, but there is no context ${r.context}`); continue; }
-        if (!ev) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, which isn't declared`); continue; }
-        if (!ev.published) d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}: another context reacts only to a published event (write \`event ${r.event} published { … }\` in ${r.context})`);
+        if (!r.contract) {
+            const offered = other.contracts.filter(k => k.aggregate === r.aggregate && k.event === r.event).map(k => `${other.name}.${k.name}`);
+            d.error(at, `${cmd.name} reacts to ${r.context}.${r.aggregate}.${r.event}, a domain event of another context; react to a contract event of ${r.context} (D-46): ${offered.length > 0 ? `reactsTo ${[...new Set(offered)].join(' or ')}` : `declare \`contract event ${r.aggregate}${r.event} v1 from ${r.aggregate}.${r.event} { … }\` in ${r.context}`}`);
+            continue;
+        }
+        const k = contractOf(other, r.contract);
+        if (!k) { d.error(at, `${cmd.name} reacts to ${r.context}.${r.contract}, but ${r.context} has no contract event ${r.contract}`); continue; }
+        if (r.due) d.error(at, `${cmd.name}: a reaction to a contract event can't wait (after ${r.due}); react at once and time the change in ${c.name}`);
+        const target = cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1);
+        const a = c.aggregates.find(x => x.name === cmd.aggregate);
+        if (cmd.kind !== 'create' && !cmd.key && !a?.perTenant && !r.mappings.some(m => m.field === target))
+            d.error(at, `${cmd.name}: map the ${cmd.aggregate} to change (${target} <- event.x); a contract event comes from another context's stream`);
         for (const i of cmd.inputs) {
             if (!r.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
         }
         for (const m of r.mappings) if (!cmd.inputs.some(i => i.name === m.field) && !(cmd.kind !== 'create' && m.field === cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1))) d.error(at, `${cmd.name} has no input ${m.field} (map the aggregate to change by its name, e.g. ${cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1)} <- event.x)`);
     }
+}
+
+/** The event a reaction reads: an own aggregate's, or another context's contract event as an event. */
+export function reactionEvent(contexts: ir.ContextIR[], c: ir.ContextIR, r: NonNullable<ir.CommandIR['reactsTo']>): ir.EventIR | undefined {
+    if (r.contract) {
+        const k = contractOf(contexts.find(x => x.name === r.context), r.contract);
+        return k ? contractEvent(k) : undefined;
+    }
+    return contexts.find(x => x.name === (r.context ?? c.name))?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
 }
 
 /** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
@@ -573,9 +696,11 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
         const r = cmd.reactsTo;
         if (!r) continue;
         const at = files.flatMap(f => f.declarations).find(x => ast.isCommandDecl(x) && x.name === cmd.name && contextOf(x) === c.name) ?? files[0]!;
-        const source = contexts.find(x => x.name === (r.context ?? c.name));
-        const ev = source?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
+        const ev = reactionEvent(contexts, c, r);
         if (!ev) continue;
+        // a contract event comes from another context's stream: its ids are fields of the contract
+        if (r.contract && JSON.stringify([r.mappings, r.forEach ?? null]).includes('"head":"event","segments":["stream"]'))
+            d.error(at, `${cmd.name}: event.stream is the sender's stream, which a contract event doesn't name; carry the id in a field of ${r.context}.${r.contract}`);
         const base = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
         if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
         const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };

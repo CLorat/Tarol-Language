@@ -10,6 +10,8 @@ export interface Lock {
     lists: Record<string, { version: number, columns: LockedField[] }>;
     /** A finding's row (FD-1): its columns and what it computes (absent while a model has no finding). */
     findings?: Record<string, { version: number, columns: LockedField[] }>;
+    /** Contract events (D-46) by <topic>@<version>: their fields, which receivers rely on (absent while a model has none). */
+    contracts?: Record<string, { fields: LockedField[] }>;
 }
 
 /**
@@ -76,6 +78,7 @@ export function lockOf(model: ModelIR): Lock {
             ];
             (lock.findings ??= {})[`${c.name}/${f.code}`] = { version: f.version, columns: [...rowColumns(c, row), ...computed] };
         }
+        for (const k of c.contracts) (lock.contracts ??= {})[`${k.topic}@${k.version}`] = { fields: k.fields.map(f => field(f.field.name, f.field.type, false)) };
     }
     return sortLock(lock);
 }
@@ -112,7 +115,7 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
 
 function sortLock(l: Lock): Lock {
     const sort = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
-    return { events: sort(l.events), lists: sort(l.lists), ...(l.findings ? { findings: sort(l.findings) } : {}) };
+    return { events: sort(l.events), lists: sort(l.lists), ...(l.findings ? { findings: sort(l.findings) } : {}), ...(l.contracts ? { contracts: sort(l.contracts) } : {}) };
 }
 
 const same = (a: LockedField[], b: LockedField[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -143,6 +146,13 @@ export function compareLock(locked: Lock, current: Lock): string[] {
             if (now && now.version === old.version && !same(old.columns, now.columns)) problems.push(`${name}'s ${kind === 'finding' ? 'row' : 'columns'} changed at version ${old.version}: make it version ${old.version + 1} (the projection rebuilds)`);
             if (now && now.version < old.version) problems.push(`${name} is at version ${old.version}; a version never goes back`);
         }
+    }
+    // a released contract version is what receivers read: a change is the next version, published beside it (gap 54)
+    for (const [key, old] of Object.entries(locked.contracts ?? {})) {
+        const now = current.contracts?.[key];
+        const [topic, version] = key.split('@');
+        if (!now) problems.push(`contract ${topic} v${version} is released and gone from the model: other contexts may still read it (keep it beside the next version)`);
+        else if (!same(old.fields, now.fields)) problems.push(`contract ${topic} v${version} changed (${describe(old.fields, now.fields)}): a released contract doesn't change; declare v${Number(version) + 1} beside it`);
     }
     return problems;
 }
