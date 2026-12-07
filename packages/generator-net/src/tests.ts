@@ -37,7 +37,8 @@ function expected(l: LiteralIR, t: TypeIR): { left: string, right: (actual: stri
     return { left: lit, right: a => a };
 }
 
-export function generateTests(c: ContextIR): Map<string, string> {
+/** uses: namespaces the tests import beyond the context's, e.g. its namespace in the Contracts project (D-46). */
+export function generateTests(c: ContextIR, uses: string[] = []): Map<string, string> {
     const files = new Map<string, string>();
     const ns = `${c.namespace}.Tests`;
     const rules = c.rules.filter(r => r.examples.length > 0);
@@ -63,15 +64,16 @@ export function generateTests(c: ContextIR): Map<string, string> {
         w.close();
         files.set(`${c.name}.Rules.Tests.cs`, w.out.join('\n') + '\n');
     }
-    if (c.tests.length > 0) files.set(`${c.name}.Model.Tests.cs`, modelTests(c, ns));
+    if (c.tests.length > 0) files.set(`${c.name}.Model.Tests.cs`, modelTests(c, ns, uses));
     return files;
 }
 
-function modelTests(c: ContextIR, ns: string): string {
+function modelTests(c: ContextIR, ns: string, uses: string[]): string {
     const w = new Lines();
     w.line(HEADER);
     w.line('#pragma warning disable TVAL006 // test data: value objects built without their rules');
     w.line(`using ${c.namespace};`);
+    for (const u of uses) w.line(`using ${u};`);
     w.line('using Tarol.Changes;');
     w.line('using Tarol.Kernel;');
     w.line('using Tarol.Options;');

@@ -8,8 +8,9 @@ enum Kind: Reefer, Dry
 aggregate Truck {
   kind: Kind
   states Active initial
-  event Added published { kind: Kind  plates: List<String>  -> Active }
+  event Added { kind: Kind  plates: List<String>  -> Active }
 }
+contract event TruckAdded v1 from Truck.Added { kind  plates }
 command AddTruck creates Truck { kind: Kind  plates: List<String>  emits Added from input }
 role Admin { can execute AddTruck  can read Truck }
 `;
@@ -39,7 +40,7 @@ async function load(text: string) {
 
 const opens = `command OpenGate creates Gate internal {
   cold: Bool
-  reactsTo Fleet.Truck.Added { cold <- event.kind == Fleet.Kind.Reefer }
+  reactsTo Fleet.TruckAdded { cold <- event.kind == Fleet.Kind.Reefer }
   emits Opened from input
 }`;
 
@@ -47,7 +48,7 @@ describe('small language fixes (roadmap item 7)', () => {
     it("names another context's enum member", async () => {
         const { errors, files } = await load(yard(opens));
         expect(errors).toEqual([]);
-        expect(files!.get('Gates/OpenGate.Change.cs')).toContain('new(e.Kind == Kind.Reefer)');
+        expect(files!.get('Gates/OpenGate.Change.cs')).toContain('new(e.Kind == global::Fleet.Contracts.Fleet.Kind.Reefer)');
     });
 
     it('takes a keyword inside a kebab-case code', async () => {
@@ -57,7 +58,7 @@ describe('small language fixes (roadmap item 7)', () => {
 
     it('refuses a lambda parameter e where the generated code names the event e', async () => {
         const inReaction = opens.replace('event.kind == Fleet.Kind.Reefer', 'any(event.plates, e => e == "X")');
-        expect((await load(yard(inReaction))).errors).toEqual([expect.stringContaining('OpenGate reacts to Truck.Added: e names the event in the generated code')]);
+        expect((await load(yard(inReaction))).errors).toEqual([expect.stringContaining('OpenGate reacts to Fleet.TruckAdded: e names the event in the generated code')]);
         const inEvent = yard(opens).replace('where x => x.truck == event.truck', 'where e => e.truck == event.truck');
         expect((await load(inEvent)).errors).toEqual([expect.stringContaining('Gate.Waited: e names the event in the generated code')]);
     });

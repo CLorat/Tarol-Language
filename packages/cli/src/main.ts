@@ -4,21 +4,23 @@
 //   tarol generate <project> [--check] [--force]
 //   tarol --version
 // <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills",
-// "projects": { "<Context>": "<folder>" } } (paths relative to it).
+// "projects": { "<Context>": "<folder>" }, "contracts": "<folder>" } (paths relative to it).
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
-import { generateNet, shareProject, type NetOutput } from '@tarol/generator-net';
+import { baselineOf, compareLock, contractsNamespace, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
+import { generateContracts, generateNet } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
 
 /**
- * `projects`: a context's project folder below `net` when it isn't the context's name (Tatalu: Anwesenheit → Tatalu.Anwesenheit).
+ * `projects`: a context's project folder below `net` when it isn't the context's name (Tatalu: Anwesenheit → Tatalu.Anwesenheit);
+ * one project per context (D-46).
+ * `contracts`: the Contracts project's folder below `net` (default: its namespace, <Root>.Contracts).
  * `skills`: where the `tarol-model` skill is written for the project's agents (default `.claude/skills`; `false`: not at all).
  */
-interface Config { model?: string, net?: string, ui?: string, skills?: string | false, projects?: Record<string, string> }
+interface Config { model?: string, net?: string, ui?: string, skills?: string | false, projects?: Record<string, string>, contracts?: string }
 
 // The package (`@clorat/tarol`) bundles this file into dist/tarol.js and sets the version; run from the repository, the version
 // is the root package.json's. Both lay the skill and the import tool out beside it: <root>/skills, <root>/tools/import.
@@ -104,24 +106,33 @@ async function main(args: string[]): Promise<number> {
     if (!check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) writeFileSync(lockPath, lockText);
     let problems = 0;
     if (config.net !== undefined) {
-        // contexts mapped to the same folder share one project (L-7): one module, each context below a folder of its name
-        const byFolder = new Map<string, [string, NetOutput][]>();
+        // one project per context (D-46): contexts mapped to one folder would be one assembly again (D-41, replaced)
+        const folders = new Map<string, string>();
+        for (const c of loaded.model.contexts) {
+            const folder = config.projects?.[c.name] ?? c.name;
+            const other = folders.get(folder);
+            if (other) { console.error(`tarol.json: ${other} and ${c.name} are both in ${folder}; each context is a project of its own (D-46), with a folder of its own`); return 1; }
+            folders.set(folder, c.name);
+        }
         for (const [context, out] of generateNet(loaded.model)) {
             const folder = config.projects?.[context] ?? context;
-            byFolder.set(folder, [...(byFolder.get(folder) ?? []), [context, out]]);
-        }
-        for (const [folder, group] of byFolder) {
-            const context = group.length === 1 ? group[0]![0] : folder.split('/').at(-1)!;
-            const out = group.length === 1 ? group[0]![1] : shareProject(context, group, group.map(([c]) => loaded.model.contexts.find(x => x.name === c)!.namespace));
             const r = writeGenerated(join(project, config.net, folder), out.files, { check, force });
-            report(`net/${context}`, r);
+            report(`net/${folder}`, r);
             problems += r.problems.length;
             if (out.tests.size > 0) {
                 const t = writeGenerated(join(project, config.net, `${folder}.Tests`), out.tests, { check, force });
-                report(`net/${context}.Tests`, t);
+                report(`net/${folder}.Tests`, t);
                 problems += t.problems.length;
             }
             for (const h of out.holes) console.log(`  hole: ${h.signature}  (${h.why}; ${h.file})`);
+        }
+        // what the contexts say to each other, the one project they all reference
+        const contracts = generateContracts(loaded.model);
+        if (contracts) {
+            const folder = config.contracts ?? contractsNamespace(loaded.model);
+            const r = writeGenerated(join(project, config.net, folder), contracts.files, { check, force });
+            report(`net/${folder}`, r);
+            problems += r.problems.length;
         }
     }
     if (config.ui !== undefined) {

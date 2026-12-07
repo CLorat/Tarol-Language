@@ -31,17 +31,36 @@ const referenceTypes = new Set(['string']);
  */
 export type Position = 'state' | 'event' | 'input' | 'view' | 'row';
 
-/** The context being generated and every context's namespace: an id of another context's aggregate is written in full (L-7). */
-const current = { context: '', namespaces: new Map<string, string>() };
-export function useContext(context: string, namespaces: Map<string, string>) { current.context = context; current.namespaces = namespaces; }
+/**
+ * The context being generated, every context's namespace and the Contracts project's (D-46): another context's value, enum,
+ * record or aggregate id is written in full, from the Contracts project (global::App.Contracts.Assets.AssetName).
+ */
+const current = { context: '', namespaces: new Map<string, string>(), contracts: '', shared: new Set<string>() };
+export function useContext(context: string, namespaces: Map<string, string>, contracts = '', shared = new Set<string>()) {
+    current.context = context; current.namespaces = namespaces; current.contracts = contracts; current.shared = shared;
+}
+
+/** f's C# as the Contracts project's records write it: every id a marker's, every shared type in full. */
+export function asContract<T>(f: () => T): T {
+    const context = current.context;
+    current.context = '';
+    try { return f(); } finally { current.context = context; }
+}
+
+/** global::App.Contracts.Assets. for a type of another context, nothing for one of the context being generated. */
+export function sharedPrefix(context: string | undefined): string {
+    return context && context !== current.context && current.contracts ? `global::${current.contracts}.${context}.` : '';
+}
 
 export function baseType(t: TypeIR): string {
     switch (t.kind) {
         case 'builtin': return builtin[t.name]!;
-        case 'value': case 'enum': return t.name;
-        case 'id': return t.context !== current.context && current.namespaces.has(t.context) ? `Id<global::${current.namespaces.get(t.context)}.${t.aggregate}>` : `Id<${t.aggregate}>`;
+        case 'value': case 'enum': return sharedPrefix(t.context) + t.name;
+        case 'id':
+            if (t.context !== current.context && current.contracts) return `Id<global::${current.contracts}.${t.context}.${t.aggregate}>`;
+            return t.context !== current.context && current.namespaces.has(t.context) ? `Id<global::${current.namespaces.get(t.context)}.${t.aggregate}>` : `Id<${t.aggregate}>`;
         case 'list': return `IReadOnlyList<${csType({ ...t.element }, 'event', false)}>`;
-        case 'record': return t.name;
+        case 'record': return sharedPrefix(t.context) + t.name;
     }
 }
 
@@ -148,7 +167,9 @@ function enumQualifier(enumName: string, c: ExprContext): string {
     const holders = [c.scope.entity, c.scope.aggregate, c.scope.about?.aggregate];
     const clash = holders.some(h => h?.fields.some(f => pascal(f.name) === enumName
         && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional)));
-    return clash ? `global::${c.scope.context.namespace}.` : '';
+    if (!clash) return '';
+    // an own enum another context names lives in the Contracts project (D-46)
+    return current.shared.has(`${c.scope.context.name}/${enumName}`) ? `global::${current.contracts}.${c.scope.context.name}.` : `global::${c.scope.context.namespace}.`;
 }
 
 export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
@@ -176,7 +197,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'currentUser': return c.actor;
                 case 'state': return at('state');
                 case 'stateName': return `${t.aggregate ?? c.scope.aggregate!.name}State.${t.name}`;
-                case 'enumMember': return `${enumQualifier(t.enumName, c)}${t.enumName}.${t.member}`;
+                case 'enumMember': return `${sharedPrefix(t.context) || enumQualifier(t.enumName, c)}${t.enumName}.${t.member}`;
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';
