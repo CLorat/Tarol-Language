@@ -5,6 +5,27 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Contract events between contexts (D-46)
+
+#### Added
+
+- `contract event Name v1 from Agg.Event { field  field <- expr }`: a versioned record other contexts react to, mapped from a
+  domain event and the aggregate's state after it (Tarol-Net `[Publishes<T>]`, N-28). A receiver writes
+  `reactsTo Context.Name`; the reaction is a `[Consumes]` factory, a fan-out returns several changes (N-29).
+- A Contracts project (`<App>.Contracts`, a folder per context): the contract records, the values, enums and records another
+  context names, and a marker class per aggregate another context names by id.
+- `tarol.lock.json` records each contract version's fields; `tarol check` refuses a change to a released version or its
+  removal (gap 54).
+
+#### Changed
+
+- Each context is a project of its own (`projects` maps a context to its folder), referencing only the Contracts project;
+  D-41's shared project is gone. Two contexts in one folder are refused.
+- `tarol check` refuses `event … published`, a reaction to another context's domain event, a contract field the sender
+  can't fill (or reads `now`, `today`, `currentUser`, or personal data), and a shared type that would make the projects
+  reference each other (extern types, records with checks or derived members, a record naming its own context's aggregate).
+- Needs Tarol-Net's next preview after `0.1.0-preview.17` (N-28, N-29, N-30).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

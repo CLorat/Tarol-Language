@@ -435,7 +435,7 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 |---|---|
 | `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
-| `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
+| `reactsTo Sensors.SensorLinked { asset <- event.asset … }` | a reaction to another context's contract event (D-46, §5a), `[Consumes("sensors.sensor-linked", 1, Name = "Assets-CountSensor")]`; the command's aggregate is mapped by name (`asset <- …`), never `after`, never `event.stream` |
 | `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
@@ -478,6 +478,59 @@ command EndQualityEvent on QualityEvent internal {
 - `tarol check` refuses a list that is no list, a `where` that is no condition, a `times` that is no whole number, a name
   the factory uses (`e`, `recorded`, `repeat`) or a field has, a mapping of another type, and `after` with `for each`.
 - The rows of a query are not a source yet: the event carries the list (`filter(…)` picks its part, D-30).
+
+## 5a. Contracts between contexts
+
+Each context is a project of its own (D-46). Contexts talk through **contracts**, never through each other's domain events or
+types. A contract event is the default: the sender owns it, it travels through the outbox and the receiver's inbox.
+
+```tarol
+context Sensors { tenancy global  namespace "Plant.Sensors" }
+enum Kind: Probe, Door
+aggregate Sensor {
+  serial: String
+  kind: Kind
+  asset: Assets.Asset?
+  states Unlinked initial, Linked
+  event Registered { serial: String  kind: Kind  -> Unlinked }
+  event Linked { asset: Assets.Asset  -> Linked }
+}
+/// A sensor was linked to an asset.
+contract event SensorLinked v1 from Sensor.Linked {
+  asset                    // the event's field of that name
+  sensor <- event.stream   // the sender's id
+  serial                   // no such event field: the aggregate's, as it was right after the event
+  kind
+}
+```
+
+```tarol
+command CountSensor on Asset internal {      // in context Assets
+  kind: Sensors.Kind
+  reactsTo Sensors.SensorLinked { asset <- event.asset  kind <- event.kind }
+  emits SensorCounted { sensors <- sensors + 1  kind <- input.kind }
+}
+```
+
+| Model | C# |
+|---|---|
+| `contract event SensorLinked v1 from Sensor.Linked { … }` | `record SensorLinkedV1(…)` in `<Root>.Contracts.Sensors`; in Sensors `[Publishes<Sensor.Linked>("sensors.sensor-linked", 1)] static SensorLinkedV1 SensorLinkedV1(Sensor.Linked e, Sensor state)` (Tarol-Net N-28: the state right after the event) |
+| `reactsTo Sensors.SensorLinked { … }` | `[Consumes("sensors.sensor-linked", 1, Name = "Assets-CountSensor")] static CountSensor From(SensorLinkedV1 e)`; `for each` returns `IEnumerable` (N-29) |
+| another context's type (`Sensors.Kind`, `Assets.Asset`) | from the Contracts project: `global::Plant.Contracts.Sensors.Kind`, `Id<global::Plant.Contracts.Assets.Asset>` (a marker class; the same Guid) |
+
+- **The message type** is `<kebab context>.<kebab name>` (`sensors.sensor-linked`), the version `v1`, `v2`, …; a receiver reads the
+  latest. A released version never changes: `tarol.lock.json` records each version's fields, and a change is refused until it is
+  the next version, declared beside the old one.
+- **A field** without a value copies the event's field of that name, else the aggregate's; a value reads `event.x` and the
+  state by name. It can't read `now`, `today` or `currentUser`, and carries no personal data.
+- **A receiver** names `<Context>.<Contract>`. Reacting to another context's domain event (`Sensors.Sensor.Linked`) is refused
+  and names the contract to use; so is `published`, which contract events replace.
+- **Projects.** The Contracts project (`<Root>.Contracts`, `Root` the first part of the namespaces) holds the contract records,
+  every value, enum and record another context or a contract names, and a marker class per aggregate named by id. Each
+  context's project references only it; the host references all. A type that would make it reference a context (an extern
+  type, a record with checks, derived members or an id of its own context's aggregate) is refused: a project cycle.
+- **The host** registers each context's module and `AddMessaging(…)` with each context's `GeneratedPublications.Set` and
+  `GeneratedConsumers.Set`, trusting each context's prefix, and runs `AddReactionWorker()`.
 
 ## 6. Reads
 
@@ -801,15 +854,17 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 `tarol generate <project>` reads `tarol.json`:
 
 ```json
-{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills", "projects": { "Anwesenheit": "Tatalu.Anwesenheit" } }
+{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills", "projects": { "Anwesenheit": "Tatalu.Anwesenheit" }, "contracts": "Tatalu.Contracts" }
 ```
 
-`projects` names a context's project folder below `net` when it isn't the context's name.
+`projects` names a context's project folder below `net` when it isn't the context's name; two contexts in one folder are
+refused (one project per context, D-46). `contracts` names the Contracts project's folder (default: `<Root>.Contracts`).
 
-It writes four things:
+It writes five things:
 
 - `<net>/<Context>/`, the context's project;
 - `<net>/<Context>.Tests/`, with the model's tests and the rules' examples;
+- `<net>/<Root>.Contracts/`, when contexts name each other or have contracts (§5a);
 - the UI files;
 - `<skills>/tarol-model/`, the skill for the project's coding agents, of the installed version (`skills` defaults to
   `.claude/skills`; `false` writes none).
@@ -910,7 +965,7 @@ started; on another command it is refused.
 
 Planned, in the order of `docs/roadmap.md`:
 
-- cross-context contracts beyond reactions (projections over another context's events, contracts projects; reactions are D-40, D-41);
+- contract queries and contract commands (D-46; contract events are §5a);
 - sagas;
 - notifications and effects;
 - external systems;

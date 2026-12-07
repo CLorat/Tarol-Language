@@ -8,14 +8,14 @@ description: >-
 # Writing a Tarol model
 
 Read this page, then open only the reference file for the construct at hand. `reference/cannot-say.md` lists what the language
-can't express yet. Read it before you search for syntax or work around a gap in C# or TypeScript.
+can't express yet. Read it before you work around a gap in C# or TypeScript.
 
 ## Rules
 
 1. Every file starts with `context <Name>`. Declarations come in any order, in any file of the context.
 2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in a file of your own.
 3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after the name
-   (`event Lent en "Lent" de "Ausgeliehen" { … }`) label it in the change history (`event.Loan.Lent` in `messages.ts`).
+   (`event Lent en "Lent" { … }`) label it in the change history.
 4. A command runs in a fixed order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
 6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses anything else).
@@ -38,6 +38,7 @@ can't express yet. Read it before you search for syntax or work around a gap in 
 | `emits E [from input] { f <- expr }` | events; `from input` copies same-name inputs | [commands](reference/commands.md) |
 | `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
 | `reactsTo A.E`, `schedule "cron"` | reactions and jobs | [commands](reference/commands.md) |
+| `contract event N v1 from A.E`, `reactsTo Ctx.N` | between contexts | [contracts](reference/contracts.md) |
 | `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copied and list columns | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
@@ -64,7 +65,7 @@ aggregate Loan {
   frozen in Returned raises LoanReturned
   event Lent { reader: User  title: Title  dueAt: DateTime  -> Lent }
   event Returned { -> Returned }
-  error TooLate conflict en "The loan is overdue; see the desk." de "Die Ausleihe ist überfällig; bitte an die Theke."
+  error TooLate conflict en "The loan is overdue." de "Die Ausleihe ist überfällig."
   error LoanReturned conflict en "The book is back."
 }
 
@@ -93,7 +94,7 @@ test ReturnInTime {
 ## Workflow
 
 ```bash
-npx tarol check .              # in the folder with tarol.json: diagnostics only
+npx tarol check .              # beside tarol.json: diagnostics only
 npx tarol generate .           # C#, tests, UI files and this skill; refuses to overwrite hand edits
 npx tarol generate . --check   # in CI
 ```

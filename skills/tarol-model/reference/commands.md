@@ -29,7 +29,7 @@
 | `command C on A implemented in code` | the behaviour is `public partial Result C(…)` in your `*.Code.cs` |
 | `guard g implemented in code raises E` | `private partial bool G(…)` |
 | `reactsTo A.E [after dueField] { input <- event.x }` | a reaction to an event; no HTTP entry |
-| `reactsTo Ctx.A.E { a <- event.a }` | another context's `event E published`; `a <- …` picks the aggregate to change; share a project (`projects`) |
+| `reactsTo Ctx.N { a <- event.a }` | another context's contract event N ([contracts](contracts.md)); `a <- …` picks the aggregate |
 | `reactsTo A.E for each x in event.l [where c] [times n] [numbered i] { f <- x.f }` | a fan-out: one change per element (`times`: repeated), `i` counts from 1; no `after` |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | a job; no HTTP entry |
 
