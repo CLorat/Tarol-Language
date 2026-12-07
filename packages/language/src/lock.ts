@@ -12,6 +12,8 @@ export interface Lock {
     findings?: Record<string, { version: number, columns: LockedField[] }>;
     /** Contract events (D-46) by <topic>@<version>: their fields, which receivers rely on (absent while a model has none). */
     contracts?: Record<string, { fields: LockedField[] }>;
+    /** Contract queries (D-47) by <Context>.<Name>@<version>: their parameters and row, which askers rely on (absent while a model has none). */
+    queries?: Record<string, { params: LockedField[], columns: LockedField[] }>;
 }
 
 /**
@@ -79,6 +81,7 @@ export function lockOf(model: ModelIR): Lock {
             (lock.findings ??= {})[`${c.name}/${f.code}`] = { version: f.version, columns: [...rowColumns(c, row), ...computed] };
         }
         for (const k of c.contracts) (lock.contracts ??= {})[`${k.topic}@${k.version}`] = { fields: k.fields.map(f => field(f.field.name, f.field.type, false)) };
+        for (const q of c.queries) (lock.queries ??= {})[`${c.name}.${q.name}@${q.version}`] = { params: q.params.map(p => field(p.name, p.type, false)), columns: q.columns.map(x => field(x.name, x.type, false)) };
     }
     return sortLock(lock);
 }
@@ -115,7 +118,7 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
 
 function sortLock(l: Lock): Lock {
     const sort = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
-    return { events: sort(l.events), lists: sort(l.lists), ...(l.findings ? { findings: sort(l.findings) } : {}), ...(l.contracts ? { contracts: sort(l.contracts) } : {}) };
+    return { events: sort(l.events), lists: sort(l.lists), ...(l.findings ? { findings: sort(l.findings) } : {}), ...(l.contracts ? { contracts: sort(l.contracts) } : {}), ...(l.queries ? { queries: sort(l.queries) } : {}) };
 }
 
 const same = (a: LockedField[], b: LockedField[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -153,6 +156,14 @@ export function compareLock(locked: Lock, current: Lock): string[] {
         const [topic, version] = key.split('@');
         if (!now) problems.push(`contract ${topic} v${version} is released and gone from the model: other contexts may still read it (keep it beside the next version)`);
         else if (!same(old.fields, now.fields)) problems.push(`contract ${topic} v${version} changed (${describe(old.fields, now.fields)}): a released contract doesn't change; declare v${Number(version) + 1} beside it`);
+    }
+    // a released query version is what askers read: a change is the next version, answered beside it
+    for (const [key, old] of Object.entries(locked.queries ?? {})) {
+        const now = current.queries?.[key];
+        const [name, version] = key.split('@');
+        if (!now) problems.push(`contract query ${name} v${version} is released and gone from the model: other contexts may still ask it (keep it beside the next version)`);
+        else if (!same(old.params, now.params) || !same(old.columns, now.columns))
+            problems.push(`contract query ${name} v${version} changed (${describe([...old.params, ...old.columns], [...now.params, ...now.columns])}): a released contract doesn't change; declare v${Number(version) + 1} beside it`);
     }
     return problems;
 }

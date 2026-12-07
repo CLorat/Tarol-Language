@@ -40,7 +40,13 @@ command PassBikeCheck on BikeCheck {
 contract event BikeChecked v1 from BikeCheck.Passed { rental  bike }
 
 view BikeCheckDetails of BikeCheck { shows all }
-list BikeChecks of BikeCheck { columns bike sort, damages, state }
+list BikeChecks of BikeCheck version 2 {
+  columns bike sort, rental, damages, state
+  filter rental
+}
+
+/// The checks of one rental's bike (D-47): the station staff see them on the rental.
+contract query RentalBikeChecks v1 (rental) from BikeChecks { bike  damages  state }
 
 role Mechanic claim "mechanic" en "Mechanic" de "Mechaniker:in" {
   can execute PassBikeCheck

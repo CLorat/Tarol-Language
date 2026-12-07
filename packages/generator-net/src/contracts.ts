@@ -1,7 +1,7 @@
 // The Contracts project (D-46): what the contexts of one application say to each other. Each context's project references
 // only it: the contract events' records, the values, enums and records another context names, and a marker class per aggregate
 // another context names by id. One folder and one namespace per context: <Root>.Contracts.<Context>.
-import type { ContractIR, ContextIR, ModelIR, SharedType } from '@tarol/language';
+import type { ContractIR, ContractQueryIR, ContextIR, ModelIR, SharedType, TypeIR } from '@tarol/language';
 import { contractsNamespace, sharedTypes } from '@tarol/language';
 import { csType, pascal, useContext, xml } from './csharp.js';
 import { constraintAttributes, HEADER, Writer, type NetOutput } from './emit.js';
@@ -18,7 +18,7 @@ const file = (namespace: string, body: (w: Writer) => void) => {
 
 /** The Contracts project's files, or undefined when the contexts share nothing. */
 export function generateContracts(model: ModelIR, shared: Map<string, SharedType> = sharedTypes(model)): NetOutput | undefined {
-    if (shared.size === 0 && !model.contexts.some(c => c.contracts.length > 0)) return undefined;
+    if (shared.size === 0 && !model.contexts.some(c => c.contracts.length > 0 || c.queries.length > 0)) return undefined;
     const ns = contractsNamespace(model);
     const files = new Map<string, string>();
     const namespaces = new Map(model.contexts.map(x => [x.name, x.namespace]));
@@ -29,7 +29,7 @@ export function generateContracts(model: ModelIR, shared: Map<string, SharedType
     files.set('Contracts.Usings.cs', w.text());
     for (const c of model.contexts) {
         const mine = [...shared.values()].filter(t => t.context === c.name);
-        if (mine.length === 0 && c.contracts.length === 0) continue;
+        if (mine.length === 0 && c.contracts.length === 0 && c.queries.length === 0) continue;
         // written as the context writes them: its own types by name (this namespace), the others' in full
         useContext(c.name, namespaces, ns, keys);
         const here = `${ns}.${c.name}`;
@@ -67,6 +67,7 @@ export function generateContracts(model: ModelIR, shared: Map<string, SharedType
             });
         }));
         for (const k of c.contracts) files.set(`${c.name}/${k.name}V${k.version}.Contract.cs`, file(here, x => contractRecord(x, c, k)));
+        for (const q of c.queries) files.set(`${c.name}/${q.name}V${q.version}.Query.cs`, file(here, x => queryRecords(x, c, q)));
     }
     return { files, tests: new Map(), holes: [] };
 }
@@ -80,3 +81,35 @@ function contractRecord(w: Writer, c: ContextIR, k: ContractIR) {
     w.line(`public sealed record ${k.name}V${k.version}(${fields.join(', ')});`);
 }
 
+
+/**
+ * A contract query's value as it travels (D-47): as the list's row stores it, but an id as an id (Id<T>, the Contracts
+ * project's marker) and an absent value as null. Written in the context's names (useContext).
+ */
+export function travelType(t: TypeIR): string {
+    const base = t.kind === 'value' ? csType({ kind: 'builtin', name: t.base, optional: false }, 'row', false)
+        : t.kind === 'id' ? csType({ ...t, optional: false }, 'event', false) : csType({ ...t, optional: false }, 'row', false);
+    return t.optional ? `${base}?` : base;
+}
+
+function queryRecords(w: Writer, c: ContextIR, q: ContractQueryIR) {
+    const name = `${q.name}V${q.version}`;
+    w.line('/// <summary>');
+    for (const d of q.docs.length > 0 ? q.docs : [`${c.name}'s contract query ${q.name}, version ${q.version}.`]) w.line(`/// ${xml(d)}`);
+    w.line(`/// Answered by ${c.name} from its list ${q.list}; another context asks it through <see cref="I${name}Port"/>.`);
+    w.line('/// </summary>');
+    w.line(`public sealed record ${name}(${q.params.map(p => `${travelType(p.type)} ${pascal(p.name)}`).join(', ')});`);
+    w.line();
+    w.line(`/// <summary>A row of the answer to <see cref="${name}"/>: one row of ${c.name}'s list ${q.list}.</summary>`);
+    w.line(`public sealed record ${name}Row(${['Guid Id', ...q.columns.map(x => `${travelType(x.type)} ${pascal(x.name)}`)].join(', ')});`);
+    w.line();
+    w.line(`/// <summary>Asks ${c.name} <see cref="${name}"/>; ${c.name}'s adapter answers it (Add${c.name}Contracts registers it in the host).</summary>`);
+    w.open(`public interface I${name}Port`);
+    w.line(`/// <summary>Every row of the tenant's list that matches the query, as it is now.</summary>`);
+    w.line(`/// <param name="query">The query.</param>`);
+    w.line(`/// <param name="tenant">The tenant (<see cref="Guid.Empty"/> in a single-tenant application).</param>`);
+    w.line(`/// <param name="cancellationToken">Cancels the read.</param>`);
+    w.line(`/// <returns>The rows.</returns>`);
+    w.line(`ValueTask<IReadOnlyList<${name}Row>> Ask(${name} query, Guid tenant, CancellationToken cancellationToken);`);
+    w.close();
+}

@@ -40,6 +40,7 @@ namespace Rentals;
 [JsonSerializable(typeof(BikeDayView))]
 [JsonSerializable(typeof(InvoiceDetails))]
 [JsonSerializable(typeof(RentalDetails.DamageItem), TypeInfoPropertyName = "RentalDetailsDamageItem")]
+[JsonSerializable(typeof(global::Rentals.Contracts.Workshop.RentalBikeChecksV1Row), TypeInfoPropertyName = "WorkshopRentalBikeChecksV1Row")]
 [JsonSerializable(typeof(RentalDetails))]
 [JsonSerializable(typeof(RentalSettingsView))]
 [JsonSerializable(typeof(InvoicesRow))]

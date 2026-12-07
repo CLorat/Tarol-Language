@@ -218,9 +218,13 @@ export const reads = {
     aggregate: "BikeCheck",
     columns: [
       "bike",
+      "rental",
       "damages",
       "state"
-    ]
+    ],
+    references: {
+      rental: "Rental"
+    }
   },
   bikeDayView: {
     kind: "view",

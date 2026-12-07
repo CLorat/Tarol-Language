@@ -3541,6 +3541,15 @@
         "operationId": "BikeChecks",
         "parameters": [
           {
+            "name": "rental",
+            "in": "query",
+            "description": "Equal to the row\u0027s rental; absent: any",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "The order (default Bike); the id breaks ties",
@@ -4494,6 +4503,7 @@
         "required": [
           "id",
           "bike",
+          "rental",
           "damages",
           "state"
         ],
@@ -4505,6 +4515,10 @@
           },
           "bike": {
             "type": "string"
+          },
+          "rental": {
+            "type": "string",
+            "format": "uuid"
           },
           "damages": {
             "type": "integer",
@@ -4835,6 +4849,31 @@
       "PassBikeCheck": {
         "type": "object"
       },
+      "RentalBikeChecksV1Row": {
+        "required": [
+          "id",
+          "bike",
+          "damages",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bike": {
+            "type": "string"
+          },
+          "damages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
       "RentalDetails": {
         "required": [
           "id",
@@ -4848,7 +4887,8 @@
           "accessories",
           "overdueFee",
           "state",
-          "damages"
+          "damages",
+          "bikeChecks"
         ],
         "type": "object",
         "properties": {
@@ -4912,6 +4952,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DamageItem"
+            }
+          },
+          "bikeChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentalBikeChecksV1Row"
             }
           }
         }

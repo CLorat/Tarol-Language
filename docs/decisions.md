@@ -374,3 +374,23 @@ show.
   - Why: D-41's shared project let any context react to any other's domain events and read their types. That made a stored
     event's shape a promise to every other context, and the contexts could not be split. Contracts make the promise explicit,
     versioned and checked by the lock, and the projects make the boundary something the compiler enforces.
+
+### Contract queries (Dec 7, 2026)
+
+- **D-47 A contract query is a versioned question answered from one of the owner's lists, and only views ask it** (details of
+  D-46 decided while building it for ThermoSphere's temperature report, gap 64; the owner may revise them).
+  - Syntax: `contract query FlowQualityEvents v1 (flow) from QualityEvents { start  end  counts  state }`. The parameters are
+    filters of the list, the columns are its columns. A parameter is required; the state is no parameter for now.
+  - It is generated as `FlowQualityEventsV1` (the query), `FlowQualityEventsV1Row` and `IFlowQualityEventsV1Port` in the
+    Contracts project, and as `FlowQualityEventsV1Adapter` in the owner, which reads the list's read store with the parameters
+    as filters, every page, in the asker's tenant. `Add<Context>Contracts` registers the owner's adapters; the host calls it.
+  - Values travel as the list's row stores them: an id as an id (the Contracts project's marker), a value object as its base
+    value, an enum as the enum (shared into Contracts), the state as its name. A column that is personal data, a list or a record
+    is refused, so a query carries no personal data and needs no copy of the owner's records in Contracts.
+  - `asks QualityEvents.FlowQualityEvents(flow) as qualityEvents` in a view: the arguments are the view aggregate's fields or
+    its `id`, of the parameters' types. The view gets an asynchronous factory (Tarol-Net N-32) and answers what the owner's list
+    holds when it is read, with an ETag by content.
+  - A command never asks: in a reaction the check says to keep a projection of the other context's contract events (D-46); in a
+    person's command it says only views ask for now. Checks while a command runs (D-46's table) wait until a model needs one.
+  - The lock records each version's parameters and columns; a released version doesn't change, a change is the next version
+    answered beside it, as for contract events.

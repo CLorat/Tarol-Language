@@ -3,9 +3,16 @@ namespace Rentals;
 
 /// <summary>The rental with its damages, for its rider and the station staff, and its invoices for those who may read them.</summary>
 [Endpoint("GET /rentals/{rental}", Sensitive = true)]
-public sealed record RentalDetails(Guid Id, string Rider, BikeCode Bike, DateTimeOffset StartedAt, Option<DateTimeOffset> ReturnedAt, Option<Euro> AmountDue, Option<string> Note, IReadOnlyList<RentalNote> History, IReadOnlyList<Accessory> Accessories, decimal OverdueFee, RentalState State, IReadOnlyList<RentalDetails.DamageItem> Damages) : IView<Rental, RentalDetails>
+public sealed record RentalDetails(Guid Id, string Rider, BikeCode Bike, DateTimeOffset StartedAt, Option<DateTimeOffset> ReturnedAt, Option<Euro> AmountDue, Option<string> Note, IReadOnlyList<RentalNote> History, IReadOnlyList<Accessory> Accessories, decimal OverdueFee, RentalState State, IReadOnlyList<RentalDetails.DamageItem> Damages, IReadOnlyList<global::Rentals.Contracts.Workshop.RentalBikeChecksV1Row> BikeChecks) : IView<Rental, RentalDetails>
 {
     public sealed record DamageItem(Guid Id, DamageKind Kind, Option<Description> Description, DateTimeOffset ReportedAt);
 
-    public static RentalDetails From(Rental rental) => new(rental.Id.Value, rental.Rider, rental.Bike, rental.StartedAt, rental.ReturnedAt, rental.AmountDue, rental.Note.ToOption(), rental.History, rental.Accessories, rental.OverdueFee, rental.State, [.. rental.Damages.Select(x => new DamageItem(x.Id.Value, x.Kind, x.Description.ToOption(), x.ReportedAt))]);
+    /// <summary>The Rental with what Workshop answers now (D-47).</summary>
+    public static async ValueTask<RentalDetails> From(Rental rental, ViewContext context, CancellationToken cancellationToken)
+    {
+        var services = context.Services ?? throw new InvalidOperationException("RentalDetails asks another context: read it through its endpoint");
+        var tenant = context.Operation.Tenant.TryGetValue(out Id<global::Tarol.Kernel.ITenant> t) ? t.Value : Guid.Empty;
+        var bikeChecks = await services.GetRequiredService<global::Rentals.Contracts.Workshop.IRentalBikeChecksV1Port>().Ask(new(rental.Id.UnsafeAs<global::Rentals.Contracts.Rentals.Rental>()), tenant, cancellationToken);
+        return new(rental.Id.Value, rental.Rider, rental.Bike, rental.StartedAt, rental.ReturnedAt, rental.AmountDue, rental.Note.ToOption(), rental.History, rental.Accessories, rental.OverdueFee, rental.State, [.. rental.Damages.Select(x => new DamageItem(x.Id.Value, x.Kind, x.Description.ToOption(), x.ReportedAt))], bikeChecks);
+    }
 }

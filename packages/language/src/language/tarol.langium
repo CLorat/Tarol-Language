@@ -31,8 +31,14 @@ Declaration:
 // (D-46), a versioned record named <context>.<name> that other contexts react to (reactsTo QualityEvents.QualityEventEnded).
 // A field without a value copies the event's field of that name, else the aggregate's (its state right after the event); a
 // value reads the event as event.x and the state by name.
+//
+// contract query FlowQualityEvents v1 (flow) from QualityEvents { start  end  counts  state }: a question another context asks
+// (D-46, D-47), answered by this context from one of its lists: the parameters are filters of the list, the columns its columns.
+// A view asks it (asks QualityEvents.FlowQualityEvents(flow) as qualityEvents); a reaction never does.
 ContractDecl:
-    docs+=DOC* 'contract' 'event' name=ID version=ID 'from' event=QualifiedName labels=Labels? '{' (fields+=ContractField)* '}';
+    docs+=DOC* 'contract' (
+        'event' name=ID version=ID 'from' event=QualifiedName labels=Labels? '{' (fields+=ContractField)* '}'
+      | query?='query' name=ID version=ID '(' params+=Name (',' params+=Name)* ')' 'from' list=ID '{' (columns+=Name)* '}');
 
 ContractField:
     docs+=DOC* name=Name ('<-' value=Expression)?;
@@ -216,7 +222,7 @@ CommandDecl:
 
 CommandMember:
     Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl
-    | ImplementsDecl | LoadsDecl | DoesDecl;
+    | ImplementsDecl | LoadsDecl | DoesDecl | AsksDecl;
 
 // implements IAttendanceChange: interfaces the hand-written code hooks into (row rules on an interface)
 ImplementsDecl:
@@ -290,7 +296,13 @@ ViewDecl:
     '{' (members+=ViewMember)* '}';
 
 ViewMember:
-    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl;
+    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl | AsksDecl;
+
+// asks QualityEvents.FlowQualityEvents(flow) as qualityEvents en "Quality events": another context's contract query (D-47), its
+// arguments the aggregate's fields (or id); the view shows its rows under that name. In a command only to be refused: a reaction
+// keeps a projection of the other context's contract events instead (D-46).
+AsksDecl:
+    'asks' query=QualifiedName '(' args+=Name (',' args+=Name)* ')' 'as' member=Name labels=Labels?;
 
 // related Sensors by linkedAssets en "Sensors": the rows of another list whose reference column, which the list filters,
 // holds this view's record (D-45); the detail shows them below its fields.
@@ -527,7 +539,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'contract';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'contract' | 'query' | 'asks';
 
 QualifiedName returns string:
     ID ('.' ID)*;

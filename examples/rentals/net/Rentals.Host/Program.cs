@@ -34,6 +34,8 @@ var tarol = builder.Services.AddTarol(
 // the lists of the model, projected in this process (one host for writes and reads)
 tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();
+// the contexts' answers to the contract queries other contexts ask (D-47): Rentals' rental shows Workshop's bike checks
+Rentals.Workshop.WorkshopContracts.AddWorkshopContracts(builder.Services);
 // Development only: a sign-in for the browser's end-to-end tests (Tarol-Svelte apps/screens), never in production.
 if (builder.Environment.IsDevelopment())
     builder.Services.AddAuthentication(DevSignIn.Name).AddScheme<AuthenticationSchemeOptions, DevSignIn>(DevSignIn.Name, null);

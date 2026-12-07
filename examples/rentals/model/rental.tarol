@@ -162,6 +162,7 @@ command MarkRentalOverdue on Rental internal {
 view RentalDetails of Rental {
   shows all
   related Invoices by rental en "Invoices" de "Rechnungen"
+  asks Workshop.RentalBikeChecks(id) as bikeChecks en "Bike checks" de "Radprüfungen"
 }
 
 /// The caller's own rentals, newest first.

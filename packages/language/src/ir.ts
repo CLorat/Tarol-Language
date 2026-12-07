@@ -211,9 +211,14 @@ export interface ViewIR {
     rowActions: RowActionIR[];
     /** Lists of rows that refer to the record through a reference column the list filters (D-45). */
     related: { list: string, column: string, labels: Labels }[];
+    /** Another context's contract queries it asks (D-47), each shown under its member. */
+    asks: AskIR[];
     labels: Labels;
     docs: string[];
 }
+
+/** `asks QualityEvents.FlowQualityEvents(flow) as qualityEvents`: the latest version of the query, its arguments the aggregate's fields or id. */
+export interface AskIR { context: string, query: string, version: number, args: string[], member: string, labels: Labels }
 
 /** `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }` */
 export interface RowActionIR {
@@ -406,6 +411,29 @@ export interface ContextIR {
     findings: FindingIR[];
     /** The context's public interface (D-46): contract events other contexts react to. */
     contracts: ContractIR[];
+    /** The questions it answers other contexts (D-47), from its lists. */
+    queries: ContractQueryIR[];
+}
+
+/**
+ * contract query FlowQualityEvents v1 (flow) from QualityEvents { start  end } (D-47): a versioned question another context
+ * asks, answered from the list's rows. Generated as the query record, its row and a port (I<Name>V<n>Port) in Contracts, and
+ * the owner's adapter over the list's read store.
+ */
+export interface ContractQueryIR {
+    name: string;
+    version: number;
+    list: string;
+    /** Each parameter is a filter of the list: its column's type (a value object travels as its base value, as in the row). */
+    params: { name: string, type: TypeIR }[];
+    /** The row's columns: the list's, a value object as its base value, the state as its name (state). */
+    columns: { name: string, type: TypeIR, state: boolean }[];
+    docs: string[];
+}
+
+/** The latest version of a context's contract query of that name (an asker reads it). */
+export function queryOf(context: ContextIR | undefined, name: string): ContractQueryIR | undefined {
+    return context?.queries.filter(x => x.name === name).sort((a, b) => b.version - a.version)[0];
 }
 
 /**
@@ -647,10 +675,12 @@ export function sharedTypes(model: ModelIR): Map<string, SharedType> {
                 const en = owner(o.head)?.enums.find(e => e.name === (o.segments as string[])[0]);
                 if (en) add({ context: o.head, name: en.name, kind: 'enum' });
             }
-            for (const [k, v] of Object.entries(o)) if (k !== 'contracts') walk(v);
+            for (const [k, v] of Object.entries(o)) if (k !== 'contracts' && k !== 'queries') walk(v);
         };
         walk(c);
         for (const k of c.contracts) for (const f of k.fields) share(f.field.type, c.name, true);
+        // a query's values travel as their base values: only its enums and ids are shared (D-47)
+        for (const q of c.queries) for (const f of [...q.params, ...q.columns]) if (f.type.kind === 'enum' || f.type.kind === 'id') share(f.type, c.name, true);
     }
     return new Map([...out].sort(([a], [b]) => a.localeCompare(b)));
 }

@@ -1,7 +1,7 @@
 // The Tarol-Net generator: one context's model → the C# files a person following the Tarol-Net skills would write.
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
-    AggregateIR, CommandIR, ContextIR, ContractIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
+    AggregateIR, CommandIR, ContextIR, ContractIR, ContractQueryIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
 import { assignable, columnType, contractEvent, contractOf, contractsNamespace, copyColumn, eventAlias, sharedTypes, type SharedType, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, snake, typeOf } from '@tarol/language';
@@ -83,7 +83,7 @@ export class NetGenerator {
     constructor(private readonly c: ContextIR, private readonly model?: ModelIR, shared?: Map<string, SharedType>) {
         this.ns = c.namespace;
         this.shared = shared ?? (model ? sharedTypes(model) : new Map());
-        this.contracts = model && (this.shared.size > 0 || model.contexts.some(x => x.contracts.length > 0)) ? contractsNamespace(model) : '';
+        this.contracts = model && (this.shared.size > 0 || model.contexts.some(x => x.contracts.length > 0 || x.queries.length > 0)) ? contractsNamespace(model) : '';
     }
 
     /** A value, enum or record of the context that lives in the Contracts project. */
@@ -91,7 +91,7 @@ export class NetGenerator {
 
     /** The namespaces the context imports for its contracts: its own in the Contracts project, Tarol.Messaging if it talks. */
     private contractUsings(): string[] {
-        const has = [...this.shared.values()].some(t => t.context === this.c.name) || this.c.contracts.length > 0;
+        const has = [...this.shared.values()].some(t => t.context === this.c.name) || this.c.contracts.length > 0 || this.c.queries.length > 0;
         const talks = this.c.contracts.length > 0 || this.c.commands.some(x => x.reactsTo?.contract);
         return [...(talks ? ['Tarol.Messaging'] : []), ...(has && this.contracts ? [`${this.contracts}.${this.c.name}`] : [])];
     }
@@ -139,6 +139,8 @@ export class NetGenerator {
         }
         for (const cmd of this.c.commands) this.command(cmd);
         for (const k of this.c.contracts) this.publication(k);
+        for (const q of this.c.queries) this.adapter(q);
+        if (this.c.queries.length > 0) this.contractRegistration();
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
         for (const f of this.c.findings) if (f.plan) this.list(findingRow(f, f.plan), { f, plan: f.plan });
@@ -934,6 +936,66 @@ export class NetGenerator {
         this.json.push({ type: record, name: `${this.c.name}${k.name}V${k.version}` });
     }
 
+    /** A contract query's record, row or port in the Contracts project (D-47): FlowQualityEventsV1 in Contracts.QualityEvents. */
+    private queryType(context: string, q: { name: string, version: number }, suffix = '', prefix = '') {
+        return `global::${this.contracts}.${context}.${prefix}${q.name}V${q.version}${suffix}`;
+    }
+
+    /**
+     * contract query X vN (…) from List { … } (D-47): the adapter that answers it from the list's read store, every page, the
+     * parameters as filters; a row's id column becomes the Contracts project's marker id, the state its name.
+     */
+    private adapter(q: ContractQueryIR) {
+        const l = this.c.lists.find(x => x.name === q.list)!;
+        const row = `${l.name}Row`;
+        const answer = this.queryType(this.c.name, q, 'Row');
+        const marker = (t: TypeIR) => t.kind === 'id' ? `Id<global::${this.contracts}.${t.context}.${t.aggregate}>` : '';
+        const column = (x: ContractQueryIR['columns'][number]) => {
+            const v = `r.${pascal(x.name)}`;
+            if (x.state) return `${v}.ToString()`;
+            if (x.type.kind !== 'id') return v;
+            return x.type.optional ? `${v}.HasValue ? (${marker(x.type)})${v}.Value : default(${marker(x.type)}?)` : `(${marker(x.type)})${v}`;
+        };
+        const filter = (p: ContractQueryIR['params'][number]) => `new("${pascal(p.name)}", query.${pascal(p.name)}${p.type.kind === 'id' ? '.Value' : ''})`;
+        this.add(`Contracts/${q.name}V${q.version}.Adapter.cs`, this.file(w => {
+            w.line(`/// <summary>Answers ${this.c.name}'s contract query ${q.name} v${q.version} from the list ${l.name}, as it is now (D-47).</summary>`);
+            w.open(`public sealed class ${q.name}V${q.version}Adapter(IReadModels readModels) : ${this.queryType(this.c.name, q, 'Port', 'I')}`);
+            w.line('/// <inheritdoc/>');
+            w.open(`public async ValueTask<IReadOnlyList<${answer}>> Ask(${this.queryType(this.c.name, q)} query, Guid tenant, CancellationToken cancellationToken)`);
+            w.line('ArgumentNullException.ThrowIfNull(query);');
+            w.line(`var store = readModels.Store<${row}>();`);
+            w.line(`var request = new ListQuery(tenant) { Filters = [${q.params.map(filter).join(', ')}], Limit = ListQuery.MaxLimit };`);
+            w.line(`var rows = new List<${answer}>();`);
+            w.open('while (true)');
+            w.line('var searched = await store.Search(request, cancellationToken);');
+            w.line(`if (!searched.TryGetValue(out Page<${row}>? page))`);
+            w.line(`    throw new InvalidOperationException($"${l.name} can't answer ${q.name} v${q.version}: {searched}");`);
+            w.line(`rows.AddRange(page.Items.Select(r => new ${answer}(${['r.Id', ...q.columns.map(column)].join(', ')})));`);
+            w.line('if (page.Next is null)');
+            w.line('    return rows;');
+            w.line('request = request with { After = page.Next };');
+            w.close();
+            w.close();
+            w.close();
+        }));
+    }
+
+    /** Add<Context>Contracts: the context's answers to its contract queries, which the host registers once (D-47). */
+    private contractRegistration() {
+        this.add(`Contracts/${this.c.name}.Contracts.cs`, this.file(w => {
+            w.line(`/// <summary>${this.c.name}'s answers to the contract queries other contexts ask it (D-47).</summary>`);
+            w.open(`public static class ${this.c.name}Contracts`);
+            w.line(`/// <summary>Registers the adapter of each of ${this.c.name}'s contract queries: the host calls it once.</summary>`);
+            w.line('/// <param name="services">The host\'s services.</param>');
+            w.line('/// <returns>The services.</returns>');
+            w.open(`public static IServiceCollection Add${this.c.name}Contracts(this IServiceCollection services)`);
+            for (const q of this.c.queries) w.line(`services.AddSingleton<${this.queryType(this.c.name, q, 'Port', 'I')}, ${q.name}V${q.version}Adapter>();`);
+            w.line('return services;');
+            w.close();
+            w.close();
+        }));
+    }
+
     // ---- reads ----
 
     private viewRoute(v: ViewIR, a: AggregateIR) {
@@ -970,6 +1032,22 @@ export class NetGenerator {
             values.push(`[.. ${name}.${pascal(f)}.Select(x => new ${item}(x.Id.Value, ${e.fields.map(x => `x.${pascal(x.name)}${x.pii && x.type.optional ? '.ToOption()' : ''}`).join(', ')}))]`);
             this.json.push({ type: `${v.name}.${item}`, name: `${v.name}${item}` });
         }
+        // asks (D-47): another context's contract query, through its port, as the view is read
+        const asked = v.asks.map(k => {
+            const other = this.model?.contexts.find(x => x.name === k.context);
+            const q = other?.queries.find(x => x.name === k.query && x.version === k.version);
+            if (!other || !q) throw new Error(`${v.name} asks ${k.context}.${k.query}, which isn't there`);
+            const args = k.args.map((arg, i) => {
+                const t = q.params[i]!.type;
+                const source = arg === 'id' ? `${name}.Id` : `${name}.${pascal(arg)}`;
+                if (t.kind === 'id' && t.context === this.c.name) return `${source}.UnsafeAs<global::${this.contracts}.${t.context}.${t.aggregate}>()`;
+                return t.kind === 'value' ? `${source}.Value` : source;
+            });
+            members.push(`IReadOnlyList<${this.queryType(k.context, q, 'Row')}> ${pascal(k.member)}`);
+            values.push(local(k.member));
+            this.json.push({ type: this.queryType(k.context, q, 'Row'), name: `${k.context}${q.name}V${q.version}Row` });
+            return `var ${local(k.member)} = await services.GetRequiredService<${this.queryType(k.context, q, 'Port', 'I')}>().Ask(new(${args.join(', ')}), tenant, cancellationToken);`;
+        });
         const options = [v.restricted ? 'Restricted = true' : '', sensitive ? 'Sensitive = true' : ''].filter(x => x);
         this.add(`${dir}/${v.name}.View.cs`, this.file(w => {
             w.docs(v.docs);
@@ -977,7 +1055,16 @@ export class NetGenerator {
             w.open(`public sealed record ${v.name}(${members.join(', ')}) : IView<${a.name}, ${v.name}>`);
             for (const n of nested) w.line(n);
             if (nested.length > 0) w.line();
-            w.line(`public static ${v.name} From(${a.name} ${name}) => new(${values.join(', ')});`);
+            if (asked.length === 0) w.line(`public static ${v.name} From(${a.name} ${name}) => new(${values.join(', ')});`);
+            else {
+                w.line(`/// <summary>The ${a.name} with what ${[...new Set(v.asks.map(k => k.context))].join(' and ')} answer${new Set(v.asks.map(k => k.context)).size === 1 ? 's' : ''} now (D-47).</summary>`);
+                w.open(`public static async ValueTask<${v.name}> From(${a.name} ${name}, ViewContext context, CancellationToken cancellationToken)`);
+                w.line(`var services = context.Services ?? throw new InvalidOperationException("${v.name} asks another context: read it through its endpoint");`);
+                w.line('var tenant = context.Operation.Tenant.TryGetValue(out Id<global::Tarol.Kernel.ITenant> t) ? t.Value : Guid.Empty;');
+                for (const line of asked) w.line(line);
+                w.line(`return new(${values.join(', ')});`);
+                w.close();
+            }
             w.close();
         }));
         this.json.push({ type: v.name });

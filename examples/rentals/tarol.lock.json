@@ -356,11 +356,16 @@
       ]
     },
     "Workshop/BikeChecks": {
-      "version": 1,
+      "version": 2,
       "columns": [
         {
           "name": "bike",
           "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "rental",
+          "type": "Rental",
           "pii": false
         },
         {
@@ -480,6 +485,34 @@
         {
           "name": "bike",
           "type": "BikeCode",
+          "pii": false
+        }
+      ]
+    }
+  },
+  "queries": {
+    "Workshop.RentalBikeChecks@1": {
+      "params": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        }
+      ],
+      "columns": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "damages",
+          "type": "Int",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "String",
           "pii": false
         }
       ]

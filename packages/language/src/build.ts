@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, contractEvent, contractOf, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, sharedTypes, testEvent, typeText } from './ir.js';
+import { columnType, contractEvent, contractOf, queryOf, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, sharedTypes, testEvent, typeText } from './ir.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -391,6 +391,10 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     related: v.members.filter(ast.isRelatedDecl).map(r => ({
                         list: r.list.ref?.name ?? r.list.$refText, column: r.column, labels: labels(r.labels)
                     })),
+                    asks: v.members.filter(ast.isAsksDecl).map(x => ({
+                        context: x.query.split('.')[0]!, query: x.query.split('.').slice(1).join('.'), version: 0,
+                        args: x.args, member: x.member, labels: labels(x.labels)
+                    })),
                     labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
                 };
             }),
@@ -447,7 +451,8 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             })),
             tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
             findings: of(ast.isFindingDecl).map(f => finding(f, d)),
-            contracts: []
+            contracts: [],
+            queries: []
         };
         contractDecls.set(name, of(ast.isContractDecl));
         contexts.push(context);
@@ -455,8 +460,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
         built.push([context, group]);
     }
     // contract events (D-46) read their aggregate's events and state; reactions name them as <Context>.<Contract>
-    for (const c of contexts) c.contracts = (contractDecls.get(c.name) ?? []).map(x => contract(c, x, d)).filter(x => x !== undefined);
+    for (const c of contexts) c.contracts = (contractDecls.get(c.name) ?? []).filter(x => !x.query).map(x => contract(c, x, d)).filter(x => x !== undefined);
     resolveContractReactions(contexts, files, d);
+    // contract queries (D-47) are answered from the context's lists; views of other contexts ask them
+    for (const c of contexts) c.queries = (contractDecls.get(c.name) ?? []).filter(x => x.query).map(x => contractQuery(c, x, d)).filter(x => x !== undefined);
+    resolveAsks(contexts, files, d);
     // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
     for (const [context, group] of built) { elementNames(context); check(context, group, d); }
     checkAcross(contexts, files, d);
@@ -481,7 +489,7 @@ function contract(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.Cont
     const where = `contract event ${x.name}`;
     if (!/^v[1-9]\d*$/.test(x.version)) d.error(x, `${where}: a contract's version is v1, v2, … (not ${x.version})`);
     const version = /^v[1-9]\d*$/.test(x.version) ? Number(x.version.slice(1)) : 1;
-    const [aggregate, eventName, ...rest] = x.event.split('.');
+    const [aggregate, eventName, ...rest] = x.event!.split('.');
     const a = c.aggregates.find(y => y.name === aggregate);
     const ev = a?.events.find(e => e.name === eventName && !e.entity);
     if (rest.length > 0 || !a || !ev) {
@@ -511,6 +519,91 @@ function contract(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.Cont
         fields.push({ field: { name: f.name, type: t.type, pii: false, constraints: [], labels: {}, docs: docs(f.docs) }, value });
     }
     return { kind: 'event', name: x.name, version, topic: `${kebab(c.name)}.${kebab(x.name)}`, aggregate: a.name, event: ev.name, fields, labels: labels(x.labels), docs: docs(x.docs) };
+}
+
+/**
+ * contract query Name vN (filter, …) from List { column … } (D-47): the parameters are filters of the list, the columns its
+ * columns; both travel as the list's row stores them (an id as its id, a value object as its base value, the state as its name).
+ */
+function contractQuery(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.ContractQueryIR | undefined {
+    const where = `contract query ${x.name}`;
+    if (!/^v[1-9]\d*$/.test(x.version)) d.error(x, `${where}: a contract's version is v1, v2, … (not ${x.version})`);
+    const version = /^v[1-9]\d*$/.test(x.version) ? Number(x.version.slice(1)) : 1;
+    const l = c.lists.find(y => y.name === x.list);
+    if (!l) { d.error(x, `${where} from ${x.list}: ${c.name} has no list ${x.list}; a contract query is answered from a list of its context`); return undefined; }
+    const travels = (name: string, what: string): { type: ir.TypeIR, state: boolean } | undefined => {
+        const t = columnType(c, l, name);
+        if (!t) return undefined;
+        if (t.pii) { d.error(x, `${where}: ${what} ${name} is personal data; a contract carries no personal data (send the id it belongs to)`); return undefined; }
+        if (t.type.kind === 'list' || t.type.kind === 'record') { d.error(x, `${where}: ${what} ${name} is a ${t.type.kind}; a contract query carries single values for now (D-47)`); return undefined; }
+        return name === 'state' ? { type: { kind: 'builtin', name: 'String', optional: false }, state: true } : { type: t.type, state: false };
+    };
+    const params: ir.ContractQueryIR['params'] = [];
+    for (const p of x.params) {
+        if (params.some(y => y.name === p)) { d.error(x, `${where}: the parameter ${p} is named twice`); continue; }
+        if (!l.filters.includes(p)) { d.error(x, `${where}: ${p} is no filter of ${l.name}; a parameter is one of its filters (${l.filters.join(', ') || 'it has none'})`); continue; }
+        if (p === 'state') { d.error(x, `${where}: the state is no parameter of a contract query for now; ask for the rows and read their state (D-47)`); continue; }
+        const t = travels(p, 'the parameter');
+        if (!t) continue;
+        if (t.type.optional) { d.error(x, `${where}: the parameter ${p} is optional; a parameter is a value the asker always gives`); continue; }
+        params.push({ name: p, type: t.type });
+    }
+    const columns: ir.ContractQueryIR['columns'] = [];
+    for (const n of x.columns) {
+        if (columns.some(y => y.name === n)) { d.error(x, `${where}: the column ${n} is named twice`); continue; }
+        if (!l.columns.some(y => y.name === n) && n !== l.forCaller) { d.error(x, `${where}: ${n} is no column of ${l.name} (${l.columns.map(y => y.name).join(', ')})`); continue; }
+        const t = travels(n, 'the column');
+        if (t) columns.push({ name: n, ...t });
+    }
+    if (x.columns.length === 0) d.error(x, `${where}: name the columns the asker reads ({ column … })`);
+    return { name: x.name, version, list: l.name, params, columns, docs: docs(x.docs) };
+}
+
+/**
+ * asks Context.Query(arg, …) as member: in a view, the latest version of another context's contract query, its arguments the
+ * aggregate's fields (or id) of the parameters' types. In a command never (D-46): a reaction keeps a projection of the other
+ * context's contract events; a person's command doesn't ask either, for now (D-47).
+ */
+function resolveAsks(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const decls = files.flatMap(f => f.declarations);
+    for (const c of contexts) {
+        const seen = new Set<string>();
+        for (const q of c.queries) {
+            const key = `${q.name} v${q.version}`;
+            if (seen.has(key) || c.contracts.some(k => k.name === q.name)) d.error(decls.find(x => ast.isContractDecl(x) && x.query && x.name === q.name && contextOf(x) === c.name) ?? files[0]!, `${c.name}: contract ${key} is declared twice`);
+            seen.add(key);
+        }
+        for (const cmd of decls.filter(ast.isCommandDecl).filter(x => contextOf(x) === c.name)) {
+            const asks = cmd.members.find(ast.isAsksDecl);
+            if (!asks) continue;
+            d.error(asks, cmd.members.some(ast.isReactsToDecl)
+                ? `${cmd.name}: a reaction never asks another context (D-46): keep a projection of its contract events in ${c.name}`
+                : `${cmd.name}: only views ask another context for now (D-47); show the answer in a view and let the person decide`);
+        }
+        for (const v of c.views) {
+            const node = decls.find(x => ast.isViewDecl(x) && x.name === v.name && contextOf(x) === c.name) as ast.ViewDecl | undefined;
+            const a = c.aggregates.find(x => x.name === v.aggregate);
+            for (const [i, ask] of v.asks.entries()) {
+                const at = node?.members.filter(ast.isAsksDecl)[i] ?? node ?? files[0]!;
+                const where = `${v.name} asks ${ask.context}.${ask.query}`;
+                const other = contexts.find(x => x.name === ask.context);
+                if (!other || other === c) { d.error(at, `${where}: ${other ? 'a view reads its own context\'s lists directly' : `there is no context ${ask.context}`}; asks names another context's contract query (<Context>.<Query>)`); continue; }
+                const q = queryOf(other, ask.query);
+                if (!q) { d.error(at, `${where}: ${ask.context} has no contract query ${ask.query}`); continue; }
+                ask.version = q.version;
+                if (ask.args.length !== q.params.length) { d.error(at, `${where}: it takes ${q.params.length} argument${q.params.length === 1 ? '' : 's'} (${q.params.map(p => p.name).join(', ')}), not ${ask.args.length}`); continue; }
+                if (v.fields.includes(ask.member) || v.asks.filter(y => y.member === ask.member).length > 1) d.error(at, `${where}: the view already has a member ${ask.member}`);
+                for (const [k, arg] of ask.args.entries()) {
+                    const p = q.params[k]!;
+                    const t: ir.TypeIR | undefined = arg === 'id' && a ? { kind: 'id', aggregate: a.name, context: c.name, optional: false } : a?.fields.find(f => f.name === arg)?.type;
+                    if (!t) { d.error(at, `${where}: ${arg} is no field of ${v.aggregate}; an argument is a field of the view's aggregate or its id`); continue; }
+                    const norm = (x: ir.TypeIR, owner: string) => JSON.stringify(x.kind === 'id' ? [x.kind, x.context, x.aggregate] : x.kind === 'list' ? [x.kind] : [x.kind, 'name' in x ? x.name : '', 'context' in x ? x.context ?? owner : owner]);
+                    if (t.optional) d.error(at, `${where}: ${arg} is optional; an argument is a value the view always has`);
+                    else if (norm(t, c.name) !== norm(p.type, other.name)) d.error(at, `${where}: ${arg} is a ${typeText(t)}, but ${p.name} is a ${typeText(p.type)}`);
+                }
+            }
+        }
+    }
 }
 
 /** reactsTo QualityEvents.QualityEventEnded: <Context>.<Contract> where the first name isn't an own aggregate. */

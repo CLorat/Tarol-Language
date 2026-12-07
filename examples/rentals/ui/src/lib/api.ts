@@ -39,6 +39,7 @@ export type BikeCheckState = "Waiting" | "Passed";
 export interface BikeChecksRow {
   id: string;
   bike: string;
+  rental: string;
   damages: number;
   state: BikeCheckState;
 }
@@ -122,6 +123,13 @@ export interface MyRentalsRow {
 
 export type PassBikeCheck = object;
 
+export interface RentalBikeChecksV1Row {
+  id: string;
+  bike: string;
+  damages: number;
+  state: string;
+}
+
 export interface RentalDetails {
   id: string;
   rider: string;
@@ -135,6 +143,7 @@ export interface RentalDetails {
   overdueFee: number;
   state: RentalState;
   damages: DamageItem[];
+  bikeChecks: RentalBikeChecksV1Row[];
 }
 
 export interface RentalNote {
@@ -190,6 +199,8 @@ export type BikeChecksCode = "Auth.Forbidden" | "Projection.Building";
 
 /** The query-string parameters of BikeChecks. */
 export type BikeChecksQuery = {
+  /** Equal to the row's rental; absent: any */
+  readonly rental?: string | undefined;
   /** The order (default Bike); the id breaks ties */
   readonly sort?: "Bike" | undefined;
   /** The cursor of the previous page (its next) */
@@ -560,6 +571,9 @@ export const shapes = {
         bike: {
           type: "text",
         },
+        rental: {
+          type: "uuid",
+        },
         damages: {
           type: "integer",
         },
@@ -568,7 +582,12 @@ export const shapes = {
           enum: "BikeCheckState",
         },
       },
-      filters: {},
+      filters: {
+        rental: {
+          type: "uuid",
+          optional: true,
+        },
+      },
       sort: ["Bike"],
     },
     bikeDayView: {
@@ -798,6 +817,27 @@ export const shapes = {
               },
               reportedAt: {
                 type: "datetime",
+              },
+            },
+          },
+        },
+        bikeChecks: {
+          type: "list",
+          of: {
+            type: "record",
+            record: "RentalBikeChecksV1Row",
+            fields: {
+              id: {
+                type: "uuid",
+              },
+              bike: {
+                type: "text",
+              },
+              damages: {
+                type: "integer",
+              },
+              state: {
+                type: "text",
               },
             },
           },

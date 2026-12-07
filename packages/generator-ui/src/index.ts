@@ -95,6 +95,8 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
     for (const s of c.screens) if (s.navigation.group && s.navigation.labels) put(`nav.${s.navigation.group}`, s.navigation.labels);
     for (const s of c.screens) for (const t of s.tabs) put(`tab.${s.name}.${t.key}`, t.labels);
     for (const v of c.views) for (const r of v.related) put(`related.${v.name}.${r.list}`, r.labels);
+    // a view's asked rows (D-47) are a field of its record; the owner names the columns of its query's row
+    for (const v of c.views) for (const k of v.asks) put(`field.${v.aggregate}.${k.member}`, k.labels);
     const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
     for (const cmd of c.commands) {
         put(`command.${cmd.name}`, cmd.labels);
@@ -106,6 +108,13 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
         }
     }
     for (const r of c.records) for (const f of r.fields) put(`field.${r.name}.${f.name}`, fieldLabel(f));
+    for (const q of c.queries) {
+        const a = c.aggregates.find(x => x.name === c.lists.find(l => l.name === q.list)?.aggregate);
+        for (const col of q.columns) {
+            const f = a?.fields.find(x => x.name === col.name);
+            if (f) put(`field.${q.name}V${q.version}Row.${col.name}`, fieldLabel(f));
+        }
+    }
     for (const a of c.aggregates) {
         for (const f of a.fields) put(`field.${a.name}.${f.name}`, fieldLabel(f));
         for (const s of a.states) {
