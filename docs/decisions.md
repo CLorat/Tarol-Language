@@ -312,7 +312,7 @@ From ThermoSphere (`docs/14-implementation` there), whose six bounded contexts r
   aggregate other than the event's own stream picks it with a mapping to the aggregate's name (`asset <- event.asset`); without
   it the reaction changes the event's stream, as before. Another context's aggregate is named by id (`asset: Assets.Asset`),
   written in full in C# (`Id<global::Plant.Assets.Asset>`); its fields are never read (L-7).
-- **D-41 Contexts that react to each other share one project.** C# projects can't reference each other both ways, and Tarol-Net
+- **D-41 Contexts that react to each other share one project.** *Replaced by D-46 (Dec 7, 2026).* C# projects can't reference each other both ways, and Tarol-Net
   has one module per assembly, so `tarol.json`'s `projects` may map several contexts to one folder: each context is written
   below a folder of its name, the project gets one module attribute named after the folder and one set of global usings that imports every context's namespace, so names must be unique across the contexts of a project.
   Not chosen for now: a contracts project per context with its published events (needs the events outside the aggregate's
@@ -342,3 +342,35 @@ show.
 - **D-45 A detail lists the rows of another list that refer to it, through a reference column the list filters.**
   `related Sensors by linkedAssets en "…"` in a view: the detail shows the list filtered by its id. The column holds a
   reference to the view's aggregate (or a list of them, often `derived … = map(…)`); no join in the backend.
+
+### Contracts between bounded contexts (Dec 7, 2026)
+
+- **D-46 Contexts talk only through contracts, and each context is its own project** (owner, 2026-12-07; replaces D-41).
+  Each bounded context has a public interface made of contracts, and other contexts use only those. There are three kinds:
+
+  | Contract | Owner | Sync/async | Use for |
+  | --- | --- | --- | --- |
+  | Event | The sender | async (outbox and inbox) | Everything that happened between contexts. This is the default |
+  | Query | The context that has the data | sync | Composing screens and the API, and checks while a command runs. Never in a reaction |
+  | Command | The context that does the work | sync or async | A request the receiver may refuse (rare). The caller gets accepted, or refused with a reason |
+
+  - Domain events stay nested in their aggregate and private to their context. Their stored names don't change, so nothing
+    needs pinning.
+  - Contract events are separate, versioned records named `<context>.<name>`, e.g. `quality-events.quality-event-ended` v1.
+    The generator maps each one from a domain event and enriches it with the sender's state, so receivers don't need copies
+    just to learn context.
+  - A contract query is a list or view that the owning context marks as public. It is generated as a `.Port` interface in
+    Contracts, with an `.Adapter` in the owner that reads the owner's own read model. Unmarked lists stay internal.
+  - A contract command is defined by the context that executes it. It maps to one of that context's changes and runs as a
+    system actor.
+  - A reaction that needs another context's data keeps its own projection (`Projections/` in Tarol-Net's layout), built from
+    that context's contract events. It never queries.
+  - Projects:
+    - one `<App>.Contracts` project, with a folder per context for its events, query ports with their rows, and commands;
+    - one project per context (`<App>.<Context>`), each one Tarol module, referencing only Contracts;
+    - the host, which references them all.
+
+    There are no project cycles. This follows rule 1 of Tarol-Net's `tarol-application-layout` skill.
+  - Why: D-41's shared project let any context react to any other's domain events and read their types. That made a stored
+    event's shape a promise to every other context, and the contexts could not be split. Contracts make the promise explicit,
+    versioned and checked by the lock, and the projects make the boundary something the compiler enforces.
