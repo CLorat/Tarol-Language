@@ -377,6 +377,15 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     name: v.name, aggregate: agg?.name ?? v.aggregate.$refText, restricted: v.restricted,
                     route: route(v.members.find(ast.isRouteDecl)),
                     fields: !shows || shows.all ? all : shows.fields,
+                    rowActions: v.members.filter(ast.isRowActionDecl).map(r => ({
+                        field: r.field, ...(r.condition ? { when: r.condition } : {}),
+                        command: r.command.ref?.name ?? r.command.$refText,
+                        fill: Object.fromEntries(r.inputs.filter(i => !i.choose).map(i => [i.field, i.value!])),
+                        choose: Object.fromEntries(r.inputs.filter(i => i.choose).map(i => [i.field, i.choices]))
+                    })),
+                    related: v.members.filter(ast.isRelatedDecl).map(r => ({
+                        list: r.list.ref?.name ?? r.list.$refText, column: r.column, labels: labels(r.labels)
+                    })),
                     labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
                 };
             }),
@@ -419,6 +428,10 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     kind: ast.isViewDecl(r.ref) ? 'view' as const : 'list' as const, name: r.ref?.name ?? r.$refText
                 })),
                 actions: s.members.filter(ast.isScreenActions).flatMap(x => x.commands).map(c => c.ref?.name ?? c.$refText),
+                tabs: s.members.filter(ast.isScreenTab).map(t => ({
+                    key: unquote(t.key), list: t.list.ref?.name ?? t.list.$refText, labels: labels(t.labels),
+                    where: t.conditions.map(w => ({ field: w.field, ...(w.literal ? { literal: literal(w.literal) } : { name: w.name! }) }))
+                })),
                 navigation: {
                     hidden: s.members.filter(ast.isScreenNavigation).some(n => n.hidden),
                     group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0],
@@ -439,6 +452,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkAcross(contexts, files, d);
     checkReactionMappings(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
+    checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
     for (const c of contexts) for (const f of c.findings) {
@@ -470,6 +484,72 @@ function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
 }
 
 /** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
+/**
+ * A screen's tabs (D-44): a list the screen shows, a key, fields the list filters with a value of their type. A view's related
+ * lists (D-45): a list in any context, by a reference column to the view's aggregate that the list filters.
+ */
+function checkTabsAndRelated(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const decl = (is: (n: unknown) => boolean, name: string) => files.flatMap(f => f.declarations).find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
+    const listOf = (name: string) => contexts.flatMap(c => c.lists.map(l => ({ c, l }))).find(x => x.l.name === name);
+    const element = (t: ir.TypeIR) => t.kind === 'list' ? t.element : t;
+    for (const c of contexts) {
+        for (const s of c.screens) {
+            const at = decl(ast.isScreenDecl, s.name);
+            const keys = new Set<string>();
+            for (const tab of s.tabs) {
+                const where = `${s.name}: tab "${tab.key}"`;
+                if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(tab.key)) d.error(at, `${where}: a tab's key is kebab-case (it names the tab's message, tab.${s.name}.<key>)`);
+                if (keys.has(`${tab.list}.${tab.key}`)) d.error(at, `${where}: ${tab.list} has another tab "${tab.key}"`);
+                keys.add(`${tab.list}.${tab.key}`);
+                if (!s.shows.some(x => x.kind === 'list' && x.name === tab.list)) { d.error(at, `${where}: the screen doesn't show ${tab.list} (shows ${tab.list})`); continue; }
+                const found = listOf(tab.list);
+                if (!found) continue;
+                const fields = new Set<string>();
+                for (const w of tab.where) {
+                    if (fields.has(w.field)) d.error(at, `${where}: ${w.field} is fixed twice`);
+                    fields.add(w.field);
+                    if (!found.l.filters.includes(w.field)) { d.error(at, `${where}: ${tab.list} doesn't filter ${w.field} (filter ${w.field})`); continue; }
+                    const t = columnType(found.c, found.l, w.field)?.type;
+                    if (t && !tabValueFits(contexts, found.c, found.l, element(t), w)) d.error(at, `${where}: ${w.field} = ${w.literal ? ('value' in w.literal ? String(w.literal.value) : 'null') : w.name} is not a value of ${typeText(element(t))}`);
+                }
+            }
+        }
+        for (const v of c.views) {
+            const at = decl(ast.isViewDecl, v.name);
+            for (const r of v.related) {
+                const where = `${v.name}: related ${r.list} by ${r.column}`;
+                const found = listOf(r.list);
+                if (!found) continue;
+                if (!found.l.filters.includes(r.column)) { d.error(at, `${where}: ${r.list} doesn't filter ${r.column} (filter ${r.column})`); continue; }
+                const t = columnType(found.c, found.l, r.column)?.type;
+                const e = t && element(t);
+                if (e && !(e.kind === 'id' && e.aggregate === v.aggregate && (e.context ?? c.name) === c.name))
+                    d.error(at, `${where}: ${r.column} doesn't refer to a ${v.aggregate} (it is ${typeText(e)})`);
+            }
+        }
+    }
+}
+
+function tabValueFits(contexts: ir.ContextIR[], c: ir.ContextIR, l: ir.ListIR, t: ir.TypeIR, w: { literal?: ir.LiteralIR, name?: string }): boolean {
+    if (w.name !== undefined) {
+        if (t.kind !== 'enum') return false;
+        if (t.name === `${l.aggregate}State`) return c.aggregates.find(a => a.name === l.aggregate)?.states.some(x => x.name === w.name) ?? false;
+        return contexts.flatMap(x => x.enums).filter(e => e.name === t.name).some(e => e.members.some(m => m.name === w.name));
+    }
+    const lit = w.literal!;
+    const base = t.kind === 'builtin' ? t.name : t.kind === 'value' ? t.base : undefined;
+    switch (lit.kind) {
+        case 'bool': return base === 'Bool';
+        case 'int': return base === 'Int' || base === 'Long' || base === 'Decimal';
+        case 'decimal': return base === 'Decimal';
+        case 'string': return base === 'String' || base === 'Text';
+        case 'date': return base === 'Date';
+        case 'datetime': return base === 'DateTime';
+        default: return false;
+    }
+}
+
+
 /** A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. */
 function checkNavigationGroups(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     const seen = new Map<string, { screen: string, labels: ir.Labels }>();
@@ -904,6 +984,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
         }
     }
+    for (const v of c.views) {
+        const a = agg(v.aggregate);
+        if (a) checkRowActions(c, v, a, node(ast.isViewDecl, v.name), s => node(ast.isScreenDecl, s), d);
+    }
     // a copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it
     for (const l of c.lists) resolveCopies(c, l);
     for (const l of c.lists) {
@@ -1291,6 +1375,44 @@ export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {
         || (from.name === 'User' && (to.name === 'String'));
     void required;
     return false;
+}
+
+/** A command on a view's rows (D-43): records the view shows, a Bool `when`, a command on the aggregate, inputs that fit. */
+function checkRowActions(c: ir.ContextIR, v: ir.ViewIR, a: ir.AggregateIR, at: AstNode, screen: (name: string) => AstNode, d: Diagnostics) {
+    for (const r of v.rowActions) {
+        const where = `${v.name}: on ${r.field}`;
+        const field = a.fields.find(f => f.name === r.field);
+        const element = field && (field.type.kind === 'list' ? field.type.element : field.type);
+        const record = element?.kind === 'record' ? c.records.find(x => x.name === element.name) : undefined;
+        if (!field || !v.fields.includes(r.field)) { d.error(at, `${where}: the view shows no field ${r.field}`); continue; }
+        if (!record) { d.error(at, `${where}: ${r.field} holds no records (a record, or a list of them)`); continue; }
+        const member = (m: string) => record.fields.find(f => f.name === m);
+        if (r.when) {
+            const w = member(r.when);
+            if (!w) d.error(at, `${where}: ${record.name} has no member ${r.when}`);
+            else if (!(w.type.kind === 'builtin' && w.type.name === 'Bool' && !w.type.optional)) d.error(at, `${where}: when ${r.when} is not a Bool`);
+        }
+        const cmd = c.commands.find(x => x.name === r.command);
+        if (!cmd) continue;
+        if (cmd.aggregate !== a.name || cmd.kind === 'create' || cmd.internal) {
+            d.error(at, `${where}: ${r.command} doesn't change a ${a.name} from outside (a command on ${a.name}, not creating, not internal)`);
+            continue;
+        }
+        for (const [input, members] of [...Object.entries(r.fill).map(([i, m]) => [i, [m]] as const), ...Object.entries(r.choose)]) {
+            const target = cmd.inputs.find(f => f.name === input);
+            if (!target) { d.error(at, `${where}: ${r.command} has no input ${input}`); continue; }
+            for (const m of members) {
+                const t = member(m)?.type;
+                if (!t) d.error(at, `${where}: ${record.name} has no member ${m}`);
+                // a chosen value may be empty on a row: the form leaves it out
+                else if (!assignable(r.choose[input] ? { ...t, optional: target.type.optional } : t, target.type))
+                    d.error(at, `${where}: ${record.name}.${m} doesn't fit ${r.command}.${input}`);
+            }
+        }
+        const screens = c.screens.filter(s => s.shows.some(x => x.kind === 'view' && x.name === v.name));
+        for (const s of screens.filter(s => !s.actions.includes(r.command)))
+            d.error(screen(s.name), `${s.name} shows ${v.name}, whose ${r.field} offers ${r.command}: add it to the screen's actions`);
+    }
 }
 
 const numeric = (b: ir.Builtin) => b === 'Int' || b === 'Long' || b === 'Decimal';

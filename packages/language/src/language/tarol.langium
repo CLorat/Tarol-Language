@@ -280,7 +280,21 @@ ViewDecl:
     '{' (members+=ViewMember)* '}';
 
 ViewMember:
-    RouteDecl | ShowsDecl | LabelDecl;
+    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl;
+
+// related Sensors by linkedAssets en "Sensors": the rows of another list whose reference column, which the list filters,
+// holds this view's record (D-45); the detail shows them below its fields.
+RelatedDecl:
+    'related' list=[ListDecl:QualifiedName] 'by' column=Name labels=Labels?;
+
+// on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }
+// A command on each row of a list of records the view shows (D-43): `when` a Bool member of the row holds; `<-` fills an
+// input from the row and hides it, `choose` offers the row's values as the only choice.
+RowActionDecl:
+    'on' field=Name ('when' condition=Name)? ':' command=[CommandDecl:QualifiedName] ('{' (inputs+=RowInput)* '}')?;
+
+RowInput:
+    field=Name ('<-' 'row' '.' value=Name | choose?='choose' 'row' '.' choices+=Name (',' 'row' '.' choices+=Name)*);
 
 ShowsDecl:
     'shows' (all?='all' | fields+=Name (',' fields+=Name)*);
@@ -385,7 +399,12 @@ ScreenMember:
     | {infer ScreenTitle} 'title' labels=Labels
     | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
     | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
-    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?);
+    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?)
+    | {infer ScreenTab} 'tab' key=STRING list=[ListDecl:QualifiedName] 'where' conditions+=TabCondition ('and' conditions+=TabCondition)* labels=Labels;
+
+// tab "unlinked" Sensors where openLink = false en "Unlinked sensors": the list with fixed filter values (D-44)
+TabCondition:
+    field=Name '=' (literal=Literal | name=ID);
 
 type Readable = ViewDecl | ListDecl;
 
@@ -496,7 +515,7 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
     | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered';
 

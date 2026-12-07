@@ -17,4 +17,4 @@ public enum InvoicesSort { RentalBike }
 
 /// <summary>The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it.</summary>
 [Endpoint("GET /invoices")]
-public sealed record Invoices(InvoiceState? State, string? RentalBike, InvoicesSort Sort = InvoicesSort.RentalBike) : IQuery<InvoicesRow>;
+public sealed record Invoices(InvoiceState? State, string? RentalBike, Guid? Rental, InvoicesSort Sort = InvoicesSort.RentalBike) : IQuery<InvoicesRow>;

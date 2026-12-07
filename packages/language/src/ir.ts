@@ -202,8 +202,25 @@ export interface ViewIR {
     route?: RouteIR;
     /** The aggregate's fields it shows; `all` lists every field, the state and the entities. */
     fields: string[];
+    /** Commands on the rows of a list of records it shows (D-43). */
+    rowActions: RowActionIR[];
+    /** Lists of rows that refer to the record through a reference column the list filters (D-45). */
+    related: { list: string, column: string, labels: Labels }[];
     labels: Labels;
     docs: string[];
+}
+
+/** `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }` */
+export interface RowActionIR {
+    /** The view's field holding the records. */
+    field: string;
+    /** A Bool member of the row: the command is offered on the rows where it holds. */
+    when?: string;
+    command: string;
+    /** Input → the row's member that fills it (hidden in the form). */
+    fill: Record<string, string>;
+    /** Input → the row's members offered as its only choice. */
+    choose: Record<string, string[]>;
 }
 
 export interface ColumnIR {
@@ -318,6 +335,8 @@ export interface ScreenIR {
     title: Labels;
     shows: { kind: 'view' | 'list', name: string }[];
     actions: string[];
+    /** A list with fixed filter values, a tab of the list's page (D-44): `where field = value` (a literal, or a member's name). */
+    tabs: { key: string, list: string, where: { field: string, literal?: LiteralIR, name?: string }[], labels: Labels }[];
     /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
     navigation: { hidden: boolean, group?: string, labels?: Labels };
     docs: string[];
