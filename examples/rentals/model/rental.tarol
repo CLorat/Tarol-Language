@@ -60,6 +60,8 @@ aggregate Rental {
     at: DateTime
     add history { at <- event.at  text <- "checked"  seen <- false }
   }
+  /// The station staff asked the workshop to check the bike while it is out (a rider reported it unsafe).
+  event BikeCheckAsked en "Bike check asked" de "Radprüfung angefordert" { at: DateTime }
   event NotesSeen {
     at: DateTime
     update history where n => not n.seen { seen <- true }
@@ -86,6 +88,7 @@ aggregate Rental {
   error NotYetOverdue conflict en "The rental is not overdue yet." de "Die Ausleihe ist noch nicht überfällig."
   error ReturnTooEarly conflict en "A bike can't be returned in the minute it was taken." de "Ein Rad kann nicht in der Minute der Ausleihe zurückgegeben werden."
   error DamageAfterReturn conflict en "Damage can only be reported while the bike is out." de "Schäden können nur während der Ausleihe gemeldet werden."
+  error CheckAfterReturn conflict en "A check can only be asked for while the bike is out." de "Eine Prüfung kann nur während der Ausleihe angefordert werden."
   error UnspecificDamage confirm en "None of the listed kinds fits?" de "Passt keine der genannten Arten?"
   error BikeOut conflict en "The bike is out." de "Das Rad ist ausgeliehen."
   error NotYourRental forbidden en "This is not your rental." de "Das ist nicht deine Ausleihe."
@@ -129,6 +132,19 @@ contract event RentalReturned v1 from Rental.Returned {
 command NoteBikeChecked on Rental internal {
   reactsTo Workshop.BikeChecked { rental <- event.rental }
   emits BikeChecked { at <- now }
+}
+
+/// The station staff ask the workshop to check the bike now (D-48): a request the workshop may refuse.
+command AskBikeCheck on Rental {
+  guard bikeIsOut: state in (Active, Overdue) raises CheckAfterReturn
+  emits BikeCheckAsked { at <- now }
+}
+
+/// The request reaches the workshop when the rental commits: the workshop runs its contract command CheckBike.
+send Workshop.CheckBike from Rental.BikeCheckAsked {
+  rental <- event.stream
+  bike
+  damages <- describedDamages
 }
 
 /// The rider reports a damage while the bike is out.

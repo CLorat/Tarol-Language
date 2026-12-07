@@ -1,7 +1,7 @@
 // The Tarol-Net generator: one context's model → the C# files a person following the Tarol-Net skills would write.
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
-    AggregateIR, CommandIR, ContextIR, ContractIR, ContractQueryIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
+    AggregateIR, CommandIR, ContextIR, ContractCommandIR, ContractIR, ContractQueryIR, SendIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
 import { assignable, columnType, contractEvent, contractOf, contractsNamespace, copyColumn, eventAlias, sharedTypes, type SharedType, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, snake, typeOf } from '@tarol/language';
@@ -83,7 +83,7 @@ export class NetGenerator {
     constructor(private readonly c: ContextIR, private readonly model?: ModelIR, shared?: Map<string, SharedType>) {
         this.ns = c.namespace;
         this.shared = shared ?? (model ? sharedTypes(model) : new Map());
-        this.contracts = model && (this.shared.size > 0 || model.contexts.some(x => x.contracts.length > 0 || x.queries.length > 0)) ? contractsNamespace(model) : '';
+        this.contracts = model && (this.shared.size > 0 || model.contexts.some(x => x.contracts.length > 0 || x.queries.length > 0 || x.contractCommands.length > 0)) ? contractsNamespace(model) : '';
     }
 
     /** A value, enum or record of the context that lives in the Contracts project. */
@@ -91,8 +91,8 @@ export class NetGenerator {
 
     /** The namespaces the context imports for its contracts: its own in the Contracts project, Tarol.Messaging if it talks. */
     private contractUsings(): string[] {
-        const has = [...this.shared.values()].some(t => t.context === this.c.name) || this.c.contracts.length > 0 || this.c.queries.length > 0;
-        const talks = this.c.contracts.length > 0 || this.c.commands.some(x => x.reactsTo?.contract);
+        const has = [...this.shared.values()].some(t => t.context === this.c.name) || this.c.contracts.length > 0 || this.c.queries.length > 0 || this.c.contractCommands.length > 0;
+        const talks = this.c.contracts.length > 0 || this.c.commands.some(x => x.reactsTo?.contract) || this.c.contractCommands.length > 0 || this.c.sends.length > 0;
         return [...(talks ? ['Tarol.Messaging'] : []), ...(has && this.contracts ? [`${this.contracts}.${this.c.name}`] : [])];
     }
 
@@ -139,8 +139,10 @@ export class NetGenerator {
         }
         for (const cmd of this.c.commands) this.command(cmd);
         for (const k of this.c.contracts) this.publication(k);
+        for (const s of this.c.sends) this.publication(s);
         for (const q of this.c.queries) this.adapter(q);
-        if (this.c.queries.length > 0) this.contractRegistration();
+        for (const k of this.c.contractCommands) this.commandAdapter(k);
+        if (this.c.queries.length + this.c.contractCommands.length > 0) this.contractRegistration();
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
         for (const f of this.c.findings) if (f.plan) this.list(findingRow(f, f.plan), { f, plan: f.plan });
@@ -913,27 +915,34 @@ export class NetGenerator {
      * contract event X vN from Agg.Event { … } (D-46): a [Publishes<Agg.Event>] mapping of the event and the aggregate's state
      * right after it (Tarol-Net N-27) to the contract's record; the outbox publishes it once the event is committed.
      */
-    private publication(k: ContractIR) {
+    private publication(k: ContractIR | SendIR) {
         const a = this.agg(k.aggregate);
         const ev = a.events.find(e => e.name === k.event && !e.entity)!;
-        const record = this.contractRecord(this.c.name, k);
+        const sent = 'command' in k;
+        // a send (D-48) fills another context's contract command: its fields in their order, an optional one not given is none
+        const target = sent ? this.model?.contexts.find(x => x.name === k.context)?.contractCommands.find(x => x.name === k.command && x.version === k.version) : undefined;
+        if (sent && !target) throw new Error(`send ${k.context}.${k.command}: no such contract command`);
+        const record = sent ? this.queryType(k.context, { name: k.command, version: k.version }) : this.contractRecord(this.c.name, k);
+        const name = sent ? `Send${k.command}V${k.version}` : `${k.name}V${k.version}`;
         const scope: Scope = { context: this.c, aggregate: a, event: ev, creating: false, inputs: [] };
         const ctx = this.ctx(scope, { self: 'state', event: 'e', stream: 'state.Id.Value' });
         const marker = (aggregate: string) => `global::${this.contracts}.${this.c.name}.${aggregate}`;
-        const args = k.fields.map(f => {
+        const value = (f: { field: FieldIR, value: ExprIR }) => {
             const t = typeOf(f.value, scope);
-            if ('error' in t) throw new Error(`contract event ${k.name}: ${f.field.name}: ${t.error}`);
+            if ('error' in t) throw new Error(`${name}: ${f.field.name}: ${t.error}`);
             // event.stream is the state's own id
             return this.retype(expr(f.value, ctx).replace(`(Id<${a.name}>)state.Id.Value`, 'state.Id'), t.type, this.c.name, marker);
-        });
-        this.add(`Contracts/${k.name}V${k.version}.Publication.cs`, this.file(w => {
+        };
+        const args = target ? target.fields.map(f => { const given = k.fields.find(x => x.field.name === f.name); return given ? value(given) : 'default'; }) : k.fields.map(value);
+        this.add(`Contracts/${name}.Publication.cs`, this.file(w => {
             w.open(`public static partial class ${this.c.name}Publications`);
-            w.docs(k.docs.length > 0 ? k.docs : [`Publishes ${k.aggregate}.${k.event} as ${k.topic} v${k.version}, with the ${k.aggregate} as it was right after it.`]);
+            w.docs(k.docs.length > 0 ? k.docs : sent ? [`Sends ${k.context} its contract command ${k.command} v${k.version} when ${k.aggregate}.${k.event} commits (D-48).`]
+                : [`Publishes ${k.aggregate}.${k.event} as ${k.topic} v${k.version}, with the ${k.aggregate} as it was right after it.`]);
             w.line(`[Publishes<${a.name}.${ev.name}>("${k.topic}", ${k.version})]`);
-            w.line(`public static ${record} ${k.name}V${k.version}(${a.name}.${ev.name} e, ${a.name} state) => new(${args.join(', ')});`);
+            w.line(`public static ${record} ${name}(${a.name}.${ev.name} e, ${a.name} state) => new(${args.join(', ')});`);
             w.close();
         }));
-        this.json.push({ type: record, name: `${this.c.name}${k.name}V${k.version}` });
+        this.json.push({ type: record, name: sent ? `${k.context}${k.command}V${k.version}` : `${this.c.name}${k.name}V${k.version}` });
     }
 
     /** A contract query's record, row or port in the Contracts project (D-47): FlowQualityEventsV1 in Contracts.QualityEvents. */
@@ -980,16 +989,49 @@ export class NetGenerator {
         }));
     }
 
+    /**
+     * contract command X vN -> Change (D-48): a [Consumes] factory on the change (async, through the inbox) and the adapter that
+     * runs it in process as a system actor; the Contracts project's marker ids become the context's own.
+     */
+    private commandAdapter(k: ContractCommandIR) {
+        const cmd = this.c.commands.find(x => x.name === k.change)!;
+        const record = this.queryType(this.c.name, k);
+        const args = k.fields.map(f => this.retype(`command.${pascal(f.name)}`, f.type, this.c.name, x => x));
+        this.add(`Contracts/${k.name}V${k.version}.Command.cs`, this.file(w => {
+            w.open(`public sealed partial record ${cmd.name}`);
+            w.line(`/// <summary>${this.c.name}'s contract command ${k.name} v${k.version} (${k.topic}) as this change (D-48).</summary>`);
+            // one factory, one topic per context that sends it (under its prefix), one consumer per change (TMSG007)
+            for (const t of (this.model?.contexts ?? []).flatMap(x => x.sends).filter(x => x.context === this.c.name && x.command === k.name && x.version === k.version).map(x => x.topic).sort())
+                w.line(`[Consumes("${t}", ${k.version}, Name = "${this.c.name}-${cmd.name}")]`);
+            w.line(`public static ${cmd.name} From(${record} command) => new(${args.join(', ')});`);
+            w.close();
+            w.line();
+            w.line(`/// <summary>Runs ${this.c.name}'s contract command ${k.name} v${k.version} in process, as the system actor ${this.c.name} (D-48).</summary>`);
+            w.open(`public sealed class ${k.name}V${k.version}Adapter(ChangePipeline pipeline, TimeProvider clock) : ${this.queryType(this.c.name, k, 'Port', 'I')}`);
+            w.line('/// <inheritdoc/>');
+            w.open(`public async ValueTask<Result> Send(${record} command, Guid tenant, string? key, CancellationToken cancellationToken)`);
+            w.line('ArgumentNullException.ThrowIfNull(command);');
+            w.line('Option<Id<global::Tarol.Kernel.ITenant>> scope = tenant == Guid.Empty ? Option.None : (Id<global::Tarol.Kernel.ITenant>)tenant;');
+            w.line(`var context = global::Tarol.Kernel.OperationContext.Start(global::Tarol.Kernel.Actor.System("${this.c.name}"), scope, clock);`);
+            w.line(`var options = key is null ? default : new ChangeOptions(Key: new IdempotencyKey(scope, "${k.topic}", key));`);
+            w.line(`return (await pipeline.Run(${cmd.name}.From(command), context, options, cancellationToken)).ToResult();`);
+            w.close();
+            w.close();
+        }));
+        this.json.push({ type: record, name: `${this.c.name}${k.name}V${k.version}` });
+    }
+
     /** Add<Context>Contracts: the context's answers to its contract queries, which the host registers once (D-47). */
     private contractRegistration() {
         this.add(`Contracts/${this.c.name}.Contracts.cs`, this.file(w => {
-            w.line(`/// <summary>${this.c.name}'s answers to the contract queries other contexts ask it (D-47).</summary>`);
+            w.line(`/// <summary>${this.c.name}'s answers to the contract queries and commands other contexts send it (D-47, D-48).</summary>`);
             w.open(`public static class ${this.c.name}Contracts`);
-            w.line(`/// <summary>Registers the adapter of each of ${this.c.name}'s contract queries: the host calls it once.</summary>`);
+            w.line(`/// <summary>Registers the adapter of each of ${this.c.name}'s contract queries and commands: the host calls it once.</summary>`);
             w.line('/// <param name="services">The host\'s services.</param>');
             w.line('/// <returns>The services.</returns>');
             w.open(`public static IServiceCollection Add${this.c.name}Contracts(this IServiceCollection services)`);
             for (const q of this.c.queries) w.line(`services.AddSingleton<${this.queryType(this.c.name, q, 'Port', 'I')}, ${q.name}V${q.version}Adapter>();`);
+            for (const k of this.c.contractCommands) w.line(`services.AddSingleton<${this.queryType(this.c.name, k, 'Port', 'I')}, ${k.name}V${k.version}Adapter>();`);
             w.line('return services;');
             w.close();
             w.close();

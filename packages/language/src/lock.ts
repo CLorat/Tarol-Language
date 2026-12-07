@@ -81,6 +81,8 @@ export function lockOf(model: ModelIR): Lock {
             (lock.findings ??= {})[`${c.name}/${f.code}`] = { version: f.version, columns: [...rowColumns(c, row), ...computed] };
         }
         for (const k of c.contracts) (lock.contracts ??= {})[`${k.topic}@${k.version}`] = { fields: k.fields.map(f => field(f.field.name, f.field.type, false)) };
+        // a contract command (D-48) is a message too: its fields are what senders fill
+        for (const k of c.contractCommands) (lock.contracts ??= {})[`${k.topic}@${k.version}`] = { fields: k.fields.map(f => field(f.name, f.type, false)) };
         for (const q of c.queries) (lock.queries ??= {})[`${c.name}.${q.name}@${q.version}`] = { params: q.params.map(p => field(p.name, p.type, false)), columns: q.columns.map(x => field(x.name, x.type, false)) };
     }
     return sortLock(lock);

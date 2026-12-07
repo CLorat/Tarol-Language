@@ -301,6 +301,9 @@
     }
   },
   "access": {
+    "askBikeCheck": {
+      "staff": "always"
+    },
     "bikeDayView": {
       "staff": "always"
     },

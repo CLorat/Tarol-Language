@@ -26,6 +26,8 @@ const enc = encodeURIComponent;
 
 export type Accessory = string;
 
+export type AskBikeCheck = object;
+
 export interface BikeCheckDetails {
   id: string;
   rental: IdOfRental;
@@ -190,6 +192,12 @@ export interface StationRentalsRow {
 export interface TakeAccessories {
   accessories: Accessory[];
 }
+
+/** The codes AskBikeCheck answers with, as the backend declares them (x-tarol-errors). */
+export type AskBikeCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.CheckAfterReturn" | "Rental.NotFound" | "Stream.VersionConflict";
+
+/** The input of AskBikeCheck. */
+export type AskBikeCheckInput = { readonly rental: RentalId } & AskBikeCheck;
 
 /** The codes BikeCheckDetails answers with, as the backend declares them (x-tarol-errors). */
 export type BikeCheckDetailsCode = "Auth.Forbidden" | "BikeCheck.NotFound";
@@ -382,6 +390,16 @@ export const shapes = {
     RentalState: ["Active", "Overdue", "Returned"],
   },
   changes: {
+    askBikeCheck: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {},
+    },
     changeRentalSettings: {
       kind: "change",
       params: {},
@@ -990,6 +1008,8 @@ export const shapes = {
 
 /** Request builders: pass them to the runes (`list(() => requests.x(...))`, `changeForm(requests.y, …)`) or to the client. */
 export const requests = {
+  /** POST /rentals/{rental}/ask-bike-check */
+  askBikeCheck: ({ rental, ...body }: AskBikeCheckInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/ask-bike-check`, body }),
   /** GET /bike-checks/{bikeCheck} */
   bikeCheckDetails: ({ bikeCheck }: { readonly bikeCheck: BikeCheckId }): ReadRequest => ({ path: `/bike-checks/${enc(bikeCheck)}`, subject: bikeCheck, stream: "BikeCheck" }),
   /** GET /bike-checks */
@@ -1064,6 +1084,7 @@ export const rules = {
 
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
 export const errors = {
+  askBikeCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.CheckAfterReturn", "Rental.NotFound", "Stream.VersionConflict"],
   bikeCheckDetails: ["Auth.Forbidden", "BikeCheck.NotFound"],
   bikeChecks: ["Auth.Forbidden", "Projection.Building"],
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
@@ -1091,6 +1112,9 @@ export const errors = {
 export function tarol(client: TarolClient) {
   return {
     changes: {
+      /** POST /rentals/{rental}/ask-bike-check */
+      askBikeCheck: (input: AskBikeCheckInput, options?: ChangeOptions): Promise<Result<undefined, AskBikeCheckCode>> =>
+        client.change(requests.askBikeCheck(input), options) as Promise<Result<undefined, AskBikeCheckCode>>,
       /** PUT /settings/rentals */
       changeRentalSettings: (input: ChangeRentalSettingsInput, options?: ChangeOptions): Promise<Result<Created<RentalSettingsId> | undefined, ChangeRentalSettingsCode>> =>
         client.change<Created<RentalSettingsId> | undefined>(requests.changeRentalSettings(input), options) as Promise<Result<Created<RentalSettingsId> | undefined, ChangeRentalSettingsCode>>,

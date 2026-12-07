@@ -1,7 +1,7 @@
 // The Contracts project (D-46): what the contexts of one application say to each other. Each context's project references
 // only it: the contract events' records, the values, enums and records another context names, and a marker class per aggregate
 // another context names by id. One folder and one namespace per context: <Root>.Contracts.<Context>.
-import type { ContractIR, ContractQueryIR, ContextIR, ModelIR, SharedType, TypeIR } from '@tarol/language';
+import type { ContractCommandIR, ContractIR, ContractQueryIR, ContextIR, ModelIR, SharedType, TypeIR } from '@tarol/language';
 import { contractsNamespace, sharedTypes } from '@tarol/language';
 import { csType, pascal, useContext, xml } from './csharp.js';
 import { constraintAttributes, HEADER, Writer, type NetOutput } from './emit.js';
@@ -18,7 +18,7 @@ const file = (namespace: string, body: (w: Writer) => void) => {
 
 /** The Contracts project's files, or undefined when the contexts share nothing. */
 export function generateContracts(model: ModelIR, shared: Map<string, SharedType> = sharedTypes(model)): NetOutput | undefined {
-    if (shared.size === 0 && !model.contexts.some(c => c.contracts.length > 0 || c.queries.length > 0)) return undefined;
+    if (shared.size === 0 && !model.contexts.some(c => c.contracts.length > 0 || c.queries.length > 0 || c.contractCommands.length > 0)) return undefined;
     const ns = contractsNamespace(model);
     const files = new Map<string, string>();
     const namespaces = new Map(model.contexts.map(x => [x.name, x.namespace]));
@@ -29,7 +29,7 @@ export function generateContracts(model: ModelIR, shared: Map<string, SharedType
     files.set('Contracts.Usings.cs', w.text());
     for (const c of model.contexts) {
         const mine = [...shared.values()].filter(t => t.context === c.name);
-        if (mine.length === 0 && c.contracts.length === 0 && c.queries.length === 0) continue;
+        if (mine.length === 0 && c.contracts.length === 0 && c.queries.length === 0 && c.contractCommands.length === 0) continue;
         // written as the context writes them: its own types by name (this namespace), the others' in full
         useContext(c.name, namespaces, ns, keys);
         const here = `${ns}.${c.name}`;
@@ -68,6 +68,7 @@ export function generateContracts(model: ModelIR, shared: Map<string, SharedType
         }));
         for (const k of c.contracts) files.set(`${c.name}/${k.name}V${k.version}.Contract.cs`, file(here, x => contractRecord(x, c, k)));
         for (const q of c.queries) files.set(`${c.name}/${q.name}V${q.version}.Query.cs`, file(here, x => queryRecords(x, c, q)));
+        for (const k of c.contractCommands) files.set(`${c.name}/${k.name}V${k.version}.Command.cs`, file(here, x => commandRecords(x, c, k)));
     }
     return { files, tests: new Map(), holes: [] };
 }
@@ -111,5 +112,26 @@ function queryRecords(w: Writer, c: ContextIR, q: ContractQueryIR) {
     w.line(`/// <param name="cancellationToken">Cancels the read.</param>`);
     w.line(`/// <returns>The rows.</returns>`);
     w.line(`ValueTask<IReadOnlyList<${name}Row>> Ask(${name} query, Guid tenant, CancellationToken cancellationToken);`);
+    w.close();
+}
+
+function commandRecords(w: Writer, c: ContextIR, k: ContractCommandIR) {
+    const name = `${k.name}V${k.version}`;
+    w.line('/// <summary>');
+    for (const d of k.docs.length > 0 ? k.docs : [`${c.name}'s contract command ${k.name}, version ${k.version}.`]) w.line(`/// ${xml(d)}`);
+    w.line(`/// ${c.name} runs it as its change ${k.change}: sent in process through <see cref="I${name}Port"/>, or as the message`);
+    w.line(`/// <c>&lt;sender&gt;.${k.topic}</c>, version ${k.version}, which a sending context publishes under its own prefix and ${c.name} consumes.`);
+    w.line('/// </summary>');
+    w.line(`public sealed record ${name}(${k.fields.map(f => `${csType(f.type, 'input', false)} ${pascal(f.name)}`).join(', ')});`);
+    w.line();
+    w.line(`/// <summary>Sends ${c.name} <see cref="${name}"/> in process; ${c.name}'s adapter runs it (Add${c.name}Contracts registers it in the host).</summary>`);
+    w.open(`public interface I${name}Port`);
+    w.line(`/// <summary>Runs the command in ${c.name} as a system actor: accepted, or refused with the reason.</summary>`);
+    w.line(`/// <param name="command">The command.</param>`);
+    w.line(`/// <param name="tenant">The tenant (<see cref="Guid.Empty"/> in a single-tenant application).</param>`);
+    w.line(`/// <param name="key">The sender's key for this request: the same key runs it once; <see langword="null"/>: no deduplication.</param>`);
+    w.line(`/// <param name="cancellationToken">Cancels the call.</param>`);
+    w.line(`/// <returns>Success, or the violation that refused it.</returns>`);
+    w.line(`ValueTask<global::Tarol.Results.Result> Send(${name} command, Guid tenant, string? key, CancellationToken cancellationToken);`);
     w.close();
 }

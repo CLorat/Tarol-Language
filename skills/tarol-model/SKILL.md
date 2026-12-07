@@ -7,8 +7,8 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, then open only the reference file for the construct at hand. `reference/cannot-say.md` lists what the language
-can't express yet. Read it before you work around a gap in C# or TypeScript.
+Read this page, then only the reference file for the construct at hand. `reference/cannot-say.md` lists what the language
+can't express yet: read it before you work around a gap in C# or TypeScript.
 
 ## Rules
 
@@ -28,26 +28,27 @@ can't express yet. Read it before you work around a gap in C# or TypeScript.
 | `context X { tenancy … namespace … routePrefix … partial  term …  setting … }` | context options | [files-and-types](reference/files-and-types.md) |
 | `value`, `enum`, `record`, `extern …`, `uses`, `tarol import` | types, and C# types the model names | [files-and-types](reference/files-and-types.md) |
 | `aggregate X [perTenant] { fields  states  event … }` | state, lifecycle, events | [aggregates](reference/aggregates.md) |
-| `unique (a, b) ignoring case raises E released in S` | a key claimed in the commit | [aggregates](reference/aggregates.md) |
-| `frozen in S raises E` / `command … unfreezes` | refuse S first, with exceptions | [aggregates](reference/aggregates.md) |
+| `unique (a, b) ignoring case raises E released in S` | keys claimed in the commit | [aggregates](reference/aggregates.md) |
+| `frozen in S raises E` / `command … unfreezes` | refuse S, with exceptions | [aggregates](reference/aggregates.md) |
 | `apply`, `add`/`update`/`remove` lists, `version n` + `upcast` | list changes, stored versions | [aggregates](reference/aggregates.md) |
-| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, invariants, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
+| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
 | `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm` | codes and HTTP status | [aggregates](reference/aggregates.md) |
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
-| `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
-| `emits E [from input] { f <- expr }` | events; `from input` copies same-name inputs | [commands](reference/commands.md) |
-| `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
-| `reactsTo A.E`, `schedule "cron"` | reactions and jobs | [commands](reference/commands.md) |
-| `contract event N v1 from A.E`, `reactsTo Ctx.N` | between contexts | [contracts](reference/contracts.md) |
+| `transitions`, `guard … raises E [at field]`, `skip when` | checks in order | [commands](reference/commands.md) |
+| `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
+| `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, code | [commands](reference/commands.md) |
+| `reactsTo A.E`, `schedule "cron"` | reactions, jobs | [commands](reference/commands.md) |
+| `contract event`, `reactsTo Ctx.N` | between contexts | [contracts](reference/contracts.md) |
+| `contract query`/`command`, `asks`, `send` | questions, requests | [contract-queries](reference/contract-queries.md) |
 | `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
-| `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copied and list columns | [lists](reference/lists.md) |
+| `list L of A { columns … sort  filter  forCaller  version n }` | projections, queries, columns | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
+| `test T { given … when … then … }` | tests through the pipeline | [tests](reference/tests.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
-| `screen S { route  title  shows  actions  navigation }` | UI manifest and texts | [screens](reference/screens.md) |
-| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
-| diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
+| `screen S { route  title  shows  actions  navigation }` | UI manifest, texts | [screens](reference/screens.md) |
+| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | conditions | [expressions](reference/expressions.md) |
+| diagnostics of `tarol check` | mistakes, messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |
 
 ## Example

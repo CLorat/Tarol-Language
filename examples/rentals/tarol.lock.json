@@ -104,6 +104,16 @@
         }
       ]
     },
+    "Rentals/rental.bike_check_asked": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.bike_checked": {
       "version": 1,
       "fields": [
@@ -485,6 +495,25 @@
         {
           "name": "bike",
           "type": "BikeCode",
+          "pii": false
+        }
+      ]
+    },
+    "workshop.check-bike@1": {
+      "fields": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "damages",
+          "type": "Int",
           "pii": false
         }
       ]

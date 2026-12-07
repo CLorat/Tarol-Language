@@ -413,6 +413,47 @@ export interface ContextIR {
     contracts: ContractIR[];
     /** The questions it answers other contexts (D-47), from its lists. */
     queries: ContractQueryIR[];
+    /** The requests other contexts send it (D-48), each mapped to one of its internal changes. */
+    contractCommands: ContractCommandIR[];
+    /** The requests it sends other contexts when its events commit (D-48). */
+    sends: SendIR[];
+}
+
+/**
+ * contract command CheckBike v1 -> RequestBikeCheck (D-48): a versioned request named <context>.<name>, owned by the context
+ * that does the work. Its fields are the change's: the target's id (a change of one aggregate, named after it) and the inputs.
+ * Generated as the record and a port (I<Name>V<n>Port) in Contracts, the owner's adapter (sync, in process) and a [Consumes]
+ * factory on the change (async, through the inbox).
+ */
+export interface ContractCommandIR {
+    name: string;
+    version: number;
+    /** Its name as a message: kebab(context).kebab(name); a sender publishes it as kebab(sender).<topic>. */
+    topic: string;
+    /** The internal change it runs. */
+    change: string;
+    /** The target's id field (the aggregate's name in camel case), when the change targets one aggregate. */
+    target?: string;
+    fields: FieldIR[];
+    docs: string[];
+}
+
+/** The latest version of a context's contract command of that name (a sender fills it). */
+export function contractCommandOf(context: ContextIR | undefined, name: string): ContractCommandIR | undefined {
+    return context?.contractCommands.filter(x => x.name === name).sort((a, b) => b.version - a.version)[0];
+}
+
+/** send Workshop.CheckBike from Rental.CheckAsked { … } (D-48): the latest version of the command, filled from the event and state. */
+export interface SendIR {
+    context: string;
+    command: string;
+    version: number;
+    /** The message type: kebab(sender).kebab(receiver).kebab(command), under the sender's prefix. */
+    topic: string;
+    aggregate: string;
+    event: string;
+    fields: { field: FieldIR, value: ExprIR }[];
+    docs: string[];
 }
 
 /**
@@ -675,12 +716,13 @@ export function sharedTypes(model: ModelIR): Map<string, SharedType> {
                 const en = owner(o.head)?.enums.find(e => e.name === (o.segments as string[])[0]);
                 if (en) add({ context: o.head, name: en.name, kind: 'enum' });
             }
-            for (const [k, v] of Object.entries(o)) if (k !== 'contracts' && k !== 'queries') walk(v);
+            for (const [k, v] of Object.entries(o)) if (k !== 'contracts' && k !== 'queries' && k !== 'contractCommands' && k !== 'sends') walk(v);
         };
         walk(c);
         for (const k of c.contracts) for (const f of k.fields) share(f.field.type, c.name, true);
         // a query's values travel as their base values: only its enums and ids are shared (D-47)
         for (const q of c.queries) for (const f of [...q.params, ...q.columns]) if (f.type.kind === 'enum' || f.type.kind === 'id') share(f.type, c.name, true);
+        for (const k of c.contractCommands) for (const f of k.fields) share(f.type, c.name, true);
     }
     return new Map([...out].sort(([a], [b]) => a.localeCompare(b)));
 }

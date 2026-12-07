@@ -47,6 +47,13 @@ public partial class Rental : AggregateRoot<Rental>
         return Raise(new BikeChecked(now));
     }
 
+    /// <summary>The station staff ask the workshop to check the bike now (D-48): a request the workshop may refuse.</summary>
+    public Result AskBikeCheck(DateTimeOffset now)
+    {
+        if (State is not (RentalState.Active or RentalState.Overdue)) return Error.Conflict(RentalErrors.CheckAfterReturn);
+        return Raise(new BikeCheckAsked(now));
+    }
+
     /// <summary>The rider reports a damage while the bike is out.</summary>
     public Result ReportDamage(DamageKind kind, Option<Description> description, bool specificConfirmed, DateTimeOffset now)
     {

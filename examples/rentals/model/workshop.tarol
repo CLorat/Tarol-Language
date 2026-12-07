@@ -31,6 +31,9 @@ command RequestBikeCheck creates BikeCheck internal {
   emits Requested from input
 }
 
+/// The station staff ask for a check of a bike that is out (D-48): Rentals sends it, the workshop runs RequestBikeCheck.
+contract command CheckBike v1 -> RequestBikeCheck
+
 command PassBikeCheck on BikeCheck {
   transitions Waiting -> Passed
   emits Passed

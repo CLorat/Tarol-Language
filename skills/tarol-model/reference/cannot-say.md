@@ -16,9 +16,10 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
 | seeding data by unique key | a hand-written seeder | not filed |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
-| contract queries and commands, sagas, notifications, external systems, search (contract events: [contracts](contracts.md)) | contract events and a copy in your context; hand-written code in the host | D-46, N-9, N-10, `docs/roadmap.md` |
+| sagas, notifications, external systems, search; a command that asks another context | contract events and a copy in your context; hand-written code in the host | D-46, D-47, N-9, N-10, `docs/roadmap.md` |
+| a query of personal data, lists or records; a contract command of a keyed, reading or loading change | a query of ids and single values; an internal change that takes an id and inputs | D-47, D-48 |
 | access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
-| reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its contract events | D-46 (contract queries) |
+| reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | in a view: `asks` its contract query; in a command: a copy kept by its contract events | D-46, D-47 |
 
 A gap you find that isn't listed: say so to the person, and add it to the right request file instead of inventing syntax.

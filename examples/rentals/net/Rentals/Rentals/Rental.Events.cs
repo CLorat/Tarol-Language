@@ -43,6 +43,13 @@ public partial class Rental
     public sealed record BikeChecked(DateTimeOffset At) : Event;
     private void On(BikeChecked e) => History = [.. History, new RentalNote(e.At, "checked", false)];
 
+    /// <summary>The station staff asked the workshop to check the bike while it is out (a rider reported it unsafe).</summary>
+    public sealed record BikeCheckAsked(DateTimeOffset At) : Event;
+    private void On(BikeCheckAsked e)
+    {
+        // changes no state: the event is the record of what happened
+    }
+
     public sealed record NotesSeen(DateTimeOffset At) : Event;
     private void On(NotesSeen e) => History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)];
 

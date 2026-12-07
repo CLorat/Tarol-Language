@@ -6,6 +6,7 @@
     "Rentals/RentalReturnedV1.Contract.cs": "b3b56c2f2d4a54d83272b9a266f4b1f2a15ed7e2f0ee8e22e1732bb75b8e2569",
     "Rentals/Rentals.Markers.cs": "65593ad7472199d4b8d9fd8e364d3cf8ae0382ee980c4416516b0fa75656fbe5",
     "Workshop/BikeCheckedV1.Contract.cs": "10d8da88e30a9a5a54d80bfaf3b44d178d9e832f01bcc189aacb612509ea4e90",
+    "Workshop/CheckBikeV1.Command.cs": "002aebfd11da939ae5327d71965a537db7eb18b184d18f62ddd656ada91e596f",
     "Workshop/RentalBikeChecksV1.Query.cs": "e2eac1cb21cf828b60cee9b7b93322432df028b92c1931de073aa2eeaed33f3a"
   }
 }

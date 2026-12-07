@@ -394,3 +394,24 @@ show.
     person's command it says only views ask for now. Checks while a command runs (D-46's table) wait until a model needs one.
   - The lock records each version's parameters and columns; a released version doesn't change, a change is the next version
     answered beside it, as for contract events.
+
+### Contract commands (Dec 7, 2026)
+
+- **D-48 A contract command is an internal change of the receiver, sent in process through a port or as a message under the
+  sender's prefix** (details of D-46 decided while building it; the owner may revise them).
+  - Syntax in the receiver: `contract command CheckBike v1 -> RequestBikeCheck`. The change is `internal` (it runs as a system
+    actor, as a reaction does) and takes an id and inputs: no key, `reads`, `loads`, schedule, hole or personal data for now.
+    The fields are the target's id, named after the aggregate, and the inputs.
+  - Generated: `CheckBikeV1` and `ICheckBikeV1Port.Send(command, tenant, key, ct)` returning `Result` (accepted, or refused
+    with the reason) in Contracts; in the receiver a `From(CheckBikeV1)` factory on the change and `CheckBikeV1Adapter`, which
+    runs it through the change pipeline as the system actor `<Context>` and runs one key once. `Add<Context>Contracts`
+    registers it.
+  - Async: the sender says `send Workshop.CheckBike from Rental.BikeCheckAsked { … }`, filled as a contract event is, and
+    publishes it when the event commits. The message type is `<sender>.<receiver>.<command>` (`rentals.workshop.check-bike`):
+    Tarol-Net trusts a message's prefix as its source and lets a system publish under its own prefix only (TMSG005), so the
+    receiver consumes one message type per sending context, all as the change's one consumer (TMSG007).
+  - Sync: hand-written code (a host's anti-corruption layer, a test) calls the port. A model's command doesn't send in process:
+    that would be a command that asks another context (D-47).
+  - Use it only for a real request the receiver may refuse. The rentals example has one (the station asks the workshop to check
+    a bike that is out); ThermoSphere has none yet: what its contexts tell each other is what happened, so contract events.
+  - The lock records each version's fields with the contract events (`workshop.check-bike@1`).

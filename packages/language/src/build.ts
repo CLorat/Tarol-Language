@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, contractEvent, contractOf, queryOf, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, sharedTypes, testEvent, typeText } from './ir.js';
+import { columnType, contractCommandOf, contractEvent, contractOf, queryOf, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, sharedTypes, testEvent, typeText } from './ir.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -335,6 +335,7 @@ function finding(f: ast.FindingDecl, d: Diagnostics): ir.FindingIR {
 }
 
 const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+const camelCase = (s: string) => s[0]!.toLowerCase() + s.slice(1);
 
 /** Builds the IR of every context in the files and checks what the generators rely on. */
 export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.ModelIR {
@@ -344,6 +345,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     const contexts: ir.ContextIR[] = [];
     const built: [ir.ContextIR, Parameters<typeof check>[1]][] = [];
     const contractDecls = new Map<string, ast.ContractDecl[]>();
+    const sendDecls = new Map<string, ast.SendDecl[]>();
     for (const [name, group] of [...byContext].sort(([a], [b]) => a.localeCompare(b))) {
         const bodies = group.filter(f => f.body);
         if (bodies.length > 1) d.error(bodies[1]!, `context ${name} has a second context block; keep one`);
@@ -452,19 +454,33 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
             findings: of(ast.isFindingDecl).map(f => finding(f, d)),
             contracts: [],
-            queries: []
+            queries: [],
+            contractCommands: [],
+            sends: []
         };
         contractDecls.set(name, of(ast.isContractDecl));
+        sendDecls.set(name, of(ast.isSendDecl));
         contexts.push(context);
         registerContexts(context, contexts);
         built.push([context, group]);
     }
     // contract events (D-46) read their aggregate's events and state; reactions name them as <Context>.<Contract>
-    for (const c of contexts) c.contracts = (contractDecls.get(c.name) ?? []).filter(x => !x.query).map(x => contract(c, x, d)).filter(x => x !== undefined);
+    for (const c of contexts) c.contracts = (contractDecls.get(c.name) ?? []).filter(x => !x.query && !x.command).map(x => contract(c, x, d)).filter(x => x !== undefined);
     resolveContractReactions(contexts, files, d);
     // contract queries (D-47) are answered from the context's lists; views of other contexts ask them
     for (const c of contexts) c.queries = (contractDecls.get(c.name) ?? []).filter(x => x.query).map(x => contractQuery(c, x, d)).filter(x => x !== undefined);
     resolveAsks(contexts, files, d);
+    // contract commands (D-48) run the receiver's internal changes; senders fill them from their events
+    for (const c of contexts) c.contractCommands = (contractDecls.get(c.name) ?? []).filter(x => x.command).map(x => contractCommand(c, x, d)).filter(x => x !== undefined);
+    for (const c of contexts) c.sends = (sendDecls.get(c.name) ?? []).map(x => send(c, contexts, x, d)).filter(x => x !== undefined);
+    for (const c of contexts) {
+        const topics = new Set<string>();
+        for (const t of [...c.contracts, ...c.contractCommands].map(k => `${k.name} v${k.version}`)) {
+            if (c.queries.some(q => `${q.name} v${q.version}` === t)) topics.add(t);
+            if (topics.has(t)) d.error(files.flatMap(f => f.declarations).find(x => ast.isContractDecl(x) && `${x.name} ${x.version}` === t && contextOf(x) === c.name) ?? files[0]!, `${c.name}: contract ${t} is declared twice`);
+            topics.add(t);
+        }
+    }
     // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
     for (const [context, group] of built) { elementNames(context); check(context, group, d); }
     checkAcross(contexts, files, d);
@@ -489,16 +505,24 @@ function contract(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.Cont
     const where = `contract event ${x.name}`;
     if (!/^v[1-9]\d*$/.test(x.version)) d.error(x, `${where}: a contract's version is v1, v2, … (not ${x.version})`);
     const version = /^v[1-9]\d*$/.test(x.version) ? Number(x.version.slice(1)) : 1;
-    const [aggregate, eventName, ...rest] = x.event!.split('.');
+    const mapped = mappedFields(c, x, x.event!, x.fields, where, d);
+    if (!mapped) return undefined;
+    const { a, ev, fields } = mapped;
+    return { kind: 'event', name: x.name, version, topic: `${kebab(c.name)}.${kebab(x.name)}`, aggregate: a.name, event: ev.name, fields, labels: labels(x.labels), docs: docs(x.docs) };
+}
+
+/** The fields of a contract event or a send, filled from an event of an aggregate of the context and its state right after it. */
+function mappedFields(c: ir.ContextIR, x: AstNode, event: string, given: ast.ContractField[], where: string, d: Diagnostics) {
+    const [aggregate, eventName, ...rest] = event.split('.');
     const a = c.aggregates.find(y => y.name === aggregate);
     const ev = a?.events.find(e => e.name === eventName && !e.entity);
     if (rest.length > 0 || !a || !ev) {
-        d.error(x, `${where} from ${x.event}: a contract is mapped from an event of an aggregate of ${c.name} (<Aggregate>.<Event>)`);
+        d.error(x, `${where} from ${event}: a contract is mapped from an event of an aggregate of ${c.name} (<Aggregate>.<Event>)`);
         return undefined;
     }
     const scope: Scope = { context: c, aggregate: a, event: ev, creating: false, inputs: [] };
     const fields: ir.ContractIR['fields'] = [];
-    for (const f of x.fields) {
+    for (const f of given) {
         if (fields.some(y => y.field.name === f.name)) { d.error(f, `${where}: ${f.name} is named twice`); continue; }
         const own = ev.fields.some(y => y.name === f.name);
         if (!f.value && !own && !a.fields.some(y => y.name === f.name) && !a.derived.some(y => y.name === f.name) && !(f.name === 'state' && a.states.length > 0)) {
@@ -518,7 +542,58 @@ function contract(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.Cont
         if (t.type.kind === 'list' && t.type.element.kind === 'list') { d.error(f, `${where}: ${f.name} is a list of lists`); continue; }
         fields.push({ field: { name: f.name, type: t.type, pii: false, constraints: [], labels: {}, docs: docs(f.docs) }, value });
     }
-    return { kind: 'event', name: x.name, version, topic: `${kebab(c.name)}.${kebab(x.name)}`, aggregate: a.name, event: ev.name, fields, labels: labels(x.labels), docs: docs(x.docs) };
+    return { a, ev, fields };
+}
+
+/**
+ * contract command Name vN -> Change (D-48): the change is one of the context's internal ones, which a system actor runs; the
+ * fields are its target's id and its inputs, none personal data.
+ */
+function contractCommand(c: ir.ContextIR, x: ast.ContractDecl, d: Diagnostics): ir.ContractCommandIR | undefined {
+    const where = `contract command ${x.name}`;
+    if (!/^v[1-9]\d*$/.test(x.version)) d.error(x, `${where}: a contract's version is v1, v2, … (not ${x.version})`);
+    const version = /^v[1-9]\d*$/.test(x.version) ? Number(x.version.slice(1)) : 1;
+    const parts = x.change!.split('.');
+    const name = parts.length === 2 && parts[0] === c.name ? parts[1]! : parts.length === 1 ? parts[0]! : undefined;
+    const cmd = name === undefined ? undefined : c.commands.find(y => y.name === name);
+    if (!cmd) { d.error(x, `${where} -> ${x.change}: ${c.name} has no command ${x.change}; a contract command runs one of the receiver's own changes`); return undefined; }
+    const a = c.aggregates.find(y => y.name === cmd.aggregate);
+    if (!cmd.internal) { d.error(x, `${where} -> ${cmd.name}: a contract command runs as a system actor, as a reaction does; make ${cmd.name} internal`); return undefined; }
+    const unsupported = cmd.key ? 'finds its aggregate by key' : cmd.reads.length > 0 ? 'reads other aggregates' : cmd.loads ? 'loads data' : cmd.schedule ? 'is scheduled' : cmd.inCode ? 'is implemented in code' : undefined;
+    if (unsupported) { d.error(x, `${where} -> ${cmd.name}: ${cmd.name} ${unsupported}; a contract command maps to a change of an id and inputs for now (D-48)`); return undefined; }
+    const pii = cmd.inputs.find(f => f.pii);
+    if (pii) { d.error(x, `${where} -> ${cmd.name}: ${pii.name} is personal data; a contract carries no personal data (send the id it belongs to)`); return undefined; }
+    const target = cmd.kind !== 'create' && a && !a.perTenant ? camelCase(a.name) : undefined;
+    if (target && cmd.inputs.some(f => f.name === target)) { d.error(x, `${where} -> ${cmd.name}: the input ${target} is named as the target's id`); return undefined; }
+    const fields: ir.FieldIR[] = [
+        ...(target ? [{ name: target, type: { kind: 'id', aggregate: a!.name, context: c.name, optional: false } as ir.TypeIR, pii: false, constraints: [], labels: {}, docs: [] }] : []),
+        ...cmd.inputs.map(f => ({ ...f, labels: {} }))];
+    return { name: x.name, version, topic: `${kebab(c.name)}.${kebab(x.name)}`, change: cmd.name, ...(target ? { target } : {}), fields, docs: docs(x.docs) };
+}
+
+/**
+ * send Ctx.Name from Aggregate.Event { … } (D-48): the latest version of another context's contract command, each of its
+ * required fields filled from the event and the state, with a value of its type.
+ */
+function send(c: ir.ContextIR, contexts: ir.ContextIR[], x: ast.SendDecl, d: Diagnostics): ir.SendIR | undefined {
+    const where = `send ${x.command}`;
+    const [ctx, name, ...rest] = x.command.split('.');
+    const other = contexts.find(y => y.name === ctx);
+    if (rest.length > 0 || !name || !other || other === c) { d.error(x, `${where}: send names another context's contract command (<Context>.<Command>)`); return undefined; }
+    const k = contractCommandOf(other, name);
+    if (!k) { d.error(x, `${where}: ${other.name} has no contract command ${name}`); return undefined; }
+    const mapped = mappedFields(c, x, x.event, x.fields, where, d);
+    if (!mapped) return undefined;
+    for (const f of mapped.fields) {
+        const want = k.fields.find(y => y.name === f.field.name);
+        if (!want) d.error(x, `${where}: ${other.name}.${k.name} v${k.version} has no field ${f.field.name} (${k.fields.map(y => y.name).join(', ')})`);
+        else if (!sameType(f.field.type, want.type) && !(want.type.optional && sameType(f.field.type, { ...want.type, optional: false } as ir.TypeIR)))
+            d.error(x, `${where}: ${f.field.name} is a ${typeText(f.field.type)}, but ${other.name}.${k.name} takes a ${typeText(want.type)}`);
+    }
+    const missing = k.fields.filter(y => !y.type.optional && !mapped.fields.some(f => f.field.name === y.name));
+    if (missing.length > 0) d.error(x, `${where}: fill ${missing.map(y => y.name).join(', ')} (${other.name}.${k.name} v${k.version} requires ${missing.length === 1 ? 'it' : 'them'})`);
+    // the sender publishes it under its own prefix, which the receiver trusts as the source (Tarol-Net TMSG005)
+    return { context: other.name, command: k.name, version: k.version, topic: `${kebab(c.name)}.${k.topic}`, aggregate: mapped.a.name, event: mapped.ev.name, fields: mapped.fields, docs: docs(x.docs) };
 }
 
 /**

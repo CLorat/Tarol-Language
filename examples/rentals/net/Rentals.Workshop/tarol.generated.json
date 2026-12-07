@@ -9,9 +9,10 @@
     "BikeChecks/PassBikeCheck.Change.cs": "84b95e8fdbf7ccdf66ea69276c0f3e370c9f1936a1d73b8a6ac6f4f9e5579333",
     "BikeChecks/RequestBikeCheck.Change.cs": "c4bc3fad6d91cca2ba6ed9bfd3df6e7a75cb4b6bc40e63f3fe07b6e18d7d09e8",
     "Contracts/BikeCheckedV1.Publication.cs": "f34d5397b3b182cf7b757d26387857f492fca4da98e039a9de792cb69eaafdae",
+    "Contracts/CheckBikeV1.Command.cs": "7d16a74238316b83e6f9e3b9a0f4b659036058b308c5eb99eb024a1115f2a1ff",
     "Contracts/RentalBikeChecksV1.Adapter.cs": "374b6f1ec2afd6bab1e8cc59a9d0a99a9b373848de5061f117bb9340425b2378",
-    "Contracts/Workshop.Contracts.cs": "e8e3874341be6045d955079ce495bfb56dd08630595a8c6c8a56ce96ea816be7",
-    "Workshop.Json.cs": "5a58be36a3e6181e572b79700b6a9e30b253264636916b67e793554c4518e198",
+    "Contracts/Workshop.Contracts.cs": "23248615e82b8d1b3e8d1e5dcdc886ef2824b07288c2912570fdc0cc597e7fe9",
+    "Workshop.Json.cs": "3dab89a2e6dffc38699cdd0c966cf355fe22a9c9a356ca2a4985d3cb17ab1517",
     "Workshop.Module.cs": "62ea79528ae0abb16f2bb1100fefb22a4d4dee68fe001b0ada64280064dc40d8",
     "Workshop.Security.cs": "5726a91fd9602457879b46bf3cdd511a44fe017a5386f960d79d521e99ed1312",
     "Workshop.Usings.cs": "a28c93e80aa352e314c0c7c2e71197a926e2f91641de054025e57fb3dba5eaba"

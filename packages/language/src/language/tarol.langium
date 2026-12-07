@@ -25,7 +25,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | ContractDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | ContractDecl | SendDecl;
 
 // contract event QualityEventEnded v1 from QualityEvent.Ended { flow  goods  used <- budgetUsed }: the context's public event
 // (D-46), a versioned record named <context>.<name> that other contexts react to (reactsTo QualityEvents.QualityEventEnded).
@@ -38,7 +38,15 @@ Declaration:
 ContractDecl:
     docs+=DOC* 'contract' (
         'event' name=ID version=ID 'from' event=QualifiedName labels=Labels? '{' (fields+=ContractField)* '}'
-      | query?='query' name=ID version=ID '(' params+=Name (',' params+=Name)* ')' 'from' list=ID '{' (columns+=Name)* '}');
+      | query?='query' name=ID version=ID '(' params+=Name (',' params+=Name)* ')' 'from' list=ID '{' (columns+=Name)* '}'
+      | command?='command' name=ID version=ID '->' change=QualifiedName);
+
+// contract command CheckBike v1 -> RequestBikeCheck: a request another context sends this one (D-46, D-48), owned by the context
+// that does the work and mapped to one of its internal changes, which runs as a system actor. Accepted, or refused with a reason.
+// send Workshop.CheckBike from Rental.CheckAsked { rental <- event.stream  bike }: sent when the event commits (async, the
+// outbox and the receiver's inbox); a field is filled as a contract event's is.
+SendDecl:
+    docs+=DOC* 'send' command=QualifiedName 'from' event=QualifiedName '{' (fields+=ContractField)* '}';
 
 ContractField:
     docs+=DOC* name=Name ('<-' value=Expression)?;
@@ -539,7 +547,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'contract' | 'query' | 'asks';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'contract' | 'query' | 'asks' | 'send';
 
 QualifiedName returns string:
     ID ('.' ID)*;

@@ -10,6 +10,7 @@ namespace Rentals.Workshop;
 [JsonSerializable(typeof(RequestBikeCheck))]
 [JsonSerializable(typeof(PassBikeCheck))]
 [JsonSerializable(typeof(global::Rentals.Contracts.Workshop.BikeCheckedV1), TypeInfoPropertyName = "WorkshopBikeCheckedV1")]
+[JsonSerializable(typeof(global::Rentals.Contracts.Workshop.CheckBikeV1), TypeInfoPropertyName = "WorkshopCheckBikeV1")]
 [JsonSerializable(typeof(BikeCheckDetails))]
 [JsonSerializable(typeof(BikeChecksRow))]
 [JsonSerializable(typeof(global::Rentals.Contracts.Rentals.BikeCode))]
