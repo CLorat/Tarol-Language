@@ -532,6 +532,71 @@ command CountSensor on Asset internal {      // in context Assets
 - **The host** registers each context's module and `AddMessaging(…)` with each context's `GeneratedPublications.Set` and
   `GeneratedConsumers.Set`, trusting each context's prefix, and runs `AddReactionWorker()`.
 
+### Contract queries (D-47)
+
+A context answers another's question from one of its lists. Only a view asks; a command never does (a reaction keeps a
+projection of contract events instead).
+
+```tarol
+list BikeChecks of BikeCheck version 2 {   // in context Workshop
+  columns bike sort, rental, damages, state
+  filter rental
+}
+/// The checks of one rental's bike.
+contract query RentalBikeChecks v1 (rental) from BikeChecks { bike  damages  state }
+```
+
+```tarol
+view RentalDetails of Rental {              // in context Rentals
+  shows all
+  asks Workshop.RentalBikeChecks(id) as bikeChecks en "Bike checks" de "Radprüfungen"
+}
+```
+
+| Model | C# |
+|---|---|
+| `contract query RentalBikeChecks v1 (rental) from BikeChecks { … }` | in `<Root>.Contracts.Workshop`: `record RentalBikeChecksV1(Id<…Rental> Rental)`, `record RentalBikeChecksV1Row(Guid Id, string Bike, int Damages, string State)`, `interface IRentalBikeChecksV1Port { ValueTask<IReadOnlyList<RentalBikeChecksV1Row>> Ask(RentalBikeChecksV1 query, Guid tenant, CancellationToken ct); }`; in Workshop `RentalBikeChecksV1Adapter(IReadModels)`: `ListQuery(tenant) { Filters = [new("Rental", query.Rental.Value)] }`, every page |
+| `asks Workshop.RentalBikeChecks(id) as bikeChecks` | a member `IReadOnlyList<RentalBikeChecksV1Row> BikeChecks` and `static async ValueTask<RentalDetails> From(Rental rental, ViewContext context, CancellationToken ct)`, which resolves the port from `context.Services` (Tarol-Net N-32) and asks it in the reader's tenant; the ETag is by content |
+| `Add<Context>Contracts(IServiceCollection)` | registers the owner's adapters; the host calls it once |
+
+- **The parameters** are filters of the list, required, never the state. **The columns** are its columns; values travel as the
+  row stores them: an id as an id (the Contracts project's marker), a value object as its base value, an enum as the enum
+  (moved to Contracts), the state as its name. Personal data, lists and records are refused.
+- **An argument** is a field of the view's aggregate or `id`, of the parameter's type; the asked version is the latest.
+- `asks` in a reaction is refused with `a reaction never asks another context (D-46): keep a projection of its contract events`;
+  in a person's command with `only views ask another context for now (D-47)`.
+- `tarol.lock.json` records each version's parameters and columns under `queries`; a released version doesn't change.
+
+### Contract commands (D-48)
+
+A request another context sends, owned by the context that does the work. Use it only for a real request, which the receiver
+may refuse; what happened is a contract event.
+
+```tarol
+/// The station staff ask for a check of a bike that is out.
+contract command CheckBike v1 -> RequestBikeCheck   // in context Workshop: an internal change
+```
+
+```tarol
+send Workshop.CheckBike from Rental.BikeCheckAsked {   // in context Rentals
+  rental <- event.stream
+  bike
+  damages <- describedDamages
+}
+```
+
+| Model | C# |
+|---|---|
+| `contract command CheckBike v1 -> RequestBikeCheck` | in Contracts: `record CheckBikeV1(Id<…Rental> Rental, BikeCode Bike, int Damages)` (the target's id, named after the aggregate, then the inputs) and `interface ICheckBikeV1Port { ValueTask<Result> Send(CheckBikeV1 command, Guid tenant, string? key, CancellationToken ct); }`; in Workshop `static RequestBikeCheck From(CheckBikeV1 command)` with a `[Consumes("<sender>.workshop.check-bike", 1, Name = "Workshop-RequestBikeCheck")]` per sending context, and `CheckBikeV1Adapter(ChangePipeline, TimeProvider)`, which runs it as the system actor `Workshop` (the same key runs it once) |
+| `send Workshop.CheckBike from Rental.BikeCheckAsked { … }` | in Rentals `[Publishes<Rental.BikeCheckAsked>("rentals.workshop.check-bike", 1)] static CheckBikeV1 SendCheckBikeV1(Rental.BikeCheckAsked e, Rental state)` |
+
+- **The change** is `internal` and takes an id and inputs: no key, `reads`, `loads`, schedule, hole or personal data, for now.
+- **The message** is published under the sender's prefix (`rentals.workshop.check-bike`): a consumer trusts the prefix as the
+  source (Tarol-Net TMSG005), so the receiver consumes one message type per sending context, all as one consumer.
+- **A send** fills the command's fields as a contract event's: every required field, of its type; an optional one not given is
+  none. In process, hand-written code (a host's anti-corruption layer) calls the port: accepted, or refused with the reason.
+- `tarol.lock.json` records each version's fields under `contracts` (`workshop.check-bike@1`); a released version doesn't change.
+
 ## 6. Reads
 
 ```tarol
@@ -965,7 +1030,8 @@ started; on another command it is refused.
 
 Planned, in the order of `docs/roadmap.md`:
 
-- contract queries and contract commands (D-46; contract events are §5a);
+- contract queries that carry personal data, lists or records, commands that ask another context, and contract commands of keyed
+  or reading changes (D-47, D-48; §5a);
 - sagas;
 - notifications and effects;
 - external systems;

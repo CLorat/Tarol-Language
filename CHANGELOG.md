@@ -24,7 +24,25 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - `tarol check` refuses `event … published`, a reaction to another context's domain event, a contract field the sender
   can't fill (or reads `now`, `today`, `currentUser`, or personal data), and a shared type that would make the projects
   reference each other (extern types, records with checks or derived members, a record naming its own context's aggregate).
-- Needs Tarol-Net's next preview after `0.1.0-preview.17` (N-28, N-29, N-30).
+- Needs Tarol-Net's next preview after `0.1.0-preview.17` (N-28 to N-32).
+
+### Contract queries and commands (D-47, D-48)
+
+#### Added
+
+- `contract query Name v1 (filter, …) from List { column … }`: a question another context asks, answered from one of the
+  owner's lists. Generated as the query, its row and `I<Name>V1Port` in the Contracts project and an adapter in the owner
+  that reads the list's store, every page, in the asker's tenant.
+- `asks Context.Query(arg, …) as member` in a view: the view's factory asks the port as it is read (Tarol-Net N-32) and shows
+  the rows. `tarol check` refuses `asks` in a reaction (keep a projection of contract events) and in a person's command.
+- `contract command Name v1 -> Change`: a request another context sends, run as the receiver's internal change by a system
+  actor. Generated as the command and `I<Name>V1Port.Send(…)` (accepted, or refused with the reason) in Contracts, the
+  receiver's adapter and a `[Consumes]` factory on the change.
+- `send Context.Command from Agg.Event { … }`: the sender publishes the command when its event commits, under its own prefix
+  (`rentals.workshop.check-bike`).
+- `Add<Context>Contracts(IServiceCollection)` registers a context's adapters; the host calls it.
+- `tarol.lock.json` records each query version's parameters and columns and each command version's fields; a released
+  version doesn't change.
 
 ## [0.1.0]
 
