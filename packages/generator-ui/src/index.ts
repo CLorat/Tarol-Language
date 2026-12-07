@@ -93,6 +93,8 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
     for (const e of c.errors) put(e.code, e.labels);
     for (const s of c.screens) put(`screen.${s.name}`, s.title);
     for (const s of c.screens) if (s.navigation.group && s.navigation.labels) put(`nav.${s.navigation.group}`, s.navigation.labels);
+    for (const s of c.screens) for (const t of s.tabs) put(`tab.${s.name}.${t.key}`, t.labels);
+    for (const v of c.views) for (const r of v.related) put(`related.${v.name}.${r.list}`, r.labels);
     const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
     for (const cmd of c.commands) {
         put(`command.${cmd.name}`, cmd.labels);
@@ -140,6 +142,8 @@ export interface ScreenRead {
     aggregate: string;
     /** `/rentals` (the screen's first list), `/rentals/:id` (a view by id), `/rentals/station-rentals` (another list). */
     route: string;
+    /** A list's tabs (D-44): its key, its label (a message id) and the query values it fixes, as the endpoint reads them. */
+    tabs?: { key: string, label: string, query: Record<string, unknown> }[];
 }
 
 /** One action of a screen: the command, its aggregate, and whether it creates one (opened from the list) or changes one. */
@@ -176,6 +180,8 @@ export interface ReadManifest {
     copies?: Record<string, string>;
     /** A view's commands on the rows of a list of records it shows (D-43). */
     rowActions?: RowActionManifest[];
+    /** A view's lists of the rows that refer to it (D-45): the list's request, its column, the heading (a message id). */
+    related?: { request: string, column: string, label: string }[];
 }
 
 /** A command on each row of a view's records: where the Bool member `when` holds, inputs filled from or chosen among members. */
@@ -221,7 +227,12 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
             (x.kind === 'view' ? c.views.find(v => v.name === x.name) : c.lists.find(l => l.name === x.name))?.aggregate ?? '';
         return {
             name: s.name, context: c.name, route: s.route, title: `screen.${s.name}`,
-            reads: s.shows.map(x => ({ kind: x.kind, operation: x.name, request: camel(x.name), aggregate: aggregateOf(x), route: routes.get(x.name)! })),
+            reads: s.shows.map(x => {
+                const tabs = s.tabs.filter(t => x.kind === 'list' && t.list === x.name).map(t => ({
+                    key: t.key, label: `tab.${s.name}.${t.key}`, query: tabQuery(c, x.name, t.where)
+                }));
+                return { kind: x.kind, operation: x.name, request: camel(x.name), aggregate: aggregateOf(x), route: routes.get(x.name)!, ...(tabs.length ? { tabs } : {}) };
+            }),
             actions: s.actions.map(a => {
                 const cmd = c.commands.find(x => x.name === a)!;
                 return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd) };
@@ -229,6 +240,18 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
             roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}) }
         };
     });
+}
+
+/** A tab's fixed values as the list's endpoint reads them: a set filter (a list column) as a set, a number as a number. */
+function tabQuery(c: ContextIR, list: string, where: ScreenIR['tabs'][number]['where']): Record<string, unknown> {
+    const l = c.lists.find(x => x.name === list);
+    return Object.fromEntries(where.map(w => {
+        const t = l && columnType(c, l, w.field)?.type;
+        const lit = w.literal;
+        const value = w.name ?? (lit?.kind === 'bool' ? lit.value : lit?.kind === 'int' || lit?.kind === 'decimal' ? Number(lit.value)
+            : lit && 'value' in lit ? lit.value : null);
+        return [w.field, t?.kind === 'list' ? [value] : value];
+    }));
 }
 
 /** Per read: its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
@@ -242,9 +265,10 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
             field: r.field, request: camel(r.command), ...(r.when ? { when: r.when } : {}),
             ...(Object.keys(r.fill).length ? { fill: sorted(r.fill) } : {}), ...(Object.keys(r.choose).length ? { choose: sorted(r.choose) } : {})
         }));
+        const related = v.related.map(r => ({ request: camel(r.list), column: r.column, label: `related.${v.name}.${r.list}` }));
         out[camel(v.name)] = {
             kind: 'view', aggregate: v.aggregate, ...(Object.keys(references).length ? { references } : {}),
-            ...(rowActions.length ? { rowActions } : {})
+            ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {})
         };
     }
     for (const l of c.lists) {
@@ -392,7 +416,7 @@ export function may(operation: Operation, roles: readonly string[]): boolean {
 }
 `);
     files.set('screens.ts', `${HEADER}
-import { may, type Operation } from './access.js';
+import { access, may, type Operation } from './access.js';
 
 /** The model's screens: route, title (a message id), what each reads and which commands it offers. */
 export const screens = ${ts(screens)} as const;
@@ -402,6 +426,11 @@ export type Screen = (typeof screens)[number];
 /** The screens a caller with these roles may open, in the model's order: the navigation. */
 export function navigation(roles: readonly string[]): Screen[] {
   return screens.filter(s => !s.navigation.hidden && (s.roles as readonly string[]).some(r => roles.includes(r)));
+}
+
+/** Whether a caller with these roles may run or read an operation (a request name): ScreenApp hides what they may not. */
+export function allows(request: string, roles: readonly string[]): boolean {
+  return request in access && may(request as Operation, roles);
 }
 
 /** The actions of a screen this caller may try. */
@@ -422,7 +451,7 @@ export const hints = ${ts(hints)} as const;
 export const errorFields = ${ts(errorFields)} as const;
 
 /** Everything a default screen app needs from the model: \`<ScreenApp app={app} …>\` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, errorFields, navigation, actions };
+export const app = { screens, reads, pickers, hints, errorFields, navigation, actions, may: allows };
 `);
     const langs = [...messages.keys()];
     files.set('messages.ts', `${HEADER}

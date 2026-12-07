@@ -31,6 +31,10 @@ A view offers a command on the rows of a list of records it shows:
 `when` names a Bool member (the rows that offer it); `<-` fills an input from the row and hides it; `choose` offers the row's
 values as the only choice. The command changes the view's aggregate and is in the actions of every screen that shows the view.
 
+`tab "unlinked" Sensors where openLink = false en "Unlinked sensors"` in a screen: a tab of the list's page with fixed
+filter values (a field the list `filter`s, `=` a literal or a member's name; `and` for more). `related Sensors by linkedAssets
+en "Sensors"` in a view: the detail lists the rows whose reference column (filtered by the list) holds this record.
+
 Operations are named as Tarol-Net names them (the C# type) and as tarol-codegen exports them (`requests.<camelCase>`).
 A screen shows its first list at its route and its first view by id at `<route>/:id`. Tarol-Svelte's `ScreenApp` renders
 `app` with a list, detail and command form per read and command; the app overrides what differs.

@@ -643,6 +643,27 @@ from the row's member and hides it, `choose` offers the row's members as the inp
 doesn't change the view's aggregate from outside (creating or internal), an input the command lacks or a member that doesn't
 fit it, and a screen that shows the view without the command among its actions; the command leaves that screen's menu.
 
+A screen may show a list it shows again with fixed filter values, as a tab of the list's page (D-44), and a view may list the
+rows of another list that refer to its record (D-45):
+
+```tarol
+screen SensorsScreen {
+  shows Sensors, SensorDetails
+  tab "unlinked" Sensors where openLink = false en "Unlinked sensors" de "Nicht verknüpfte Sensoren"
+}
+view AssetDetails of Asset {
+  shows all
+  related SensorIngress.Sensors by linkedAssets en "Sensors" de "Sensoren"
+}
+```
+
+A tab fixes fields the list `filter`s, each `=` a literal of its type or a member's name (an enum's, or a state); `and` fixes
+more. The list's page shows "All" and its tabs; a tab's text is `tab.<Screen>.<key>`, its key kebab-case. A related list
+reads the list (in any context) filtered by its column, which must refer to the view's aggregate (an id, or a list of ids,
+often a `derived … = map(…)` column) and be filtered; the detail shows it below its fields, headed by
+`related.<View>.<List>` (the `en "…"` after it), for the roles that may read it (`app.may`). Several values for a field (`in`)
+are not offered yet.
+
 The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 
 | File | Content |
@@ -687,8 +708,9 @@ model knows and the document doesn't say:
 | Entry | Content |
 |---|---|
 | `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
+| `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
-| `reads` | per read: `kind`, `aggregate`; a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) |
+| `reads` | per read: `kind`, `aggregate`; a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
 | `pickers` | per aggregate: the list a reference picker searches (`picker`, or its only list) and the column that names a row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text) |
 | `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
