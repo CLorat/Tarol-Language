@@ -185,6 +185,22 @@
     }
   ],
   "reads": {
+    "bikeCheckDetails": {
+      "kind": "view",
+      "aggregate": "BikeCheck",
+      "references": {
+        "rental": "Rental"
+      }
+    },
+    "bikeChecks": {
+      "kind": "list",
+      "aggregate": "BikeCheck",
+      "columns": [
+        "bike",
+        "damages",
+        "state"
+      ]
+    },
     "bikeDayView": {
       "kind": "view",
       "aggregate": "BikeDay"
@@ -254,6 +270,10 @@
     }
   },
   "pickers": {
+    "BikeCheck": {
+      "list": "bikeChecks",
+      "label": "bike"
+    },
     "Invoice": {
       "list": "invoices",
       "label": "rentalBike"
@@ -335,6 +355,15 @@
     "tarolFindings": {
       "rider": "always",
       "staff": "always"
+    },
+    "bikeCheckDetails": {
+      "mechanic": "always"
+    },
+    "bikeChecks": {
+      "mechanic": "always"
+    },
+    "passBikeCheck": {
+      "mechanic": "always"
     }
   },
   "findings": [

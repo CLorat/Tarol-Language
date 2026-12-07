@@ -1,5 +1,6 @@
 #pragma warning disable TVAL006 // test data: value objects built without their rules
 using Rentals;
+using Rentals.Contracts.Rentals;
 using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Primitives;

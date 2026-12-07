@@ -5,5 +5,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Tarol" Version="$(TarolVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <!-- the one project another context's project may reference (D-46) -->
+    <ProjectReference Include="../Rentals.Contracts/Rentals.Contracts.csproj" />
   </ItemGroup>
 </Project>

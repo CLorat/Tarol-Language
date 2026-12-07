@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the contexts of the rentals application say to each other (D-46): the contract events' records, the types one context
+       names of another, a marker per aggregate named by id. Generated from ../../model by `tarol generate`; every context's
+       project references this one and no other context's. -->
+  <ItemGroup>
+    <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+  </ItemGroup>
+</Project>

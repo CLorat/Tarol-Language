@@ -1,0 +1,48 @@
+/// The workshop checks each returned bike and tells the station when it is fit to ride again (D-46: a second context, its
+/// own project; the two talk through contract events).
+context Workshop {
+  tenancy perTenant
+  namespace "Rentals.Workshop"
+}
+
+/// The check of one bike after one rental.
+aggregate BikeCheck {
+  rental: Rentals.Rental
+  bike: Rentals.BikeCode
+  damages: Int
+
+  states Waiting initial en "Waiting" de "Wartet", Passed en "Passed" de "Bestanden"
+
+  event Requested en "Check requested" de "Prüfung angefordert" {
+    rental: Rentals.Rental
+    bike: Rentals.BikeCode
+    damages: Int
+    -> Waiting
+  }
+  event Passed en "Passed" de "Bestanden" { -> Passed }
+}
+
+/// Every returned rental's bike is checked.
+command RequestBikeCheck creates BikeCheck internal {
+  rental: Rentals.Rental
+  bike: Rentals.BikeCode
+  damages: Int
+  reactsTo Rentals.RentalReturned { rental <- event.rental  bike <- event.bike  damages <- event.damages }
+  emits Requested from input
+}
+
+command PassBikeCheck on BikeCheck {
+  transitions Waiting -> Passed
+  emits Passed
+}
+
+/// The bike is fit to ride again.
+contract event BikeChecked v1 from BikeCheck.Passed { rental  bike }
+
+view BikeCheckDetails of BikeCheck { shows all }
+list BikeChecks of BikeCheck { columns bike sort, damages, state }
+
+role Mechanic claim "mechanic" en "Mechanic" de "Mechaniker:in" {
+  can execute PassBikeCheck
+  can read BikeCheck
+}

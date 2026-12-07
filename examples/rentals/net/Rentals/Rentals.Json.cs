@@ -3,6 +3,7 @@ namespace Rentals;
 
 /// <summary>The JSON types of Rentals: events, stored state, inputs, views, rows.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(Id<global::Rentals.Contracts.Rentals.Rental>), TypeInfoPropertyName = "ContractsIdRentalsRental")]
 [JsonSerializable(typeof(Location))]
 [JsonSerializable(typeof(RentalNote))]
 [JsonSerializable(typeof(BikeDay.Started), TypeInfoPropertyName = "BikeDayStarted")]
@@ -13,6 +14,7 @@ namespace Rentals;
 [JsonSerializable(typeof(Rental.MarkedOverdue), TypeInfoPropertyName = "RentalMarkedOverdue")]
 [JsonSerializable(typeof(Rental.Returned), TypeInfoPropertyName = "RentalReturned")]
 [JsonSerializable(typeof(Rental.RodeLong), TypeInfoPropertyName = "RentalRodeLong")]
+[JsonSerializable(typeof(Rental.BikeChecked), TypeInfoPropertyName = "RentalBikeChecked")]
 [JsonSerializable(typeof(Rental.NotesSeen), TypeInfoPropertyName = "RentalNotesSeen")]
 [JsonSerializable(typeof(Rental.SeenNotesCleared), TypeInfoPropertyName = "RentalSeenNotesCleared")]
 [JsonSerializable(typeof(Rental.AccessoriesTaken), TypeInfoPropertyName = "RentalAccessoriesTaken")]
@@ -25,6 +27,8 @@ namespace Rentals;
 [JsonSerializable(typeof(SettleInvoice))]
 [JsonSerializable(typeof(StartRental))]
 [JsonSerializable(typeof(ReturnBike))]
+[JsonSerializable(typeof(global::Rentals.Contracts.Workshop.BikeCheckedV1), TypeInfoPropertyName = "WorkshopBikeCheckedV1")]
+[JsonSerializable(typeof(NoteBikeChecked))]
 [JsonSerializable(typeof(ReportDamage))]
 [JsonSerializable(typeof(MarkRentalOverdue))]
 [JsonSerializable(typeof(SeeRentalNotes))]
@@ -32,6 +36,7 @@ namespace Rentals;
 [JsonSerializable(typeof(TakeAccessories))]
 [JsonSerializable(typeof(LendAccessory))]
 [JsonSerializable(typeof(ChangeRentalSettings))]
+[JsonSerializable(typeof(global::Rentals.Contracts.Rentals.RentalReturnedV1), TypeInfoPropertyName = "RentalsRentalReturnedV1")]
 [JsonSerializable(typeof(BikeDayView))]
 [JsonSerializable(typeof(InvoiceDetails))]
 [JsonSerializable(typeof(RentalDetails.DamageItem), TypeInfoPropertyName = "RentalDetailsDamageItem")]

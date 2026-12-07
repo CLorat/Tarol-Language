@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Workshop context, generated from ../../model by `tarol generate` (tarol.generated.json lists those files). It
+       references the Contracts project only: Rentals reaches it through contract events (D-46). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <ProjectReference Include="../Rentals.Contracts/Rentals.Contracts.csproj" />
+  </ItemGroup>
+</Project>

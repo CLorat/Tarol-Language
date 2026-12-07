@@ -12,6 +12,7 @@ public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bik
     public StationRentalsRow When(Rental.Started e) => this with { Rider = e.Rider, Bike = e.Bike.Value, StartedAt = e.StartedAt, State = RentalState.Active };
     public StationRentalsRow When(Rental.MarkedOverdue e) => this with { History = [.. History, new RentalNote(e.At, "overdue", false)], State = RentalState.Overdue };
     public StationRentalsRow When(Rental.Returned e) => this with { History = [.. History, new RentalNote(e.ReturnedAt, "returned", false)], State = RentalState.Returned };
+    public StationRentalsRow When(Rental.BikeChecked e) => this with { History = [.. History, new RentalNote(e.At, "checked", false)] };
     public StationRentalsRow When(Rental.NotesSeen e) => this with { History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)] };
     public StationRentalsRow When(Rental.SeenNotesCleared e) => this with { History = [.. History.Where(n => !(n.Seen))] };
     public StationRentalsRow When(Rental.AccessoriesTaken e) => this with { Accessories = [.. e.Accessories.Select(static v => v.Value)] };

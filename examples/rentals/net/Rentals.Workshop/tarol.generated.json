@@ -1,0 +1,17 @@
+{
+  "generator": "tarol",
+  "files": {
+    "BikeChecks/BikeCheck.Aggregate.cs": "7a5c70b9a7b92634a03f152f7260789ae5cd43049df6de3fd09d656379f3a353",
+    "BikeChecks/BikeCheck.Events.cs": "e64938e6061ea481cf5936793ba0fd11fd0cfda7def2ac2d0e458f98ec428a54",
+    "BikeChecks/BikeCheckDetails.View.cs": "0a8eb38740b322abe12a38957e6a95539019dfbd902cd3d683978b8e842d6e17",
+    "BikeChecks/BikeCheckState.Lifecycle.cs": "e786f5dcc4a9a9ff8c7a4e92971cb9c4e3465188b150f01864a65586551b626c",
+    "BikeChecks/BikeChecksRow.Projection.cs": "b96cb68d0657bc3529f0605aa85d576a6fd6bf97f2e9418047ec1e6a0cdc77c4",
+    "BikeChecks/PassBikeCheck.Change.cs": "84b95e8fdbf7ccdf66ea69276c0f3e370c9f1936a1d73b8a6ac6f4f9e5579333",
+    "BikeChecks/RequestBikeCheck.Change.cs": "c4bc3fad6d91cca2ba6ed9bfd3df6e7a75cb4b6bc40e63f3fe07b6e18d7d09e8",
+    "Contracts/BikeCheckedV1.Publication.cs": "f34d5397b3b182cf7b757d26387857f492fca4da98e039a9de792cb69eaafdae",
+    "Workshop.Json.cs": "5a58be36a3e6181e572b79700b6a9e30b253264636916b67e793554c4518e198",
+    "Workshop.Module.cs": "62ea79528ae0abb16f2bb1100fefb22a4d4dee68fe001b0ada64280064dc40d8",
+    "Workshop.Security.cs": "5726a91fd9602457879b46bf3cdd511a44fe017a5386f960d79d521e99ed1312",
+    "Workshop.Usings.cs": "a28c93e80aa352e314c0c7c2e71197a926e2f91641de054025e57fb3dba5eaba"
+  }
+}

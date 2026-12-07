@@ -104,6 +104,16 @@
         }
       ]
     },
+    "Rentals/rental.bike_checked": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.damage.reported": {
       "version": 1,
       "fields": [
@@ -206,6 +216,30 @@
           "name": "note",
           "type": "Text?",
           "pii": true
+        }
+      ]
+    },
+    "Workshop/bike_check.passed": {
+      "version": 1,
+      "fields": []
+    },
+    "Workshop/bike_check.requested": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "damages",
+          "type": "Int",
+          "pii": false
         }
       ]
     }
@@ -320,6 +354,26 @@
           "derived": "map(history, n => n.text)"
         }
       ]
+    },
+    "Workshop/BikeChecks": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "damages",
+          "type": "Int",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "BikeCheckState",
+          "pii": false
+        }
+      ]
     }
   },
   "findings": {
@@ -387,6 +441,46 @@
           "type": "Bool",
           "pii": false,
           "derived": "r.state != Rental.Returned"
+        }
+      ]
+    }
+  },
+  "contracts": {
+    "rentals.rental-returned@1": {
+      "fields": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "returnedAt",
+          "type": "DateTime",
+          "pii": false
+        },
+        {
+          "name": "damages",
+          "type": "Int",
+          "pii": false
+        }
+      ]
+    },
+    "workshop.bike-checked@1": {
+      "fields": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
         }
       ]
     }

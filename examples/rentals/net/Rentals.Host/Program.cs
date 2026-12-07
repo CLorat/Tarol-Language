@@ -5,13 +5,29 @@ using Microsoft.Extensions.Options;
 using Rentals;
 using Tarol.Changes;
 using Tarol.Changes.AspNetCore;
+using Tarol.Messaging;
+using Tarol.Sagas;
 using Tarol.Queries;
 using Tarol.Security;
 
 var builder = WebApplication.CreateSlimBuilder(args);
-var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new SecurityModule(RentalsSecurity.Map)))
+// one module per context (D-46): each context is a project of its own
+var tarol = builder.Services.AddTarol(
+        Rentals.GeneratedModule.Module.With(new SecurityModule(RentalsSecurity.Map)),
+        Rentals.Workshop.GeneratedModule.Module.With(new SecurityModule(Rentals.Workshop.WorkshopSecurity.Map)))
     .UseInMemoryStore()
     .UseInMemoryReadModels()
+    .AddReactionWorker()
+    // the contexts' contract events: published from the outbox, consumed through the inbox; in one process in memory
+    .AddMessaging("rentals", m => m
+        .Publish(Rentals.GeneratedPublications.Set)
+        .Publish(Rentals.Workshop.GeneratedPublications.Set)
+        .Consume(Rentals.GeneratedConsumers.Set)
+        .Consume(Rentals.Workshop.GeneratedConsumers.Set)
+        .Trust("rentals", t => t.AnyTenant())
+        .Trust("workshop", t => t.AnyTenant())
+        .UseInMemoryTransport()
+        .UseInMemoryDeadLetters())
     .AddSecurity(roles => { })
     .AddEndpoints()
     .AddFindings(f => f.Add(RentalsFindings.Rules));

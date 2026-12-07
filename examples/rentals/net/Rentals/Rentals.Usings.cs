@@ -12,3 +12,5 @@ global using Tarol.Results;
 global using Tarol.Security;
 global using Tarol.StronglyTypedId;
 global using Tarol.Validations;
+global using Tarol.Messaging;
+global using Rentals.Contracts.Rentals;

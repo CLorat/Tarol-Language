@@ -59,6 +59,15 @@ export const access = {
   tarolFindings: {
     rider: "always",
     staff: "always"
+  },
+  bikeCheckDetails: {
+    mechanic: "always"
+  },
+  bikeChecks: {
+    mechanic: "always"
+  },
+  passBikeCheck: {
+    mechanic: "always"
   }
 } as const;
 

@@ -12,6 +12,8 @@
     <PackageReference Include="Tarol" Version="$(TarolVersion)" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.3" />
     <ProjectReference Include="../Rentals/Rentals.csproj" />
+    <!-- ContractTests: the two contexts talking through contract events -->
+    <ProjectReference Include="../Rentals.Workshop/Rentals.Workshop.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

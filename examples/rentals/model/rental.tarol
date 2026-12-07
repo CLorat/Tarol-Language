@@ -55,6 +55,11 @@ aggregate Rental {
   }
   /// A long ride is noted for the station staff (emits … when: only for a long one).
   event RodeLong { at: DateTime }
+  /// The workshop passed the bike after the ride.
+  event BikeChecked en "Bike checked" de "Rad geprüft" {
+    at: DateTime
+    add history { at <- event.at  text <- "checked"  seen <- false }
+  }
   event NotesSeen {
     at: DateTime
     update history where n => not n.seen { seen <- true }
@@ -110,6 +115,20 @@ command ReturnBike on Rental {
     amountDue <- ridePrice(now - startedAt)
   }
   emits RodeLong when isLongRide(now - startedAt) { at <- now }
+}
+
+/// A rental ended (D-46): the workshop checks its bike, more carefully the more damages the rider described.
+contract event RentalReturned v1 from Rental.Returned {
+  rental <- event.stream
+  bike
+  returnedAt
+  damages <- describedDamages
+}
+
+/// The workshop passed the bike (Workshop's contract event): noted in the rental's history for the station staff.
+command NoteBikeChecked on Rental internal {
+  reactsTo Workshop.BikeChecked { rental <- event.rental }
+  emits BikeChecked { at <- now }
 }
 
 /// The rider reports a damage while the bike is out.

@@ -41,6 +41,12 @@ public partial class Rental : AggregateRoot<Rental>
         return Result.Success();
     }
 
+    /// <summary>The workshop passed the bike (Workshop's contract event): noted in the rental's history for the station staff.</summary>
+    public Result NoteBikeChecked(DateTimeOffset now)
+    {
+        return Raise(new BikeChecked(now));
+    }
+
     /// <summary>The rider reports a damage while the bike is out.</summary>
     public Result ReportDamage(DamageKind kind, Option<Description> description, bool specificConfirmed, DateTimeOffset now)
     {

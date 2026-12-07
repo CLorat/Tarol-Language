@@ -7,6 +7,7 @@ export const de: Readonly<Record<string, string>> = {
   "enum.RentalState.Active": "Aktiv",
   "enum.RentalState.Overdue": "Überfällig",
   "enum.RentalState.Returned": "Zurückgegeben",
+  "event.Rental.BikeChecked": "Rad geprüft",
   "event.Rental.Damage.Reported": "Schaden gemeldet",
   "event.Rental.MarkedOverdue": "Als überfällig markiert",
   "event.Rental.Returned": "Zurückgegeben",
@@ -41,7 +42,14 @@ export const de: Readonly<Record<string, string>> = {
   "state.Rental.Active": "Aktiv",
   "state.Rental.Overdue": "Überfällig",
   "state.Rental.Returned": "Zurückgegeben",
-  "tab.StationScreen.overdue": "Überfällig"
+  "tab.StationScreen.overdue": "Überfällig",
+  "enum.BikeCheckState.Passed": "Bestanden",
+  "enum.BikeCheckState.Waiting": "Wartet",
+  "event.BikeCheck.Passed": "Bestanden",
+  "event.BikeCheck.Requested": "Prüfung angefordert",
+  "role.Mechanic": "Mechaniker:in",
+  "state.BikeCheck.Passed": "Bestanden",
+  "state.BikeCheck.Waiting": "Wartet"
 };
 
 export const en: Readonly<Record<string, string>> = {
@@ -57,6 +65,7 @@ export const en: Readonly<Record<string, string>> = {
   "event.Invoice.Issued": "Issued",
   "event.Invoice.Settled": "Settled",
   "event.Rental.AccessoriesTaken": "Accessories taken",
+  "event.Rental.BikeChecked": "Bike checked",
   "event.Rental.Damage.Reported": "Damage reported",
   "event.Rental.MarkedOverdue": "Marked overdue",
   "event.Rental.NotesSeen": "Notes seen",
@@ -95,7 +104,14 @@ export const en: Readonly<Record<string, string>> = {
   "state.Rental.Active": "Active",
   "state.Rental.Overdue": "Overdue",
   "state.Rental.Returned": "Returned",
-  "tab.StationScreen.overdue": "Overdue"
+  "tab.StationScreen.overdue": "Overdue",
+  "enum.BikeCheckState.Passed": "Passed",
+  "enum.BikeCheckState.Waiting": "Waiting",
+  "event.BikeCheck.Passed": "Passed",
+  "event.BikeCheck.Requested": "Check requested",
+  "role.Mechanic": "Mechanic",
+  "state.BikeCheck.Passed": "Passed",
+  "state.BikeCheck.Waiting": "Waiting"
 };
 
 /** The enum type of each field the change history shows, by `<Owner>.<field>` (tarol-components' ChangeHistory `enums`). */

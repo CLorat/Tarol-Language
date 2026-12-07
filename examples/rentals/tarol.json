@@ -1,1 +1,1 @@
-{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": false }
+{ "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": false, "projects": { "Workshop": "Rentals.Workshop" } }

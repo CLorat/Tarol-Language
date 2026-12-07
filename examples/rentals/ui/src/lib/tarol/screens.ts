@@ -206,6 +206,22 @@ export function actions(screen: Screen, roles: readonly string[]): Screen['actio
 
 /** Per read (keys as tarol-codegen's `requests`): its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
 export const reads = {
+  bikeCheckDetails: {
+    kind: "view",
+    aggregate: "BikeCheck",
+    references: {
+      rental: "Rental"
+    }
+  },
+  bikeChecks: {
+    kind: "list",
+    aggregate: "BikeCheck",
+    columns: [
+      "bike",
+      "damages",
+      "state"
+    ]
+  },
   bikeDayView: {
     kind: "view",
     aggregate: "BikeDay"
@@ -277,6 +293,10 @@ export const reads = {
 
 /** Per aggregate: the list a form's reference picker searches, and the column that names its rows. */
 export const pickers = {
+  BikeCheck: {
+    list: "bikeChecks",
+    label: "bike"
+  },
   Invoice: {
     list: "invoices",
     label: "rentalBike"
