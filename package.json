@@ -1,6 +1,6 @@
 {
   "name": "tarol-language",
-  "version": "0.1.0-preview.17",
+  "version": "0.1.0-preview.18",
   "private": true,
   "description": "The Tarol language v2 and its deterministic generators for Tarol-Net and Tarol-Svelte",
   "license": "AGPL-3.0-only",

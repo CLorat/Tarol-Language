@@ -5,6 +5,16 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages.
+
+### In 0.1.0-preview.18: ThermoSphere's live monitoring, entry states, navigation groups
+
+#### Added and fixed
+
 - `navigation group "Assets" en "Assets" de "Anlagen"`: a group's heading is `nav.<group>` in `messages.ts` (Tarol-Svelte
   S-8); `tarol check` refuses two screens that translate one group differently.
 - Another context's enum member in an expression: `Fleet.Kind.Reefer`.
@@ -53,12 +63,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - An `emits` mapping may read the fields of an aggregate the command `reads`, as a guard may.
 - `messages.ts` names a record's members (`field.<Record>.<member>`), and a command input without labels takes the labels
   of its aggregate's field of the same name.
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages.
 
 ### In 0.1.0-preview.17: lockstep
 
