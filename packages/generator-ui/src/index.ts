@@ -174,6 +174,18 @@ export interface ReadManifest {
     references?: Record<string, string>;
     /** Copied columns (`system.name`) and the reference they follow: the default links the name to the referenced detail. */
     copies?: Record<string, string>;
+    /** A view's commands on the rows of a list of records it shows (D-43). */
+    rowActions?: RowActionManifest[];
+}
+
+/** A command on each row of a view's records: where the Bool member `when` holds, inputs filled from or chosen among members. */
+export interface RowActionManifest {
+    field: string;
+    /** The command's request name (`resolveStartConflict`). */
+    request: string;
+    when?: string;
+    fill?: Record<string, string>;
+    choose?: Record<string, string[]>;
 }
 
 /** The list a reference picker searches for an aggregate, and the column naming its rows. */
@@ -226,7 +238,14 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
         const a = c.aggregates.find(x => x.name === v.aggregate);
         const references = sorted(Object.fromEntries((a?.fields ?? []).filter(f => v.fields.includes(f.name) && referenceOf(f.type))
             .map(f => [f.name, referenceOf(f.type)!])));
-        out[camel(v.name)] = { kind: 'view', aggregate: v.aggregate, ...(Object.keys(references).length ? { references } : {}) };
+        const rowActions = v.rowActions.map(r => ({
+            field: r.field, request: camel(r.command), ...(r.when ? { when: r.when } : {}),
+            ...(Object.keys(r.fill).length ? { fill: sorted(r.fill) } : {}), ...(Object.keys(r.choose).length ? { choose: sorted(r.choose) } : {})
+        }));
+        out[camel(v.name)] = {
+            kind: 'view', aggregate: v.aggregate, ...(Object.keys(references).length ? { references } : {}),
+            ...(rowActions.length ? { rowActions } : {})
+        };
     }
     for (const l of c.lists) {
         const references: Record<string, string> = {};

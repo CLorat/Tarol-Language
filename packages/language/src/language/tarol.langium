@@ -280,7 +280,16 @@ ViewDecl:
     '{' (members+=ViewMember)* '}';
 
 ViewMember:
-    RouteDecl | ShowsDecl | LabelDecl;
+    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl;
+
+// on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }
+// A command on each row of a list of records the view shows (D-43): `when` a Bool member of the row holds; `<-` fills an
+// input from the row and hides it, `choose` offers the row's values as the only choice.
+RowActionDecl:
+    'on' field=Name ('when' condition=Name)? ':' command=[CommandDecl:QualifiedName] ('{' (inputs+=RowInput)* '}')?;
+
+RowInput:
+    field=Name ('<-' 'row' '.' value=Name | choose?='choose' 'row' '.' choices+=Name (',' 'row' '.' choices+=Name)*);
 
 ShowsDecl:
     'shows' (all?='all' | fields+=Name (',' fields+=Name)*);
@@ -496,7 +505,7 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes'
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
     | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered';
 

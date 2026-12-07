@@ -324,3 +324,21 @@ From ThermoSphere (`docs/14-implementation` there), whose six bounded contexts r
   events carry what later reactions need. The second needs no framework change and keeps a reaction a pure mapping, which
   Tarol-Net's reaction contract asks for; with fan-out (N-8) the owning aggregate relays to its parts itself. Chosen: events
   carry it. Reading another aggregate in a reaction stays in `cannot-say.md`; it may come back with sagas (N-9).
+
+### Screens for ThermoSphere's work lists (Dec 7, 2026)
+
+Decided by the owner from S-11 and S-12 (`framework-changes.md`), whose screens (W-004, W-009) the default screens couldn't
+show.
+
+- **D-43 A command on a row of a view's list of records.** `on placements when startConflict: ResolveStartConflict { asset <-
+  row.asset  start choose row.start, row.tmsStart }` in a view: the detail shows the command on each row of the list for which
+  the Bool member holds; `<-` fills an input from the row and hides it, `choose` offers the row's values as the only choice
+  (an empty one is left out). The command changes the view's aggregate and is among the actions of a screen that shows the
+  view; it leaves that screen's menu. Not chosen: the row on the command (`command … row placements`), which ties a command
+  to one screen; the view knows where the button is.
+- **D-44 Tabs of fixed filters in the screen.** `tab "unlinked" Sensors where openLink = false en "…"`: the list with fixed query
+  values, a tab of the screen; only a field the list `filter`s, compared with `=` (or `in [ … ]`). Not chosen: a list derived
+  from another (`list Unlinked from Sensors where …`), a second endpoint and projection for what is only a way of showing.
+- **D-45 A detail lists the rows of another list that refer to it, through a reference column the list filters.**
+  `related Sensors by linkedAssets en "…"` in a view: the detail shows the list filtered by its id. The column holds a
+  reference to the view's aggregate (or a list of them, often `derived … = map(…)`); no join in the backend.

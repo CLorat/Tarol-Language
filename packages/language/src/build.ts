@@ -377,6 +377,12 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     name: v.name, aggregate: agg?.name ?? v.aggregate.$refText, restricted: v.restricted,
                     route: route(v.members.find(ast.isRouteDecl)),
                     fields: !shows || shows.all ? all : shows.fields,
+                    rowActions: v.members.filter(ast.isRowActionDecl).map(r => ({
+                        field: r.field, ...(r.condition ? { when: r.condition } : {}),
+                        command: r.command.ref?.name ?? r.command.$refText,
+                        fill: Object.fromEntries(r.inputs.filter(i => !i.choose).map(i => [i.field, i.value!])),
+                        choose: Object.fromEntries(r.inputs.filter(i => i.choose).map(i => [i.field, i.choices]))
+                    })),
                     labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
                 };
             }),
@@ -904,6 +910,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
         }
     }
+    for (const v of c.views) {
+        const a = agg(v.aggregate);
+        if (a) checkRowActions(c, v, a, node(ast.isViewDecl, v.name), s => node(ast.isScreenDecl, s), d);
+    }
     // a copied column's list (D-34): the one list of the referenced aggregate with that column, unless `from` names it
     for (const l of c.lists) resolveCopies(c, l);
     for (const l of c.lists) {
@@ -1291,6 +1301,44 @@ export function assignable(from: ir.TypeIR, to: ir.TypeIR): boolean {
         || (from.name === 'User' && (to.name === 'String'));
     void required;
     return false;
+}
+
+/** A command on a view's rows (D-43): records the view shows, a Bool `when`, a command on the aggregate, inputs that fit. */
+function checkRowActions(c: ir.ContextIR, v: ir.ViewIR, a: ir.AggregateIR, at: AstNode, screen: (name: string) => AstNode, d: Diagnostics) {
+    for (const r of v.rowActions) {
+        const where = `${v.name}: on ${r.field}`;
+        const field = a.fields.find(f => f.name === r.field);
+        const element = field && (field.type.kind === 'list' ? field.type.element : field.type);
+        const record = element?.kind === 'record' ? c.records.find(x => x.name === element.name) : undefined;
+        if (!field || !v.fields.includes(r.field)) { d.error(at, `${where}: the view shows no field ${r.field}`); continue; }
+        if (!record) { d.error(at, `${where}: ${r.field} holds no records (a record, or a list of them)`); continue; }
+        const member = (m: string) => record.fields.find(f => f.name === m);
+        if (r.when) {
+            const w = member(r.when);
+            if (!w) d.error(at, `${where}: ${record.name} has no member ${r.when}`);
+            else if (!(w.type.kind === 'builtin' && w.type.name === 'Bool' && !w.type.optional)) d.error(at, `${where}: when ${r.when} is not a Bool`);
+        }
+        const cmd = c.commands.find(x => x.name === r.command);
+        if (!cmd) continue;
+        if (cmd.aggregate !== a.name || cmd.kind === 'create' || cmd.internal) {
+            d.error(at, `${where}: ${r.command} doesn't change a ${a.name} from outside (a command on ${a.name}, not creating, not internal)`);
+            continue;
+        }
+        for (const [input, members] of [...Object.entries(r.fill).map(([i, m]) => [i, [m]] as const), ...Object.entries(r.choose)]) {
+            const target = cmd.inputs.find(f => f.name === input);
+            if (!target) { d.error(at, `${where}: ${r.command} has no input ${input}`); continue; }
+            for (const m of members) {
+                const t = member(m)?.type;
+                if (!t) d.error(at, `${where}: ${record.name} has no member ${m}`);
+                // a chosen value may be empty on a row: the form leaves it out
+                else if (!assignable(r.choose[input] ? { ...t, optional: target.type.optional } : t, target.type))
+                    d.error(at, `${where}: ${record.name}.${m} doesn't fit ${r.command}.${input}`);
+            }
+        }
+        const screens = c.screens.filter(s => s.shows.some(x => x.kind === 'view' && x.name === v.name));
+        for (const s of screens.filter(s => !s.actions.includes(r.command)))
+            d.error(screen(s.name), `${s.name} shows ${v.name}, whose ${r.field} offers ${r.command}: add it to the screen's actions`);
+    }
 }
 
 const numeric = (b: ir.Builtin) => b === 'Int' || b === 'Long' || b === 'Decimal';

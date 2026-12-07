@@ -26,6 +26,11 @@ of an entity event, else the aggregate). Texts come from `en "…" de "…"` on 
 (`field.<Record>.<member>`), enum members, errors, roles, screens, events and `label` on commands. A command input without
 labels takes its aggregate's field of the same name.
 
+A view offers a command on the rows of a list of records it shows:
+`on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }`.
+`when` names a Bool member (the rows that offer it); `<-` fills an input from the row and hides it; `choose` offers the row's
+values as the only choice. The command changes the view's aggregate and is in the actions of every screen that shows the view.
+
 Operations are named as Tarol-Net names them (the C# type) and as tarol-codegen exports them (`requests.<camelCase>`).
 A screen shows its first list at its route and its first view by id at `<route>/:id`. Tarol-Svelte's `ScreenApp` renders
 `app` with a list, detail and command form per read and command; the app overrides what differs.
