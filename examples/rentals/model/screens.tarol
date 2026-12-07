@@ -12,6 +12,7 @@ screen StationScreen {
   title en "Station" de "Station"
   shows StationRentals, RentalDetails
   actions ReturnBike, ReportDamage
+  tab "overdue" StationRentals where state = Overdue en "Overdue" de "Überfällig"
 }
 
 screen InvoicesScreen {

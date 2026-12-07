@@ -139,9 +139,10 @@ command MarkRentalOverdue on Rental internal {
   }
 }
 
-/// The rental with its damages, for its rider and the station staff.
+/// The rental with its damages, for its rider and the station staff, and its invoices for those who may read them.
 view RentalDetails of Rental {
   shows all
+  related Invoices by rental en "Invoices" de "Rechnungen"
 }
 
 /// The caller's own rentals, newest first.

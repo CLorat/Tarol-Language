@@ -53,5 +53,5 @@ view InvoiceDetails of Invoice {
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it.
 list Invoices of Invoice {
   columns rental, rental.bike from StationRentals sort default, amount, state
-  filter state, rentalBike
+  filter state, rentalBike, rental
 }

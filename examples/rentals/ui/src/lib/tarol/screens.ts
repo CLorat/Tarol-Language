@@ -66,7 +66,16 @@ export const screens = [
         operation: "StationRentals",
         request: "stationRentals",
         aggregate: "Rental",
-        route: "/station"
+        route: "/station",
+        tabs: [
+          {
+            key: "overdue",
+            label: "tab.StationScreen.overdue",
+            query: {
+              state: "Overdue"
+            }
+          }
+        ]
       },
       {
         kind: "view",
@@ -238,7 +247,14 @@ export const reads = {
   },
   rentalDetails: {
     kind: "view",
-    aggregate: "Rental"
+    aggregate: "Rental",
+    related: [
+      {
+        request: "invoices",
+        column: "rental",
+        label: "related.RentalDetails.Invoices"
+      }
+    ]
   },
   rentalSettingsView: {
     kind: "view",

@@ -22,6 +22,7 @@ export const de: Readonly<Record<string, string>> = {
   "finding.rental-not-charged": "Rad {bike} wurde am {returned} ohne Betrag zurückgegeben.",
   "finding.rental-out-long": "Rad {bike} ist seit {since} unterwegs.",
   "Invoice.RentalNotReturned": "Nur eine zurückgegebene Ausleihe wird abgerechnet.",
+  "related.RentalDetails.Invoices": "Rechnungen",
   "Rental.BikeOut": "Das Rad ist ausgeliehen.",
   "Rental.DamageAfterReturn": "Schäden können nur während der Ausleihe gemeldet werden.",
   "Rental.InconsistentRental": "Die Ausleihe ist widersprüchlich.",
@@ -39,7 +40,8 @@ export const de: Readonly<Record<string, string>> = {
   "screen.StationScreen": "Station",
   "state.Rental.Active": "Aktiv",
   "state.Rental.Overdue": "Überfällig",
-  "state.Rental.Returned": "Zurückgegeben"
+  "state.Rental.Returned": "Zurückgegeben",
+  "tab.StationScreen.overdue": "Überfällig"
 };
 
 export const en: Readonly<Record<string, string>> = {
@@ -74,6 +76,7 @@ export const en: Readonly<Record<string, string>> = {
   "finding.rental-not-charged": "Bike {bike} was returned on {returned} without a charge.",
   "finding.rental-out-long": "Bike {bike} has been out since {since}.",
   "Invoice.RentalNotReturned": "Only a returned rental is invoiced.",
+  "related.RentalDetails.Invoices": "Invoices",
   "Rental.BikeOut": "The bike is out.",
   "Rental.DamageAfterReturn": "Damage can only be reported while the bike is out.",
   "Rental.InconsistentRental": "The rental is inconsistent.",
@@ -91,7 +94,8 @@ export const en: Readonly<Record<string, string>> = {
   "screen.StationScreen": "Station",
   "state.Rental.Active": "Active",
   "state.Rental.Overdue": "Overdue",
-  "state.Rental.Returned": "Returned"
+  "state.Rental.Returned": "Returned",
+  "tab.StationScreen.overdue": "Overdue"
 };
 
 /** The enum type of each field the change history shows, by `<Owner>.<field>` (tarol-components' ChangeHistory `enums`). */
