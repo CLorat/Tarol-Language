@@ -11,6 +11,12 @@ The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Ta
 the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
 generates code for (lockstep); there are no earlier packages.
 
+### In 0.1.0-preview.19: lockstep
+
+No change in the language or its generators. Cut so that `@clorat/tarol` matches Tarol-Net and tarol-svelte
+`0.1.0-preview.19`: tarol-svelte has no `0.1.0-preview.18`, and its preview.19 has the row commands, tabs and related lists
+that the generated screens of 0.1.0-preview.18 use (D-43 … D-45). Generated code is the same as with preview.18.
+
 ### In 0.1.0-preview.18: ThermoSphere's live monitoring, entry states, navigation groups
 
 #### Added and fixed
