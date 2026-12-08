@@ -75,12 +75,19 @@ export function fieldEnumsOf(c: ContextIR): Record<string, string> {
 }
 
 /**
+ * The state field's heading (`field.<Aggregate>.state`) where the model gives none (`states en "…" … Open initial, …`), in
+ * English and German; another language is labelled in the model.
+ */
+export const defaultStateLabels: Readonly<Record<string, string>> = { en: 'State', de: 'Status' };
+
+/**
  * The texts of the model per language: error codes, screens, commands, fields (a command input without labels takes its
  * aggregate's field of the same name), record members, states, enum members, roles, and the
  * change history's events (`event.<Aggregate>[.<Entity>].<Event>`, its labels, else a readable English name) and event
- * fields (`field.<Owner>.<field>`: the owner's field of that name, else the event field's labels, else its value's).
+ * fields (`field.<Owner>.<field>`: the owner's field of that name, else the event field's labels, else its value's). The state
+ * field (`field.<Aggregate>.state`) takes the labels of its `states` line, else `defaultStateLabels` in each of `langs`.
  */
-export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
+export function messagesOf(c: ContextIR, langs?: readonly string[]): Map<string, Record<string, string>> {
     const out = new Map<string, Record<string, string>>();
     const put = (key: string, labels: Record<string, string>) => {
         for (const [lang, text] of Object.entries(labels)) {
@@ -110,6 +117,10 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
     for (const l of c.lists) for (const col of l.columns) if (col.rollup) put(`field.${l.aggregate}.${col.name}`, col.rollup.labels);
     for (const a of c.aggregates) {
         for (const f of a.fields) put(`field.${a.name}.${f.name}`, fieldLabel(f));
+        // the state field's heading (a list's state column, a view's state): the model's texts, else the default ones in the
+        // model's languages (`langs`)
+        if (a.states.length > 0) put(`field.${a.name}.state`, Object.keys(a.stateLabels).length > 0 ? a.stateLabels
+            : Object.fromEntries((langs ?? []).filter(l => defaultStateLabels[l] !== undefined).map(l => [l, defaultStateLabels[l]!])));
         for (const s of a.states) {
             put(`state.${a.name}.${s.name}`, s.labels);
             // the state column's values are the enum <Aggregate>State in the OpenAPI document: the same text by its enum key
@@ -381,6 +392,9 @@ export function generateUi(model: ModelIR): Map<string, string> {
     let errorFields: Record<string, Record<string, string>> = {};
     const findings: FindingManifest[] = [];
     const fieldEnums: Record<string, string> = {};
+    // the languages the model's texts use (English when they use none): a default text (the state field's) is written in each
+    const used = [...new Set(model.contexts.flatMap(c => [...messagesOf(c).keys()]))].sort();
+    const modelLangs = used.length > 0 ? used : ['en'];
     for (const c of model.contexts) {
         findings.push(...findingsOf(c));
         Object.assign(fieldEnums, fieldEnumsOf(c));
@@ -391,7 +405,7 @@ export function generateUi(model: ModelIR): Map<string, string> {
         pickers = sorted({ ...pickers, ...pickersOf(c) });
         hints = sorted({ ...hints, ...hintsOf(c) });
         errorFields = sorted({ ...errorFields, ...errorFieldsOf(c) });
-        for (const [lang, m] of messagesOf(c)) messages.set(lang, { ...(messages.get(lang) ?? {}), ...m });
+        for (const [lang, m] of messagesOf(c, modelLangs)) messages.set(lang, { ...(messages.get(lang) ?? {}), ...m });
     }
     files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, errorFields, access, ...(findings.length > 0 ? { findings } : {}) }, null, 2) + '\n');
     if (findings.length > 0) files.set('findings.ts', `${HEADER}

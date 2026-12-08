@@ -2,14 +2,15 @@
 
 - Fields become `{ get; private set; }` on `partial class A : AggregateRoot<A>`. `field: T = value` gives a starting value.
 - `aggregate A perTenant`: the tenant's one aggregate; its commands and views take no id.
-- `states S initial, T` becomes `AState` with `[Lifecycle]`. The lifecycle's edges are the commands' `transitions`.
-  `T entry`: a creation may also start in T (`[Entry]`); a creation into any other state is refused.
-- `retention 3650 d`: deleted that long after the last event.
+- `states S initial, T` becomes `AState` with `[Lifecycle]`; its edges are the commands' `transitions`.
+  `T entry`: a creation may also start in T (`[Entry]`). `states en "Status" S initial, …` labels the
+  state field (`field.A.state`; default "State"/"Status").
+- `retention 3650 d`: deleted 3650 days after the last event.
 - `unique name ignoring case raises E released in Gone` (or `unique (a, b) …`): the commit claims the key; a taken key is 409 `E`.
   Its fields are required, single, not `pii`. `E` is a conflict of this aggregate.
 - `frozen in Retired raises E` (D-35): every command refuses those states first (409 `E`), before `skip when`, `transitions` and guards.
-  A command that may run there writes `command X on A unfreezes`. It is required to leave the state, and on `implemented in code`.
-- `invariant name: condition raises E` runs before every commit.
+  A command that may run there says `command X on A unfreezes` (required to leave the state, and on `implemented in code`).
+- `invariant name: condition raises E`: checked before every commit.
 - `key a, b` derives the stream id from those fields (`IdOf`, `Begin`); commands find it with `on A key (input.a, input.b)`.
 - `entity Damage in damages { kind: Kind  event Reported creates { … }  event Removed deletes { } }`: an entity set in the root.
 

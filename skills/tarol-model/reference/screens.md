@@ -20,7 +20,7 @@ The UI generator writes to the folder `ui` in `tarol.json`:
 | `messages.ts` | one catalogue per language; `fieldEnums` (`<Owner>.<field>` → enum) for ChangeHistory's `enums` |
 
 Message keys: an error's code; `screen.<Name>`; `nav.<group>`; `command.<Name>`; `field.<Command or Aggregate>.<field>`;
-`state.<Aggregate>.<State>` (also `enum.<Aggregate>State.<State>`); `enum.<Enum>.<Member>`; `role.<Name>`; for the change history `event.<Aggregate>[.<Entity>].<Event>`
+`field.<Aggregate>.state`; `state.<Aggregate>.<State>` (also `enum.<Aggregate>State.<State>`); `enum.<Enum>.<Member>`; `role.<Name>`; for the change history `event.<Aggregate>[.<Entity>].<Event>`
 (the stored alias in PascalCase; no label: a readable English name) and `field.<Owner>.<field>` for event fields (the entity
 of an entity event, else the aggregate). Texts come from `en "…" de "…"` on values, fields and record members
 (`field.<Record>.<member>`), enum members, errors, roles, screens, events and `label` on commands. A command input without

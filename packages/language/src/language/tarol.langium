@@ -99,8 +99,9 @@ BehaviourDecl:
     'behaviour' name=ID '(' (params+=Param (',' params+=Param)*)? ')';
 
 // states Active initial, Overdue, Returned; `entry`: a creation may also start in it (Proposed initial, Raised entry)
+// states en "Status" de "Status" Open initial, …: the texts of the state field itself (field.<Aggregate>.state)
 StatesDecl:
-    'states' states+=StateDecl (',' states+=StateDecl)*;
+    'states' labels=Labels? states+=StateDecl (',' states+=StateDecl)*;
 
 StateDecl:
     name=ID (initial?='initial' | entry?='entry')? labels=Labels?;

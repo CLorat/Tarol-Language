@@ -152,6 +152,10 @@ aggregate Rental {
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
 - `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state. A state marked `entry` (`states Proposed initial, Raised entry, Confirmed`) is one more state a creating command may start in, marked `[Entry]` (Tarol-Net N-26); `tarol check` refuses a creating command whose first event moves to a state that is neither.
+  Texts right after `states` label the state field itself, a list's state column and a view's state
+  (`states en "Status" de "Status" Active initial, Overdue, Returned`: `field.Rental.state` in `messages.ts`, D-51). Without
+  them it is "State" in English and "Status" in German, in each of those languages the model's texts use (English when they
+  use none). Only one `states` line of an aggregate gives them.
 - `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
   store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
   `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
@@ -717,6 +721,7 @@ The catalogue keys in `messages.ts`:
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
 | event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
+| state field (a list's state column, a view's state) | `field.<Aggregate>.state`: the texts after `states`, else "State" / "Status" |
 | state | `state.<Aggregate>.<State>` |
 | enum member | `enum.<Enum>.<Member>` |
 | role | `role.<Name>` |

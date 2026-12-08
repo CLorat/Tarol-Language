@@ -152,6 +152,8 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     const states = a.members.filter(ast.isStatesDecl).flatMap(s => s.states)
         .map(s => ({ name: s.name, initial: s.initial, entry: s.entry, labels: labels(s.labels) }));
     if (states.length > 0 && !states.some(s => s.initial)) states[0]!.initial = true;
+    const labelled = a.members.filter(ast.isStatesDecl).filter(s => s.labels);
+    if (labelled.length > 1) d.error(labelled[1]!, `${a.name}: the state field is labelled twice; label it on one states line`);
     const retention = a.members.find(ast.isRetentionDecl);
     let retentionDays: number | undefined;
     if (retention) {
@@ -176,6 +178,7 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
         behaviours: a.members.filter(ast.isBehaviourDecl).map(b => ({ name: b.name, params: b.params.map(p => ({ name: p.name, type: type(p.type, d) })) })),
         fields: a.members.filter(ast.isField).map(f => field(f, d)),
         states,
+        stateLabels: labels(labelled[0]?.labels),
         entities: a.members.filter(ast.isEntityDecl).map(e => ({
             name: e.name, collection: e.collection,
             fields: e.members.filter(ast.isField).map(f => field(f, d)),
@@ -207,6 +210,7 @@ function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.Aggregate
         first.behaviours.push(...a.behaviours);
         first.fields.push(...a.fields);
         first.states.push(...a.states);
+        if (Object.keys(first.stateLabels).length === 0) first.stateLabels = a.stateLabels;
         first.entities.push(...a.entities);
         first.events.push(...a.events);
         first.invariants.push(...a.invariants);

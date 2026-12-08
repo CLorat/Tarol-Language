@@ -109,6 +109,8 @@ export interface AggregateIR {
     behaviours: BehaviourIR[];
     fields: FieldIR[];
     states: StateIR[];
+    /** The texts of the state field itself (`states en "Status" … Open initial, …`): `field.<Aggregate>.state`. */
+    stateLabels: Labels;
     entities: EntityIR[];
     events: EventIR[];
     invariants: InvariantIR[];
