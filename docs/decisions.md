@@ -375,3 +375,26 @@ has had `[Count<TFrom>]` and `[Collect<TFrom>]` since 0.1.0-preview.16 (N-23).
   reference (it reads like a copy). Left open: a `where` over a copied column (`target.state`), a reverse question by a list of
   references, rollups over another context's list.
 
+
+### State field label, detail title, navigation order (Dec 8, 2026)
+
+Proposed and implemented by an agent for the owner's review, from ThermoSphere's gaps 72 to 74 (Tarol-Svelte S-15, S-16).
+
+- **D-51 The state field is labelled by texts right after `states`; without them "State" / "Status".** `states en "Status" de
+  "Status" Open initial, Closed` writes `field.<Aggregate>.state`, the key every other field's heading has, so a list's state
+  column and a view's state read like any field. The texts sit before the first state because a state's own texts follow its
+  name (`Open en "Open"`); `states` starts the line, so nothing new is a keyword. Without texts the generator writes "State"
+  and "Status" in those of the model's languages (English when it has none), so no heading stays untranslated.
+  Not chosen: a `label` line in the aggregate (it would label the aggregate, as `label` does on commands and reads); a default
+  only in Tarol-Svelte (the model's languages are known here).
+- **D-52 A view names the member that heads its detail: `title reason`.** A member the view shows and one value; the manifest's
+  read carries it (`reads.<view>.title`) and Tarol-Svelte heads the detail with its formatted value. It changes no C#. Not
+  chosen: a heading per aggregate (two views of one aggregate may be headed differently); an expression or a template of
+  several members (one member covers the cases seen; a derived field can combine more).
+- **D-53 `navigation order "A", "B", …` orders the navigation groups, once per model.** The menu spans the model's contexts,
+  so the order is one statement, in any file, naming every group once; the screens without a group stay first, where
+  ScreenApp shows them. Not chosen: `order n` on a screen's group (numbers spread over files, and two screens of a group could
+  disagree); the order in `tarol.json` (it is the model's menu, and `tarol check` can refuse an unknown group).
+- **S-15's language part: `users` per read.** The manifest lists a read's columns and view fields of `User`, `User?` and
+  `List<User>`, so the client can show names from a users source without guessing from values. Members of records and entity
+  sets inside a view are not listed yet.

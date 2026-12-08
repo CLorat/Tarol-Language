@@ -5,6 +5,19 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- The state field's heading (ThermoSphere gap 73, D-51): `states en "Status" de "Status" Open initial, …` labels
+  `field.<Aggregate>.state` in `messages.ts`; without texts it is "State" (English) and "Status" (German), in the model's
+  languages. Every aggregate with states gets the key, so existing apps see new entries in `messages.ts`.
+- A view's title (S-16, D-52): `title reason` in a view writes `title` into the read of `tarol-ui.json` and `screens.ts`;
+  `tarol check` refuses a member the view doesn't show or one that holds several values.
+- The navigation groups' order (ThermoSphere gap 72, D-53): `navigation order "Monitoring", "Reports", …`, once per model,
+  sorts the generated `screens` by group (screens without a group first); `tarol check` refuses an unknown, repeated or
+  missing group. `order` is a keyword now, still allowed as a name.
+- User values (S-15): each read in `tarol-ui.json` and `screens.ts` lists its columns or fields of `User`, `User?` and
+  `List<User>` as `users`, when it has any.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
