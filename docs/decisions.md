@@ -356,7 +356,7 @@ a system's `vendor` and `supportBy`).
 
 ### Rollup columns and reverse questions (Dec 8, 2026)
 
-Proposed and implemented by an agent for the owner's review, from Tarol Atlas's request 10 (its catalogue computes these
+Proposed and implemented by an agent, confirmed by the owner on Dec 8, 2026, from Tarol Atlas's request 10 (its catalogue computes these
 columns in the browser over every row, and keeps six findings in the UI only because they are reverse questions). Tarol-Net
 has had `[Count<TFrom>]` and `[Collect<TFrom>]` since 0.1.0-preview.16 (N-23).
 
