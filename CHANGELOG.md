@@ -5,7 +5,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages.
+
+### In 0.1.0-preview.20: rollup columns, reverse questions, two related lists of one list
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.20` (Tarol Atlas's requests 09 and 10).
+
+#### Added
 
 - Rollup columns (D-50, N-23): `count Invoices by rental where state == Open as openInvoices` and `collect Invoices.id by
   rental as invoices` in a list's `columns` generate Tarol-Net's `[Count<InvoicesRow>]` and `[Collect<InvoicesRow>]`, the
@@ -14,17 +24,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - Reverse questions in findings: `when r.state == Returned and not any(Invoices where rental == r)` (also `any(…)`,
   `count(…) > n`) is read through a count column of the finding's row; `tarol check` no longer refuses them.
 
-### Fixed
+#### Fixed
 
 - A view that lists one list by two columns (`related Links by source …`, `related Links by target …`) kept one heading:
   both had the id `related.<View>.<List>`. Each now names its column, `related.<View>.<List>.<column>`; a view's only
   related list of a list keeps its id (D-49). `tarol check` refuses the same list by the same column twice.
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages.
 
 ### In 0.1.0-preview.19: lockstep
 
