@@ -420,3 +420,26 @@ assets and sensors). Tarol-Net has had global search (`Tarol.Search`, `MapTarolS
   together and reads like `unique`); a label for the type in `[Searchable("…")]` (one language; the client's texts are per
   language); generating `AddSearch` into the module (N-33: Tarol-Net refuses a second `AddSearch`, and a module has no search
   part yet). Left open: the index version (`s.Version`) in the model, other read conditions as an audience, `[SearchLanguage]`.
+
+### Fan-out over a list's rows (Dec 8, 2026)
+
+Proposed and implemented by an agent for the owner's review, from N-8's open half (ThermoSphere's `FlowGoods`, gap 71).
+Tarol-Net's branch runs a reaction factory that reads (`QueryRows`, `IAsyncEnumerable<X>`); it is not released yet.
+
+- **D-55 `reactsTo A.E for each x in List where column == event.v [and …] { … }` runs the change once per row of a list
+  whose columns hold the values.** The fan-out keeps its form: the source names a `list` (`Ctx.List` for another context's)
+  instead of a list the event carries, so a reader sees one construct with two sources. `where` is a conjunction of
+  `column == value`, one `ColumnFilter` each (by the stored column's name), the values read from the event, literals, enum
+  members or the list's states; the mappings read `x.id` and the row's columns. That is what Tarol-Net's reader does without
+  reflection and what a list's projection stores; the reader waits for the projection to reach the event, reads the event's
+  tenant and keys each change by its target. `tarol check` refuses a creation (Tarol-Net's TCHG006), a change that doesn't
+  name the aggregate each row changes, columns that are no single stored value (lists, records, durations) or personal data,
+  other comparisons, a value of another type, `times`/`numbered`, and an absent column in a mapping (its `T?` would need a
+  conversion per position; the id is always there). Another context's list is read as another context's events are: both
+  contexts in one project (D-41). A model without the construct generates the same code, so a project stays on
+  0.1.0-preview.20 until it uses it. Not chosen: a new keyword (`for each row of`; Core's form, but a second fan-out syntax
+  for the same idea); a query (`IQuery` with its filters) as the source (the reader reads projections, and a list is what the
+  model names); a free condition evaluated in memory (it would read every row of the tenant). Left open: set and range
+  filters (a list column holding the value, `>=`), which `QueryRows` takes through its query overload; a row read as it was
+  at the event (Tarol-Net reads the rows as they are when the reaction runs, so a value that moved on is missed: ThermoSphere's
+  `FlowGoods` keeps membership exactly for that reason).
