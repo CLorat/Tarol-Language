@@ -278,9 +278,9 @@ hand in TypeScript and computes in the browser over every list.
   is which. A reference is followed through the same copied columns a list uses (D-34), so the server reads one row per
   finding and keeps it in step without a join. `today` and `now` stand only where the server can read them as a range (a
   comparison of a date with them, joined by `and`; any or all over a list as its earliest or latest date); anything else is
-  refused with the form to write, not evaluated somewhere else. Reverse questions (`any(Links where target == c)`) are
-  specified and refused until the generator writes Tarol-Net's rollup columns (merged in Tarol-Net #162; N-23); until
-  then a finding is `implemented in code`, like a guard or a rule. The severity may depend on the item, never on the clock; the values of the message are printable
+  refused with the form to write, not evaluated somewhere else. Reverse questions (`any(Links where target == c)`) were
+  specified and refused until the generator wrote Tarol-Net's rollup columns (Tarol-Net #162; N-23); they are answered by a
+  rollup since D-47. The severity may depend on the item, never on the clock; the values of the message are printable
   scalars, never personal data (they are plain text for every reader). Each finding has its own row and `version`, so a
   changed condition rebuilds its own row only.
 
@@ -353,4 +353,25 @@ a system's `vendor` and `supportBy`).
   `related.<View>.<List>.<column>` when the view has two or more of that list. The same list by the same column twice is
   refused. Not chosen: always naming the column (every existing message id would change); refusing two related lists of one
   list (a link's two ends are what the catalogue needs).
+
+### Rollup columns and reverse questions (Dec 8, 2026)
+
+Proposed and implemented by an agent for the owner's review, from Tarol Atlas's request 10 (its catalogue computes these
+columns in the browser over every row, and keeps six findings in the UI only because they are reverse questions). Tarol-Net
+has had `[Count<TFrom>]` and `[Collect<TFrom>]` since 0.1.0-preview.16 (N-23).
+
+- **D-47 A list column may count or collect the rows of another list that refer to the row; a finding's reverse question is
+  answered by one.** `count Invoices by rental where state == Open as openInvoices` and `collect Invoices.id by rental as
+  invoices` in `columns`: the list (not the aggregate) is named because a rollup reads that list's row, as a copy does (D-34);
+  `by` names its reference column; `where` is a condition over its columns, which the generator writes as a computed Bool
+  column of that row (`<list><Rollup>Where`) unless it is one, because Tarol-Net filters by a Bool column; `as` is required,
+  since no name follows from the rollup. A collect gathers what Tarol-Net's array columns hold (texts, whole numbers,
+  references; `.id` the rows themselves). In a finding, `any(<List> where <column> == <item> and …)`, `not any(…)` and
+  `count(…) <op> n`, each on its own joined by `and`, become a count column of the finding's row compared as a range, so the
+  server keeps reading one row per item (FD-1). The lock records the rollup and the counted row's condition column, so both
+  lists ask for their next version. Not chosen: a Bool column the person adds to the counted list by hand (`where active` stays
+  possible, but asking for one per rollup is the copying the generator exists to do); `any` in a finding read through a list's
+  rollup column (the finding's row would copy a rollup, which Tarol-Net refuses, TQRY007); a syntax `Invoices.rental` for the
+  reference (it reads like a copy). Left open: a `where` over a copied column (`target.state`), a reverse question by a list of
+  references, rollups over another context's list.
 

@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, snake, typeOf } from '@tarol/language';
+import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, snake, typeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, useContext, xml, baseType, type ExprContext
@@ -914,7 +914,7 @@ export class NetGenerator {
         const row = finding ? `${findingName(finding.f)}FindingRow` : `${l.name}Row`;
         // a derived column (D-30) is a computed member of the row, over the columns it reads; the others are stored
         const isDerived = (n: string) => n !== 'state' && !a.fields.some(x => x.name === n);
-        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy)];
+        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy && !c.rollup)];
         const columns = all.filter(c => !isDerived(c.name));
         const derived = all.filter(c => isDerived(c.name)).map(c => a.derived.find(x => x.name === c.name)!);
         // a copied column (D-34) is an init member the host keeps equal to the referenced row's column ([From<TRow>])
@@ -925,6 +925,20 @@ export class NetGenerator {
             const from = `${c.copy!.list}Row`;
             return [`[From<${from}>(nameof(${pascal(c.copy!.reference)}), nameof(${from}.${pascal(c.copy!.member)}))]`, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${init}`];
         });
+        // a rollup (N-23, D-47) is an init member the stores keep equal to the count, or the distinct values, of the rows of another
+        // list whose reference column holds this row's id ([Count<TRow>], [Collect<TRow>]), filtered by a Bool column of that row
+        const rollups = l.columns.filter(c => c.rollup).map(c => {
+            const r = c.rollup!;
+            const from = `${r.list}Row`;
+            const where = r.whereColumn ? `, Where = nameof(${from}.${pascal(r.whereColumn)})` : '';
+            const attribute = r.kind === 'count'
+                ? `[Count<${from}>(nameof(${from}.${pascal(r.by)})${where})]`
+                : `[Collect<${from}>(nameof(${from}.${pascal(r.by)}), nameof(${from}.${pascal(r.member!)})${where})]`;
+            const t = csType(columnType(this.c, l, c.name)!.type, 'row', false);
+            return [attribute, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${r.kind === 'collect' ? ' = [];' : ''}`];
+        });
+        // the conditions other lists' rollups filter this list's rows by: computed Bool columns of the row
+        const wheres = rollupWheres(this.c, l.name);
         const typeOfColumn = (n: string): { type: TypeIR, pii: boolean } => columnType(this.c, l, n)!;
         const members = ['Guid Id', ...columns.map(c => {
             const { type, pii } = typeOfColumn(c.name);
@@ -989,8 +1003,9 @@ export class NetGenerator {
                 : rowValue({ name: x.name, type: x.type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
         });
+        for (const w of wheres) computed.push({ docs: [`Whether the row counts in ${w.of} (a rollup over ${l.name}): ${exprText(w.where)}.`], line: `public bool ${pascal(w.column)} => ${expr(w.where, rowCtx)};` });
         const extra = finding ? this.findingMembers(finding.f, finding.plan, a) : undefined;
-        const sorts = [...columns, ...l.columns.filter(c => c.copy)].filter(c => c.sort);
+        const sorts = [...columns, ...l.columns.filter(c => c.copy), ...l.columns.filter(c => c.rollup)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];
         const restricted = this.restrictedLists(a.name);
         const queryMembers = [
@@ -1014,6 +1029,8 @@ export class NetGenerator {
             for (const x of extra?.members ?? []) { w.line(); w.docs(x.docs); w.line(x.line); }
             if (copies.length > 0) w.line();
             for (const x of copies) for (const line of x) w.line(line);
+            if (rollups.length > 0) w.line();
+            for (const x of rollups) for (const line of x) w.line(line);
             w.close();
             if (finding) {
                 w.line();
@@ -1158,7 +1175,11 @@ export class NetGenerator {
         };
         const parts = [
             ...(plan.holds.length > 0 ? [`Filters = [new("${snake(holds)}", true)]`] : []),
-            ...(plan.ranges.length > 0 ? [`Ranges = [${plan.ranges.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${clock(r)})`).join(', ')}]`] : [])
+            ...(plan.ranges.length + plan.counts.length > 0 ? [`Ranges = [${[
+                ...plan.ranges.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${clock(r)})`),
+                // a reverse question (D-47): its rollup column, compared with a whole number
+                ...plan.counts.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${r.value})`)
+            ].join(', ')}]`] : [])
         ];
         // a value is read where the finding holds (what when compares with null is present), but a copy through an optional
         // reference is a nullable column of the row all the same

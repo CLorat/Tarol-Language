@@ -312,8 +312,13 @@ ColumnsDecl:
 
 // system.name: a column copied from the referenced aggregate's list row and kept in step ([From], D-34); named systemName
 // unless `as` names it, from the one list of SoftwareSystem with that column unless `from` names the list.
+// count Invoices by rental where state == Open as openInvoices: a rollup (N-23, D-47), the number of rows of another list of
+// the context whose reference column holds this row's id ([Count<TFrom>]); collect Invoices.id by rental as invoices: the
+// distinct values of that list's column ([Collect<TFrom>]). `where` keeps the rows where a condition over its columns holds.
 Column:
-    name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
+    rollup=('count' | 'collect') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)? 'as' alias=Name
+        (sort?='sort' (descending?='descending')? (default?='default')?)? labels=Labels?
+    | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
 
 FilterDecl:
     'filter' fields+=Name (',' fields+=Name)*;
@@ -517,7 +522,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect';
 
 QualifiedName returns string:
     ID ('.' ID)*;

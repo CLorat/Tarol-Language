@@ -34,7 +34,11 @@ gets it only without a condition or with exactly "my rows" (`rider == currentUse
 When an aggregate has several lists and a command takes a reference to it, mark the one a form's picker searches with
 `picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by its first text column.
 
-A list never joins in the UI, and never counts or collects rows that reference this row: see `cannot-say.md`.
+A rollup counts or collects the rows of another list of the context that refer to the row, kept in step by Tarol-Net (D-47):
+`count Rides by station where state == Active as activeRides sort en "Active rides"` (an `Int`, `[Count]`), `collect
+Rides.tags by station as tags` or `Rides.id` (their ids; `[Collect]`, distinct values). `by` is a column of that list holding
+this aggregate's id (or a list of ids); a collect gathers texts, whole numbers or references, never an enum or a sort; `where`
+reads that list's own columns (no copies) and becomes a Bool column of its row, so both lists need `version n`.
 
 ```tarol
 context Rentals
@@ -51,7 +55,7 @@ command OpenStation creates Station { name: String  emits Opened from input }
 command RenameStation on Station { name: String  emits Renamed from input }
 command StartRide creates Ride { station: Station  tags: List<String>  reads Station at input.station  emits Started from input { rider <- currentUser } }
 view RideDetails of Ride { shows all }
-list Stations of Station { columns name sort default, state }
+list Stations of Station { columns name sort default, state, count MyRides by station where state == Active as activeRides }
 list MyRides of Ride version 2 {
   columns station, station.name sort default, tags, state
   forCaller rider

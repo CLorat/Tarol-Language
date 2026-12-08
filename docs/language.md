@@ -540,6 +540,38 @@ Columns in a row:
   `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
   a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
   where a copy comes from, so adding or changing one needs `version n`.
+- A column may be a **rollup** (N-23, D-47): computed from the rows of another list of the context that refer to the row,
+  kept in step by Tarol-Net in the batch that changes either row, whatever the order of their events.
+
+  ```tarol
+  list StationRentals of Rental version 3 {
+    columns bike, startedAt sort default, state,
+      count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",
+      collect Invoices.id by rental as invoices en "Invoices"
+    filter openInvoices, invoices
+  }
+  ```
+
+  | Rollup | Row member | Column |
+  |---|---|---|
+  | `count Invoices by rental [where …] as openInvoices` | `[Count<InvoicesRow>(nameof(InvoicesRow.Rental), Where = …)] public int OpenInvoices` | an `Int`: filters, ranges and sorts |
+  | `collect Invoices.<column> by rental [where …] as …` | `[Collect<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.<Column>), …)] public T[] …` | a list of the column's values (its elements, for a list column), distinct, in the store's order: a set filter, never a sort |
+  | `collect Invoices.id by rental as invoices` | the same over `nameof(InvoicesRow.Id)`: `Guid[]` | a list of references to the rows (`List<Invoice>`): the UI links them |
+
+  `by` names a column of that list that holds this aggregate's id: a reference, an optional one, or a list of them (a row
+  that lists the id twice counts once). A collect gathers texts, whole numbers or references (Tarol-Net's array columns), not
+  an enum, a decimal, a date, personal data or a list of records; it leaves absent values out. Neither reads a rollup of the
+  other list (it would change without a write the stores see). `as` names the rollup, the texts after it label it
+  (`field.<Aggregate>.<name>` in `messages.ts`).
+
+  `where` is a condition over that list's own columns, read as its row holds them (a builtin, an enum, the state, a list of
+  records, a derived column; not a copy). Tarol-Net filters by a Bool column of the counted row: a condition that is one
+  (`where active`) is used as it is; any other becomes a computed column of that row, named `<list><Rollup>Where`
+  (`stationRentalsOpenInvoicesWhere` in `InvoicesRow`). So adding or changing a rollup changes both lists' rows: the lock asks for
+  the next `version` of each (it records a rollup as `count Invoices by rental where state == Open`, and the condition as a
+  derived column of the counted list). The host projects both lists (`AddModules()` registers every projection); while the
+  counted list rebuilds, the counting list answers 503. Not offered: sums, minimums and maximums, a rollup over another
+  context's list or over a copy, transitive closures (`cannot-say.md`).
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 - `picker` marks the list a form's reference picker searches for its aggregate (Tarol-Svelte `CommandForm`). An aggregate with
@@ -885,9 +917,23 @@ is a computed column of the row, compared with today as a range: `a.rotatedOn + 
 turns a whole number into a duration of n days; the null checks of `when` before it keep the column empty where a value is
 absent). Anything else (today inside `or`, `not`, `if` or a calculation) is refused with the form to write.
 
-**Reverse questions** ask about other aggregates that point at the item: `not any(Links where target == c and state == Active)`.
-They are answered by Tarol-Net's rollup columns (`[Count]`, `[Collect]`, Tarol-Net #162), which the generator doesn't write yet
-(N-23); `tarol check` refuses them until it does. Write such a finding `implemented in code`.
+**Reverse questions** ask about the rows of a list that point at the item (D-47):
+
+```tarol
+finding rental-not-invoiced warning about Rental r
+  when r.state == Returned and not any(Invoices where rental == r)
+  names r.bike
+  en "Bike {bike} was returned, but its rental has no invoice."
+```
+
+`any(<List> where <column> == <item> and …)` names a list of the context, the one column of it that refers to the item (a
+reference, not a list of them), and a condition over that list's columns as a rollup's `where` (it may not read the item). The
+finding's row counts those rows (`count Invoices by rental`, a column `invoicesCount`, `[Count<InvoicesRow>]`), and the rule
+reads the count as a range: `any(…)` at least 1, `not any(…)` at most 0, `count(…) > 2` (any comparison with a whole number)
+above 2. A reverse question stands in `when` on its own, joined to the rest by `and`, never inside `or`, `if` or a value, and
+never in `severity` or `names`; anywhere else in the model it is refused (a list says it with a rollup column). Its condition
+becomes a Bool column of the counted list's row (`rentalNotInvoicedFindingInvoicesCountWhere`), so that list needs its next
+`version`.
 
 **What it generates** (`<Aggregate>/<Name>.Finding.cs`): a projection row with the columns the finding reads (`[From<TRow>]`
 for copies) and the condition without the clock as a computed `bool Holds`, and a `FindingRule` whose comparisons with today
@@ -901,7 +947,8 @@ role reads the aggregate only `where <field> == currentUser`, an `IFindingScope`
 of `names` a message can't print (an id, a list, a record, a `User`, a `Guid`: name what a reader knows it by), or personal
 data; a placeholder without a value; a reference that may be absent followed without a null check; a reference in an element
 of a list; two references without a list's copy, or three; `today` where the server can't read it; `days` of no whole number
-or of one that may be absent; a reverse question; a role's read condition that is no owner column.
+or of one that may be absent; a reverse question the server can't read as a range (inside `or`, without or with two columns
+that refer to the item, by a list of references, a condition that reads the item); a role's read condition that is no owner column.
 
 **In tests**, `then finding <code> on <binding> at <time>` reads the finding with that time's today; a date alone is the start
 of that day (UTC). `-> <binding>` names what a creating step made, or the stream a keyed command (`key (…) orStart`) found or

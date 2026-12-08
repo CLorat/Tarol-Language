@@ -26,8 +26,9 @@ Rules:
   a range, so a finding changes with the day without a job or a write. The severity may not read them.
 - Every `{placeholder}` of a message has a `names` value; a value is a printable scalar (text, number, date, enum, id), never
   `pii`. `names l.title` is `{title}`; `as` renames.
-- A reverse question (`any(Links where target == c)`: no other row refers to it) is refused until the generator writes
-  rollup columns (N-23): write the finding `implemented in code` and fill the hole in `<Context>.Findings.Code.cs`.
+- A reverse question asks about the rows of a list that refer to the item: `not any(Links where target == c and state ==
+  Active)`, `any(…)`, `count(…) > 1`. One `<column> == c` ties them; the rest reads that list's columns. It stands on its own,
+  joined by `and`: the finding's row counts them (a rollup, D-47) and the server reads a range.
 - Changing the condition or the names changes the finding's row: `tarol.lock.json` asks for `version n+1`.
 - The host registers `AddFindings(f => f.Add(<Context>Findings.Rules))` and `app.MapTarolFindings()`.
 

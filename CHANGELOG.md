@@ -5,6 +5,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- Rollup columns (D-47, N-23): `count Invoices by rental where state == Open as openInvoices` and `collect Invoices.id by
+  rental as invoices` in a list's `columns` generate Tarol-Net's `[Count<InvoicesRow>]` and `[Collect<InvoicesRow>]`, the
+  condition as a computed Bool column of the counted row, and the texts after `as` as `field.<Aggregate>.<name>`. The lock
+  records them: adding one asks for the next version of both lists.
+- Reverse questions in findings: `when r.state == Returned and not any(Invoices where rental == r)` (also `any(…)`,
+  `count(…) > n`) is read through a count column of the finding's row; `tarol check` no longer refuses them.
+
 ### Fixed
 
 - A view that lists one list by two columns (`related Links by source …`, `related Links by target …`) kept one heading:
