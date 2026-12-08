@@ -342,3 +342,15 @@ show.
 - **D-45 A detail lists the rows of another list that refer to it, through a reference column the list filters.**
   `related Sensors by linkedAssets en "…"` in a view: the detail shows the list filtered by its id. The column holds a
   reference to the view's aggregate (or a list of them, often `derived … = map(…)`); no join in the backend.
+
+### Related lists by two columns (Dec 8, 2026)
+
+Proposed and implemented by an agent for the owner's review, from Tarol Atlas's request 09 (a link's `source` and `target`,
+a system's `vendor` and `supportBy`).
+
+- **D-46 A related list's heading names its column only when the view lists that list by another column too.**
+  `related.<View>.<List>` stays the id of a view's only related list of a list, so existing texts keep their ids;
+  `related.<View>.<List>.<column>` when the view has two or more of that list. The same list by the same column twice is
+  refused. Not chosen: always naming the column (every existing message id would change); refusing two related lists of one
+  list (a link's two ends are what the catalogue needs).
+

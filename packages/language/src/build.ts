@@ -516,8 +516,11 @@ function checkTabsAndRelated(contexts: ir.ContextIR[], files: ast.File[], d: Dia
         }
         for (const v of c.views) {
             const at = decl(ast.isViewDecl, v.name);
+            const seen = new Set<string>();
             for (const r of v.related) {
                 const where = `${v.name}: related ${r.list} by ${r.column}`;
+                if (seen.has(`${r.list}.${r.column}`)) d.error(at, `${where}: the view lists ${r.list} by ${r.column} twice`);
+                seen.add(`${r.list}.${r.column}`);
                 const found = listOf(r.list);
                 if (!found) continue;
                 if (!found.l.filters.includes(r.column)) { d.error(at, `${where}: ${r.list} doesn't filter ${r.column} (filter ${r.column})`); continue; }

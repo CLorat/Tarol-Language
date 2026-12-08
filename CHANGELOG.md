@@ -5,6 +5,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Fixed
+
+- A view that lists one list by two columns (`related Links by source …`, `related Links by target …`) kept one heading:
+  both had the id `related.<View>.<List>`. Each now names its column, `related.<View>.<List>.<column>`; a view's only
+  related list of a list keeps its id (D-46). `tarol check` refuses the same list by the same column twice.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

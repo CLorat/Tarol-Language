@@ -661,8 +661,9 @@ A tab fixes fields the list `filter`s, each `=` a literal of its type or a membe
 more. The list's page shows "All" and its tabs; a tab's text is `tab.<Screen>.<key>`, its key kebab-case. A related list
 reads the list (in any context) filtered by its column, which must refer to the view's aggregate (an id, or a list of ids,
 often a `derived … = map(…)` column) and be filtered; the detail shows it below its fields, headed by
-`related.<View>.<List>` (the `en "…"` after it), for the roles that may read it (`app.may`). Several values for a field (`in`)
-are not offered yet.
+`related.<View>.<List>` (the `en "…"` after it), for the roles that may read it (`app.may`). A view may list one list by
+two columns (a link's `source` and `target`): then each heading names its column, `related.<View>.<List>.<column>` (D-46);
+the same list by the same column twice is refused. Several values for a field (`in`) are not offered yet.
 
 The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 
