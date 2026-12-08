@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, typeOf } from '@tarol/language';
+import { eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, rowColumnType, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -183,6 +183,15 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'constant': return t.csharp;
                 case 'collection': return at(t.collection);
                 case 'item': return '';
+                case 'row': {
+                    // a row's stored value as the model's type: a reference from its Guid, a value object from its base value
+                    const row = c.scope.rowItem!;
+                    const column = rowColumnType(row.context, row.list, t.column, 'read');
+                    if ('error' in column) throw new Error(column.error);
+                    const value = `${local(row.name)}.${pascal(t.column)}`;
+                    const type = column.type;
+                    return type.kind === 'id' ? `(${baseType(type)})${value}` : type.kind === 'value' ? `new ${type.name}(${value})` : value;
+                }
             } })();
             if (t.kind === 'item') {
                 if (!c.item) throw new Error('a finding\'s item outside a finding');

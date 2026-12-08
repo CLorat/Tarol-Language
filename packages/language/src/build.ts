@@ -3,7 +3,7 @@ import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'lang
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
 import { columnType, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, typeOf, type Scope } from './typing.js';
+import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -622,10 +622,11 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
         const source = contexts.find(x => x.name === (r.context ?? c.name));
         const ev = source?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
         if (!ev) continue;
-        const base = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
+        const base: Scope = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
         if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
         const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
         if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
+        if (r.forEach && fan.scope.rowItem) checkRowsFanOut(c, cmd, base, r.forEach, at, d);
         for (const m of r.mappings) {
             const t = typeOf(m.value, fan.scope);
             if ('error' in t) { d.error(at, `${cmd.name}: ${m.field}: ${t.error}`); continue; }
@@ -635,6 +636,38 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
                 d.error(at, `${cmd.name}: ${m.field} is ${typeText(target)}, the value is ${typeText(t.type)}`);
         }
     }
+}
+
+/**
+ * A fan-out over a list's rows (N-8): Tarol-Net's reading reaction keys each change by its target, so a creation can't read
+ * (TCHG006) and a change names the aggregate each row changes; each compared value fits its column.
+ */
+function checkRowsFanOut(c: ir.ContextIR, cmd: ir.CommandIR, base: Scope, f: ir.ForEachIR, at: AstNode, d: Diagnostics) {
+    const rows = rowsSource(base, f);
+    if (!rows || 'error' in rows) return;
+    const where = `${cmd.name}: for each ${f.item} in ${rows.list.name}`;
+    if (cmd.kind === 'create') d.error(at, `${where}: a creation can't fan out over a list's rows (Tarol-Net keys each change by the aggregate it changes, TCHG006); react with a change of an existing aggregate, or fan out over a list the event carries`);
+    const target = cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1);
+    const a = c.aggregates.find(x => x.name === cmd.aggregate);
+    if (cmd.kind === 'change' && !cmd.key && !a?.perTenant && !cmd.reactsTo!.mappings.some(m => m.field === target))
+        d.error(at, `${where}: say which ${cmd.aggregate} each row changes (${target} <- ${f.item}.id, or a column that refers to one)`);
+    const aggregate = rows.context === c ? c.aggregates.find(x => x.name === rows.list.aggregate) : undefined;
+    const scope = valueScopeOf(base, aggregate);
+    for (const x of rows.filters) {
+        const t = typeOf(x.value, scope);
+        if ('error' in t) { d.error(at, `${where} where ${x.column}: ${t.error}`); continue; }
+        if (piiOfValue(x.value, scope)) { d.error(at, `${where} where ${x.column}: ${exprText(x.value)} is personal data, which is no filter value`); continue; }
+        const column = { ...x.type, optional: true };
+        const fits = assignable(t.type, column) || (x.type.kind === 'id' && t.type.kind === 'builtin' && t.type.name === 'Guid')
+            || (x.type.kind === 'builtin' && x.type.name === 'Guid' && t.type.kind === 'id');
+        if (!fits) d.error(at, `${where} where ${x.column}: ${x.column} is ${typeText(x.type)}, the value is ${typeText(t.type)}`);
+    }
+}
+
+function piiOfValue(e: ir.ExprIR, s: Scope): boolean {
+    if (e.kind !== 'path') return false;
+    const r = resolvePath(e, s);
+    return !('error' in r) && (r.last ? r.last.pii : (r.target.kind === 'event' || r.target.kind === 'input') && r.target.field.pii);
 }
 
 /**

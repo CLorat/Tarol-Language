@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, snake, typeOf } from '@tarol/language';
+import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, useContext, xml, baseType, type ExprContext
@@ -848,8 +848,22 @@ export class NetGenerator {
             w.line();
             return;
         }
-        // a fan-out (N-8): one change per element, Tarol-Net runs each (an [OnEvent] factory may return IEnumerable<T>)
         const f = r.forEach;
+        const rows = rowsSource(base, f);
+        if (rows && 'error' in rows) throw new Error(`${cmd.name}: ${rows.error}`);
+        if (rows) {
+            // a fan-out over a list's rows (N-8): a reading factory, one change per row Tarol-Net's QueryRows reads after the
+            // projection has handled the event, filtered by the row's columns (ColumnFilter by the stored column's name)
+            const row = rows.context === this.c ? `${rows.list.name}Row` : `global::${rows.context.namespace}.${rows.list.name}Row`;
+            const aggregate = rows.context === this.c ? this.c.aggregates.find(x => x.name === rows.list.aggregate) : undefined;
+            const valueCtx = this.ctx(valueScopeOf(base, aggregate), { event: 'e', stream: 'recorded.StreamId' });
+            const filters = rows.filters.map(x => `new ColumnFilter("${snake(pascal(x.column))}", ${this.filterValue(x.value, valueCtx)})`);
+            w.line(`public static IAsyncEnumerable<${cmd.name}> From(${eventType} e, RecordedEvent recorded, QueryRows rows)`);
+            w.line(`    => rows.Rows<${row}>(${filters.length > 0 ? `[${filters.join(', ')}]` : ''}).Select(${local(f.item)} => new ${cmd.name}(${args.join(', ')}));`);
+            w.line();
+            return;
+        }
+        // a fan-out (N-8): one change per element, Tarol-Net runs each (an [OnEvent] factory may return IEnumerable<T>)
         const listCtx = this.ctx(base, { event: 'e', stream: 'recorded.StreamId' });
         const lt = typeOf(f.list, base);
         if ('error' in lt) throw new Error(`${cmd.name}: ${lt.error}`);
@@ -872,6 +886,16 @@ export class NetGenerator {
         w.close();
         w.close();
         w.line();
+    }
+
+    /** A row filter's value as the stored column's value: a reference or value object as its base value, an absent one null. */
+    private filterValue(v: import('@tarol/language').ExprIR, ctx: ExprContext): string {
+        if (v.kind === 'path' && v.head === 'event' && v.segments.length === 1 && v.segments[0] === 'stream') return 'recorded.StreamId';
+        if (v.kind === 'literal' && v.literal.kind === 'null') return 'null';
+        const t = typeOf(v, ctx.scope);
+        if ('error' in t) throw new Error(t.error);
+        if (t.type.kind === 'id' || t.type.kind === 'value') return t.type.optional ? `${expr(v, ctx, 7)}.Map(static v => v.Value).ToNullable()` : `${expr(v, ctx, 7)}.Value`;
+        return t.type.optional ? `${expr(v, ctx, 7)}.ToNullable()` : expr(v, ctx);
     }
 
     // ---- reads ----

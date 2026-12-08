@@ -441,6 +441,7 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
 | `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
+| `reactsTo A.E for each x in List [where column == value and …] { … }` | a fan-out over a list's rows (N-8, D-55): a factory that reads `QueryRows` and returns `IAsyncEnumerable<C>`, one change per row (below; Tarol-Net after 0.1.0-preview.20) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
 | `label en "…"` | the command's text in the UI catalogue |
@@ -481,7 +482,43 @@ command EndQualityEvent on QualityEvent internal {
   own idempotency key. A value object input is made as it is (`new AssetName(…)`) and validated with the change.
 - `tarol check` refuses a list that is no list, a `where` that is no condition, a `times` that is no whole number, a name
   the factory uses (`e`, `recorded`, `repeat`) or a field has, a mapping of another type, and `after` with `for each`.
-- The rows of a query are not a source yet: the event carries the list (`filter(…)` picks its part, D-30).
+
+**Fan-out over a list's rows** (D-55). When the event doesn't carry the list, a reaction reads the rows of a `list` whose
+columns hold the event's values, and runs its change once per row:
+
+```tarol
+command ApplyPolicy on Asset internal {
+  policy: Policy
+  reactsTo AssetType.PolicyAdded for each a in Assets where type == event.stream and state == Active {
+    asset <- a.id  policy <- event.policy
+  }
+  emits PolicyApplied from input
+}
+```
+
+```csharp
+[OnEvent<AssetType.PolicyAdded>]
+public static IAsyncEnumerable<ApplyPolicy> From(AssetType.PolicyAdded e, RecordedEvent recorded, QueryRows rows)
+    => rows.Rows<AssetsRow>([new ColumnFilter("type", recorded.StreamId), new ColumnFilter("state", AssetState.Active)]).Select(a => new ApplyPolicy((Id<Asset>)a.Id, e.Policy));
+```
+
+- `for each x in <List>` names a list of the context, or of another context as `<Context>.<List>` (a bare name another
+  context alone has is read too). The row is `x`: the mappings read `x.id` and its columns (`x.<column>`) beside `event.…`.
+- `where <column> == <value> [and …]` keeps the rows whose column holds the value: one `ColumnFilter` per comparison, by
+  the stored column's name (`snake_case`). The value reads the event (`event.stream`, `event.x`), a literal, an enum member or
+  a state of the list's aggregate. Without `where` every row of the event's tenant is read.
+- Tarol-Net's `QueryRows` waits until the list's projection has handled the event, reads the event's tenant page by page,
+  and runs each change with its own key (reaction, event, target): a retried event replays the rows that ran.
+- The host needs the list's projection in the reaction worker's process (`AddProjections`, read models); another context's
+  list needs both contexts in one project (`projects`, D-41), as a reaction to its events does.
+- `tarol check` refuses: a creation (Tarol-Net's TCHG006: each change is keyed by the aggregate it changes); a change of an
+  aggregate without a key that doesn't say which aggregate each row changes (`asset <- a.id`); a column the list doesn't
+  have; a column that holds several values (a list), a record, a duration or personal data in `where`; a comparison that is
+  not `column == value`, compares two columns or reads the row; a value of another type than its column, or personal data;
+  `times`, `numbered` and `after`; a column read in a mapping that may be absent, holds several values or is personal data;
+  the name `rows`; a bare list name two other contexts have.
+- It needs Tarol-Net after 0.1.0-preview.20 (its N-8 reading reactions, unreleased); a model without it generates the same
+  code as before.
 
 ## 6. Reads
 

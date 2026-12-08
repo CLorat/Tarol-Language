@@ -8,7 +8,7 @@ description: >-
 # Writing a Tarol model
 
 Read this page, then the construct's reference file. `reference/cannot-say.md` lists what the language can't
-express yet. Read it before you search for syntax or work around a gap in code.
+express yet; read it before you search for syntax or work around a gap.
 
 ## Rules
 
@@ -18,7 +18,7 @@ express yet. Read it before you search for syntax or work around a gap in code.
    name (`event Lent en "Lent" { … }`) label it in the change history.
 4. A command runs in a fixed order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
-6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses anything else).
+6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses the rest).
 7. Test the model with `test` blocks; generate once `tarol check` is clean.
 
 ## Index
@@ -37,7 +37,7 @@ express yet. Read it before you search for syntax or work around a gap in code.
 | `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
 | `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
 | `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
-| `reactsTo A.E`, `schedule "cron"` | reactions and jobs | [commands](reference/commands.md) |
+| `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
 | `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, `count`/`collect` rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
@@ -95,7 +95,7 @@ test ReturnInTime {
 
 ```bash
 npx tarol check .              # beside tarol.json: diagnostics only
-npx tarol generate .           # C#, tests, UI files and this skill; refuses to overwrite hand edits
+npx tarol generate .           # C#, tests, UI, this skill; never overwrites hand edits
 npx tarol generate . --check   # in CI
 ```
 

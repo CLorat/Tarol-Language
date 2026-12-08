@@ -23,6 +23,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   an index and `MapTarolSearch()`. `tarol check` refuses members without text, optional ones (N-34), personal data unless
   `exact`, and other read conditions. `tarol-ui.json` and `screens.ts` get `search` (a hit's type → its aggregate).
   `searchable`, `weight` and `exact` are keywords now, still allowed as names.
+- A fan-out over a list's rows (N-8's other half, D-55): `reactsTo AssetType.PolicyAdded for each a in Assets where type ==
+  event.stream and state == Active { asset <- a.id  policy <- event.policy }` runs the change once per row of the list whose
+  columns hold the values: a factory that takes Tarol-Net's `QueryRows` and returns `IAsyncEnumerable<C>`
+  (`rows.Rows<AssetsRow>([new ColumnFilter("type", recorded.StreamId), …]).Select(…)`). The mappings read `a.id` and the
+  row's columns; another context's list is `Ctx.List`. `tarol check` refuses a creation, a change that doesn't say which
+  aggregate a row changes, a column the list doesn't have, one of several values, a record, a duration or personal data in
+  `where`, anything but `column == value`, a value of another type, `times`, `numbered`, and an absent column in a mapping.
+  **Needs Tarol-Net after 0.1.0-preview.20** (its reading reactions, unreleased): a model that uses it doesn't build against
+  preview.20; a model without it generates the same code as before.
 
 ## [0.1.0]
 
