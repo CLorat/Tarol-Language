@@ -208,6 +208,8 @@ export interface ViewIR {
     rowActions: RowActionIR[];
     /** Lists of rows that refer to the record through a reference column the list filters (D-45). */
     related: { list: string, column: string, labels: Labels }[];
+    /** `title reason`: the member the view shows that heads its detail (S-16). */
+    title?: string;
     labels: Labels;
     docs: string[];
 }

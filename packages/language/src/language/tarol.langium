@@ -281,7 +281,11 @@ ViewDecl:
     '{' (members+=ViewMember)* '}';
 
 ViewMember:
-    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl;
+    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl | ViewTitleDecl;
+
+// title reason: the member the view shows that heads its detail (S-16)
+ViewTitleDecl:
+    'title' field=Name;
 
 // related Sensors by linkedAssets en "Sensors": the rows of another list whose reference column, which the list filters,
 // holds this view's record (D-45); the detail shows them below its fields.

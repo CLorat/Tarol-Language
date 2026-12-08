@@ -390,6 +390,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     related: v.members.filter(ast.isRelatedDecl).map(r => ({
                         list: r.list.ref?.name ?? r.list.$refText, column: r.column, labels: labels(r.labels)
                     })),
+                    ...(v.members.some(ast.isViewTitleDecl) ? { title: v.members.find(ast.isViewTitleDecl)!.field } : {}),
                     labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
                 };
             }),
@@ -995,6 +996,16 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (!a) continue;
         for (const f of v.fields) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
+        }
+        // title <member> (S-16): one member the view shows, one value (not a list, a record or an entity's set)
+        const titles = files.flatMap(f => f.declarations).filter(ast.isViewDecl).find(x => x.name === v.name)?.members.filter(ast.isViewTitleDecl) ?? [];
+        if (titles.length > 1) d.error(titles[1]!, `${v.name}: one title per view`);
+        if (v.title !== undefined) {
+            const at = titles[0] ?? node(ast.isViewDecl, v.name);
+            const t = v.title === 'state' ? undefined : a.fields.find(x => x.name === v.title)?.type;
+            if (!v.fields.includes(v.title)) d.error(at, `${v.name}: title ${v.title}: the view doesn't show ${v.title}`);
+            else if (a.entities.some(x => x.collection === v.title) || t?.kind === 'list' || t?.kind === 'record')
+                d.error(at, `${v.name}: title ${v.title}: a title is one value, and ${v.title} holds ${t?.kind === 'record' ? 'a record' : 'several'}`);
         }
     }
     for (const v of c.views) {

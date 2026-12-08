@@ -248,6 +248,9 @@ export const reads = {
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
+    users: [
+      "rider"
+    ],
     related: [
       {
         request: "invoices",
@@ -276,7 +279,10 @@ export const reads = {
     ],
     references: {
       invoices: "Invoice"
-    }
+    },
+    users: [
+      "rider"
+    ]
   }
 } as const;
 

@@ -26,6 +26,9 @@ of an entity event, else the aggregate). Texts come from `en "…" de "…"` on 
 (`field.<Record>.<member>`), enum members, errors, roles, screens, events and `label` on commands. A command input without
 labels takes its aggregate's field of the same name.
 
+`title reason` in a view: the shown member (one value) that heads the detail (`reads.<view>.title`). A read's `users` lists
+its columns or fields of `User`, shown by name.
+
 A view offers a command on the rows of a list of records it shows:
 `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }`.
 `when` names a Bool member (the rows that offer it); `<-` fills an input from the row and hides it; `choose` offers the row's
@@ -45,7 +48,7 @@ context Rentals
 enum Kind: City en "City bike" de "Stadtrad", Cargo
 aggregate Rental { kind: Kind  states Active initial  event Started { kind: Kind  -> Active } }
 command StartRental creates Rental { kind: Kind  label en "Rent a bike"  emits Started from input }
-view RentalDetails of Rental { shows all }
+view RentalDetails of Rental { shows all  title kind }
 list AllRentals of Rental { columns kind, state }
 role Rider en "Rider" { can execute StartRental  can read Rental }
 screen RentalsScreen {

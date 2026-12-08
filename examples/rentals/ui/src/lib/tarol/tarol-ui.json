@@ -227,6 +227,9 @@
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
+      "users": [
+        "rider"
+      ],
       "related": [
         {
           "request": "invoices",
@@ -255,7 +258,10 @@
       ],
       "references": {
         "invoices": "Invoice"
-      }
+      },
+      "users": [
+        "rider"
+      ]
     }
   },
   "pickers": {
