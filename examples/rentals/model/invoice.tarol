@@ -50,8 +50,9 @@ view InvoiceDetails of Invoice {
   shows all
 }
 
-/// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it.
-list Invoices of Invoice {
+/// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:
+/// the row holds whether an invoice is open, which StationRentals counts by.
+list Invoices of Invoice version 2 {
   columns rental, rental.bike from StationRentals sort default, amount, state
   filter state, rentalBike, rental
 }

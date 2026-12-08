@@ -226,7 +226,25 @@ export interface RowActionIR {
 export interface ColumnIR {
     name: string, sort: boolean, descending: boolean, defaultSort: boolean,
     /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
-    copy?: { reference: string, member: string, list?: string }
+    copy?: { reference: string, member: string, list?: string },
+    /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect], N-23, D-50). */
+    rollup?: RollupIR
+}
+
+/**
+ * `count Invoices by rental where state == Open as openInvoices`: the number of rows of `list` whose column `by` holds this
+ * row's id (where `where` holds); `collect Invoices.id by rental as invoices`: the distinct values of its column `member`.
+ * `whereColumn` (set by the checks) is the Bool column of `list`'s row that Tarol-Net filters by: the condition's own column
+ * when it names one, else a computed column the generator adds to that row.
+ */
+export interface RollupIR {
+    kind: 'count' | 'collect';
+    list: string;
+    by: string;
+    member?: string;
+    where?: ExprIR;
+    whereColumn?: string;
+    labels: Labels;
 }
 
 /**
@@ -440,6 +458,8 @@ export interface FindingPlan {
     holds: ExprIR[];
     /** `column bound clock ± offset`: the row's column compared with today (Date) or now (DateTime). */
     ranges: { column: string, bound: 'AtLeast' | 'AtMost' | 'Above' | 'Below', clock: 'today' | 'now', offsetMs: number }[];
+    /** `column bound value`: a reverse question (`not any(Invoices where rental == r)`) as a range of a rollup column of the row (D-50). */
+    counts: { column: string, bound: 'AtLeast' | 'AtMost' | 'Above' | 'Below', value: number }[];
     /** A computed column for any/all over a list of records with a date: its earliest or latest (empty: the value that never matches). */
     extremes: { name: string, list: string, param: string, member: string, fn: 'min' | 'max', type: 'Date' | 'DateTime', empty: 'MinValue' | 'MaxValue' }[];
     /**
@@ -525,6 +545,15 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
     const a = c.aggregates.find(x => x.name === list.aggregate);
     if (!a) return undefined;
     const column = list.columns.find(x => x.name === name);
+    if (column?.rollup) {
+        const r = column.rollup;
+        if (r.kind === 'count') return { type: { kind: 'builtin', name: 'Int', optional: false }, pii: false, derived: false };
+        const from = c.lists.find(x => x.name === r.list);
+        const key = `${list.name}.${name}`;
+        if (!from || seen.has(key) || !r.member) return undefined;
+        const element = rollupElement(c, from, r.member, new Set([...seen, key]));
+        return element && { type: { kind: 'list', element, optional: false }, pii: false, derived: false };
+    }
     if (column?.copy) {
         const key = `${list.name}.${name}`;
         const from = c.lists.find(x => x.name === column.copy!.list);
@@ -536,6 +565,31 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
     if (f) return { type: f.type, pii: f.pii, derived: false };
     const x = a.derived.find(y => y.name === name);
     return x && { type: x.type, pii: false, derived: true };
+}
+
+/**
+ * The conditions the rollups of other rows (lists' and findings', D-50) filter the rows of the list `list` by, each a computed
+ * Bool column of its row: `column` (the rollup's `whereColumn`) = `where`. A condition that is a Bool column itself is none.
+ * In the model's order: the lists, then the findings.
+ */
+export function rollupWheres(c: ContextIR, list: string): { column: string, where: ExprIR, of: string }[] {
+    const rollups = [
+        ...c.lists.flatMap(l => l.columns.map(x => ({ x, of: `${l.name}.${x.name}` }))),
+        ...c.findings.flatMap(f => (f.plan?.columns ?? []).map(x => ({ x, of: `the finding ${f.code}` })))
+    ].flatMap(({ x, of }) => x.rollup ? [{ r: x.rollup, of }] : []);
+    return rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !(r.where.kind === 'path' && r.where.segments.length === 0 && r.where.head === r.whereColumn))
+        .map(({ r, of }) => ({ column: r.whereColumn!, where: r.where!, of }));
+}
+
+/**
+ * What a collect gathers of a row of `from` (D-50): its id (`id`, a reference to its aggregate), or one value of its column
+ * `member` (the element of a list column; a value that may be absent is left out, so the element is required).
+ */
+export function rollupElement(c: ContextIR, from: ListIR, member: string, seen: Set<string> = new Set()): TypeIR | undefined {
+    if (member === 'id') return { kind: 'id', aggregate: from.aggregate, context: c.name, optional: false };
+    const t = columnType(c, from, member, seen)?.type;
+    if (!t) return undefined;
+    return { ...(t.kind === 'list' ? t.element : t), optional: false };
 }
 
 /**

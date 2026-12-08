@@ -83,4 +83,24 @@ describe('tabs and related lists', () => {
         expect(await errors('', 'related AllSensors by kind')).toEqual(["AssetDetails: related AllSensors by kind: kind doesn't refer to a Asset (it is Kind)"]);
         expect(await errors('', 'related AllSensors by primary', 'openLink, kind, assets, state, primary')).toEqual([]);
     });
+
+    it('names the column in the heading of a list the view lists by two columns (D-49)', async () => {
+        const r = await loadTexts([{
+            path: 'plant.tarol',
+            text: model('', 'related AllSensors by assets en "Sensors"\n  related AllSensors by primary en "Primary sensors"', 'openLink, kind, assets, state, primary')
+        }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
+        const files = generateUi(r.model);
+        const ui = JSON.parse(files.get('tarol-ui.json')!) as { reads: Record<string, { related?: unknown }> };
+        expect(ui.reads['assetDetails']!.related).toEqual([
+            { request: 'allSensors', column: 'assets', label: 'related.AssetDetails.AllSensors.assets' },
+            { request: 'allSensors', column: 'primary', label: 'related.AssetDetails.AllSensors.primary' }
+        ]);
+        const messages = files.get('messages.ts')!;
+        expect(messages).toContain('"related.AssetDetails.AllSensors.assets": "Sensors"');
+        expect(messages).toContain('"related.AssetDetails.AllSensors.primary": "Primary sensors"');
+        expect(messages).not.toContain('"related.AssetDetails.AllSensors":');
+        expect(await errors('', 'related AllSensors by assets en "A"\n  related AllSensors by assets en "B"'))
+            .toEqual(['AssetDetails: related AllSensors by assets: the view lists AllSensors by assets twice']);
+    });
 });

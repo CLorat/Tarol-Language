@@ -1,6 +1,6 @@
 // Types of expressions, and what a path names: the same answers for the checks (build.ts) and the generators.
 import type * as ir from './ir.js';
-import { exprText, typeText } from './ir.js';
+import { columnType, exprText, freeNames, typeText } from './ir.js';
 
 export interface Scope {
     context: ir.ContextIR;
@@ -284,8 +284,12 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         }
         case 'lambda':
             return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
-        case 'across':
-            return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) isn't generated yet: the language doesn't write Tarol-Net's rollup columns ([Count], [Collect], N-23) for it; until it does, write the finding implemented in code` };
+        case 'across': {
+            if (!s.about) return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) stands only in a finding's when; a list counts the rows that refer to its row with a column (count ${e.list} by <column> as <name>)` };
+            const q = reverseQuestion(e, s.context, s.about.item, s.about.aggregate);
+            if ('error' in q) return q;
+            return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };
+        }
         case 'if': {
             const c = typeOf(e.condition, s);
             if ('error' in c) return c;
@@ -428,3 +432,33 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
     if (baseOf(body.type) !== 'Bool') return { error: `${e.fn}: x => … must be a condition, not ${typeText(body.type)}` };
     return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };
 }
+
+/**
+ * A finding's reverse question (N-23, D-50): `any(Invoices where rental == r and state == Open)` asks about the rows of the list
+ * `Invoices` whose reference column `rental` holds the item; the rest of the condition reads only that list's columns. Answered
+ * by a rollup column of the finding's row (`count Invoices by rental where state == Open`).
+ */
+export function reverseQuestion(e: Extract<ir.ExprIR, { kind: 'across' }>, c: ir.ContextIR, item: string, about: ir.AggregateIR):
+    { list: ir.ListIR, by: string, where?: ir.ExprIR } | { error: string } {
+    const text = exprText(e);
+    if (e.fn !== 'any' && e.fn !== 'count') return { error: `${text}: a reverse question is any(<List> where …) or count(<List> where …)` };
+    const list = c.lists.find(x => x.name === e.list);
+    if (!list) return { error: `${text}: ${e.list} is no list of ${c.name}; a reverse question reads the rows of a list (${e.fn}(<List> where <column> == ${item}))` };
+    const parts = (x: ir.ExprIR): ir.ExprIR[] => x.kind === 'binary' && x.op === 'and' ? [...parts(x.left), ...parts(x.right)] : [x];
+    const isItem = (x: ir.ExprIR) => x.kind === 'path' && x.head === item && x.segments.length === 0;
+    const ties = parts(e.where).filter(x => x.kind === 'binary' && x.op === '==' && (isItem(x.left) || isItem(x.right)));
+    if (ties.length !== 1) return { error: `${text}: name the one column of ${list.name} that refers to ${item} (${e.fn}(${list.name} where <column> == ${item} and …))` };
+    const tie = ties[0] as Extract<ir.ExprIR, { kind: 'binary' }>;
+    const other = isItem(tie.left) ? tie.right : tie.left;
+    if (other.kind !== 'path' || other.segments.length > 0) return { error: `${text}: ${exprText(tie)}: compare a column of ${list.name} with ${item}` };
+    const by = other.head;
+    const t = columnType(c, list, by)?.type;
+    if (!t) return { error: `${text}: ${list.name} has no column ${by}` };
+    if (t.kind === 'list') return { error: `${text}: ${by} is a list of references; a reverse question by one isn't offered yet (a list may count by it: count ${list.name} by ${by} as …)` };
+    if (t.kind !== 'id' || t.aggregate !== about.name) return { error: `${text}: ${by} doesn't refer to a ${about.name} (it is ${typeText(t)})` };
+    const rest = parts(e.where).filter(x => x !== tie);
+    const where = rest.length === 0 ? undefined : rest.reduce((x, y): ir.ExprIR => ({ kind: 'binary', op: 'and', left: x, right: y }));
+    if (where && freeNames(where).includes(item)) return { error: `${text}: the condition reads ${item}, which the rows of ${list.name} don't hold; only ${by} == ${item} ties them to it` };
+    return { list, by, ...(where ? { where } : {}) };
+}
+

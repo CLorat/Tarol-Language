@@ -342,4 +342,35 @@ public sealed class RentalsModelTests
         var found2 = (await rows2.Findings(RentalNotChargedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 13, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = paid.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
         Assert.DoesNotContain(found2.Items, f => f.Code == "rental-not-charged");
     }
+
+    /// <summary>A returned ride is a finding until it is invoiced: a reverse question, read through the count of the invoices that refer to the rental (the test runs no reactions, so the return alone leaves the rental without one).</summary>
+    [Fact]
+    public async Task UninvoicedRideIsAFinding()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-5"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        var rows1 = ProjectionTest<RentalNotInvoicedFindingRow>.Over(test.Store);
+        await rows1.CatchUp();
+        var found1 = (await rows1.Findings(RentalNotInvoicedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.DoesNotContain(found1.Items, f => f.Code == "rental-not-invoiced");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        var rows2 = ProjectionTest<RentalNotInvoicedFindingRow>.Over(test.Store);
+        await rows2.CatchUp();
+        var found2 = (await rows2.Findings(RentalNotInvoicedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.Contains(found2.Items, f => f.Code == "rental-not-invoiced");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new IssueInvoice(ride, new Euro(6.0m)), Actor.User("staff"));
+        Assert.True(outcome3.Result.IsSuccess, $"given IssueInvoice: {outcome3.Result}");
+        var invoice = (Id<Invoice>)outcome3.Result.GetValueOrThrow().StreamId;
+        var rows3 = ProjectionTest<RentalNotInvoicedFindingRow>.Over(test.Store);
+        await rows3.CatchUp();
+        var found3 = (await rows3.Findings(RentalNotInvoicedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.DoesNotContain(found3.Items, f => f.Code == "rental-not-invoiced");
+    }
 }

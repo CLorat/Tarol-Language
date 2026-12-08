@@ -3,7 +3,7 @@ import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'lang
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
 import { columnType, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, typeOf, type Scope } from './typing.js';
+import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, typeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -394,11 +394,17 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 version: l.version === undefined ? 1 : Number(l.version),
                 route: route(l.members.find(ast.isRouteDecl)),
                 columns: l.members.filter(ast.isColumnsDecl).flatMap(c => c.columns)
-                    .map(c => ({
-                        name: c.member ? c.alias ?? c.name + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name,
+                    .map((c): ir.ColumnIR => c.rollup ? {
+                        name: c.alias!, sort: c.sort, descending: c.descending, defaultSort: c.default,
+                        rollup: {
+                            kind: c.rollup as 'count' | 'collect', list: c.list!.$refText, by: c.by!,
+                            ...(c.member ? { member: c.member } : {}), ...(c.where ? { where: expression(c.where) } : {}), labels: labels(c.labels)
+                        }
+                    } : {
+                        name: c.member ? c.alias ?? c.name! + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name!,
                         sort: c.sort, descending: c.descending, defaultSort: c.default,
-                        ...(c.member ? { copy: { reference: c.name, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
-                    })),
+                        ...(c.member ? { copy: { reference: c.name!, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
+                    }),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
                 forCaller: l.members.find(ast.isForCallerDecl)?.field,
                 picker: l.members.some(ast.isPickerDecl),
@@ -516,8 +522,11 @@ function checkTabsAndRelated(contexts: ir.ContextIR[], files: ast.File[], d: Dia
         }
         for (const v of c.views) {
             const at = decl(ast.isViewDecl, v.name);
+            const seen = new Set<string>();
             for (const r of v.related) {
                 const where = `${v.name}: related ${r.list} by ${r.column}`;
+                if (seen.has(`${r.list}.${r.column}`)) d.error(at, `${where}: the view lists ${r.list} by ${r.column} twice`);
+                seen.add(`${r.list}.${r.column}`);
                 const found = listOf(r.list);
                 if (!found) continue;
                 if (!found.l.filters.includes(r.column)) { d.error(at, `${where}: ${r.list} doesn't filter ${r.column} (filter ${r.column})`); continue; }
@@ -1064,6 +1073,18 @@ function findingNode(files: ast.File[], code: string, context: string): AstNode 
 }
 
 const isClock = (n: string) => n === 'today' || n === 'now';
+/** Whether an expression asks a reverse question (any(<List> where …)) anywhere in it. */
+const asks = (e: ir.ExprIR): boolean => {
+    switch (e.kind) {
+        case 'across': return true;
+        case 'binary': return asks(e.left) || asks(e.right);
+        case 'not': return asks(e.operand);
+        case 'call': return e.args.some(asks);
+        case 'lambda': return asks(e.body);
+        case 'if': return asks(e.condition) || asks(e.then) || asks(e.else);
+        default: return false;
+    }
+};
 const readsClock = (e: ir.ExprIR) => freeNames(e).some(isClock);
 const conjuncts = (e: ir.ExprIR): ir.ExprIR[] => e.kind === 'binary' && e.op === 'and' ? [...conjuncts(e.left), ...conjuncts(e.right)] : [e];
 const flip: Record<string, string> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
@@ -1147,7 +1168,7 @@ function checkFinding(c: ir.ContextIR, f: ir.FindingIR, at: AstNode, d: Diagnost
 function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope: Scope, at: AstNode, d: Diagnostics): ir.FindingPlan | undefined {
     const what = `finding ${f.code}`;
     const before = d.errors.length;
-    const plan: ir.FindingPlan = { columns: [], holds: [], ranges: [], extremes: [], computed: [] };
+    const plan: ir.FindingPlan = { columns: [], holds: [], ranges: [], counts: [], extremes: [], computed: [] };
     const own = (name: string) => { if (!plan.columns.some(x => x.name === name && !x.copy)) plan.columns.push({ name, sort: false, descending: false, defaultSort: false }); };
     /** The row's column of an item path (r.dueOn, r.station.name): an own column, or a copy through a reference. */
     const column = (p: Extract<ir.ExprIR, { kind: 'path' }>): string | undefined => {
@@ -1183,10 +1204,38 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
         return undefined;
     };
     const refuse = (e: ir.ExprIR, why: string) => d.error(at, `${what}: ${exprText(e)}: ${why}`);
+    const row = `${upperFirst(f.code.replace(/-([a-z0-9])/g, (_, x: string) => x.toUpperCase()))}Finding`;
+    /** A reverse question: a rollup column of the row (one per list, column and condition), compared as a range. */
+    const reverse = (e: Extract<ir.ExprIR, { kind: 'across' }>, ranges: { bound: ir.FindingPlan['counts'][number]['bound'], value: number }[]) => {
+        const q = reverseQuestion(e, c, f.item, a);
+        if ('error' in q) { refuse(e, q.error); return; }
+        const where = q.where ? exprText(q.where) : undefined;
+        let col = plan.columns.find(x => x.rollup && x.rollup.list === q.list.name && x.rollup.by === q.by && (x.rollup.where ? exprText(x.rollup.where) : undefined) === where);
+        if (!col) {
+            const base = `${lowerFirst(q.list.name)}Count`;
+            const taken = plan.columns.filter(x => x.name === base || x.name.startsWith(base) && /^\d+$/.test(x.name.slice(base.length))).length;
+            col = { name: taken === 0 ? base : `${base}${taken + 1}`, sort: false, descending: false, defaultSort: false, rollup: { kind: 'count', list: q.list.name, by: q.by, ...(q.where ? { where: q.where } : {}), labels: {} } };
+            plan.columns.push(col);
+        }
+        for (const r of ranges) plan.counts.push({ column: col.name, ...r });
+    };
+    const reverseAtom = (atom: ir.ExprIR): boolean => {
+        if (atom.kind === 'across' && atom.fn === 'any') { reverse(atom, [{ bound: 'AtLeast', value: 1 }]); return true; }
+        if (atom.kind === 'not' && atom.operand.kind === 'across' && atom.operand.fn === 'any') { reverse(atom.operand, [{ bound: 'AtMost', value: 0 }]); return true; }
+        if (atom.kind !== 'binary' || !['<', '<=', '>', '>=', '=='].includes(atom.op)) return false;
+        const [q, n, op] = atom.left.kind === 'across' ? [atom.left, atom.right, atom.op] : [atom.right, atom.left, flip[atom.op] ?? atom.op];
+        if (q.kind !== 'across' || q.fn !== 'count') return false;
+        if (n.kind !== 'literal' || n.literal.kind !== 'int') { refuse(atom, `compare ${exprText(q)} with a whole number (count(…) > 1): the server reads it as a range of a rollup column`); return true; }
+        const value = Number(n.literal.value);
+        reverse(q, op === '==' ? [{ bound: 'AtLeast', value }, { bound: 'AtMost', value }] : [{ bound: bounds[op as keyof typeof bounds], value }]);
+        return true;
+    };
     let narrowed: string[] = [];
     for (const atom of conjuncts(f.condition!)) {
         const s: Scope = { ...scope, narrowed };
         narrowed = [...narrowed, ...presentAfter(atom)];
+        if (reverseAtom(atom)) continue;
+        if (asks(atom)) { refuse(atom, 'a reverse question stands in when on its own, joined to the rest by and (any(<List> where …), not any(…), count(…) > n): the server reads it as a range of a rollup column, not inside or, if or a calculation'); continue; }
         if (!readsClock(atom)) { plan.holds.push(atom); read(atom); continue; }
         const days = (x: { clock: string, offsetMs: number }) => x.clock !== 'today' || x.offsetMs % 86_400_000 === 0;
         const cmp = compare(atom);
@@ -1231,8 +1280,8 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
         }
         refuse(atom, 'today (or now) stands only in a comparison of a date with it (r.due < today - 7 d), joined to the rest by and: not inside or, not, if or a calculation, so that the server reads it as a range');
     }
-    for (const sv of severityConditions(f.severity)) read(sv);
-    for (const n of f.names) read(n.value);
+    for (const sv of severityConditions(f.severity)) { if (asks(sv)) refuse(sv, 'a reverse question stands only in when'); read(sv); }
+    for (const n of f.names) { if (asks(n.value)) refuse(n.value, 'a reverse question stands only in when'); read(n.value); }
     // a finding about X is listed to whoever may read X; a role that may read X only where it owns the item reads the findings
     // of its own (an IFindingScope over the owner column)
     const owners = new Set<string>();
@@ -1247,11 +1296,11 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
     }
     if (owners.size > 1) d.error(at, `${what}: roles read ${a.name} by ${[...owners].join(' and ')}; findings are restricted by one owner column`);
     if (owners.size === 1) { plan.owner = [...owners][0]!; own(plan.owner); }
-    if (plan.holds.length === 0 && plan.ranges.length === 0 && d.errors.length === before) refuse(f.condition!, 'reads nothing of the item');
+    if (plan.holds.length === 0 && plan.ranges.length === 0 && plan.counts.length === 0 && d.errors.length === before) refuse(f.condition!, 'reads nothing of the item');
     // the row is a list's row: the same checks of its columns, copies and events
-    const row: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [], picker: false };
-    resolveCopies(c, row);
-    checkList(c, row, a, at, d);
+    const rowList: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [], picker: false };
+    resolveCopies(c, rowList);
+    checkList(c, rowList, a, at, d, row);
     for (const col of plan.columns.filter(x => !x.copy)) {
         const field = a.fields.find(x => x.name === col.name);
         if (field?.type.kind === 'list' && listColumn(field.type) !== 'json' && plan.extremes.some(x => x.list === col.name)) refuse({ kind: 'path', head: f.item, segments: [col.name] }, 'a list of values has no dates to compare');
@@ -1294,7 +1343,7 @@ function resolveCopies(c: ir.ContextIR, l: ir.ListIR) {
 }
 
 /** A list's row: its copies, columns, filters, sorts and caller column (a finding's row too, FD-1). */
-function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
+function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics, row = l.name) {
     for (const col of l.columns.filter(x => x.copy)) {
         const { reference, member, list } = col.copy!;
         const what = `${l.name}: ${reference}.${member}`;
@@ -1323,7 +1372,8 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || l.columns.filter(x => x.name === col.name).length > 1)
             d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
     }
-    const columns = [...l.columns.filter(x => !x.copy).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+    checkRollups(c, l, a, row, at, d);
+    const columns = [...l.columns.filter(x => !x.copy && !x.rollup).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
     for (const col of columns) {
         const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
         if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
@@ -1332,10 +1382,11 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
     for (const f of l.filters) {
         const type = columnType(c, l, f)?.type;
         const kind = type && listColumn(type);
-        if (!columns.includes(f) && !l.columns.some(x => x.copy && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
+        if (!columns.includes(f) && !l.columns.some(x => (x.copy || x.rollup) && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
         else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
     }
     for (const s of l.columns.filter(x => x.sort)) {
+        if (s.rollup?.kind === 'collect') { d.error(at, `${l.name}: ${s.name} collects a list; a list column is never a sort`); continue; }
         const f = a.fields.find(x => x.name === s.name);
         if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
         else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
@@ -1349,6 +1400,72 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
 }
 
 const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+const upperFirst = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+/**
+ * A list's rollups (N-23, D-50): the rows of another list of the context whose reference column holds this row's id, counted or
+ * collected where a condition over that list's columns holds; what Tarol-Net's [Count] and [Collect] take (TQRY008). Sets each
+ * rollup's `whereColumn`: the Bool column of the other list's row Tarol-Net filters by, named `<row><Column>Where` when the
+ * generator computes it there.
+ */
+function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: string, at: AstNode, d: Diagnostics) {
+    for (const col of l.columns.filter(x => x.rollup)) {
+        const r = col.rollup!;
+        const what = `${l.name}: ${r.kind} ${r.list}${r.member ? '.' + r.member : ''} by ${r.by}`;
+        if (a.fields.some(x => x.name === col.name) || a.derived.some(x => x.name === col.name) || col.name === 'state' || l.columns.filter(x => x.name === col.name).length > 1)
+            d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the rollup another way (as …)`);
+        const from = c.lists.find(x => x.name === r.list);
+        if (!from) { d.error(at, `${what}: ${r.list} is no list of ${c.name}; a rollup reads a list of its own context`); continue; }
+        if (from === l) { d.error(at, `${what}: a list rolls up the rows of another list, not its own`); continue; }
+        const own = (name: string) => from.columns.find(x => x.name === name) ?? (name === from.forCaller ? { name } as ir.ColumnIR : undefined);
+        const by = own(r.by);
+        const byType = by && columnType(c, from, r.by)?.type;
+        if (!by || !byType) { d.error(at, `${what}: ${from.name} has no column ${r.by}`); continue; }
+        if (by.rollup) { d.error(at, `${what}: ${r.by} is a rollup of ${from.name}; a rollup reads that list's own columns`); continue; }
+        const target = byType.kind === 'list' ? byType.element : byType;
+        if (target.kind !== 'id' || target.aggregate !== a.name || (byType.kind === 'list' && listColumn(byType) !== 'uuid[]'))
+            d.error(at, `${what}: ${r.by} doesn't refer to a ${a.name} (it is ${typeText(byType)}); a rollup counts the rows whose column holds this row's id`);
+        if (r.kind === 'count' && r.member) d.error(at, `${what}: count takes no column (count ${r.list} by ${r.by} as …; collect ${r.list}.${r.member} gathers its values)`);
+        if (r.kind === 'collect') {
+            if (!r.member) d.error(at, `${what}: collect names the column it gathers (collect ${r.list}.id by ${r.by}: the rows' ids)`);
+            else if (r.member !== 'id') {
+                const m = own(r.member);
+                const t = m && columnType(c, from, r.member);
+                if (!m || !t) d.error(at, `${what}: ${from.name} has no column ${r.member}`);
+                else if (m.rollup) d.error(at, `${what}: ${r.member} is a rollup of ${from.name}; a rollup reads that list's own columns`);
+                else if (t.pii) d.error(at, `${what}: ${r.member} is personal data; a rollup holds none`);
+                else {
+                    const element = { ...(t.type.kind === 'list' ? t.type.element : t.type), optional: false };
+                    const stored = listColumn({ kind: 'list', element, optional: false });
+                    if (element.kind === 'enum' || stored === 'int[]' && element.kind !== 'builtin' && element.kind !== 'value' || stored === 'json' || stored === undefined)
+                        d.error(at, `${what}: ${r.member} is ${typeText(t.type)}; a collect gathers texts, whole numbers or references (Tarol-Net's array columns), not ${typeText(element)}`);
+                }
+            }
+        }
+        if (!r.where) continue;
+        const fa = c.aggregates.find(x => x.name === from.aggregate);
+        if (!fa) continue;
+        const scope: Scope = { context: c, aggregate: fa, inputs: [], creating: false };
+        const t = typeOf(r.where, scope);
+        if ('error' in t) { d.error(at, `${what}: where: ${t.error}`); continue; }
+        if (t.type.kind !== 'builtin' || t.type.name !== 'Bool' || t.type.optional) { d.error(at, `${what}: where ${exprText(r.where)} is ${typeText(t.type)}, not a condition`); continue; }
+        // the condition is a column of the other list's row: it reads that row's columns, held as the aggregate holds them
+        const stateNames = new Set([...fa.fields.map(f => f.name), ...fa.derived.map(x => x.name), ...fa.entities.map(e => e.collection), 'state', 'id', 'now', 'today', 'currentUser']);
+        const rowSafe = (n: string) => {
+            if (!own(n) || own(n)!.copy || own(n)!.rollup) return false;
+            if (n === 'state') return true;
+            if (fa.derived.some(x => x.name === n) && !fa.fields.some(x => x.name === n)) return true;
+            const f = fa.fields.find(x => x.name === n);
+            if (!f || f.pii) return false;
+            return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
+        };
+        const bad = [...new Set(freeNames(r.where).filter(n => stateNames.has(n) && !rowSafe(n)))];
+        if (bad.length > 0) { d.error(at, `${what}: where reads ${bad.join(', ')}: a rollup's condition reads the columns of ${from.name} (a builtin, an enum, the state or a derived column; add it to the list's columns)`); continue; }
+        const w = r.where;
+        const plain = w.kind === 'path' && w.segments.length === 0 && rowSafe(w.head) ? w.head : undefined;
+        r.whereColumn = plain ?? `${lowerFirst(row)}${upperFirst(col.name)}Where`;
+    }
+}
 
 /** Whether a value may be passed where a parameter of a C# method expects `to`: as assignable, and an id where its Guid is, a value object
  * where its base value is, an optional value where a nullable one is. */

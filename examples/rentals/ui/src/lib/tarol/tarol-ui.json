@@ -249,8 +249,13 @@
         "state",
         "accessories",
         "history",
-        "noteTexts"
-      ]
+        "noteTexts",
+        "openInvoices",
+        "invoices"
+      ],
+      "references": {
+        "invoices": "Invoice"
+      }
     }
   },
   "pickers": {
@@ -350,6 +355,18 @@
       "values": [
         "bike",
         "since"
+      ]
+    },
+    {
+      "code": "rental-not-invoiced",
+      "context": "Rentals",
+      "aggregate": "Rental",
+      "severities": [
+        "warning"
+      ],
+      "message": "finding.rental-not-invoiced",
+      "values": [
+        "bike"
       ]
     },
     {

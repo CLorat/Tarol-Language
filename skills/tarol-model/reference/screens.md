@@ -33,7 +33,8 @@ values as the only choice. The command changes the view's aggregate and is in th
 
 `tab "unlinked" Sensors where openLink = false en "Unlinked sensors"` in a screen: a tab of the list's page with fixed
 filter values (a field the list `filter`s, `=` a literal or a member's name; `and` for more). `related Sensors by linkedAssets
-en "Sensors"` in a view: the detail lists the rows whose reference column (filtered by the list) holds this record.
+en "Sensors"` in a view: the detail lists the rows whose reference column (filtered by the list) holds this record. One
+list by two columns (`related Links by source …`, `related Links by target …`) is fine: each heading names its column.
 
 Operations are named as Tarol-Net names them (the C# type) and as tarol-codegen exports them (`requests.<camelCase>`).
 A screen shows its first list at its route and its first view by id at `<route>/:id`. Tarol-Svelte's `ScreenApp` renders

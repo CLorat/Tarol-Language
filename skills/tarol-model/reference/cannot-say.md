@@ -6,8 +6,8 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
-| a list column computed from the rows that reference a row (count of components, who needs this) | compute it in the client from the lists, or an `ISqlProjection` by hand | Tarol-Atlas upstream `tarol-net-07-rollup-columns` |
-| a finding that asks about the rows referring to it ("no active link targets it") | the finding `implemented in code` | N-23 (rollup columns: in Tarol-Net, not yet generated) |
+| a rollup whose `where` reads a copy (`target.state`), over another context's list, of an enum, decimal or date, a sum, min or max, or transitive (all a component needs, recursively) | a Bool or derived column of the counted list, or compute it in the client | N-23 (D-50) |
+| a reverse question by a list of references (`any(Systems where supportBy == v)`) | a list's rollup (`count Systems by supportBy`), or the finding `implemented in code` | N-23 (D-50) |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
 | one finding code about two aggregates | two codes, or `implemented in code` | N-27 |
 | calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |

@@ -269,9 +269,9 @@ role Architect {
         expect((await load(rotated.replace('days(c.rotationDays)', 'days(c.name)'))).errors).toContain('finding rotation-overdue: when: days takes a whole number, not String');
     });
 
-    it('refuses a reverse question until the language writes rollup columns (N-23)', async () => {
+    it('refuses a reverse question over a list the context lacks (the rest: test/rollups.test.ts)', async () => {
         expect(await errorsOf('when c.host != null and c.host.state == Retired', 'when not any(Components where system == c)'))
-            .toContain('finding hosted-on-retired-system: when: any(Components where system == c): a reverse question (any(<List> where …)) isn\'t generated yet: the language doesn\'t write Tarol-Net\'s rollup columns ([Count], [Collect], N-23) for it; until it does, write the finding implemented in code');
+            .toContain('finding hosted-on-retired-system: when: any(Components where system == c): Components is no list of Catalogue; a reverse question reads the rows of a list (any(<List> where <column> == c))');
     });
 
     it('refuses today where the server can\'t read it as a range', async () => {

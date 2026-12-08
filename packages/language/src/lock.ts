@@ -1,10 +1,10 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it.
-import type { ContextIR, EventIR, ListIR, ModelIR, TypeIR } from './ir.js';
-import { columnType, exprText, listColumn, typeText } from './ir.js';
+import type { ContextIR, EventIR, ListIR, ModelIR, RollupIR, TypeIR } from './ir.js';
+import { columnType, exprText, listColumn, rollupWheres, typeText } from './ir.js';
 
 /** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
-export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string, copied?: string }
+export interface LockedField { name: string, type: string, pii: boolean, column?: string, derived?: string, copied?: string, rollup?: string }
 export interface Lock {
     events: Record<string, { version: number, fields: LockedField[] }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
@@ -80,17 +80,28 @@ export function lockOf(model: ModelIR): Lock {
     return sortLock(lock);
 }
 
-/** A row's stored columns: its own, then its copies. */
+/**
+ * A row's stored columns: its own, then its copies, its rollups (D-50: what they count or collect, over which column, where),
+ * and the conditions other rows' rollups filter its rows by (a computed column of this row).
+ */
 function rowColumns(c: ContextIR, l: ListIR): LockedField[] {
     return [
-        ...columnsOf(c, l.aggregate, l.columns.filter(x => !x.copy).map(x => x.name), l.forCaller),
+        ...columnsOf(c, l.aggregate, l.columns.filter(x => !x.copy && !x.rollup).map(x => x.name), l.forCaller),
         // a copy (D-34) is a column of the row: where it comes from is part of what the read table stores
         ...l.columns.filter(x => x.copy).map(x => {
             const t = columnType(c, l, x.name);
             return { ...(t ? field(x.name, t.type, false) : { name: x.name, type: '?', pii: false }), copied: `${x.copy!.reference}.${x.copy!.member} from ${x.copy!.list ?? '?'}` };
-        })
+        }),
+        ...l.columns.filter(x => x.rollup).map(x => {
+            const t = columnType(c, l, x.name);
+            return { ...(t ? field(x.name, t.type, false) : { name: x.name, type: '?', pii: false }), rollup: rollupText(x.rollup!) };
+        }),
+        ...rollupWheres(c, l.name).map(w => ({ name: w.column, type: 'Bool', pii: false, derived: exprText(w.where) }))
     ];
 }
+
+/** A rollup as the model writes it: `count Invoices by rental where state == Open`. */
+const rollupText = (r: RollupIR) => `${r.kind} ${r.list}${r.member ? '.' + r.member : ''} by ${r.by}${r.where ? ` where ${exprText(r.where)}` : ''}`;
 
 function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller?: string): LockedField[] {
     const a = c.aggregates.find(x => x.name === aggregate);

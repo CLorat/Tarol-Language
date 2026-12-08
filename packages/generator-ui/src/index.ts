@@ -94,7 +94,7 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
     for (const s of c.screens) put(`screen.${s.name}`, s.title);
     for (const s of c.screens) if (s.navigation.group && s.navigation.labels) put(`nav.${s.navigation.group}`, s.navigation.labels);
     for (const s of c.screens) for (const t of s.tabs) put(`tab.${s.name}.${t.key}`, t.labels);
-    for (const v of c.views) for (const r of v.related) put(`related.${v.name}.${r.list}`, r.labels);
+    for (const v of c.views) for (const r of v.related) put(relatedLabel(v, r), r.labels);
     const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
     for (const cmd of c.commands) {
         put(`command.${cmd.name}`, cmd.labels);
@@ -106,6 +106,8 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
         }
     }
     for (const r of c.records) for (const f of r.fields) put(`field.${r.name}.${f.name}`, fieldLabel(f));
+    // a rollup column (D-50) is labelled as the list's aggregate's fields are, by the texts after it
+    for (const l of c.lists) for (const col of l.columns) if (col.rollup) put(`field.${l.aggregate}.${col.name}`, col.rollup.labels);
     for (const a of c.aggregates) {
         for (const f of a.fields) put(`field.${a.name}.${f.name}`, fieldLabel(f));
         for (const s of a.states) {
@@ -254,6 +256,15 @@ function tabQuery(c: ContextIR, list: string, where: ScreenIR['tabs'][number]['w
     }));
 }
 
+/**
+ * A related list's heading (D-45): `related.<View>.<List>`, and `.<column>` after it when the view lists that list by
+ * another column too (D-49), so that neither heading loses its text.
+ */
+function relatedLabel(v: { name: string, related: { list: string, column: string }[] }, r: { list: string, column: string }): string {
+    const twice = v.related.filter(x => x.list === r.list).length > 1;
+    return `related.${v.name}.${r.list}${twice ? `.${r.column}` : ''}`;
+}
+
 /** Per read: its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
 export function readsOf(c: ContextIR): Record<string, ReadManifest> {
     const out: Record<string, ReadManifest> = {};
@@ -265,7 +276,7 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
             field: r.field, request: camel(r.command), ...(r.when ? { when: r.when } : {}),
             ...(Object.keys(r.fill).length ? { fill: sorted(r.fill) } : {}), ...(Object.keys(r.choose).length ? { choose: sorted(r.choose) } : {})
         }));
-        const related = v.related.map(r => ({ request: camel(r.list), column: r.column, label: `related.${v.name}.${r.list}` }));
+        const related = v.related.map(r => ({ request: camel(r.list), column: r.column, label: relatedLabel(v, r) }));
         out[camel(v.name)] = {
             kind: 'view', aggregate: v.aggregate, ...(Object.keys(references).length ? { references } : {}),
             ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {})

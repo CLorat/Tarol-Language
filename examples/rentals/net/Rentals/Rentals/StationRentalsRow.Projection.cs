@@ -3,9 +3,10 @@ namespace Rentals;
 
 /// <summary>
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
-/// searches it (MyRentals lists Rental too).
+/// searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
+/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid.
 /// </summary>
-[Projection("station-rentals", Version = 2)]
+[Projection("station-rentals", Version = 3)]
 public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, RentalState State, string[] Accessories, IReadOnlyList<RentalNote> History)
 {
     public static StationRentalsRow Empty(RecordedEvent r) => new(r.StreamId, "", "", default, RentalState.Active, [], []);
@@ -18,13 +19,19 @@ public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bik
 
     /// <summary>The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.</summary>
     public string[] NoteTexts => [.. History.Select(n => n.Text)];
+
+    [Count<InvoicesRow>(nameof(InvoicesRow.Rental), Where = nameof(InvoicesRow.StationRentalsOpenInvoicesWhere))]
+    [Sort] public int OpenInvoices { get; init; }
+    [Collect<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Id))]
+    public Guid[] Invoices { get; init; } = [];
 }
 
-public enum StationRentalsSort { StartedAt }
+public enum StationRentalsSort { StartedAt, OpenInvoices }
 
 /// <summary>
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
-/// searches it (MyRentals lists Rental too).
+/// searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
+/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid.
 /// </summary>
 [Endpoint("GET /station-rentals", Restricted = true)]
-public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;
+public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, int? OpenInvoices, Guid[]? Invoices, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;

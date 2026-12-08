@@ -212,7 +212,7 @@
   },
   "lists": {
     "Rentals/Invoices": {
-      "version": 1,
+      "version": 2,
       "columns": [
         {
           "name": "rental",
@@ -234,6 +234,12 @@
           "type": "BikeCode",
           "pii": false,
           "copied": "rental.bike from StationRentals"
+        },
+        {
+          "name": "stationRentalsOpenInvoicesWhere",
+          "type": "Bool",
+          "pii": false,
+          "derived": "state == Open"
         }
       ]
     },
@@ -278,7 +284,7 @@
       ]
     },
     "Rentals/StationRentals": {
-      "version": 2,
+      "version": 3,
       "columns": [
         {
           "name": "rider",
@@ -318,6 +324,18 @@
           "pii": false,
           "column": "text[]",
           "derived": "map(history, n => n.text)"
+        },
+        {
+          "name": "openInvoices",
+          "type": "Int",
+          "pii": false,
+          "rollup": "count Invoices by rental where state == Open"
+        },
+        {
+          "name": "invoices",
+          "type": "List<Invoice>",
+          "pii": false,
+          "rollup": "collect Invoices.id by rental"
         }
       ]
     }
@@ -356,6 +374,38 @@
           "type": "Bool",
           "pii": false,
           "derived": "r.state == Rental.Returned and (r.amountDue == null) or (r.amountDue == 0)"
+        }
+      ]
+    },
+    "Rentals/rental-not-invoiced": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "state",
+          "type": "RentalState",
+          "pii": false
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "rider",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "invoicesCount",
+          "type": "Int",
+          "pii": false,
+          "rollup": "count Invoices by rental"
+        },
+        {
+          "name": "holds",
+          "type": "Bool",
+          "pii": false,
+          "derived": "r.state == Rental.Returned"
         }
       ]
     },

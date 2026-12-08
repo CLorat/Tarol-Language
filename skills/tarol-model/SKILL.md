@@ -7,8 +7,8 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, then open only the reference file for the construct at hand. `reference/cannot-say.md` lists what the language
-can't express yet. Read it before you search for syntax or work around a gap in C# or TypeScript.
+Read this page, then the reference file for the construct at hand. `reference/cannot-say.md` lists what the language can't
+express yet. Read it before you search for syntax or work around a gap in C# or TypeScript.
 
 ## Rules
 
@@ -39,7 +39,7 @@ can't express yet. Read it before you search for syntax or work around a gap in 
 | `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
 | `reactsTo A.E`, `schedule "cron"` | reactions and jobs | [commands](reference/commands.md) |
 | `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
-| `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copied and list columns | [lists](reference/lists.md) |
+| `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, `count`/`collect` rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
 | `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
