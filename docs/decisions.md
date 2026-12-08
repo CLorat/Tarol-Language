@@ -280,7 +280,7 @@ hand in TypeScript and computes in the browser over every list.
   comparison of a date with them, joined by `and`; any or all over a list as its earliest or latest date); anything else is
   refused with the form to write, not evaluated somewhere else. Reverse questions (`any(Links where target == c)`) were
   specified and refused until the generator wrote Tarol-Net's rollup columns (Tarol-Net #162; N-23); they are answered by a
-  rollup since D-47. The severity may depend on the item, never on the clock; the values of the message are printable
+  rollup since D-50. The severity may depend on the item, never on the clock; the values of the message are printable
   scalars, never personal data (they are plain text for every reader). Each finding has its own row and `version`, so a
   changed condition rebuilds its own row only.
 
@@ -348,7 +348,7 @@ show.
 Proposed and implemented by an agent for the owner's review, from Tarol Atlas's request 09 (a link's `source` and `target`,
 a system's `vendor` and `supportBy`).
 
-- **D-46 A related list's heading names its column only when the view lists that list by another column too.**
+- **D-49 A related list's heading names its column only when the view lists that list by another column too.**
   `related.<View>.<List>` stays the id of a view's only related list of a list, so existing texts keep their ids;
   `related.<View>.<List>.<column>` when the view has two or more of that list. The same list by the same column twice is
   refused. Not chosen: always naming the column (every existing message id would change); refusing two related lists of one
@@ -360,7 +360,7 @@ Proposed and implemented by an agent, confirmed by the owner on Dec 8, 2026, fro
 columns in the browser over every row, and keeps six findings in the UI only because they are reverse questions). Tarol-Net
 has had `[Count<TFrom>]` and `[Collect<TFrom>]` since 0.1.0-preview.16 (N-23).
 
-- **D-47 A list column may count or collect the rows of another list that refer to the row; a finding's reverse question is
+- **D-50 A list column may count or collect the rows of another list that refer to the row; a finding's reverse question is
   answered by one.** `count Invoices by rental where state == Open as openInvoices` and `collect Invoices.id by rental as
   invoices` in `columns`: the list (not the aggregate) is named because a rollup reads that list's row, as a copy does (D-34);
   `by` names its reference column; `where` is a condition over its columns, which the generator writes as a computed Bool

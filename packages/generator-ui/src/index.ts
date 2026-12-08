@@ -106,7 +106,7 @@ export function messagesOf(c: ContextIR): Map<string, Record<string, string>> {
         }
     }
     for (const r of c.records) for (const f of r.fields) put(`field.${r.name}.${f.name}`, fieldLabel(f));
-    // a rollup column (D-47) is labelled as the list's aggregate's fields are, by the texts after it
+    // a rollup column (D-50) is labelled as the list's aggregate's fields are, by the texts after it
     for (const l of c.lists) for (const col of l.columns) if (col.rollup) put(`field.${l.aggregate}.${col.name}`, col.rollup.labels);
     for (const a of c.aggregates) {
         for (const f of a.fields) put(`field.${a.name}.${f.name}`, fieldLabel(f));
@@ -258,7 +258,7 @@ function tabQuery(c: ContextIR, list: string, where: ScreenIR['tabs'][number]['w
 
 /**
  * A related list's heading (D-45): `related.<View>.<List>`, and `.<column>` after it when the view lists that list by
- * another column too (D-46), so that neither heading loses its text.
+ * another column too (D-49), so that neither heading loses its text.
  */
 function relatedLabel(v: { name: string, related: { list: string, column: string }[] }, r: { list: string, column: string }): string {
     const twice = v.related.filter(x => x.list === r.list).length > 1;

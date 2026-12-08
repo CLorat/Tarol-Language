@@ -312,7 +312,7 @@ ColumnsDecl:
 
 // system.name: a column copied from the referenced aggregate's list row and kept in step ([From], D-34); named systemName
 // unless `as` names it, from the one list of SoftwareSystem with that column unless `from` names the list.
-// count Invoices by rental where state == Open as openInvoices: a rollup (N-23, D-47), the number of rows of another list of
+// count Invoices by rental where state == Open as openInvoices: a rollup (N-23, D-50), the number of rows of another list of
 // the context whose reference column holds this row's id ([Count<TFrom>]); collect Invoices.id by rental as invoices: the
 // distinct values of that list's column ([Collect<TFrom>]). `where` keeps the rows where a condition over its columns holds.
 Column:

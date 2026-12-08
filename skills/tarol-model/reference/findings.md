@@ -28,7 +28,7 @@ Rules:
   `pii`. `names l.title` is `{title}`; `as` renames.
 - A reverse question asks about the rows of a list that refer to the item: `not any(Links where target == c and state ==
   Active)`, `any(…)`, `count(…) > 1`. One `<column> == c` ties them; the rest reads that list's columns. It stands on its own,
-  joined by `and`: the finding's row counts them (a rollup, D-47) and the server reads a range.
+  joined by `and`: the finding's row counts them (a rollup, D-50) and the server reads a range.
 - Changing the condition or the names changes the finding's row: `tarol.lock.json` asks for `version n+1`.
 - The host registers `AddFindings(f => f.Add(<Context>Findings.Rules))` and `app.MapTarolFindings()`.
 

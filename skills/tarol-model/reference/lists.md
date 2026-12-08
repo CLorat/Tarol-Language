@@ -34,7 +34,7 @@ gets it only without a condition or with exactly "my rows" (`rider == currentUse
 When an aggregate has several lists and a command takes a reference to it, mark the one a form's picker searches with
 `picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by its first text column.
 
-A rollup counts or collects the rows of another list of the context that refer to the row, kept in step by Tarol-Net (D-47):
+A rollup counts or collects the rows of another list of the context that refer to the row, kept in step by Tarol-Net (D-50):
 `count Rides by station where state == Active as activeRides sort en "Active rides"` (an `Int`, `[Count]`), `collect
 Rides.tags by station as tags` or `Rides.id` (their ids; `[Collect]`, distinct values). `by` is a column of that list holding
 this aggregate's id (or a list of ids); a collect gathers texts, whole numbers or references, never an enum or a sort; `where`

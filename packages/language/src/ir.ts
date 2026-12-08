@@ -227,7 +227,7 @@ export interface ColumnIR {
     name: string, sort: boolean, descending: boolean, defaultSort: boolean,
     /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
     copy?: { reference: string, member: string, list?: string },
-    /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect], N-23, D-47). */
+    /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect], N-23, D-50). */
     rollup?: RollupIR
 }
 
@@ -458,7 +458,7 @@ export interface FindingPlan {
     holds: ExprIR[];
     /** `column bound clock ± offset`: the row's column compared with today (Date) or now (DateTime). */
     ranges: { column: string, bound: 'AtLeast' | 'AtMost' | 'Above' | 'Below', clock: 'today' | 'now', offsetMs: number }[];
-    /** `column bound value`: a reverse question (`not any(Invoices where rental == r)`) as a range of a rollup column of the row (D-47). */
+    /** `column bound value`: a reverse question (`not any(Invoices where rental == r)`) as a range of a rollup column of the row (D-50). */
     counts: { column: string, bound: 'AtLeast' | 'AtMost' | 'Above' | 'Below', value: number }[];
     /** A computed column for any/all over a list of records with a date: its earliest or latest (empty: the value that never matches). */
     extremes: { name: string, list: string, param: string, member: string, fn: 'min' | 'max', type: 'Date' | 'DateTime', empty: 'MinValue' | 'MaxValue' }[];
@@ -568,7 +568,7 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
 }
 
 /**
- * The conditions the rollups of other rows (lists' and findings', D-47) filter the rows of the list `list` by, each a computed
+ * The conditions the rollups of other rows (lists' and findings', D-50) filter the rows of the list `list` by, each a computed
  * Bool column of its row: `column` (the rollup's `whereColumn`) = `where`. A condition that is a Bool column itself is none.
  * In the model's order: the lists, then the findings.
  */
@@ -582,7 +582,7 @@ export function rollupWheres(c: ContextIR, list: string): { column: string, wher
 }
 
 /**
- * What a collect gathers of a row of `from` (D-47): its id (`id`, a reference to its aggregate), or one value of its column
+ * What a collect gathers of a row of `from` (D-50): its id (`id`, a reference to its aggregate), or one value of its column
  * `member` (the element of a list column; a value that may be absent is left out, so the element is required).
  */
 export function rollupElement(c: ContextIR, from: ListIR, member: string, seen: Set<string> = new Set()): TypeIR | undefined {

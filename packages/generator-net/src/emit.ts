@@ -925,7 +925,7 @@ export class NetGenerator {
             const from = `${c.copy!.list}Row`;
             return [`[From<${from}>(nameof(${pascal(c.copy!.reference)}), nameof(${from}.${pascal(c.copy!.member)}))]`, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${init}`];
         });
-        // a rollup (N-23, D-47) is an init member the stores keep equal to the count, or the distinct values, of the rows of another
+        // a rollup (N-23, D-50) is an init member the stores keep equal to the count, or the distinct values, of the rows of another
         // list whose reference column holds this row's id ([Count<TRow>], [Collect<TRow>]), filtered by a Bool column of that row
         const rollups = l.columns.filter(c => c.rollup).map(c => {
             const r = c.rollup!;
@@ -1177,7 +1177,7 @@ export class NetGenerator {
             ...(plan.holds.length > 0 ? [`Filters = [new("${snake(holds)}", true)]`] : []),
             ...(plan.ranges.length + plan.counts.length > 0 ? [`Ranges = [${[
                 ...plan.ranges.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${clock(r)})`),
-                // a reverse question (D-47): its rollup column, compared with a whole number
+                // a reverse question (D-50): its rollup column, compared with a whole number
                 ...plan.counts.map(r => `new("${snake(r.column)}", RangeBound.${r.bound}, ${r.value})`)
             ].join(', ')}]`] : [])
         ];

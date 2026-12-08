@@ -84,7 +84,7 @@ describe('tabs and related lists', () => {
         expect(await errors('', 'related AllSensors by primary', 'openLink, kind, assets, state, primary')).toEqual([]);
     });
 
-    it('names the column in the heading of a list the view lists by two columns (D-46)', async () => {
+    it('names the column in the heading of a list the view lists by two columns (D-49)', async () => {
         const r = await loadTexts([{
             path: 'plant.tarol',
             text: model('', 'related AllSensors by assets en "Sensors"\n  related AllSensors by primary en "Primary sensors"', 'openLink, kind, assets, state, primary')

@@ -81,7 +81,7 @@ export function lockOf(model: ModelIR): Lock {
 }
 
 /**
- * A row's stored columns: its own, then its copies, its rollups (D-47: what they count or collect, over which column, where),
+ * A row's stored columns: its own, then its copies, its rollups (D-50: what they count or collect, over which column, where),
  * and the conditions other rows' rollups filter its rows by (a computed column of this row).
  */
 function rowColumns(c: ContextIR, l: ListIR): LockedField[] {

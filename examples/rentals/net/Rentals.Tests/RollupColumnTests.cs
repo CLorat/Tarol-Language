@@ -10,7 +10,7 @@ using Tarol.Validations;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: rollup columns (D-47). A station rental's row counts its open invoices and collects its invoices from the
+/// Hand-written: rollup columns (D-50). A station rental's row counts its open invoices and collects its invoices from the
 /// invoices' list (<c>count Invoices by rental where state == Open</c>, <c>collect Invoices.id by rental</c>), kept in step by
 /// Tarol-Net when an invoice is issued or settled, so the staff sort and filter by them without a join.
 /// </summary>

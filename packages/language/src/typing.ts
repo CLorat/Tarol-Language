@@ -434,7 +434,7 @@ function collectionCall(e: Extract<ir.ExprIR, { kind: 'call' }>, s: Scope): { ty
 }
 
 /**
- * A finding's reverse question (N-23, D-47): `any(Invoices where rental == r and state == Open)` asks about the rows of the list
+ * A finding's reverse question (N-23, D-50): `any(Invoices where rental == r and state == Open)` asks about the rows of the list
  * `Invoices` whose reference column `rental` holds the item; the rest of the condition reads only that list's columns. Answered
  * by a rollup column of the finding's row (`count Invoices by rental where state == Open`).
  */

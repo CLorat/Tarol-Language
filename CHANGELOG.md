@@ -7,7 +7,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
-- Rollup columns (D-47, N-23): `count Invoices by rental where state == Open as openInvoices` and `collect Invoices.id by
+- Rollup columns (D-50, N-23): `count Invoices by rental where state == Open as openInvoices` and `collect Invoices.id by
   rental as invoices` in a list's `columns` generate Tarol-Net's `[Count<InvoicesRow>]` and `[Collect<InvoicesRow>]`, the
   condition as a computed Bool column of the counted row, and the texts after `as` as `field.<Aggregate>.<name>`. The lock
   records them: adding one asks for the next version of both lists.
@@ -18,7 +18,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - A view that lists one list by two columns (`related Links by source …`, `related Links by target …`) kept one heading:
   both had the id `related.<View>.<List>`. Each now names its column, `related.<View>.<List>.<column>`; a view's only
-  related list of a list keeps its id (D-46). `tarol check` refuses the same list by the same column twice.
+  related list of a list keeps its id (D-49). `tarol check` refuses the same list by the same column twice.
 
 ## [0.1.0]
 

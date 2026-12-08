@@ -1403,7 +1403,7 @@ const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
 const upperFirst = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /**
- * A list's rollups (N-23, D-47): the rows of another list of the context whose reference column holds this row's id, counted or
+ * A list's rollups (N-23, D-50): the rows of another list of the context whose reference column holds this row's id, counted or
  * collected where a condition over that list's columns holds; what Tarol-Net's [Count] and [Collect] take (TQRY008). Sets each
  * rollup's `whereColumn`: the Bool column of the other list's row Tarol-Net filters by, named `<row><Column>Where` when the
  * generator computes it there.

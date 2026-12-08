@@ -540,7 +540,7 @@ Columns in a row:
   `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
   a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
   where a copy comes from, so adding or changing one needs `version n`.
-- A column may be a **rollup** (N-23, D-47): computed from the rows of another list of the context that refer to the row,
+- A column may be a **rollup** (N-23, D-50): computed from the rows of another list of the context that refer to the row,
   kept in step by Tarol-Net in the batch that changes either row, whatever the order of their events.
 
   ```tarol
@@ -694,7 +694,7 @@ more. The list's page shows "All" and its tabs; a tab's text is `tab.<Screen>.<k
 reads the list (in any context) filtered by its column, which must refer to the view's aggregate (an id, or a list of ids,
 often a `derived … = map(…)` column) and be filtered; the detail shows it below its fields, headed by
 `related.<View>.<List>` (the `en "…"` after it), for the roles that may read it (`app.may`). A view may list one list by
-two columns (a link's `source` and `target`): then each heading names its column, `related.<View>.<List>.<column>` (D-46);
+two columns (a link's `source` and `target`): then each heading names its column, `related.<View>.<List>.<column>` (D-49);
 the same list by the same column twice is refused. Several values for a field (`in`) are not offered yet.
 
 The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
@@ -917,7 +917,7 @@ is a computed column of the row, compared with today as a range: `a.rotatedOn + 
 turns a whole number into a duration of n days; the null checks of `when` before it keep the column empty where a value is
 absent). Anything else (today inside `or`, `not`, `if` or a calculation) is refused with the form to write.
 
-**Reverse questions** ask about the rows of a list that point at the item (D-47):
+**Reverse questions** ask about the rows of a list that point at the item (D-50):
 
 ```tarol
 finding rental-not-invoiced warning about Rental r

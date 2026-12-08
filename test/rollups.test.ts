@@ -1,4 +1,4 @@
-// Rollup columns (N-23, D-47): a list counts or collects the rows of another list that refer to its row (Tarol-Net's [Count],
+// Rollup columns (N-23, D-50): a list counts or collects the rows of another list that refer to its row (Tarol-Net's [Count],
 // [Collect]), and a finding asks a reverse question through one. Every check here is triggered by a model that breaks it.
 import { describe, expect, it } from 'vitest';
 import { compareLock, loadTexts, lockOf, type ContextIR } from '@tarol/language';
