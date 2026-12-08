@@ -154,10 +154,13 @@ list MyRentals of Rental version 2 {
 }
 
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
-/// searches it (MyRentals lists Rental too).
-list StationRentals of Rental version 2 {
-  columns rider, bike, startedAt sort default, state, accessories, history, noteTexts
-  filter state, bike, noteTexts
+/// searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
+/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid.
+list StationRentals of Rental version 3 {
+  columns rider, bike, startedAt sort default, state, accessories, history, noteTexts,
+    count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",
+    collect Invoices.id by rental as invoices en "Invoices" de "Rechnungen"
+  filter state, bike, noteTexts, openInvoices, invoices
   picker
 }
 
@@ -209,6 +212,13 @@ finding rental-out-long about Rental r
   when r.state != Returned and r.startedAt < now - 7 d
   names r.bike, r.startedAt as since
   en "Bike {bike} has been out since {since}." de "Rad {bike} ist seit {since} unterwegs."
+
+/// A returned ride without an invoice: invoicing reacts to the return, so the reaction failed. A reverse question, answered by
+/// a count of the invoices that refer to the rental (a rollup column of the finding's row).
+finding rental-not-invoiced warning about Rental r
+  when r.state == Returned and not any(Invoices where rental == r)
+  names r.bike
+  en "Bike {bike} was returned, but its rental has no invoice." de "Rad {bike} wurde zurückgegeben, aber die Ausleihe hat keine Rechnung."
 
 /// A ride returned without a charge (shorter than the free minutes): the station checks the bike was really out. A code may
 /// hold a keyword (not); after `== null or`, the right side reads the amount as present.

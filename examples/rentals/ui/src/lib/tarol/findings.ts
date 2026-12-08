@@ -14,6 +14,17 @@ export const findings = {
       "since"
     ]
   },
+  "rental-not-invoiced": {
+    context: "Rentals",
+    aggregate: "Rental",
+    severities: [
+      "warning"
+    ],
+    message: "finding.rental-not-invoiced",
+    values: [
+      "bike"
+    ]
+  },
   "rental-not-charged": {
     context: "Rentals",
     aggregate: "Rental",

@@ -417,6 +417,15 @@
             }
           },
           {
+            "name": "rental",
+            "in": "query",
+            "description": "Equal to the row\u0027s rental; absent: any",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "The order (default RentalBike); the id breaks ties",
@@ -3296,12 +3305,34 @@
             }
           },
           {
+            "name": "openInvoices",
+            "in": "query",
+            "description": "Equal to the row\u0027s open_invoices; absent: any",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "invoices",
+            "in": "query",
+            "description": "A value (repeat the key for more) in the row\u0027s invoices; absent: any",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "The order (default StartedAt); the id breaks ties",
             "schema": {
               "enum": [
-                "StartedAt"
+                "StartedAt",
+                "OpenInvoices"
               ],
               "type": "string"
             }
@@ -3540,6 +3571,7 @@
               "items": {
                 "enum": [
                   "rental-not-charged",
+                  "rental-not-invoiced",
                   "rental-out-long"
                 ],
                 "type": "string"
@@ -3681,6 +3713,7 @@
                           "code": {
                             "enum": [
                               "rental-not-charged",
+                              "rental-not-invoiced",
                               "rental-out-long"
                             ],
                             "type": "string",
@@ -4078,7 +4111,8 @@
           "id",
           "rental",
           "amount",
-          "state"
+          "state",
+          "stationRentalsOpenInvoicesWhere"
         ],
         "type": "object",
         "properties": {
@@ -4096,6 +4130,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/InvoiceState"
+          },
+          "stationRentalsOpenInvoicesWhere": {
+            "type": "boolean"
           },
           "rentalBike": {
             "type": "string"
@@ -4409,6 +4446,17 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "openInvoices": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }

@@ -270,8 +270,13 @@ export const reads = {
       "state",
       "accessories",
       "history",
-      "noteTexts"
-    ]
+      "noteTexts",
+      "openInvoices",
+      "invoices"
+    ],
+    references: {
+      invoices: "Invoice"
+    }
   }
 } as const;
 
