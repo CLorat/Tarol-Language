@@ -388,5 +388,9 @@
         "returned"
       ]
     }
-  ]
+  ],
+  "search": {
+    "rental": "Rental",
+    "rental.damage": "Rental"
+  }
 }

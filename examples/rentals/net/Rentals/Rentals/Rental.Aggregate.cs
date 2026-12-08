@@ -3,16 +3,17 @@ namespace Rentals;
 
 /// <summary>One ride of one bike by one rider.</summary>
 [Retention(Days = 3650)]
+[Searchable]
 [Unique(nameof(Bike), Error = RentalErrors.BikeOut, Comparison = UniqueComparison.OrdinalIgnoreCase, ReleasedIn = [nameof(RentalState.Returned)])]
 public partial class Rental : AggregateRoot<Rental>
 {
     public string Rider { get; private set; } = "";
-    public BikeCode Bike { get; private set; }
+    [SearchTitle, Searchable(SearchWeight.A)] public BikeCode Bike { get; private set; }
     public DateTimeOffset StartedAt { get; private set; }
     public Option<DateTimeOffset> ReturnedAt { get; private set; }
     public Option<Euro> AmountDue { get; private set; }
     /// <summary>What the rider noted at the start, sealed with the rental as subject.</summary>
-    [PersonalData] public string? Note { get; private set; }
+    [PersonalData, Searchable(Exact = true)] public string? Note { get; private set; }
     /// <summary>What happened to the rental, for the station staff.</summary>
     public IReadOnlyList<RentalNote> History { get; private set; } = [];
     /// <summary>What the rider took along with the bike (a helmet, a lock).</summary>
@@ -20,6 +21,8 @@ public partial class Rental : AggregateRoot<Rental>
     public decimal OverdueFee { get; private set; }
     public RentalState State { get; private set; }
     public EntitySet<Damage> Damages { get; } = [];
+    /// <summary>Who finds a Rental in search: its rider, and the roles that read every one (staff).</summary>
+    [SearchAudience] public IReadOnlyList<string> SearchAudience => [Rider, "staff"];
 
     /// <summary>A rider takes a bike.</summary>
     public static Result<Rental> StartRental(BikeCode bike, string? note, string actor, DateTimeOffset now)
@@ -83,7 +86,7 @@ public partial class Rental : AggregateRoot<Rental>
     public int DescribedDamages => Damages.Count(d => d.Description is not null);
 
     /// <summary>The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.</summary>
-    public IReadOnlyList<string> NoteTexts => [.. History.Select(n => n.Text)];
+    [Searchable(SearchWeight.C)] public IReadOnlyList<string> NoteTexts => [.. History.Select(n => n.Text)];
 
     [Invariant] private Result ReturnedHasAmount() => State != RentalState.Returned || AmountDue.IsSome ? Result.Success() : Error.Conflict(RentalErrors.InconsistentRental);
 }

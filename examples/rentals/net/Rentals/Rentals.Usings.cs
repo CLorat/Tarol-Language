@@ -9,6 +9,7 @@ global using Tarol.Persistence;
 global using Tarol.Primitives;
 global using Tarol.Queries;
 global using Tarol.Results;
+global using Tarol.Search;
 global using Tarol.Security;
 global using Tarol.StronglyTypedId;
 global using Tarol.Validations;
