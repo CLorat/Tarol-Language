@@ -885,7 +885,7 @@ layout of `tarol-application-layout`:
 
 - one folder per aggregate;
 - files named `Name.Role.cs`;
-- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root.
+- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any.
 
 ## 14. Findings
 
@@ -973,7 +973,79 @@ that refer to the item, by a list of references, a condition that reads the item
 of that day (UTC). `-> <binding>` names what a creating step made, or the stream a keyed command (`key (…) orStart`) found or
 started; on another command it is refused.
 
-## 15. Not yet in the language
+## 15. Search
+
+Global search finds an aggregate, or one of its entities, by the text of its members: one search box over every aggregate a
+user may read (Tarol-Net's `Tarol.Search`, `GET /search?q=…`; Tarol-Svelte's `SearchBox`). `searchable` names those members,
+once per aggregate or entity (D-54):
+
+```tarol
+aggregate Rental {
+  bike: BikeCode
+  note: Text? pii
+  derived noteTexts: List<String> = map(history, n => n.text)
+  searchable title bike, noteTexts weight C, note exact
+  entity Damage in damages {
+    kind: DamageKind
+    description: Description? pii
+    searchable kind weight C, description exact
+    …
+  }
+}
+```
+
+| Part | Meaning |
+|---|---|
+| `title <member>` | the hit's heading (`[SearchTitle]`), weight A unless the member says otherwise; one per aggregate or entity. An entity without one is headed by its aggregate's title |
+| `<member> weight A` … `D` | how much the member counts in the rank (`[Searchable(SearchWeight.C)]`); B without a weight (`[Searchable]`) |
+| `<member> exact` | only the whole value matches, as a blind token (`[Searchable(Exact = true)]`): the one way personal data is searchable |
+
+The members are fields or derived members of the aggregate or entity. `tarol check` refuses:
+
+- a member without text: only `String`, `Text`, a value of them, an enum (its member's name) and `List<String>` (or `Text`)
+  have one; a number, a date, a `Guid`, a `User`, a reference or a record has none;
+- a title that is no single text (an enum, a list), two titles, a member twice, a weight other than A to D;
+- an optional field that isn't personal data: the state holds it as `Option<T>`, which Tarol.Search would index as
+  `Some(…)` (N-34). Make it required, or search a required derived text instead;
+- personal data without `exact`, as a title, an `exact` list, `exact` with a weight;
+- `searchable` on an extern aggregate, or naming a hand-written (`extern`) field of a partial one: mark the class by hand.
+
+**Who sees a hit.** Search runs no row rules. A user sees the hits of every aggregate whose `Read` a role grants them. When a
+role reads the aggregate only `where <field> == currentUser` (a required `User` field), as for findings, the generator writes the
+documents' audience: that field and the claims of the roles that read every one:
+
+```csharp
+[SearchAudience] public IReadOnlyList<string> SearchAudience => [Rider, "staff"];
+```
+
+Any other read condition is refused: the search would show every hit to every reader.
+
+**What it generates.** The attributes on the members, `[Searchable]` on the aggregate's class, and `<Context>.Search.cs`:
+
+```csharp
+public static class RentalsSearch
+{
+    public static SearchRegistry AddRentals(this SearchRegistry search) => search.Add<Rental>();
+}
+```
+
+The host registers search once for all its contexts (Tarol-Net refuses a second `AddSearch`), picks the index and maps the
+entry:
+
+```csharp
+tarol.AddSearch(s => s.AddRentals()).UseInMemorySearch();    // UseNpgsqlSearch() (Tarol.Search.Npgsql) in production
+app.MapTarolSearch();                                         // GET /search?q=…
+```
+
+A change of the searchable members needs the next index version in the host (`AddSearch(s => { s.AddRentals(); s.Version = 2; })`):
+the host compares a generated fingerprint and refuses to start otherwise.
+
+**In the UI manifest**, `search` in `tarol-ui.json` and `screens.ts` maps each document type a hit carries (`type`: the
+aggregate's stream type, `<stream type>.<entity>` for an entity) to the aggregate whose page opens it:
+`{ "rental": "Rental", "rental.damage": "Rental" }`. The hit's `aggregate` is that aggregate's id; the page is the route of
+its view in `screens`, as for a reference or a finding.
+
+## 16. Not yet in the language
 
 Planned, in the order of `docs/roadmap.md`:
 
@@ -981,7 +1053,6 @@ Planned, in the order of `docs/roadmap.md`:
 - sagas;
 - notifications and effects;
 - external systems;
-- search;
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);

@@ -292,6 +292,22 @@ function relatedLabel(v: { name: string, related: { list: string, column: string
 /** Whether a value is a user id (`User`, `User?`) or a list of them: the client shows the person's name (S-15). */
 const isUser = (t: TypeIR): boolean => t.kind === 'list' ? isUser(t.element) : t.kind === 'builtin' && t.name === 'User';
 
+/** Tarol.Search's suffix of an entity's documents: a hyphen before every capital but the first, lowercase (Damage → damage). */
+const entitySuffix = (name: string) => [...name].map((ch, i) => (i > 0 && ch >= 'A' && ch <= 'Z' ? '-' : '') + ch.toLowerCase()).join('');
+
+/**
+ * Per search document type (a hit's `type`: the aggregate's stream type, `<stream type>.<entity>` for an entity) the aggregate
+ * whose page opens it (D-54); the page itself follows from the screens, as for a reference or a finding.
+ */
+export function searchOf(c: ContextIR): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const a of c.aggregates.filter(x => !x.extern)) {
+        if (a.search) out[snake(a.name)] = a.name;
+        for (const e of a.entities.filter(x => x.search)) out[`${snake(a.name)}.${entitySuffix(e.name)}`] = a.name;
+    }
+    return out;
+}
+
 /** Per read: its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
 export function readsOf(c: ContextIR): Record<string, ReadManifest> {
     const out: Record<string, ReadManifest> = {};
@@ -409,6 +425,7 @@ export function generateUi(model: ModelIR): Map<string, string> {
     let pickers: Record<string, PickerManifest> = {};
     let hints: Record<string, Record<string, 'multiline'>> = {};
     let errorFields: Record<string, Record<string, string>> = {};
+    let search: Record<string, string> = {};
     const findings: FindingManifest[] = [];
     const fieldEnums: Record<string, string> = {};
     let order: string[] | undefined;
@@ -426,10 +443,11 @@ export function generateUi(model: ModelIR): Map<string, string> {
         pickers = sorted({ ...pickers, ...pickersOf(c) });
         hints = sorted({ ...hints, ...hintsOf(c) });
         errorFields = sorted({ ...errorFields, ...errorFieldsOf(c) });
+        search = sorted({ ...search, ...searchOf(c) });
         for (const [lang, m] of messagesOf(c, modelLangs)) messages.set(lang, { ...(messages.get(lang) ?? {}), ...m });
     }
     if (order) inNavigationOrder(screens, order);
-    files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, errorFields, access, ...(findings.length > 0 ? { findings } : {}) }, null, 2) + '\n');
+    files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, errorFields, access, ...(findings.length > 0 ? { findings } : {}), ...(Object.keys(search).length > 0 ? { search } : {}) }, null, 2) + '\n');
     if (findings.length > 0) files.set('findings.ts', `${HEADER}
 /** The model's findings (GET /findings, \`requests.tarolFindings\`): per code its aggregate, its possible severities, its message id (messages.ts) and the values its {placeholders} read. */
 export const findings = ${ts(Object.fromEntries(findings.map(({ code, ...rest }) => [code, rest])))} as const;
@@ -499,7 +517,10 @@ export const errorFields = ${ts(errorFields)} as const;
 
 /** Everything a default screen app needs from the model: \`<ScreenApp app={app} …>\` of @clorat/tarol-components. */
 export const app = { screens, reads, pickers, hints, errorFields, navigation, actions, may: allows };
-`);
+${Object.keys(search).length > 0 ? `
+/** Per search document type (a hit's \`type\` from GET /search): the aggregate whose detail opens it, at the route of its view in \`screens\`. */
+export const search: Readonly<Record<string, string>> = ${ts(search)};
+` : ''}`);
     const langs = [...messages.keys()];
     files.set('messages.ts', `${HEADER}
 /** The model's texts per language: error codes (as the server answers them), screens, commands, fields, states, enum members, roles, events. Merge them with the app's catalogue (tarol-design's \`defineMessages\`). */

@@ -17,6 +17,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   missing group. `order` is a keyword now, still allowed as a name.
 - User values (S-15): each read in `tarol-ui.json` and `screens.ts` lists its columns or fields of `User`, `User?` and
   `List<User>` as `users`, when it has any.
+- Global search (ThermoSphere gap 50, D-54): `searchable title name, notes weight C, owner exact` in an aggregate or entity
+  writes Tarol.Search's `[Searchable]`, `[SearchTitle]` and weights, `[SearchAudience]` for a role that reads only its own
+  items, and `<Context>.Search.cs` with `Add<Context>(this SearchRegistry)`; the host adds `AddSearch(s => s.Add<Context>())`,
+  an index and `MapTarolSearch()`. `tarol check` refuses members without text, optional ones (N-34), personal data unless
+  `exact`, and other read conditions. `tarol-ui.json` and `screens.ts` get `search` (a hit's type → its aggregate).
+  `searchable`, `weight` and `exact` are keywords now, still allowed as names.
 
 ## [0.1.0]
 

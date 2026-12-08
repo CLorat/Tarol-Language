@@ -148,6 +148,19 @@ function invariant(i: ast.InvariantDecl, d: Diagnostics): ir.InvariantIR {
     return { name: i.name, condition: expression(i.condition), error: errorRef(i.error, i, d), docs: docs(i.docs) };
 }
 
+/** `searchable title name, notes weight C, owner exact`: one line per aggregate or entity, weights A to D. */
+function search(owner: string, members: (ast.AggregateMember | ast.EntityMember)[], d: Diagnostics): ir.SearchMemberIR[] | undefined {
+    const decls = members.filter(ast.isSearchableDecl);
+    if (decls.length > 1) d.error(decls[1]!, `${owner}: one searchable line (searchable title name, notes weight C)`);
+    if (decls.length === 0) return undefined;
+    return decls.flatMap(x => x.members).map(m => {
+        if (m.weight !== undefined && !['A', 'B', 'C', 'D'].includes(m.weight)) d.error(m, `${owner}: searchable ${m.field} weight ${m.weight}: a weight is A, B, C or D`);
+        const weight = (['A', 'B', 'C', 'D'].includes(m.weight ?? '') ? m.weight : m.title ? 'A' : 'B') as ir.SearchMemberIR['weight'];
+        if (m.exact && m.weight !== undefined) d.error(m, `${owner}: searchable ${m.field} exact: an exact value has no weight; drop weight ${m.weight}`);
+        return { name: m.field, title: m.title, weight, exact: m.exact };
+    });
+}
+
 function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     const states = a.members.filter(ast.isStatesDecl).flatMap(s => s.states)
         .map(s => ({ name: s.name, initial: s.initial, entry: s.entry, labels: labels(s.labels) }));
@@ -185,11 +198,13 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
             events: e.members.filter(ast.isEventDecl).map(x => event(x, e.name, d)),
             invariants: e.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
             derived: e.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
+            search: search(`${a.name}.${e.name}`, e.members, d),
             docs: docs(e.docs)
         })),
         events: a.members.filter(ast.isEventDecl).map(x => event(x, undefined, d)),
         invariants: a.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
         derived: a.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
+        search: search(a.name, a.members, d),
         docs: docs(a.docs)
     };
 }
@@ -215,6 +230,7 @@ function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.Aggregate
         first.events.push(...a.events);
         first.invariants.push(...a.invariants);
         first.derived.push(...a.derived);
+        if (a.search) first.search = [...(first.search ?? []), ...a.search];
         first.docs = first.docs.length > 0 ? first.docs : a.docs;
     }
     return out;
@@ -978,6 +994,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const a of c.aggregates) {
         derivedChecks(a.name, a.derived, { context: c, aggregate: a, inputs: [], creating: false });
+        checkSearch(c, a, node(ast.isAggregateDecl, a.name), d);
         for (const u of a.unique) {
             const at = node(ast.isAggregateDecl, a.name);
             const key = `${a.name}: unique ${u.fields.length > 1 ? `(${u.fields.join(', ')})` : u.fields[0]}`;
@@ -1098,6 +1115,71 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
 }
 
 /** The declaration of a finding (the last of a code, which the duplicate check reports). */
+/** What Tarol.Search indexes of a type: a text, an enum's member name, or several texts; anything else has no text to find. */
+function searchText(t: ir.TypeIR): 'text' | 'enum' | 'texts' | undefined {
+    const text = (x: ir.TypeIR) => (x.kind === 'builtin' && (x.name === 'String' || x.name === 'Text')) || (x.kind === 'value' && (x.base === 'String' || x.base === 'Text'));
+    if (text(t)) return 'text';
+    if (t.kind === 'enum') return 'enum';
+    if (t.kind === 'list' && !t.element.optional && t.element.kind === 'builtin' && (t.element.name === 'String' || t.element.name === 'Text')) return 'texts';
+    return undefined;
+}
+
+/**
+ * `searchable …` of an aggregate and its entities: members of a type with text, one title, personal data only exact, and an
+ * aggregate every reader reads whole (search runs no row rules, so a read `where` would show every hit to every reader).
+ */
+function checkSearch(c: ir.ContextIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
+    const owners = [
+        ...(a.search ? [{ owner: a.name, search: a.search, fields: a.fields, derived: a.derived }] : []),
+        ...a.entities.filter(e => e.search).map(e => ({ owner: `${a.name}.${e.name}`, search: e.search!, fields: e.fields, derived: e.derived }))
+    ];
+    if (owners.length === 0) return;
+    if (a.extern) { d.error(at, `${a.name}: searchable: ${a.name} is extern; mark the hand-written class [Searchable]`); return; }
+    // search runs no row rules: a role that reads only its own items (where <User field> == currentUser) finds them through the
+    // documents' audience, the owner field plus the roles that read every item ([SearchAudience]); another condition is refused
+    const ownerFields: string[] = [];
+    const reads = (g: ir.RoleIR['grants'][number]) => g.action === 'read' && g.targets.some(t => t.kind === 'aggregate' && t.name === a.name);
+    for (const r of c.roles) for (const g of r.grants) {
+        if (!reads(g) || !g.condition) continue;
+        const cond = g.condition;
+        const sides = cond.kind === 'binary' && cond.op === '==' ? [cond.left, cond.right] : [];
+        const fieldSide = sides.find(x => x.kind === 'path' && x.segments.length === 0 && a.fields.some(y => y.name === x.head && y.type.kind === 'builtin' && y.type.name === 'User' && !y.type.optional && !y.pii));
+        const userSide = sides.find(x => x.kind === 'path' && x.head === 'currentUser' && x.segments.length === 0);
+        if (fieldSide && userSide) { const o = (fieldSide as { head: string }).head; if (!ownerFields.includes(o)) ownerFields.push(o); }
+        else d.error(at, `${a.name}: searchable, but ${r.name} reads it only where ${exprText(cond)}: search runs no row rules, it restricts hits by an owner field (where <field> == currentUser); say it that way or leave ${a.name} unsearchable`);
+    }
+    if (ownerFields.length > 0) a.searchAudience = {
+        owners: ownerFields,
+        roles: [...new Set(c.roles.filter(r => r.grants.some(g => reads(g) && !g.condition)).map(r => r.claim))].sort()
+    };
+    for (const { owner, search, fields, derived } of owners) {
+        const seen = new Set<string>();
+        for (const m of search) {
+            const where = `${owner}: searchable ${m.name}`;
+            if (seen.has(m.name)) d.error(at, `${where}: named twice`);
+            seen.add(m.name);
+            const f = fields.find(x => x.name === m.name);
+            const x = derived.find(y => y.name === m.name);
+            if (!f && !x) { d.error(at, `${where}: ${owner} has no field or derived member ${m.name}`); continue; }
+            const t = f ? f.type : x!.type;
+            const pii = f?.pii ?? false;
+            const kind = searchText(t);
+            if (f?.extern) d.error(at, `${where}: the field is hand-written (extern); mark it on the hand-written class`);
+            if (!kind) d.error(at, `${where}: ${typeText(t)} has no text to find (String, Text, a value of them, an enum, List<String>)`);
+            else if (t.optional && !pii) d.error(at, `${where}: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it`);
+            if (pii && !m.exact) d.error(at, `${where}: personal data is searchable only as an exact value (${m.name} exact), never as text`);
+            if (m.exact && kind === 'texts') d.error(at, `${where} exact: a list has no single value to match`);
+            if (m.title) {
+                if (pii) d.error(at, `${where}: personal data can't title a hit (the title is shown and indexed in clear)`);
+                else if (m.exact) d.error(at, `${where}: a title is found as text; drop exact`);
+                else if (kind && kind !== 'text') d.error(at, `${where}: a title is one text (String, Text or a value of them), not ${typeText(t)}`);
+            }
+        }
+        const titles = search.filter(m => m.title);
+        if (titles.length > 1) d.error(at, `${owner}: searchable: one title (${titles.map(m => m.name).join(', ')})`);
+    }
+}
+
 function findingNode(files: ast.File[], code: string, context: string): AstNode {
     const found = files.filter(f => f.context === context).flatMap(f => f.declarations.filter(ast.isFindingDecl)).filter(x => x.name === code);
     return found.at(-1) ?? files[0]!;

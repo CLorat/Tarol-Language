@@ -15,8 +15,9 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | fan-out over a query's rows (a list the event carries is `for each`) | carry the list in the event, or a job | N-8 |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
 | seeding data by unique key | a hand-written seeder | not filed |
+| search restricted by another read condition than an owner field, search of an optional field, the search index version | `[SearchAudience]` by hand; a required derived text; `s.Version` in the host | N-34, D-54 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
-| projections over another context's events, sagas, notifications, external systems, search (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
+| projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
 | reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its published events | not filed |

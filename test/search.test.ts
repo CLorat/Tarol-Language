@@ -1,0 +1,182 @@
+// Global search (ThermoSphere gap 50, D-54): `searchable title name, notes weight C, owner exact` in an aggregate or an entity
+// writes Tarol.Search's attributes on the members, [Searchable] on the class, `<Context>Search.Add<Context>()` for the host's
+// one AddSearch, and the manifest's `search` (a hit's type → the aggregate whose page opens it). `tarol check` refuses what
+// Tarol.Search can't index, personal data as text, and a read condition that isn't an owner field.
+import { describe, expect, it } from 'vitest';
+import { loadTexts } from '@tarol/language';
+import { generateNet } from '@tarol/generator-net';
+import { generateUi } from '@tarol/generator-ui';
+
+const model = (search: string, entity = '', role = 'role Clerk { can read Ticket }', extra = '') => `context Desk
+value Subject: String (length 1..80)
+enum Channel: Phone, Mail
+record Step { text: String }
+aggregate Ticket {
+  owner: User
+  number: Int
+  subject: Subject
+  reason: String
+  channel: Channel
+  tags: List<String>
+  steps: List<Step>
+  reference: Guid
+  closedAt: DateTime?
+  remark: String?
+  contact: String? pii
+  derived summary: String = reason
+  ${search}
+  states Open initial, Closed
+  entity Call in calls {
+    caller: String? pii
+    topic: String
+    ${entity}
+    event Logged creates { caller: String? pii  topic: String }
+  }
+  event Opened { owner: User  number: Int  subject: Subject  reason: String  channel: Channel  tags: List<String>  steps: List<Step>  reference: Guid  contact: String? pii  -> Open }
+}
+${role}
+${extra}`;
+
+const load = async (search: string, entity = '', role?: string, extra?: string) => {
+    const r = await loadTexts([{ path: 'desk.tarol', text: model(search, entity, role, extra) }]);
+    return { errors: r.diagnostics.filter(d => d.severity === 'error').map(d => d.message), model: r.model };
+};
+
+const files = async (search: string, entity = '', role?: string) => {
+    const { errors, model } = await load(search, entity, role);
+    expect(errors).toEqual([]);
+    return generateNet(model).get('Desk')!.files;
+};
+
+describe('searchable', () => {
+    it('marks the class and the members: a title weighs A, a member B unless it says, personal data exact', async () => {
+        const f = await files('searchable title subject, reason, channel weight C, tags weight D, contact exact, summary weight A', 'searchable title topic, caller exact');
+        const root = f.get('Tickets/Ticket.Aggregate.cs')!;
+        expect(root).toContain('[Searchable]\npublic partial class Ticket : AggregateRoot<Ticket>');
+        expect(root).toContain('[SearchTitle, Searchable(SearchWeight.A)] public Subject Subject { get; private set; }');
+        expect(root).toContain('[Searchable] public string Reason { get; private set; } = "";');
+        expect(root).toContain('[Searchable(SearchWeight.C)] public Channel Channel { get; private set; }');
+        expect(root).toContain('[Searchable(SearchWeight.D)] public IReadOnlyList<string> Tags { get; private set; } = [];');
+        expect(root).toContain('[PersonalData, Searchable(Exact = true)] public string? Contact { get; private set; }');
+        expect(root).toContain('[Searchable(SearchWeight.A)] public string Summary => Reason;');
+        expect(root).toContain('public int Number { get; private set; }');
+        expect(root).not.toContain('SearchAudience');
+        const entity = f.get('Tickets/Call.Entity.cs')!;
+        expect(entity).toContain('[PersonalData, Searchable(Exact = true)] public string? Caller { get; private set; }');
+        expect(entity).toContain('[SearchTitle, Searchable(SearchWeight.A)] public string Topic { get; private set; } = "";');
+        expect(f.get('Desk.Search.cs')).toContain('public static SearchRegistry AddDesk(this SearchRegistry search) => search.Add<Ticket>();');
+        expect(f.get('Desk.Usings.cs')).toContain('global using Tarol.Results;\nglobal using Tarol.Search;\nglobal using Tarol.Security;');
+    });
+
+    it('marks the class of an aggregate whose entities alone are searchable', async () => {
+        const f = await files('', 'searchable topic');
+        expect(f.get('Tickets/Ticket.Aggregate.cs')).toContain('[Searchable]\npublic partial class Ticket');
+        expect(f.get('Desk.Search.cs')).toContain('search.Add<Ticket>()');
+    });
+
+    it('writes nothing for search without searchable', async () => {
+        const f = await files('');
+        expect(f.has('Desk.Search.cs')).toBe(false);
+        expect(f.get('Desk.Usings.cs')).not.toContain('Tarol.Search');
+        expect([...f.values()].some(t => t.includes('Searchable'))).toBe(false);
+        expect(JSON.parse(generateUi((await load('')).model).get('tarol-ui.json')!).search).toBeUndefined();
+    });
+
+    it('restricts the hits of a role that reads its own items by the owner field and the roles that read every one', async () => {
+        const f = await files('searchable title subject', '', 'role Clerk { can read Ticket where owner == currentUser }  role Lead claim "lead" { can read Ticket }');
+        expect(f.get('Tickets/Ticket.Aggregate.cs')).toContain('[SearchAudience] public IReadOnlyList<string> SearchAudience => [Owner, "lead"];');
+    });
+
+    it('lists each document type with the aggregate that opens it in the manifest', async () => {
+        const { model } = await load('searchable title subject', 'searchable topic');
+        const ui = generateUi(model);
+        expect(JSON.parse(ui.get('tarol-ui.json')!).search).toEqual({ ticket: 'Ticket', 'ticket.call': 'Ticket' });
+        expect(ui.get('screens.ts')).toContain('export const search: Readonly<Record<string, string>> = {\n  ticket: "Ticket",\n  "ticket.call": "Ticket"\n};');
+    });
+
+    it('refuses members without text, a title that is no single text, and optional fields', async () => {
+        expect((await load('searchable number')).errors).toEqual(['Ticket: searchable number: Int has no text to find (String, Text, a value of them, an enum, List<String>)']);
+        expect((await load('searchable reference, steps, owner')).errors).toEqual([
+            'Ticket: searchable reference: Guid has no text to find (String, Text, a value of them, an enum, List<String>)',
+            'Ticket: searchable steps: List<Step> has no text to find (String, Text, a value of them, an enum, List<String>)',
+            'Ticket: searchable owner: User has no text to find (String, Text, a value of them, an enum, List<String>)'
+        ]);
+        expect((await load('searchable title channel')).errors).toEqual(['Ticket: searchable channel: a title is one text (String, Text or a value of them), not Channel']);
+        expect((await load('searchable title tags')).errors).toEqual(['Ticket: searchable tags: a title is one text (String, Text or a value of them), not List<String>']);
+        expect((await load('searchable remark')).errors).toEqual(['Ticket: searchable remark: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it']);
+        expect((await load('searchable closedAt')).errors).toEqual(['Ticket: searchable closedAt: DateTime? has no text to find (String, Text, a value of them, an enum, List<String>)']);
+    });
+
+    it('refuses personal data as text or as a title, exact lists, and an exact value with a weight', async () => {
+        expect((await load('searchable contact')).errors).toEqual(['Ticket: searchable contact: personal data is searchable only as an exact value (contact exact), never as text']);
+        expect((await load('', 'searchable caller')).errors).toEqual(['Ticket.Call: searchable caller: personal data is searchable only as an exact value (caller exact), never as text']);
+        expect((await load('searchable title contact exact')).errors).toEqual(['Ticket: searchable contact: personal data can\'t title a hit (the title is shown and indexed in clear)']);
+        expect((await load('searchable tags exact')).errors).toEqual(['Ticket: searchable tags exact: a list has no single value to match']);
+        expect((await load('searchable contact weight A exact')).errors).toEqual(['Ticket: searchable contact exact: an exact value has no weight; drop weight A']);
+        expect((await load('searchable title reason exact')).errors).toEqual(['Ticket: searchable reason: a title is found as text; drop exact']);
+    });
+
+    it('refuses an unknown weight or member, a member twice, two titles and two searchable lines', async () => {
+        expect((await load('searchable reason weight E')).errors).toEqual(['Ticket: searchable reason weight E: a weight is A, B, C or D']);
+        expect((await load('searchable reasons')).errors).toEqual(['Ticket: searchable reasons: Ticket has no field or derived member reasons']);
+        expect((await load('searchable reason, reason')).errors).toEqual(['Ticket: searchable reason: named twice']);
+        expect((await load('searchable title reason, title subject')).errors).toEqual(['Ticket: searchable: one title (reason, subject)']);
+        expect((await load('searchable reason  searchable subject')).errors).toEqual(['Ticket: one searchable line (searchable title name, notes weight C)']);
+    });
+
+    it('refuses a read condition that is no owner field: search runs no row rules', async () => {
+        expect((await load('searchable reason', '', 'role Clerk { can read Ticket where state == Open }')).errors).toEqual([
+            'Ticket: searchable, but Clerk reads it only where state == Open: search runs no row rules, it restricts hits by an owner field (where <field> == currentUser); say it that way or leave Ticket unsearchable'
+        ]);
+    });
+
+    it('refuses an extern aggregate and a hand-written field of a partial one', async () => {
+        const extern = `context Desk
+extern aggregate Archive { title: String  searchable title }
+role Clerk { can read Archive }`;
+        const r = await loadTexts([{ path: 'desk.tarol', text: extern }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual(['Archive: searchable: Archive is extern; mark the hand-written class [Searchable]']);
+        const partial = `context Desk
+partial aggregate Archive {
+  extern title: String
+  name: String
+  searchable title, name
+  event Named { name: String }
+}
+role Clerk { can read Archive }`;
+        const p = await loadTexts([{ path: 'desk.tarol', text: partial }]);
+        expect(p.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual(['Archive: searchable title: the field is hand-written (extern); mark it on the hand-written class']);
+    });
+
+    it('marks the model\'s part of a partial aggregate', async () => {
+        const partial = `context Desk
+partial aggregate Archive {
+  name: String
+  searchable title name
+  event Named { name: String }
+}
+role Clerk { can read Archive }`;
+        const r = await loadTexts([{ path: 'desk.tarol', text: partial }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(generateNet(r.model).get('Desk')!.files.get('Archives/Archive.Model.cs')).toContain('[Searchable]\npublic partial class Archive\n{\n    [SearchTitle, Searchable(SearchWeight.A)] public string Name');
+    });
+
+    it('keeps searchable, weight and exact as names', async () => {
+        const text = `context Desk
+aggregate Parcel {
+  searchable: String
+  weight: String
+  exact: String
+  searchable title weight, exact weight C, searchable
+  event Weighed { searchable: String  weight: String  exact: String }
+}
+role Clerk { can read Parcel }`;
+        const r = await loadTexts([{ path: 'desk.tarol', text }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+        expect(r.model.contexts[0]!.aggregates[0]!.search).toEqual([
+            { name: 'weight', title: true, weight: 'A', exact: false },
+            { name: 'exact', title: false, weight: 'C', exact: false },
+            { name: 'searchable', title: false, weight: 'B', exact: false }
+        ]);
+    });
+});

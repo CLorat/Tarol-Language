@@ -87,7 +87,16 @@ AggregateDecl:
 
 AggregateMember:
     Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | UniqueDecl | BehaviourDecl | DerivedDecl
-    | FrozenDecl;
+    | FrozenDecl | SearchableDecl;
+
+// searchable title name, reference weight A, notes weight C, owner exact: the members global search finds the aggregate (or
+// an entity) by ([Searchable] on the class and the members, [SearchTitle]). title: the hit's heading (weight A unless given);
+// weight A to D (default B); exact: only the whole value matches (personal data is searchable only so).
+SearchableDecl:
+    docs+=DOC* 'searchable' members+=SearchMember (',' members+=SearchMember)*;
+
+SearchMember:
+    (title?='title')? field=Name ('weight' weight=ID)? (exact?='exact')?;
 
 // frozen in Retired raises SystemRetired: every command on the aggregate refuses a stream in one of these states with the
 // error, before anything else, unless the command says `unfreezes` (the way out, or a change still allowed there).
@@ -128,7 +137,7 @@ EntityDecl:
     docs+=DOC* 'entity' name=ID 'in' collection=ID '{' (members+=EntityMember)* '}';
 
 EntityMember:
-    Field | EventDecl | InvariantDecl | DerivedDecl;
+    Field | EventDecl | InvariantDecl | DerivedDecl | SearchableDecl;
 
 // field = name ":" type [ "pii" [ "of" subject ] ] [ label ]
 // a state field may start with a value: listConfirmation: ConfirmationMode = Digital
@@ -531,7 +540,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact';
 
 QualifiedName returns string:
     ID ('.' ID)*;

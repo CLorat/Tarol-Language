@@ -86,7 +86,21 @@ export interface EntityIR {
     events: EventIR[];
     invariants: InvariantIR[];
     derived: DerivedIR[];
+    /** `searchable …`: the members global search finds the entity by; undefined when it says none. */
+    search?: SearchMemberIR[];
     docs: string[];
+}
+
+/** One member of `searchable title name, notes weight C, owner exact` ([Searchable], [SearchTitle]). */
+export interface SearchMemberIR {
+    /** A field or derived member of the aggregate or entity. */
+    name: string;
+    /** The hit's heading ([SearchTitle]). */
+    title: boolean;
+    /** A to D; a title defaults to A, any other member to B. */
+    weight: 'A' | 'B' | 'C' | 'D';
+    /** Only the whole value matches ([Searchable(Exact = true)]): the one way personal data is searchable. */
+    exact: boolean;
 }
 
 export interface StateIR { name: string, initial: boolean, /** A creation may also start in it (N-26). */ entry: boolean, labels: Labels }
@@ -115,6 +129,13 @@ export interface AggregateIR {
     events: EventIR[];
     invariants: InvariantIR[];
     derived: DerivedIR[];
+    /** `searchable …`: the members global search finds the aggregate by; undefined when it says none. */
+    search?: SearchMemberIR[];
+    /**
+     * Who finds a searchable aggregate that a role reads only where it owns it (set by the checks): the owner fields' users and
+     * the claims of the roles that read every one ([SearchAudience]).
+     */
+    searchAudience?: { owners: string[], roles: string[] };
     docs: string[];
 }
 
