@@ -8,6 +8,7 @@ screen MyRentalsScreen {
   actions StartRental, ReturnBike
   navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
 }
+navigation order "Desk", "Admin"   // once per model, every group: the menu's order
 ```
 
 The UI generator writes to the folder `ui` in `tarol.json`:
@@ -56,5 +57,7 @@ screen RentalsScreen {
   title en "Rentals" de "Ausleihen"
   shows AllRentals, RentalDetails
   actions StartRental
+  navigation group "Desk"
 }
+navigation order "Desk"
 ```

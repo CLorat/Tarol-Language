@@ -419,6 +419,8 @@ export interface ContextIR {
     roles: RoleIR[];
     rules: RuleIR[];
     screens: ScreenIR[];
+    /** `navigation order "A", "B"`: the order of the navigation groups across the model; one context of the model says it. */
+    navigationOrder?: string[];
     tests: TestIR[];
     findings: FindingIR[];
 }

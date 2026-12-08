@@ -451,6 +451,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 },
                 docs: docs(s.docs)
             })),
+            ...(of(ast.isNavigationOrderDecl).length ? { navigationOrder: of(ast.isNavigationOrderDecl)[0]!.groups.map(unquote) } : {}),
             tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
             findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
@@ -564,8 +565,23 @@ function tabValueFits(contexts: ir.ContextIR[], c: ir.ContextIR, l: ir.ListIR, t
 }
 
 
-/** A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. */
+/**
+ * A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. The groups' order
+ * (`navigation order …`) is said once in the model and names each group once.
+ */
 function checkNavigationGroups(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const orders = files.flatMap(f => f.declarations).filter(ast.isNavigationOrderDecl);
+    for (const extra of orders.slice(1)) d.error(extra, 'the navigation order is said once in the model; keep one navigation order');
+    const order = orders[0];
+    if (order) {
+        const groups = [...new Set(contexts.flatMap(c => c.screens).map(s => s.navigation.group).filter((g): g is string => g !== undefined))];
+        const named = order.groups.map(unquote);
+        named.forEach((g, i) => {
+            if (named.indexOf(g) !== i) d.error(order, `navigation order: "${g}" is named twice`);
+            else if (!groups.includes(g)) d.error(order, `navigation order: no screen is in the group "${g}"${groups.length ? ` (the groups: ${groups.map(x => `"${x}"`).join(', ')})` : ''}`);
+        });
+        for (const g of groups) if (!named.includes(g)) d.error(order, `navigation order: the group "${g}" is missing; name every group once`);
+    }
     const seen = new Map<string, { screen: string, labels: ir.Labels }>();
     for (const c of contexts) for (const s of c.screens) {
         const { group, labels } = s.navigation;

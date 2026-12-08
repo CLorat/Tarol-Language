@@ -259,6 +259,15 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
     });
 }
 
+/**
+ * The screens in the model's navigation order (`navigation order …`): screens without a group first, as the navigation shows
+ * them, then each group's screens in the order named; within a group, as declared. A stable sort.
+ */
+export function inNavigationOrder(screens: ScreenManifest[], order: readonly string[]): void {
+    const rank = (s: ScreenManifest) => s.navigation.group === undefined ? -1 : order.includes(s.navigation.group) ? order.indexOf(s.navigation.group) : order.length;
+    screens.sort((a, b) => rank(a) - rank(b));
+}
+
 /** A tab's fixed values as the list's endpoint reads them: a set filter (a list column) as a set, a number as a number. */
 function tabQuery(c: ContextIR, list: string, where: ScreenIR['tabs'][number]['where']): Record<string, unknown> {
     const l = c.lists.find(x => x.name === list);
@@ -402,6 +411,7 @@ export function generateUi(model: ModelIR): Map<string, string> {
     let errorFields: Record<string, Record<string, string>> = {};
     const findings: FindingManifest[] = [];
     const fieldEnums: Record<string, string> = {};
+    let order: string[] | undefined;
     // the languages the model's texts use (English when they use none): a default text (the state field's) is written in each
     const used = [...new Set(model.contexts.flatMap(c => [...messagesOf(c).keys()]))].sort();
     const modelLangs = used.length > 0 ? used : ['en'];
@@ -411,12 +421,14 @@ export function generateUi(model: ModelIR): Map<string, string> {
         const a = accessOf(c);
         for (const [op, roles] of Object.entries(a)) access[camel(op)] = roles;
         screens.push(...screensOf(c, a));
+        order ??= c.navigationOrder;
         reads = sorted({ ...reads, ...readsOf(c) });
         pickers = sorted({ ...pickers, ...pickersOf(c) });
         hints = sorted({ ...hints, ...hintsOf(c) });
         errorFields = sorted({ ...errorFields, ...errorFieldsOf(c) });
         for (const [lang, m] of messagesOf(c, modelLangs)) messages.set(lang, { ...(messages.get(lang) ?? {}), ...m });
     }
+    if (order) inNavigationOrder(screens, order);
     files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, errorFields, access, ...(findings.length > 0 ? { findings } : {}) }, null, 2) + '\n');
     if (findings.length > 0) files.set('findings.ts', `${HEADER}
 /** The model's findings (GET /findings, \`requests.tarolFindings\`): per code its aggregate, its possible severities, its message id (messages.ts) and the values its {placeholders} read. */

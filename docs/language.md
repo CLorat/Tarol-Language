@@ -666,6 +666,17 @@ screen MyRentalsScreen {
 A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
 group gives them; `tarol check` refuses two screens that translate one group differently.
 
+The navigation shows its groups in the order of their first screens (contexts by name, screens as declared), the screens
+without a group first. `navigation order` puts the groups in another order (D-53), once in the model, in any of its files:
+
+```tarol
+navigation order "Monitoring", "Reports", "Assets", "Configuration"
+```
+
+The generated `screens` are then sorted by it: those without a group first, then each group's in the order named, as declared
+within a group. `tarol check` refuses a name no screen's group has, a name given twice, a group it leaves out, and a second
+`navigation order`.
+
 A view may offer a command on each row of a list of records it shows (D-43):
 
 ```tarol

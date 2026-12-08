@@ -7,8 +7,8 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, then the reference file for the construct at hand. `reference/cannot-say.md` lists what the language can't
-express yet. Read it before you search for syntax or work around a gap in C# or TypeScript.
+Read this page, then the construct's reference file. `reference/cannot-say.md` lists what the language can't
+express yet. Read it before you search for syntax or work around a gap in code.
 
 ## Rules
 
@@ -44,7 +44,7 @@ express yet. Read it before you search for syntax or work around a gap in C# or 
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
 | `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
-| `screen S { route  title  shows  actions  navigation }` | UI manifest and texts | [screens](reference/screens.md) |
+| `screen S { … navigation }`, `navigation order`, view `title` | UI manifest, texts, menu order | [screens](reference/screens.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
 | diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |
