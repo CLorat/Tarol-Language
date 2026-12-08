@@ -398,3 +398,25 @@ Proposed and implemented by an agent for the owner's review, from ThermoSphere's
 - **S-15's language part: `users` per read.** The manifest lists a read's columns and view fields of `User`, `User?` and
   `List<User>`, so the client can show names from a users source without guessing from values. Members of records and entity
   sets inside a view are not listed yet.
+
+### Global search (Dec 8, 2026)
+
+Proposed and implemented by an agent for the owner's review, from ThermoSphere's gap 50 (US-001-08: find logistics flows,
+assets and sensors). Tarol-Net has had global search (`Tarol.Search`, `MapTarolSearch`) and Tarol-Svelte its `SearchBox`.
+
+- **D-54 `searchable title name, notes weight C, owner exact` in an aggregate or an entity names what global search finds it
+  by.** One line per aggregate or entity, its members fields or derived members: `title` heads the hit (`[SearchTitle]`,
+  weight A unless given), `weight A`…`D` ranks a member (B without one), `exact` matches only the whole value, the one way
+  personal data is searchable. The generator writes Tarol.Search's attributes, `[Searchable]` on the class and
+  `<Context>Search.Add<Context>()` for the host's one `AddSearch`, as `<Context>Findings.Rules` is for `AddFindings`; the host
+  picks the index and maps the entry. Search runs no row rules, so a role that reads the aggregate `where <User field> ==
+  currentUser` finds its own hits through a generated `[SearchAudience]` (that field and the roles that read every one), the
+  same owner column findings use; any other read condition is refused. `tarol check` refuses what Tarol.Search can't index
+  as text (numbers, dates, references, records, `User`), a title that is no single text, personal data as text or as a title,
+  and an optional field that isn't personal data (its `Option<T>` would be indexed as `Some(…)`, N-34). The UI manifest's
+  `search` maps a hit's document type to the aggregate whose page opens it: the stream type and the entity suffix are
+  Tarol-Net's names, which the client can't derive from the model, while the page follows from `screens` as for references
+  and findings. Not chosen: an attribute per field (`name: String search A`; one line keeps the title and the weights
+  together and reads like `unique`); a label for the type in `[Searchable("…")]` (one language; the client's texts are per
+  language); generating `AddSearch` into the module (N-33: Tarol-Net refuses a second `AddSearch`, and a module has no search
+  part yet). Left open: the index version (`s.Version`) in the model, other read conditions as an audience, `[SearchLanguage]`.
