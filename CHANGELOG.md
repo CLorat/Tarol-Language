@@ -5,7 +5,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages.
+
+### In 0.1.0-preview.21: state labels, view titles, navigation order, user names, search, fan-out over a list's rows
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.21` (ThermoSphere's gaps 50 and 71 to 74; D-51 to D-55).
+
+#### Added
 
 - The state field's heading (ThermoSphere gap 73, D-51): `states en "Status" de "Status" Open initial, …` labels
   `field.<Aggregate>.state` in `messages.ts`; without texts it is "State" (English) and "Status" (German), in the model's
@@ -32,12 +42,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   `where`, anything but `column == value`, a value of another type, `times`, `numbered`, and an absent column in a mapping.
   **Needs Tarol-Net after 0.1.0-preview.20** (its reading reactions, unreleased): a model that uses it doesn't build against
   preview.20; a model without it generates the same code as before.
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages.
 
 ### In 0.1.0-preview.20: rollup columns, reverse questions, two related lists of one list
 
