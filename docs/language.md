@@ -152,6 +152,10 @@ aggregate Rental {
 
 - `aggregate X perTenant` is the tenant's one aggregate (`[PerTenant]`). Its commands and views need no id.
 - `states` becomes the enum `RentalState`, marked `[Lifecycle]` and stored in a property `State`. The first state, or the one marked `initial`, is the initial state. A state marked `entry` (`states Proposed initial, Raised entry, Confirmed`) is one more state a creating command may start in, marked `[Entry]` (Tarol-Net N-26); `tarol check` refuses a creating command whose first event moves to a state that is neither.
+  Texts right after `states` label the state field itself, a list's state column and a view's state
+  (`states en "Status" de "Status" Active initial, Overdue, Returned`: `field.Rental.state` in `messages.ts`, D-51). Without
+  them it is "State" in English and "Status" in German, in each of those languages the model's texts use (English when they
+  use none). Only one `states` line of an aggregate gives them.
 - `unique field raises E` or `unique (a, b) raises E` is a key no two of the tenant's streams hold at once (`[Unique]`, D-33). The
   store claims it in the commit, so a second `StartRental` of the bike fails with `E` (409) without a guard or a list read.
   `ignoring case` compares it so; `released in S, …` gives it up in those states. Its fields are required, single values, not
@@ -437,6 +441,7 @@ of one type (it can't say which), and a bare state name that two reads have (`Te
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
 | `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
+| `reactsTo A.E for each x in List [where column == value and …] { … }` | a fan-out over a list's rows (N-8, D-55): a factory that reads `QueryRows` and returns `IAsyncEnumerable<C>`, one change per row (below; Tarol-Net after 0.1.0-preview.20) |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
 | `label en "…"` | the command's text in the UI catalogue |
@@ -477,7 +482,43 @@ command EndQualityEvent on QualityEvent internal {
   own idempotency key. A value object input is made as it is (`new AssetName(…)`) and validated with the change.
 - `tarol check` refuses a list that is no list, a `where` that is no condition, a `times` that is no whole number, a name
   the factory uses (`e`, `recorded`, `repeat`) or a field has, a mapping of another type, and `after` with `for each`.
-- The rows of a query are not a source yet: the event carries the list (`filter(…)` picks its part, D-30).
+
+**Fan-out over a list's rows** (D-55). When the event doesn't carry the list, a reaction reads the rows of a `list` whose
+columns hold the event's values, and runs its change once per row:
+
+```tarol
+command ApplyPolicy on Asset internal {
+  policy: Policy
+  reactsTo AssetType.PolicyAdded for each a in Assets where type == event.stream and state == Active {
+    asset <- a.id  policy <- event.policy
+  }
+  emits PolicyApplied from input
+}
+```
+
+```csharp
+[OnEvent<AssetType.PolicyAdded>]
+public static IAsyncEnumerable<ApplyPolicy> From(AssetType.PolicyAdded e, RecordedEvent recorded, QueryRows rows)
+    => rows.Rows<AssetsRow>([new ColumnFilter("type", recorded.StreamId), new ColumnFilter("state", AssetState.Active)]).Select(a => new ApplyPolicy((Id<Asset>)a.Id, e.Policy));
+```
+
+- `for each x in <List>` names a list of the context, or of another context as `<Context>.<List>` (a bare name another
+  context alone has is read too). The row is `x`: the mappings read `x.id` and its columns (`x.<column>`) beside `event.…`.
+- `where <column> == <value> [and …]` keeps the rows whose column holds the value: one `ColumnFilter` per comparison, by
+  the stored column's name (`snake_case`). The value reads the event (`event.stream`, `event.x`), a literal, an enum member or
+  a state of the list's aggregate. Without `where` every row of the event's tenant is read.
+- Tarol-Net's `QueryRows` waits until the list's projection has handled the event, reads the event's tenant page by page,
+  and runs each change with its own key (reaction, event, target): a retried event replays the rows that ran.
+- The host needs the list's projection in the reaction worker's process (`AddProjections`, read models); another context's
+  list needs both contexts in one project (`projects`, D-41), as a reaction to its events does.
+- `tarol check` refuses: a creation (Tarol-Net's TCHG006: each change is keyed by the aggregate it changes); a change of an
+  aggregate without a key that doesn't say which aggregate each row changes (`asset <- a.id`); a column the list doesn't
+  have; a column that holds several values (a list), a record, a duration or personal data in `where`; a comparison that is
+  not `column == value`, compares two columns or reads the row; a value of another type than its column, or personal data;
+  `times`, `numbered` and `after`; a column read in a mapping that may be absent, holds several values or is personal data;
+  the name `rows`; a bare list name two other contexts have.
+- It needs Tarol-Net after 0.1.0-preview.20 (its N-8 reading reactions, unreleased); a model without it generates the same
+  code as before.
 
 ## 6. Reads
 
@@ -498,6 +539,9 @@ list Invoices of Invoice {
 **Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
 
 - `shows all` lists every field, the state and the entities. An entity becomes a nested item record.
+- `title reason` names the member that heads the view's detail (Tarol-Svelte S-16, D-52): a member the view shows, holding one
+  value (a field, the state; not a list, a record or an entity set). It changes no C#; the manifest's read has `title`.
+  Without it the detail is headed as before (the picker list's first text column, else the screen's title).
 - A view that shows personal data is `Sensitive = true` (an access log).
 - An absent value is `Option<T>`.
 - `restricted` makes `Restricted = true`, readable only through an explicit grant.
@@ -659,6 +703,17 @@ screen MyRentalsScreen {
 A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
 group gives them; `tarol check` refuses two screens that translate one group differently.
 
+The navigation shows its groups in the order of their first screens (contexts by name, screens as declared), the screens
+without a group first. `navigation order` puts the groups in another order (D-53), once in the model, in any of its files:
+
+```tarol
+navigation order "Monitoring", "Reports", "Assets", "Configuration"
+```
+
+The generated `screens` are then sorted by it: those without a group first, then each group's in the order named, as declared
+within a group. `tarol check` refuses a name no screen's group has, a name given twice, a group it leaves out, and a second
+`navigation order`.
+
 A view may offer a command on each row of a list of records it shows (D-43):
 
 ```tarol
@@ -717,6 +772,7 @@ The catalogue keys in `messages.ts`:
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
 | event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
+| state field (a list's state column, a view's state) | `field.<Aggregate>.state`: the texts after `states`, else "State" / "Status" |
 | state | `state.<Aggregate>.<State>` |
 | enum member | `enum.<Enum>.<Member>` |
 | role | `role.<Name>` |
@@ -743,7 +799,7 @@ model knows and the document doesn't say:
 | `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
-| `reads` | per read: `kind`, `aggregate`; a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
+| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
 | `pickers` | per aggregate: the list a reference picker searches (`picker`, or its only list) and the column that names a row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text) |
 | `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
@@ -866,7 +922,7 @@ layout of `tarol-application-layout`:
 
 - one folder per aggregate;
 - files named `Name.Role.cs`;
-- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root.
+- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any.
 
 ## 14. Findings
 
@@ -954,7 +1010,79 @@ that refer to the item, by a list of references, a condition that reads the item
 of that day (UTC). `-> <binding>` names what a creating step made, or the stream a keyed command (`key (…) orStart`) found or
 started; on another command it is refused.
 
-## 15. Not yet in the language
+## 15. Search
+
+Global search finds an aggregate, or one of its entities, by the text of its members: one search box over every aggregate a
+user may read (Tarol-Net's `Tarol.Search`, `GET /search?q=…`; Tarol-Svelte's `SearchBox`). `searchable` names those members,
+once per aggregate or entity (D-54):
+
+```tarol
+aggregate Rental {
+  bike: BikeCode
+  note: Text? pii
+  derived noteTexts: List<String> = map(history, n => n.text)
+  searchable title bike, noteTexts weight C, note exact
+  entity Damage in damages {
+    kind: DamageKind
+    description: Description? pii
+    searchable kind weight C, description exact
+    …
+  }
+}
+```
+
+| Part | Meaning |
+|---|---|
+| `title <member>` | the hit's heading (`[SearchTitle]`), weight A unless the member says otherwise; one per aggregate or entity. An entity without one is headed by its aggregate's title |
+| `<member> weight A` … `D` | how much the member counts in the rank (`[Searchable(SearchWeight.C)]`); B without a weight (`[Searchable]`) |
+| `<member> exact` | only the whole value matches, as a blind token (`[Searchable(Exact = true)]`): the one way personal data is searchable |
+
+The members are fields or derived members of the aggregate or entity. `tarol check` refuses:
+
+- a member without text: only `String`, `Text`, a value of them, an enum (its member's name) and `List<String>` (or `Text`)
+  have one; a number, a date, a `Guid`, a `User`, a reference or a record has none;
+- a title that is no single text (an enum, a list), two titles, a member twice, a weight other than A to D;
+- an optional field that isn't personal data: the state holds it as `Option<T>`, which Tarol.Search would index as
+  `Some(…)` (N-34). Make it required, or search a required derived text instead;
+- personal data without `exact`, as a title, an `exact` list, `exact` with a weight;
+- `searchable` on an extern aggregate, or naming a hand-written (`extern`) field of a partial one: mark the class by hand.
+
+**Who sees a hit.** Search runs no row rules. A user sees the hits of every aggregate whose `Read` a role grants them. When a
+role reads the aggregate only `where <field> == currentUser` (a required `User` field), as for findings, the generator writes the
+documents' audience: that field and the claims of the roles that read every one:
+
+```csharp
+[SearchAudience] public IReadOnlyList<string> SearchAudience => [Rider, "staff"];
+```
+
+Any other read condition is refused: the search would show every hit to every reader.
+
+**What it generates.** The attributes on the members, `[Searchable]` on the aggregate's class, and `<Context>.Search.cs`:
+
+```csharp
+public static class RentalsSearch
+{
+    public static SearchRegistry AddRentals(this SearchRegistry search) => search.Add<Rental>();
+}
+```
+
+The host registers search once for all its contexts (Tarol-Net refuses a second `AddSearch`), picks the index and maps the
+entry:
+
+```csharp
+tarol.AddSearch(s => s.AddRentals()).UseInMemorySearch();    // UseNpgsqlSearch() (Tarol.Search.Npgsql) in production
+app.MapTarolSearch();                                         // GET /search?q=…
+```
+
+A change of the searchable members needs the next index version in the host (`AddSearch(s => { s.AddRentals(); s.Version = 2; })`):
+the host compares a generated fingerprint and refuses to start otherwise.
+
+**In the UI manifest**, `search` in `tarol-ui.json` and `screens.ts` maps each document type a hit carries (`type`: the
+aggregate's stream type, `<stream type>.<entity>` for an entity) to the aggregate whose page opens it:
+`{ "rental": "Rental", "rental.damage": "Rental" }`. The hit's `aggregate` is that aggregate's id; the page is the route of
+its view in `screens`, as for a reference or a finding.
+
+## 16. Not yet in the language
 
 Planned, in the order of `docs/roadmap.md`:
 
@@ -962,7 +1090,6 @@ Planned, in the order of `docs/roadmap.md`:
 - sagas;
 - notifications and effects;
 - external systems;
-- search;
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);

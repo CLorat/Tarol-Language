@@ -6,6 +6,7 @@ using Rentals;
 using Tarol.Changes;
 using Tarol.Changes.AspNetCore;
 using Tarol.Queries;
+using Tarol.Search;
 using Tarol.Security;
 
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -14,7 +15,10 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .UseInMemoryReadModels()
     .AddSecurity(roles => { })
     .AddEndpoints()
-    .AddFindings(f => f.Add(RentalsFindings.Rules));
+    .AddFindings(f => f.Add(RentalsFindings.Rules))
+    // global search over the model's searchable aggregates (RentalsSearch); in memory here, UseNpgsqlSearch() in production
+    .AddSearch(s => s.AddRentals())
+    .UseInMemorySearch();
 // the lists of the model, projected in this process (one host for writes and reads)
 tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();
@@ -32,6 +36,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapModules();
 app.MapTarolFindings();
+app.MapTarolSearch();
 
 if (args is ["openapi", var file])
 {

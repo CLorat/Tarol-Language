@@ -320,6 +320,43 @@ export type TarolFindingsQuery = {
   readonly count?: boolean | undefined;
 };
 
+/** A row of TarolFindings. */
+export type TarolFindingsRow = {
+  /** The finding (its message is the client's text of this code) */
+  code: "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
+  /** Error, Warning or Info; the list is sorted errors first */
+  severity: "Error" | "Warning" | "Info";
+  /** The aggregate the finding is about */
+  aggregate: "Rental";
+  /** The item the finding is about */
+  id: string;
+  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
+  values: Record<string, string>;
+};
+
+/** The codes TarolSearch answers with, as the backend declares them (x-tarol-errors). */
+export type TarolSearchCode = "Search.Building" | "Auth.Forbidden" | "Tenant.NotFound";
+
+/** The query-string parameters of TarolSearch. */
+export type TarolSearchQuery = {
+  /** The text: words (all must match), "a phrase", -word, a OR b; 1 to 256 characters */
+  readonly q: string;
+  /** Comma-separated document types; default: every type the caller may read */
+  readonly types?: string | undefined;
+  /** The last word is a prefix */
+  readonly prefix?: boolean | undefined;
+  /** Also count the matches per type */
+  readonly counts?: boolean | undefined;
+  /** Return a plain-text snippet and its highlights */
+  readonly snippets?: boolean | undefined;
+  /** The page size (1 to 50) */
+  readonly limit?: number | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The query's language (ISO 639-1); default: Accept-Language */
+  readonly lang?: string | undefined;
+};
+
 /**
  * The shapes of the inputs and reads as data, for default screens and forms (`ScreenApp`, `CommandForm` of
  * `@clorat/tarol-components`): per change its path values and body fields, per view, row and list its fields, a list's
@@ -913,6 +950,8 @@ export const requests = {
   takeAccessories: ({ rental, ...body }: TakeAccessoriesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/take-accessories`, body }),
   /** GET /findings */
   tarolFindings: (query: TarolFindingsQuery = {}): ReadRequest => ({ path: `/findings`, query }),
+  /** GET /search */
+  tarolSearch: (query: TarolSearchQuery): ReadRequest => ({ path: `/search`, query }),
 };
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
@@ -963,6 +1002,7 @@ export const errors = {
   stationRentals: ["Auth.Forbidden", "Projection.Building"],
   takeAccessories: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
   tarolFindings: ["Projection.Building", "Findings.TooMany", "Auth.Forbidden", "Tenant.NotFound"],
+  tarolSearch: ["Search.Building", "Auth.Forbidden", "Tenant.NotFound"],
 } as const;
 
 /** Typed calls over a client: `const api = tarol(client); await api.changes.createAuction({ reserve: 100 })`. */
@@ -1037,42 +1077,92 @@ export function tarol(client: TarolClient) {
         return client.read<Page<StationRentalsRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<StationRentalsRow>, StationRentalsCode>>;
       },
       /** GET /findings */
-      tarolFindings: (query?: TarolFindingsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<{
-  /** The finding (its message is the client's text of this code) */
-  code: "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
-  /** Error, Warning or Info; the list is sorted errors first */
-  severity: "Error" | "Warning" | "Info";
-  /** The aggregate the finding is about */
-  aggregate: "Rental";
-  /** The item the finding is about */
-  id: string;
-  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
-  values: Record<string, string>;
-}>, TarolFindingsCode>> => {
+      tarolFindings: (query?: TarolFindingsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<TarolFindingsRow>, TarolFindingsCode>> => {
         const r = requests.tarolFindings(query);
-        return client.read<Page<{
-  /** The finding (its message is the client's text of this code) */
-  code: "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
-  /** Error, Warning or Info; the list is sorted errors first */
-  severity: "Error" | "Warning" | "Info";
-  /** The aggregate the finding is about */
-  aggregate: "Rental";
-  /** The item the finding is about */
+        return client.read<Page<TarolFindingsRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<TarolFindingsRow>, TarolFindingsCode>>;
+      },
+      /** GET /search */
+      tarolSearch: (query: TarolSearchQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<{
+  items: {
+  /** The document type (a stream type, or an entity's <stream type>.<name>) */
+  type: string;
+  /** The document's id (an aggregate's or an entity's) */
   id: string;
-  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
-  values: Record<string, string>;
-}>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<{
-  /** The finding (its message is the client's text of this code) */
-  code: "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
-  /** Error, Warning or Info; the list is sorted errors first */
-  severity: "Error" | "Warning" | "Info";
-  /** The aggregate the finding is about */
-  aggregate: "Rental";
-  /** The item the finding is about */
+  /** The aggregate it is shown through */
+  aggregate: string;
+  /** The display title (plain text) */
+  title: string;
+  /** The rank within this page */
+  score: number;
+  /** With snippets=true: plain text, never markup */
+  snippet?: string;
+  /** With snippets=true: the matched words of the snippet */
+  highlights?: {
+  start: number;
+  length: number;
+}[];
+}[];
+  /** With counts=true: matches per type */
+  counts?: Record<string, number>;
+  /** With counts=true: a count stopped at its cap */
+  countsCapped?: boolean;
+  /** The cursor of the next page (after); null on the last */
+  next: string | null;
+}, TarolSearchCode>> => {
+        const r = requests.tarolSearch(query);
+        return client.read<{
+  items: {
+  /** The document type (a stream type, or an entity's <stream type>.<name>) */
+  type: string;
+  /** The document's id (an aggregate's or an entity's) */
   id: string;
-  /** The message's values by placeholder name (dates yyyy-MM-dd, numbers invariant, enums by name) */
-  values: Record<string, string>;
-}>, TarolFindingsCode>>;
+  /** The aggregate it is shown through */
+  aggregate: string;
+  /** The display title (plain text) */
+  title: string;
+  /** The rank within this page */
+  score: number;
+  /** With snippets=true: plain text, never markup */
+  snippet?: string;
+  /** With snippets=true: the matched words of the snippet */
+  highlights?: {
+  start: number;
+  length: number;
+}[];
+}[];
+  /** With counts=true: matches per type */
+  counts?: Record<string, number>;
+  /** With counts=true: a count stopped at its cap */
+  countsCapped?: boolean;
+  /** The cursor of the next page (after); null on the last */
+  next: string | null;
+}>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<{
+  items: {
+  /** The document type (a stream type, or an entity's <stream type>.<name>) */
+  type: string;
+  /** The document's id (an aggregate's or an entity's) */
+  id: string;
+  /** The aggregate it is shown through */
+  aggregate: string;
+  /** The display title (plain text) */
+  title: string;
+  /** The rank within this page */
+  score: number;
+  /** With snippets=true: plain text, never markup */
+  snippet?: string;
+  /** With snippets=true: the matched words of the snippet */
+  highlights?: {
+  start: number;
+  length: number;
+}[];
+}[];
+  /** With counts=true: matches per type */
+  counts?: Record<string, number>;
+  /** With counts=true: a count stopped at its cap */
+  countsCapped?: boolean;
+  /** The cursor of the next page (after); null on the last */
+  next: string | null;
+}, TarolSearchCode>>;
       },
     },
   };

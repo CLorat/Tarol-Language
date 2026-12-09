@@ -3882,6 +3882,328 @@
           "Tenant.NotFound"
         ]
       }
+    },
+    "/search": {
+      "get": {
+        "tags": [
+          "SearchEndpoints"
+        ],
+        "operationId": "TarolSearch",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The text: words (all must match), \u0022a phrase\u0022, -word, a OR b; 1 to 256 characters",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "description": "Comma-separated document types; default: every type the caller may read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefix",
+            "in": "query",
+            "description": "The last word is a prefix",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "counts",
+            "in": "query",
+            "description": "Also count the matches per type",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "snippets",
+            "in": "query",
+            "description": "Return a plain-text snippet and its highlights",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The page size (1 to 50)",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The cursor of the previous page (its next)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "The query\u0027s language (ISO 639-1); default: Accept-Language",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Tarol-Read-After",
+            "in": "header",
+            "description": "Wait until the search contains the change that answered this Tarol-Position (bounded; then Tarol-Stale: true)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of hits, best first",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag of the page, for If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Position": {
+                "description": "The position read: every change at or before it is in the answer",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Stale": {
+                "description": "true when Tarol-Read-After timed out",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "type",
+                          "id",
+                          "aggregate",
+                          "title",
+                          "score"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "description": "The document type (a stream type, or an entity\u0027s \u003Cstream type\u003E.\u003Cname\u003E)"
+                          },
+                          "id": {
+                            "type": "string",
+                            "description": "The document\u0027s id (an aggregate\u0027s or an entity\u0027s)",
+                            "format": "uuid"
+                          },
+                          "aggregate": {
+                            "type": "string",
+                            "description": "The aggregate it is shown through",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "The display title (plain text)"
+                          },
+                          "score": {
+                            "type": "number",
+                            "description": "The rank within this page"
+                          },
+                          "snippet": {
+                            "type": "string",
+                            "description": "With snippets=true: plain text, never markup"
+                          },
+                          "highlights": {
+                            "type": "array",
+                            "items": {
+                              "required": [
+                                "start",
+                                "length"
+                              ],
+                              "type": "object",
+                              "properties": {
+                                "start": {
+                                  "type": "integer",
+                                  "format": "int32"
+                                },
+                                "length": {
+                                  "type": "integer",
+                                  "format": "int32"
+                                }
+                              },
+                              "description": "A matched range of the snippet in UTF-16 code units (a JavaScript string\u0027s indexes)"
+                            },
+                            "description": "With snippets=true: the matched words of the snippet"
+                          }
+                        }
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "description": "With counts=true: matches per type"
+                    },
+                    "countsCapped": {
+                      "type": "boolean",
+                      "description": "With counts=true: a count stopped at its cap"
+                    },
+                    "next": {
+                      "type": [
+                        "null",
+                        "string"
+                      ],
+                      "description": "The cursor of the next page (after); null on the last"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The search index is being built (a new version); Retry-After says when to ask again",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: problem details with errors keyed by JSON paths",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme\u0027s challenge",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also another tenant\u0027s)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          }
+        },
+        "x-tarol-kind": "search",
+        "x-tarol-errors": [
+          "Search.Building",
+          "Auth.Forbidden",
+          "Tenant.NotFound"
+        ]
+      }
     }
   },
   "components": {
@@ -4576,6 +4898,9 @@
     },
     {
       "name": "GeneratedEndpoints"
+    },
+    {
+      "name": "SearchEndpoints"
     }
   ]
 }

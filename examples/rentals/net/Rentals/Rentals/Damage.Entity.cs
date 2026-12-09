@@ -3,8 +3,8 @@ namespace Rentals;
 
 public partial class Damage : Entity<Rental, Damage>
 {
-    public DamageKind Kind { get; private set; }
-    [PersonalData] public Description? Description { get; private set; }
+    [Searchable(SearchWeight.C)] public DamageKind Kind { get; private set; }
+    [PersonalData, Searchable(Exact = true)] public Description? Description { get; private set; }
     public DateTimeOffset ReportedAt { get; private set; }
 
     public sealed record Reported(DamageKind Kind, [property: PersonalData] Description? Description, DateTimeOffset ReportedAt) : Created;

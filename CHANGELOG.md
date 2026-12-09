@@ -5,6 +5,34 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- The state field's heading (ThermoSphere gap 73, D-51): `states en "Status" de "Status" Open initial, …` labels
+  `field.<Aggregate>.state` in `messages.ts`; without texts it is "State" (English) and "Status" (German), in the model's
+  languages. Every aggregate with states gets the key, so existing apps see new entries in `messages.ts`.
+- A view's title (S-16, D-52): `title reason` in a view writes `title` into the read of `tarol-ui.json` and `screens.ts`;
+  `tarol check` refuses a member the view doesn't show or one that holds several values.
+- The navigation groups' order (ThermoSphere gap 72, D-53): `navigation order "Monitoring", "Reports", …`, once per model,
+  sorts the generated `screens` by group (screens without a group first); `tarol check` refuses an unknown, repeated or
+  missing group. `order` is a keyword now, still allowed as a name.
+- User values (S-15): each read in `tarol-ui.json` and `screens.ts` lists its columns or fields of `User`, `User?` and
+  `List<User>` as `users`, when it has any.
+- Global search (ThermoSphere gap 50, D-54): `searchable title name, notes weight C, owner exact` in an aggregate or entity
+  writes Tarol.Search's `[Searchable]`, `[SearchTitle]` and weights, `[SearchAudience]` for a role that reads only its own
+  items, and `<Context>.Search.cs` with `Add<Context>(this SearchRegistry)`; the host adds `AddSearch(s => s.Add<Context>())`,
+  an index and `MapTarolSearch()`. `tarol check` refuses members without text, optional ones (N-34), personal data unless
+  `exact`, and other read conditions. `tarol-ui.json` and `screens.ts` get `search` (a hit's type → its aggregate).
+  `searchable`, `weight` and `exact` are keywords now, still allowed as names.
+- A fan-out over a list's rows (N-8's other half, D-55): `reactsTo AssetType.PolicyAdded for each a in Assets where type ==
+  event.stream and state == Active { asset <- a.id  policy <- event.policy }` runs the change once per row of the list whose
+  columns hold the values: a factory that takes Tarol-Net's `QueryRows` and returns `IAsyncEnumerable<C>`
+  (`rows.Rows<AssetsRow>([new ColumnFilter("type", recorded.StreamId), …]).Select(…)`). The mappings read `a.id` and the
+  row's columns; another context's list is `Ctx.List`. `tarol check` refuses a creation, a change that doesn't say which
+  aggregate a row changes, a column the list doesn't have, one of several values, a record, a duration or personal data in
+  `where`, anything but `column == value`, a value of another type, `times`, `numbered`, and an absent column in a mapping.
+  **Needs Tarol-Net after 0.1.0-preview.20** (its reading reactions, unreleased): a model that uses it doesn't build against
+  preview.20; a model without it generates the same code as before.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

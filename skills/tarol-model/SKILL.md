@@ -7,18 +7,18 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, then the reference file for the construct at hand. `reference/cannot-say.md` lists what the language can't
-express yet. Read it before you search for syntax or work around a gap in C# or TypeScript.
+Read this page, then the construct's reference file. `reference/cannot-say.md` lists what the language can't
+express yet; read it before you search for syntax or work around a gap.
 
 ## Rules
 
 1. Every file starts with `context <Name>`. Declarations come in any order, in any file of the context.
 2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in a file of your own.
-3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after the name
-   (`event Lent en "Lent" de "Ausgeliehen" { … }`) label it in the change history (`event.Loan.Lent` in `messages.ts`).
+3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after its
+   name (`event Lent en "Lent" { … }`) label it in the change history.
 4. A command runs in a fixed order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
-6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses anything else).
+6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses the rest).
 7. Test the model with `test` blocks; generate once `tarol check` is clean.
 
 ## Index
@@ -35,16 +35,17 @@ express yet. Read it before you search for syntax or work around a gap in C# or 
 | `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm` | codes and HTTP status | [aggregates](reference/aggregates.md) |
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
 | `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
-| `emits E [from input] { f <- expr }` | events; `from input` copies same-name inputs | [commands](reference/commands.md) |
+| `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
 | `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
-| `reactsTo A.E`, `schedule "cron"` | reactions and jobs | [commands](reference/commands.md) |
+| `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
 | `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, `count`/`collect` rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
 | `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
-| `screen S { route  title  shows  actions  navigation }` | UI manifest and texts | [screens](reference/screens.md) |
+| `searchable title a, b weight C, c exact` | search | [search](reference/search.md) |
+| `screen S { … navigation }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
 | diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |
@@ -93,8 +94,8 @@ test ReturnInTime {
 ## Workflow
 
 ```bash
-npx tarol check .              # in the folder with tarol.json: diagnostics only
-npx tarol generate .           # C#, tests, UI files and this skill; refuses to overwrite hand edits
+npx tarol check .              # beside tarol.json: diagnostics only
+npx tarol generate .           # C#, tests, UI, this skill; never overwrites hand edits
 npx tarol generate . --check   # in CI
 ```
 

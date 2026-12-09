@@ -25,7 +25,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -87,7 +87,16 @@ AggregateDecl:
 
 AggregateMember:
     Field | StatesDecl | EntityDecl | EventDecl | InvariantDecl | ErrorDecl | RetentionDecl | KeyDecl | UniqueDecl | BehaviourDecl | DerivedDecl
-    | FrozenDecl;
+    | FrozenDecl | SearchableDecl;
+
+// searchable title name, reference weight A, notes weight C, owner exact: the members global search finds the aggregate (or
+// an entity) by ([Searchable] on the class and the members, [SearchTitle]). title: the hit's heading (weight A unless given);
+// weight A to D (default B); exact: only the whole value matches (personal data is searchable only so).
+SearchableDecl:
+    docs+=DOC* 'searchable' members+=SearchMember (',' members+=SearchMember)*;
+
+SearchMember:
+    (title?='title')? field=Name ('weight' weight=ID)? (exact?='exact')?;
 
 // frozen in Retired raises SystemRetired: every command on the aggregate refuses a stream in one of these states with the
 // error, before anything else, unless the command says `unfreezes` (the way out, or a change still allowed there).
@@ -99,8 +108,9 @@ BehaviourDecl:
     'behaviour' name=ID '(' (params+=Param (',' params+=Param)*)? ')';
 
 // states Active initial, Overdue, Returned; `entry`: a creation may also start in it (Proposed initial, Raised entry)
+// states en "Status" de "Status" Open initial, …: the texts of the state field itself (field.<Aggregate>.state)
 StatesDecl:
-    'states' states+=StateDecl (',' states+=StateDecl)*;
+    'states' labels=Labels? states+=StateDecl (',' states+=StateDecl)*;
 
 StateDecl:
     name=ID (initial?='initial' | entry?='entry')? labels=Labels?;
@@ -127,7 +137,7 @@ EntityDecl:
     docs+=DOC* 'entity' name=ID 'in' collection=ID '{' (members+=EntityMember)* '}';
 
 EntityMember:
-    Field | EventDecl | InvariantDecl | DerivedDecl;
+    Field | EventDecl | InvariantDecl | DerivedDecl | SearchableDecl;
 
 // field = name ":" type [ "pii" [ "of" subject ] ] [ label ]
 // a state field may start with a value: listConfirmation: ConfirmationMode = Digital
@@ -280,7 +290,11 @@ ViewDecl:
     '{' (members+=ViewMember)* '}';
 
 ViewMember:
-    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl;
+    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl | ViewTitleDecl;
+
+// title reason: the member the view shows that heads its detail (S-16)
+ViewTitleDecl:
+    'title' field=Name;
 
 // related Sensors by linkedAssets en "Sensors": the rows of another list whose reference column, which the list filters,
 // holds this view's record (D-45); the detail shows them below its fields.
@@ -413,6 +427,10 @@ TabCondition:
 
 type Readable = ViewDecl | ListDecl;
 
+// navigation order "Monitoring", "Reports", "Assets": the order of the navigation groups across the model (one per model)
+NavigationOrderDecl:
+    docs+=DOC* 'navigation' 'order' groups+=STRING (',' groups+=STRING)*;
+
 // ---- tests ----------------------------------------------------------------------------------------------
 
 // test Name { given …; when …; then … }: run through Tarol-Net's pipeline (ChangeTest) by the generated tests.
@@ -520,9 +538,9 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab'
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact';
 
 QualifiedName returns string:
     ID ('.' ID)*;

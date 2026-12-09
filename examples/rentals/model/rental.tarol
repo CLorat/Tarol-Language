@@ -17,12 +17,16 @@ aggregate Rental {
   accessories: List<Accessory>
   overdueFee: Decimal
 
+  /// Global search finds a rental by its bike, its notes' texts and, as a whole value only, the rider's note (GET /search).
+  searchable title bike, noteTexts weight C, note exact
+
   states Active initial en "Active" de "Aktiv", Overdue en "Overdue" de "Überfällig", Returned en "Returned" de "Zurückgegeben"
 
   entity Damage in damages {
     kind: DamageKind
     description: Description? pii
     reportedAt: DateTime
+    searchable kind weight C, description exact
 
     event Reported creates en "Damage reported" de "Schaden gemeldet" {
       kind: DamageKind

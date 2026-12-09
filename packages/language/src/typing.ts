@@ -31,6 +31,8 @@ export interface Scope {
     narrowed?: string[];
     /** Every context of the model: a record another context's event carries is read through its members (a fan-out over it). */
     others?: ir.ContextIR[];
+    /** A fan-out over a list's rows (N-8): the row's name, its columns read as `<name>.<column>` and `<name>.id`. */
+    rowItem?: { name: string, list: ir.ListIR, context: ir.ContextIR };
 }
 
 export type PathTarget =
@@ -52,7 +54,9 @@ export type PathTarget =
     | { kind: 'constant', csharp: string }
     | { kind: 'collection', collection: string, entity: string }
     /** A finding's item (about Rental r): its members are the aggregate's fields, followed through references. */
-    | { kind: 'item' };
+    | { kind: 'item' }
+    /** A column of a row a fan-out reads (`a.type`, `a.id`; N-8). */
+    | { kind: 'row', column: string };
 
 /** The members of a record or entity type: its fields and derived members (a derived one as a field of its type). */
 export function membersOf(t: ir.TypeIR, c: ir.ContextIR, others: ir.ContextIR[] = []): ir.FieldIR[] | undefined {
@@ -138,6 +142,7 @@ export function eventOwner(s: Scope): { aggregate: string, context: string } | u
 
 function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { target: PathTarget, type: ir.TypeIR } | { error: string } {
     const text = [e.head, ...e.segments].join('.');
+    if (s.rowItem && e.head === s.rowItem.name) return rowColumn(e, s.rowItem);
     if (e.head === 'input') {
         if (s.rowRule) return { error: `a row rule reads no input (${text})` };
         const f = s.inputs.find(x => x.name === e.segments[0]);
@@ -366,14 +371,104 @@ export function presentAfter(e: ir.ExprIR): string[] {
     return [];
 }
 
+/** The columns a list's row holds, by their names in the model (a forCaller column too). */
+function listColumns(l: ir.ListIR): string[] {
+    return [...l.columns.map(c => c.name), ...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [l.forCaller] : [])];
+}
+
+/**
+ * What a column of a row is to a fan-out over the rows (N-8): its type, or why the fan-out can't use it. `filter`: compared for
+ * equality in `where` (Tarol-Net's ColumnFilter: one stored value, no array, no personal data); else read as `<row>.<column>`.
+ */
+export function rowColumnType(c: ir.ContextIR, l: ir.ListIR, column: string, use: 'filter' | 'read'): { type: ir.TypeIR } | { error: string } {
+    if (column === 'id' && use === 'read') return { type: { kind: 'id', aggregate: l.aggregate, context: c.name, optional: false } };
+    const t = listColumns(l).includes(column) ? columnType(c, l, column) : undefined;
+    if (!t) return { error: `${l.name} has no column ${column}${use === 'filter' ? ` (its columns: ${listColumns(l).join(', ')})` : ''}` };
+    if (t.pii) return { error: `${l.name}.${column} is personal data; a fan-out over rows ${use === 'filter' ? 'is filtered' : 'reads'} by other columns` };
+    if (t.type.kind === 'list') return { error: `${l.name}.${column} holds several values; a fan-out over rows ${use === 'filter' ? 'compares a column of one value' : 'reads columns of one value'}` };
+    if (t.type.kind === 'record') return { error: `${l.name}.${column} is a record (kept in the row's JSON); a fan-out over rows ${use === 'filter' ? 'compares' : 'reads'} columns of one value` };
+    if (use === 'filter' && t.type.kind === 'builtin' && t.type.name === 'Duration') return { error: `${l.name}.${column} is a duration, which Tarol-Net stores in no column it filters` };
+    if (use === 'read' && t.type.optional) return { error: `${l.name}.${column} may be absent; a fan-out over rows reads columns that always hold a value (filter by it, or map the row's id)` };
+    return { type: t.type };
+}
+
+function rowColumn(e: Extract<ir.ExprIR, { kind: 'path' }>, r: NonNullable<Scope['rowItem']>): { target: PathTarget, type: ir.TypeIR } | { error: string } {
+    if (e.segments.length !== 1) return { error: `${r.name} is a row of ${r.list.name}; read one of its columns (${r.name}.id, ${r.name}.<column>)` };
+    const t = rowColumnType(r.context, r.list, e.segments[0]!, 'read');
+    return 'error' in t ? t : { target: { kind: 'row', column: e.segments[0]! }, type: t.type };
+}
+
+/** A fan-out over the rows of a list (N-8): the list, its context, and the columns `where` compares with a value. */
+export interface RowsSource {
+    list: ir.ListIR;
+    context: ir.ContextIR;
+    filters: { column: string, type: ir.TypeIR, value: ir.ExprIR }[];
+}
+
+/**
+ * Whether a fan-out's source names a list (`for each a in Assets`, `for each g in LogisticsFlow.ProfiledGoodsList`): its rows,
+ * filtered by `where <column> == <value> [and …]`, the values read from the event. Undefined: the source is a list the event
+ * carries. The value scope reads the event, and states of the list's aggregate when it is the context's own.
+ */
+export function rowsSource(s: Scope, f: ir.ForEachIR): RowsSource | { error: string } | undefined {
+    const x = f.list;
+    if (x.kind !== 'path' || ['event', 'input', 'now', 'today', 'currentUser'].includes(x.head) || x.segments.length > 1) return undefined;
+    const all = [s.context, ...(s.others ?? peers.get(s.context) ?? []).filter(o => o !== s.context)];
+    let found: { list: ir.ListIR, context: ir.ContextIR } | undefined;
+    if (x.segments.length === 1) {
+        const other = all.find(o => o.name === x.head);
+        const list = other?.lists.find(l => l.name === x.segments[0]);
+        if (!other || !list) return undefined;
+        found = { list, context: other };
+    } else {
+        const own = s.context.lists.find(l => l.name === x.head);
+        const elsewhere = all.flatMap(o => o.lists.filter(l => l.name === x.head).map(list => ({ list, context: o })));
+        if (own) found = { list: own, context: s.context };
+        else if (elsewhere.length > 1) return { error: `for each … in ${x.head}: ${elsewhere.map(o => o.context.name).join(' and ')} have a list ${x.head}; say which (${elsewhere[0]!.context.name}.${x.head})` };
+        else found = elsewhere[0];
+        if (!found) return undefined;
+    }
+    const { list, context } = found;
+    const text = exprText(x);
+    if (f.times || f.number) return { error: `for each … in ${text}: a fan-out over a list's rows takes no times or numbered (one change per row)` };
+    const parts = (e: ir.ExprIR): ir.ExprIR[] => e.kind === 'binary' && e.op === 'and' ? [...parts(e.left), ...parts(e.right)] : [e];
+    const filters: RowsSource['filters'] = [];
+    const aggregate = context === s.context ? s.context.aggregates.find(a => a.name === list.aggregate) : undefined;
+    for (const p of f.where ? parts(f.where) : []) {
+        const column = p.kind === 'binary' && p.op === '==' && p.left.kind === 'path' && p.left.segments.length === 0 ? p.left.head : undefined;
+        if (!column || p.kind !== 'binary') return { error: `for each … in ${text} where ${exprText(p)}: compare a column of ${list.name} with a value (<column> == event.x), joined by and` };
+        if (filters.some(y => y.column === column)) return { error: `for each … in ${text}: ${column} is compared twice` };
+        const ct = rowColumnType(context, list, column, 'filter');
+        if ('error' in ct) return { error: `for each … in ${text} where: ${ct.error}` };
+        if (freeNames(p.right).includes(f.item)) return { error: `for each … in ${text} where: the value reads the row ${f.item}; compare a column with a value of the event` };
+        const right = p.right;
+        if (right.kind === 'path' && right.segments.length === 0 && listColumns(list).includes(right.head) && !aggregate?.states.some(y => y.name === right.head))
+            return { error: `for each … in ${text} where: ${exprText(p)} compares two columns; compare a column with a value of the event` };
+        filters.push({ column, type: ct.type, value: p.right });
+    }
+    return { list, context, filters };
+}
+
+/** The scope a row filter's value is read in: the event, and the states of the list's aggregate in the context's own list. */
+export function valueScopeOf(s: Scope, aggregate: ir.AggregateIR | undefined): Scope {
+    return aggregate ? { ...s, aggregate, creating: true } : s;
+}
+
 /**
  * The scope of a fan-out's mappings (for each item in list where … times … numbered n): `item` is one element, read as present
- * where `where` compared it with null, and `n` counts the changes from 1.
+ * where `where` compared it with null, and `n` counts the changes from 1. Over a list's rows (`for each a in Assets where …`)
+ * `item` is a row: its columns are read as `item.<column>`.
  */
 export function fanOutScope(s: Scope, f: ir.ForEachIR): { scope: Scope } | { error: string } {
     for (const name of [f.item, f.number].filter((x): x is string => !!x)) {
         if (name === 'e' || name === 'recorded' || name === 'repeat') return { error: `for each: ${name} is a name of the generated factory; call it something else` };
         if (s.inputs.some(i => i.name === name) || s.event?.fields.some(x => x.name === name)) return { error: `for each: ${name} is already a field's name; call it something else` };
+    }
+    const rows = rowsSource(s, f);
+    if (rows && 'error' in rows) return rows;
+    if (rows) {
+        if (f.item === 'rows') return { error: 'for each: rows is a name of the generated factory; call it something else' };
+        return { scope: { ...s, rowItem: { name: f.item, list: rows.list, context: rows.context } } };
     }
     if (f.number && f.number === f.item) return { error: `for each: ${f.item} names both the element and the count` };
     const lt = typeOf(f.list, s);

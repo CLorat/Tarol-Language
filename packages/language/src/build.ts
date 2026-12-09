@@ -3,7 +3,7 @@ import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'lang
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
 import { columnType, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
-import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, typeOf, type Scope } from './typing.js';
+import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -148,10 +148,25 @@ function invariant(i: ast.InvariantDecl, d: Diagnostics): ir.InvariantIR {
     return { name: i.name, condition: expression(i.condition), error: errorRef(i.error, i, d), docs: docs(i.docs) };
 }
 
+/** `searchable title name, notes weight C, owner exact`: one line per aggregate or entity, weights A to D. */
+function search(owner: string, members: (ast.AggregateMember | ast.EntityMember)[], d: Diagnostics): ir.SearchMemberIR[] | undefined {
+    const decls = members.filter(ast.isSearchableDecl);
+    if (decls.length > 1) d.error(decls[1]!, `${owner}: one searchable line (searchable title name, notes weight C)`);
+    if (decls.length === 0) return undefined;
+    return decls.flatMap(x => x.members).map(m => {
+        if (m.weight !== undefined && !['A', 'B', 'C', 'D'].includes(m.weight)) d.error(m, `${owner}: searchable ${m.field} weight ${m.weight}: a weight is A, B, C or D`);
+        const weight = (['A', 'B', 'C', 'D'].includes(m.weight ?? '') ? m.weight : m.title ? 'A' : 'B') as ir.SearchMemberIR['weight'];
+        if (m.exact && m.weight !== undefined) d.error(m, `${owner}: searchable ${m.field} exact: an exact value has no weight; drop weight ${m.weight}`);
+        return { name: m.field, title: m.title, weight, exact: m.exact };
+    });
+}
+
 function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
     const states = a.members.filter(ast.isStatesDecl).flatMap(s => s.states)
         .map(s => ({ name: s.name, initial: s.initial, entry: s.entry, labels: labels(s.labels) }));
     if (states.length > 0 && !states.some(s => s.initial)) states[0]!.initial = true;
+    const labelled = a.members.filter(ast.isStatesDecl).filter(s => s.labels);
+    if (labelled.length > 1) d.error(labelled[1]!, `${a.name}: the state field is labelled twice; label it on one states line`);
     const retention = a.members.find(ast.isRetentionDecl);
     let retentionDays: number | undefined;
     if (retention) {
@@ -176,17 +191,20 @@ function aggregate(a: ast.AggregateDecl, d: Diagnostics): ir.AggregateIR {
         behaviours: a.members.filter(ast.isBehaviourDecl).map(b => ({ name: b.name, params: b.params.map(p => ({ name: p.name, type: type(p.type, d) })) })),
         fields: a.members.filter(ast.isField).map(f => field(f, d)),
         states,
+        stateLabels: labels(labelled[0]?.labels),
         entities: a.members.filter(ast.isEntityDecl).map(e => ({
             name: e.name, collection: e.collection,
             fields: e.members.filter(ast.isField).map(f => field(f, d)),
             events: e.members.filter(ast.isEventDecl).map(x => event(x, e.name, d)),
             invariants: e.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
             derived: e.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
+            search: search(`${a.name}.${e.name}`, e.members, d),
             docs: docs(e.docs)
         })),
         events: a.members.filter(ast.isEventDecl).map(x => event(x, undefined, d)),
         invariants: a.members.filter(ast.isInvariantDecl).map(i => invariant(i, d)),
         derived: a.members.filter(ast.isDerivedDecl).map(x => derived(x, d)),
+        search: search(a.name, a.members, d),
         docs: docs(a.docs)
     };
 }
@@ -207,10 +225,12 @@ function mergePartials(decls: ast.AggregateDecl[], d: Diagnostics): ir.Aggregate
         first.behaviours.push(...a.behaviours);
         first.fields.push(...a.fields);
         first.states.push(...a.states);
+        if (Object.keys(first.stateLabels).length === 0) first.stateLabels = a.stateLabels;
         first.entities.push(...a.entities);
         first.events.push(...a.events);
         first.invariants.push(...a.invariants);
         first.derived.push(...a.derived);
+        if (a.search) first.search = [...(first.search ?? []), ...a.search];
         first.docs = first.docs.length > 0 ? first.docs : a.docs;
     }
     return out;
@@ -386,6 +406,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     related: v.members.filter(ast.isRelatedDecl).map(r => ({
                         list: r.list.ref?.name ?? r.list.$refText, column: r.column, labels: labels(r.labels)
                     })),
+                    ...(v.members.some(ast.isViewTitleDecl) ? { title: v.members.find(ast.isViewTitleDecl)!.field } : {}),
                     labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
                 };
             }),
@@ -446,6 +467,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 },
                 docs: docs(s.docs)
             })),
+            ...(of(ast.isNavigationOrderDecl).length ? { navigationOrder: of(ast.isNavigationOrderDecl)[0]!.groups.map(unquote) } : {}),
             tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
             findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
@@ -559,8 +581,23 @@ function tabValueFits(contexts: ir.ContextIR[], c: ir.ContextIR, l: ir.ListIR, t
 }
 
 
-/** A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. */
+/**
+ * A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. The groups' order
+ * (`navigation order …`) is said once in the model and names each group once.
+ */
 function checkNavigationGroups(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const orders = files.flatMap(f => f.declarations).filter(ast.isNavigationOrderDecl);
+    for (const extra of orders.slice(1)) d.error(extra, 'the navigation order is said once in the model; keep one navigation order');
+    const order = orders[0];
+    if (order) {
+        const groups = [...new Set(contexts.flatMap(c => c.screens).map(s => s.navigation.group).filter((g): g is string => g !== undefined))];
+        const named = order.groups.map(unquote);
+        named.forEach((g, i) => {
+            if (named.indexOf(g) !== i) d.error(order, `navigation order: "${g}" is named twice`);
+            else if (!groups.includes(g)) d.error(order, `navigation order: no screen is in the group "${g}"${groups.length ? ` (the groups: ${groups.map(x => `"${x}"`).join(', ')})` : ''}`);
+        });
+        for (const g of groups) if (!named.includes(g)) d.error(order, `navigation order: the group "${g}" is missing; name every group once`);
+    }
     const seen = new Map<string, { screen: string, labels: ir.Labels }>();
     for (const c of contexts) for (const s of c.screens) {
         const { group, labels } = s.navigation;
@@ -585,10 +622,11 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
         const source = contexts.find(x => x.name === (r.context ?? c.name));
         const ev = source?.aggregates.find(a => a.name === r.aggregate)?.events.find(e => e.name === r.event);
         if (!ev) continue;
-        const base = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
+        const base: Scope = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
         if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
         const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
         if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
+        if (r.forEach && fan.scope.rowItem) checkRowsFanOut(c, cmd, base, r.forEach, at, d);
         for (const m of r.mappings) {
             const t = typeOf(m.value, fan.scope);
             if ('error' in t) { d.error(at, `${cmd.name}: ${m.field}: ${t.error}`); continue; }
@@ -598,6 +636,38 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
                 d.error(at, `${cmd.name}: ${m.field} is ${typeText(target)}, the value is ${typeText(t.type)}`);
         }
     }
+}
+
+/**
+ * A fan-out over a list's rows (N-8): Tarol-Net's reading reaction keys each change by its target, so a creation can't read
+ * (TCHG006) and a change names the aggregate each row changes; each compared value fits its column.
+ */
+function checkRowsFanOut(c: ir.ContextIR, cmd: ir.CommandIR, base: Scope, f: ir.ForEachIR, at: AstNode, d: Diagnostics) {
+    const rows = rowsSource(base, f);
+    if (!rows || 'error' in rows) return;
+    const where = `${cmd.name}: for each ${f.item} in ${rows.list.name}`;
+    if (cmd.kind === 'create') d.error(at, `${where}: a creation can't fan out over a list's rows (Tarol-Net keys each change by the aggregate it changes, TCHG006); react with a change of an existing aggregate, or fan out over a list the event carries`);
+    const target = cmd.aggregate.charAt(0).toLowerCase() + cmd.aggregate.slice(1);
+    const a = c.aggregates.find(x => x.name === cmd.aggregate);
+    if (cmd.kind === 'change' && !cmd.key && !a?.perTenant && !cmd.reactsTo!.mappings.some(m => m.field === target))
+        d.error(at, `${where}: say which ${cmd.aggregate} each row changes (${target} <- ${f.item}.id, or a column that refers to one)`);
+    const aggregate = rows.context === c ? c.aggregates.find(x => x.name === rows.list.aggregate) : undefined;
+    const scope = valueScopeOf(base, aggregate);
+    for (const x of rows.filters) {
+        const t = typeOf(x.value, scope);
+        if ('error' in t) { d.error(at, `${where} where ${x.column}: ${t.error}`); continue; }
+        if (piiOfValue(x.value, scope)) { d.error(at, `${where} where ${x.column}: ${exprText(x.value)} is personal data, which is no filter value`); continue; }
+        const column = { ...x.type, optional: true };
+        const fits = assignable(t.type, column) || (x.type.kind === 'id' && t.type.kind === 'builtin' && t.type.name === 'Guid')
+            || (x.type.kind === 'builtin' && x.type.name === 'Guid' && t.type.kind === 'id');
+        if (!fits) d.error(at, `${where} where ${x.column}: ${x.column} is ${typeText(x.type)}, the value is ${typeText(t.type)}`);
+    }
+}
+
+function piiOfValue(e: ir.ExprIR, s: Scope): boolean {
+    if (e.kind !== 'path') return false;
+    const r = resolvePath(e, s);
+    return !('error' in r) && (r.last ? r.last.pii : (r.target.kind === 'event' || r.target.kind === 'input') && r.target.field.pii);
 }
 
 /**
@@ -957,6 +1027,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     for (const a of c.aggregates) {
         derivedChecks(a.name, a.derived, { context: c, aggregate: a, inputs: [], creating: false });
+        checkSearch(c, a, node(ast.isAggregateDecl, a.name), d);
         for (const u of a.unique) {
             const at = node(ast.isAggregateDecl, a.name);
             const key = `${a.name}: unique ${u.fields.length > 1 ? `(${u.fields.join(', ')})` : u.fields[0]}`;
@@ -991,6 +1062,16 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (!a) continue;
         for (const f of v.fields) {
             if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
+        }
+        // title <member> (S-16): one member the view shows, one value (not a list, a record or an entity's set)
+        const titles = files.flatMap(f => f.declarations).filter(ast.isViewDecl).find(x => x.name === v.name)?.members.filter(ast.isViewTitleDecl) ?? [];
+        if (titles.length > 1) d.error(titles[1]!, `${v.name}: one title per view`);
+        if (v.title !== undefined) {
+            const at = titles[0] ?? node(ast.isViewDecl, v.name);
+            const t = v.title === 'state' ? undefined : a.fields.find(x => x.name === v.title)?.type;
+            if (!v.fields.includes(v.title)) d.error(at, `${v.name}: title ${v.title}: the view doesn't show ${v.title}`);
+            else if (a.entities.some(x => x.collection === v.title) || t?.kind === 'list' || t?.kind === 'record')
+                d.error(at, `${v.name}: title ${v.title}: a title is one value, and ${v.title} holds ${t?.kind === 'record' ? 'a record' : 'several'}`);
         }
     }
     for (const v of c.views) {
@@ -1067,6 +1148,71 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
 }
 
 /** The declaration of a finding (the last of a code, which the duplicate check reports). */
+/** What Tarol.Search indexes of a type: a text, an enum's member name, or several texts; anything else has no text to find. */
+function searchText(t: ir.TypeIR): 'text' | 'enum' | 'texts' | undefined {
+    const text = (x: ir.TypeIR) => (x.kind === 'builtin' && (x.name === 'String' || x.name === 'Text')) || (x.kind === 'value' && (x.base === 'String' || x.base === 'Text'));
+    if (text(t)) return 'text';
+    if (t.kind === 'enum') return 'enum';
+    if (t.kind === 'list' && !t.element.optional && t.element.kind === 'builtin' && (t.element.name === 'String' || t.element.name === 'Text')) return 'texts';
+    return undefined;
+}
+
+/**
+ * `searchable …` of an aggregate and its entities: members of a type with text, one title, personal data only exact, and an
+ * aggregate every reader reads whole (search runs no row rules, so a read `where` would show every hit to every reader).
+ */
+function checkSearch(c: ir.ContextIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
+    const owners = [
+        ...(a.search ? [{ owner: a.name, search: a.search, fields: a.fields, derived: a.derived }] : []),
+        ...a.entities.filter(e => e.search).map(e => ({ owner: `${a.name}.${e.name}`, search: e.search!, fields: e.fields, derived: e.derived }))
+    ];
+    if (owners.length === 0) return;
+    if (a.extern) { d.error(at, `${a.name}: searchable: ${a.name} is extern; mark the hand-written class [Searchable]`); return; }
+    // search runs no row rules: a role that reads only its own items (where <User field> == currentUser) finds them through the
+    // documents' audience, the owner field plus the roles that read every item ([SearchAudience]); another condition is refused
+    const ownerFields: string[] = [];
+    const reads = (g: ir.RoleIR['grants'][number]) => g.action === 'read' && g.targets.some(t => t.kind === 'aggregate' && t.name === a.name);
+    for (const r of c.roles) for (const g of r.grants) {
+        if (!reads(g) || !g.condition) continue;
+        const cond = g.condition;
+        const sides = cond.kind === 'binary' && cond.op === '==' ? [cond.left, cond.right] : [];
+        const fieldSide = sides.find(x => x.kind === 'path' && x.segments.length === 0 && a.fields.some(y => y.name === x.head && y.type.kind === 'builtin' && y.type.name === 'User' && !y.type.optional && !y.pii));
+        const userSide = sides.find(x => x.kind === 'path' && x.head === 'currentUser' && x.segments.length === 0);
+        if (fieldSide && userSide) { const o = (fieldSide as { head: string }).head; if (!ownerFields.includes(o)) ownerFields.push(o); }
+        else d.error(at, `${a.name}: searchable, but ${r.name} reads it only where ${exprText(cond)}: search runs no row rules, it restricts hits by an owner field (where <field> == currentUser); say it that way or leave ${a.name} unsearchable`);
+    }
+    if (ownerFields.length > 0) a.searchAudience = {
+        owners: ownerFields,
+        roles: [...new Set(c.roles.filter(r => r.grants.some(g => reads(g) && !g.condition)).map(r => r.claim))].sort()
+    };
+    for (const { owner, search, fields, derived } of owners) {
+        const seen = new Set<string>();
+        for (const m of search) {
+            const where = `${owner}: searchable ${m.name}`;
+            if (seen.has(m.name)) d.error(at, `${where}: named twice`);
+            seen.add(m.name);
+            const f = fields.find(x => x.name === m.name);
+            const x = derived.find(y => y.name === m.name);
+            if (!f && !x) { d.error(at, `${where}: ${owner} has no field or derived member ${m.name}`); continue; }
+            const t = f ? f.type : x!.type;
+            const pii = f?.pii ?? false;
+            const kind = searchText(t);
+            if (f?.extern) d.error(at, `${where}: the field is hand-written (extern); mark it on the hand-written class`);
+            if (!kind) d.error(at, `${where}: ${typeText(t)} has no text to find (String, Text, a value of them, an enum, List<String>)`);
+            else if (t.optional && !pii) d.error(at, `${where}: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it`);
+            if (pii && !m.exact) d.error(at, `${where}: personal data is searchable only as an exact value (${m.name} exact), never as text`);
+            if (m.exact && kind === 'texts') d.error(at, `${where} exact: a list has no single value to match`);
+            if (m.title) {
+                if (pii) d.error(at, `${where}: personal data can't title a hit (the title is shown and indexed in clear)`);
+                else if (m.exact) d.error(at, `${where}: a title is found as text; drop exact`);
+                else if (kind && kind !== 'text') d.error(at, `${where}: a title is one text (String, Text or a value of them), not ${typeText(t)}`);
+            }
+        }
+        const titles = search.filter(m => m.title);
+        if (titles.length > 1) d.error(at, `${owner}: searchable: one title (${titles.map(m => m.name).join(', ')})`);
+    }
+}
+
 function findingNode(files: ast.File[], code: string, context: string): AstNode {
     const found = files.filter(f => f.context === context).flatMap(f => f.declarations.filter(ast.isFindingDecl)).filter(x => x.name === code);
     return found.at(-1) ?? files[0]!;

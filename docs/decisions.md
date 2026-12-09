@@ -375,3 +375,71 @@ has had `[Count<TFrom>]` and `[Collect<TFrom>]` since 0.1.0-preview.16 (N-23).
   reference (it reads like a copy). Left open: a `where` over a copied column (`target.state`), a reverse question by a list of
   references, rollups over another context's list.
 
+
+### State field label, detail title, navigation order (Dec 8, 2026)
+
+Proposed and implemented by an agent, confirmed by the owner on Dec 9, 2026, from ThermoSphere's gaps 72 to 74 (Tarol-Svelte S-15, S-16).
+
+- **D-51 The state field is labelled by texts right after `states`; without them "State" / "Status".** `states en "Status" de
+  "Status" Open initial, Closed` writes `field.<Aggregate>.state`, the key every other field's heading has, so a list's state
+  column and a view's state read like any field. The texts sit before the first state because a state's own texts follow its
+  name (`Open en "Open"`); `states` starts the line, so nothing new is a keyword. Without texts the generator writes "State"
+  and "Status" in those of the model's languages (English when it has none), so no heading stays untranslated.
+  Not chosen: a `label` line in the aggregate (it would label the aggregate, as `label` does on commands and reads); a default
+  only in Tarol-Svelte (the model's languages are known here).
+- **D-52 A view names the member that heads its detail: `title reason`.** A member the view shows and one value; the manifest's
+  read carries it (`reads.<view>.title`) and Tarol-Svelte heads the detail with its formatted value. It changes no C#. Not
+  chosen: a heading per aggregate (two views of one aggregate may be headed differently); an expression or a template of
+  several members (one member covers the cases seen; a derived field can combine more).
+- **D-53 `navigation order "A", "B", …` orders the navigation groups, once per model.** The menu spans the model's contexts,
+  so the order is one statement, in any file, naming every group once; the screens without a group stay first, where
+  ScreenApp shows them. Not chosen: `order n` on a screen's group (numbers spread over files, and two screens of a group could
+  disagree); the order in `tarol.json` (it is the model's menu, and `tarol check` can refuse an unknown group).
+- **S-15's language part: `users` per read.** The manifest lists a read's columns and view fields of `User`, `User?` and
+  `List<User>`, so the client can show names from a users source without guessing from values. Members of records and entity
+  sets inside a view are not listed yet.
+
+### Global search (Dec 8, 2026)
+
+Proposed and implemented by an agent, confirmed by the owner on Dec 9, 2026, from ThermoSphere's gap 50 (US-001-08: find logistics flows,
+assets and sensors). Tarol-Net has had global search (`Tarol.Search`, `MapTarolSearch`) and Tarol-Svelte its `SearchBox`.
+
+- **D-54 `searchable title name, notes weight C, owner exact` in an aggregate or an entity names what global search finds it
+  by.** One line per aggregate or entity, its members fields or derived members: `title` heads the hit (`[SearchTitle]`,
+  weight A unless given), `weight A`…`D` ranks a member (B without one), `exact` matches only the whole value, the one way
+  personal data is searchable. The generator writes Tarol.Search's attributes, `[Searchable]` on the class and
+  `<Context>Search.Add<Context>()` for the host's one `AddSearch`, as `<Context>Findings.Rules` is for `AddFindings`; the host
+  picks the index and maps the entry. Search runs no row rules, so a role that reads the aggregate `where <User field> ==
+  currentUser` finds its own hits through a generated `[SearchAudience]` (that field and the roles that read every one), the
+  same owner column findings use; any other read condition is refused. `tarol check` refuses what Tarol.Search can't index
+  as text (numbers, dates, references, records, `User`), a title that is no single text, personal data as text or as a title,
+  and an optional field that isn't personal data (its `Option<T>` would be indexed as `Some(…)`, N-34). The UI manifest's
+  `search` maps a hit's document type to the aggregate whose page opens it: the stream type and the entity suffix are
+  Tarol-Net's names, which the client can't derive from the model, while the page follows from `screens` as for references
+  and findings. Not chosen: an attribute per field (`name: String search A`; one line keeps the title and the weights
+  together and reads like `unique`); a label for the type in `[Searchable("…")]` (one language; the client's texts are per
+  language); generating `AddSearch` into the module (N-33: Tarol-Net refuses a second `AddSearch`, and a module has no search
+  part yet). Left open: the index version (`s.Version`) in the model, other read conditions as an audience, `[SearchLanguage]`.
+
+### Fan-out over a list's rows (Dec 8, 2026)
+
+Proposed and implemented by an agent, confirmed by the owner on Dec 9, 2026, from N-8's open half (ThermoSphere's `FlowGoods`, gap 71).
+Tarol-Net's branch runs a reaction factory that reads (`QueryRows`, `IAsyncEnumerable<X>`); it is not released yet.
+
+- **D-55 `reactsTo A.E for each x in List where column == event.v [and …] { … }` runs the change once per row of a list
+  whose columns hold the values.** The fan-out keeps its form: the source names a `list` (`Ctx.List` for another context's)
+  instead of a list the event carries, so a reader sees one construct with two sources. `where` is a conjunction of
+  `column == value`, one `ColumnFilter` each (by the stored column's name), the values read from the event, literals, enum
+  members or the list's states; the mappings read `x.id` and the row's columns. That is what Tarol-Net's reader does without
+  reflection and what a list's projection stores; the reader waits for the projection to reach the event, reads the event's
+  tenant and keys each change by its target. `tarol check` refuses a creation (Tarol-Net's TCHG006), a change that doesn't
+  name the aggregate each row changes, columns that are no single stored value (lists, records, durations) or personal data,
+  other comparisons, a value of another type, `times`/`numbered`, and an absent column in a mapping (its `T?` would need a
+  conversion per position; the id is always there). Another context's list is read as another context's events are: both
+  contexts in one project (D-41). A model without the construct generates the same code, so a project stays on
+  0.1.0-preview.20 until it uses it. Not chosen: a new keyword (`for each row of`; Core's form, but a second fan-out syntax
+  for the same idea); a query (`IQuery` with its filters) as the source (the reader reads projections, and a list is what the
+  model names); a free condition evaluated in memory (it would read every row of the tenant). Left open: set and range
+  filters (a list column holding the value, `>=`), which `QueryRows` takes through its query overload; a row read as it was
+  at the event (Tarol-Net reads the rows as they are when the reaction runs, so a value that moved on is missed: ThermoSphere's
+  `FlowGoods` keeps membership exactly for that reason).

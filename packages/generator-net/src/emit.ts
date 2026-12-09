@@ -2,9 +2,9 @@
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
-    MappingIR, ModelIR, RoleIR, RuleIR, Scope, SeverityIR, TypeIR, ValueIR, ViewIR
+    MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, snake, typeOf } from '@tarol/language';
+import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, useContext, xml, baseType, type ExprContext
@@ -65,6 +65,15 @@ const constraintAttributes = (f: { constraints: ValueIR['constraints'] }): strin
     }
 });
 
+/** A searchable member's attributes ([SearchTitle], [Searchable(…)]): weight B is Tarol.Search's default. */
+const searchAttributes = (m: SearchMemberIR | undefined): string[] => !m ? [] : [
+    ...(m.title ? ['SearchTitle'] : []),
+    m.exact ? 'Searchable(Exact = true)' : m.weight === 'B' ? 'Searchable' : `Searchable(SearchWeight.${m.weight})`
+];
+
+/** Whether a context has anything searchable: its files import Tarol.Search, and it gets `<Context>.Search.cs`. */
+const searchable = (c: ContextIR) => c.aggregates.filter(a => !a.extern && (a.search || a.entities.some(e => e.search)));
+
 const errorFactory: Record<ErrorIR['kind'], string> = {
     conflict: 'Error.Conflict', forbidden: 'Error.Forbidden', notFound: 'Error.NotFound', unprocessable: 'Error.UnprocessableEntity',
     confirm: 'Error.ConfirmationRequired', invalid: 'Invalid.Field'
@@ -124,6 +133,7 @@ export class NetGenerator {
         for (const l of this.c.lists) this.list(l);
         for (const f of this.c.findings) if (f.plan) this.list(findingRow(f, f.plan), { f, plan: f.plan });
         if (this.c.findings.length > 0) this.findings();
+        if (searchable(this.c).length > 0) this.search();
         if (!this.c.partial) this.security();
         this.jsonContext();
         return { files: this.files, tests: generateTests(this.c), holes: this.holes };
@@ -133,13 +143,18 @@ export class NetGenerator {
 
     /** A file of the context: in a partial context with its own usings (the hand-written project has no global ones of ours). */
     private file(body: (w: Writer) => void) {
-        return file(this.ns, body, this.c.partial ? [...USINGS, ...this.c.uses] : []);
+        return file(this.ns, body, this.c.partial ? [...this.usingList(), ...this.c.uses] : []);
+    }
+
+    /** The namespaces every file of the context imports: Tarol.Search only when something is searchable. */
+    private usingList() {
+        return searchable(this.c).length > 0 ? [...USINGS.slice(0, USINGS.indexOf('Tarol.Security')), 'Tarol.Search', ...USINGS.slice(USINGS.indexOf('Tarol.Security'))] : USINGS;
     }
 
     private usings() {
         const w = new Writer();
         w.line(HEADER);
-        for (const u of [...USINGS, ...this.c.uses]) w.line(`global using ${u};`);
+        for (const u of [...this.usingList(), ...this.c.uses]) w.line(`global using ${u};`);
         this.add(`${this.c.name}.Usings.cs`, w.text());
     }
 
@@ -257,15 +272,16 @@ export class NetGenerator {
         const dir = this.folder(a.name);
         this.add(`${dir}/${a.name}.Model.cs`, this.file(w => {
             w.line(`// the part of ${a.name} the model owns; the root, its key and behaviours are hand-written`);
+            if (searchable(this.c).includes(a)) w.line('[Searchable]');
             w.open(`public partial class ${a.name}`);
             const owned = a.fields.filter(f => !f.extern);
-            for (const f of owned) { w.docs(f.docs); w.line(this.stateProperty(f)); }
+            for (const f of owned) { w.docs(f.docs); w.line(this.stateProperty(f, a.search)); }
             a.events.forEach((ev, i) => {
                 if (i > 0 || owned.length > 0) w.line();
                 this.eventRecord(w, ev, 'Event', a);
                 this.onHandler(w, a, ev, a.fields);
             });
-            for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false })); }
+            for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false }), a.search); }
             w.close();
         }));
         this.upcasters(a, dir);
@@ -305,13 +321,14 @@ export class NetGenerator {
         }));
     }
 
-    private stateProperty(f: FieldIR) {
+    private stateProperty(f: FieldIR, search?: SearchMemberIR[]) {
         const type = csType(f.type, 'state', f.pii);
         const initial = f.initial ? ` = ${f.initial.kind === 'name' ? `${csType(f.type, 'state', false)}.${f.initial.name}` : literal(f.initial)};` : undefined;
         const init = initial ?? (!f.type.optional && !f.pii && f.type.kind === 'builtin' && ['String', 'Text', 'User'].includes(f.type.name) ? ' = "";'
             : f.type.kind === 'list' && !f.type.optional ? ' = [];' : '');
-        const pii = f.piiSubject ? `[PersonalData(Subject = nameof(${pascal(f.piiSubject)}))] ` : f.pii ? '[PersonalData] ' : '';
-        return `${pii}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
+        const attributes = [...(f.piiSubject ? [`PersonalData(Subject = nameof(${pascal(f.piiSubject)}))`] : f.pii ? ['PersonalData'] : []),
+            ...searchAttributes(search?.find(m => m.name === f.name))];
+        return `${attributes.length > 0 ? `[${attributes.join(', ')}] ` : ''}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
     }
 
     private root(a: AggregateIR, dir: string) {
@@ -321,6 +338,7 @@ export class NetGenerator {
             w.docs(a.docs);
             if (a.retentionDays) w.line(`[Retention(Days = ${a.retentionDays})]`);
             if (a.perTenant) w.line('[PerTenant]');
+            if (searchable(this.c).includes(a)) w.line('[Searchable]');
             for (const u of a.unique) {
                 const options = [
                     `Error = ${this.errorsClass(u.error)}.${u.error.name}`,
@@ -330,7 +348,7 @@ export class NetGenerator {
                 w.line(`[Unique(${u.fields.map(f => `nameof(${pascal(f)})`).join(', ')}, ${options.join(', ')})]`);
             }
             w.open(`public partial class ${a.name} : AggregateRoot<${a.name}>${startable ? `, IStartable<${a.name}>` : ''}`);
-            for (const f of a.fields) { w.docs(f.docs); w.line(this.stateProperty(f)); }
+            for (const f of a.fields) { w.docs(f.docs); w.line(this.stateProperty(f, a.search)); }
             if (a.states.length > 0) w.line(`public ${a.name}State State { get; private set; }`);
             for (const e of a.entities) w.line(`public EntitySet<${e.name}> ${pascal(e.collection)} { get; } = [];`);
             if (startable) {
@@ -342,9 +360,14 @@ export class NetGenerator {
                 w.line(`return ${local(a.name)};`);
                 w.close();
             }
+            if (a.searchAudience) {
+                const { owners, roles } = a.searchAudience;
+                w.line(`/// <summary>Who finds a ${xml(a.name)} in search: its ${owners.join(' and ')}${roles.length > 0 ? `, and the roles that read every one (${roles.join(', ')})` : ''}.</summary>`);
+                w.line(`[SearchAudience] public IReadOnlyList<string> SearchAudience => [${[...owners.map(pascal), ...roles.map(r => JSON.stringify(r))].join(', ')}];`);
+            }
             if (a.key.length > 0) this.keyMembers(w, a);
             for (const cmd of commands) { w.line(); this.behaviour(w, a, cmd, dir); }
-            for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false })); }
+            for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false }), a.search); }
             for (const inv of a.invariants) {
                 w.line();
                 w.docs(inv.docs);
@@ -387,10 +410,11 @@ export class NetGenerator {
     }
 
     /** A computed member: on a record [JsonIgnore] when hidden, on an aggregate or entity never stored (no field behind it). */
-    private derivedMember(w: Writer, x: import('@tarol/language').DerivedIR, ctx: ExprContext) {
+    private derivedMember(w: Writer, x: import('@tarol/language').DerivedIR, ctx: ExprContext, search?: SearchMemberIR[]) {
         w.docs(x.docs);
         const value = x.value.kind === 'call' && x.value.fn === 'map' ? `[.. ${mapped(x.value, ctx)}]` : expr(x.value, ctx);
-        w.line(`${x.hidden ? '[JsonIgnore] ' : ''}public ${csType(x.type, 'event', false)} ${pascal(x.name)} => ${value};`);
+        const attributes = [...(x.hidden ? ['JsonIgnore'] : []), ...searchAttributes(search?.find(m => m.name === x.name))];
+        w.line(`${attributes.length > 0 ? `[${attributes.join(', ')}] ` : ''}public ${csType(x.type, 'event', false)} ${pascal(x.name)} => ${value};`);
     }
 
     /** A keyed aggregate: its stream id from the key (IdOf), and, with an event Started of the key fields, Begin. */
@@ -699,13 +723,13 @@ export class NetGenerator {
         this.add(`${dir}/${e.name}.Entity.cs`, this.file(w => {
             w.docs(e.docs);
             w.open(`public partial class ${e.name} : Entity<${a.name}, ${e.name}>`);
-            for (const f of e.fields) { w.docs(f.docs); w.line(this.stateProperty(f)); }
+            for (const f of e.fields) { w.docs(f.docs); w.line(this.stateProperty(f, e.search)); }
             for (const ev of e.events) {
                 w.line();
                 this.eventRecord(w, ev, ev.role === 'creates' ? 'Created' : ev.role === 'deletes' ? 'Deleted' : 'Event', a);
                 this.onHandler(w, a, ev, e.fields);
             }
-            for (const x of e.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false })); }
+            for (const x of e.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false }), e.search); }
             for (const inv of e.invariants) {
                 w.line();
                 const ctx = this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false });
@@ -824,8 +848,22 @@ export class NetGenerator {
             w.line();
             return;
         }
-        // a fan-out (N-8): one change per element, Tarol-Net runs each (an [OnEvent] factory may return IEnumerable<T>)
         const f = r.forEach;
+        const rows = rowsSource(base, f);
+        if (rows && 'error' in rows) throw new Error(`${cmd.name}: ${rows.error}`);
+        if (rows) {
+            // a fan-out over a list's rows (N-8): a reading factory, one change per row Tarol-Net's QueryRows reads after the
+            // projection has handled the event, filtered by the row's columns (ColumnFilter by the stored column's name)
+            const row = rows.context === this.c ? `${rows.list.name}Row` : `global::${rows.context.namespace}.${rows.list.name}Row`;
+            const aggregate = rows.context === this.c ? this.c.aggregates.find(x => x.name === rows.list.aggregate) : undefined;
+            const valueCtx = this.ctx(valueScopeOf(base, aggregate), { event: 'e', stream: 'recorded.StreamId' });
+            const filters = rows.filters.map(x => `new ColumnFilter("${snake(pascal(x.column))}", ${this.filterValue(x.value, valueCtx)})`);
+            w.line(`public static IAsyncEnumerable<${cmd.name}> From(${eventType} e, RecordedEvent recorded, QueryRows rows)`);
+            w.line(`    => rows.Rows<${row}>(${filters.length > 0 ? `[${filters.join(', ')}]` : ''}).Select(${local(f.item)} => new ${cmd.name}(${args.join(', ')}));`);
+            w.line();
+            return;
+        }
+        // a fan-out (N-8): one change per element, Tarol-Net runs each (an [OnEvent] factory may return IEnumerable<T>)
         const listCtx = this.ctx(base, { event: 'e', stream: 'recorded.StreamId' });
         const lt = typeOf(f.list, base);
         if ('error' in lt) throw new Error(`${cmd.name}: ${lt.error}`);
@@ -848,6 +886,16 @@ export class NetGenerator {
         w.close();
         w.close();
         w.line();
+    }
+
+    /** A row filter's value as the stored column's value: a reference or value object as its base value, an absent one null. */
+    private filterValue(v: import('@tarol/language').ExprIR, ctx: ExprContext): string {
+        if (v.kind === 'path' && v.head === 'event' && v.segments.length === 1 && v.segments[0] === 'stream') return 'recorded.StreamId';
+        if (v.kind === 'literal' && v.literal.kind === 'null') return 'null';
+        const t = typeOf(v, ctx.scope);
+        if ('error' in t) throw new Error(t.error);
+        if (t.type.kind === 'id' || t.type.kind === 'value') return t.type.optional ? `${expr(v, ctx, 7)}.Map(static v => v.Value).ToNullable()` : `${expr(v, ctx, 7)}.Value`;
+        return t.type.optional ? `${expr(v, ctx, 7)}.ToNullable()` : expr(v, ctx);
     }
 
     // ---- reads ----
@@ -1279,6 +1327,18 @@ export class NetGenerator {
                 } else w.line(`    => ValueTask.FromResult(${mine});`);
                 w.close();
             }
+        }));
+    }
+
+    /** The context's searchable aggregates, for the host's one AddSearch: <c>AddSearch(s => s.Add<Context>())</c>. */
+    private search() {
+        const c = this.c;
+        this.add(`${c.name}.Search.cs`, this.file(w => {
+            w.line(`/// <summary>The searchable aggregates of ${c.name}: <c>AddSearch(s => s.Add${c.name}())</c> and an index, served by <c>MapTarolSearch()</c>.</summary>`);
+            w.open(`public static class ${c.name}Search`);
+            w.line(`/// <summary>Adds ${searchable(c).map(a => xml(a.name)).join(', ')} to global search. Raise <c>Version</c> when a searchable member changes.</summary>`);
+            w.line(`public static SearchRegistry Add${c.name}(this SearchRegistry search) => search${searchable(c).map(a => `.Add<${a.name}>()`).join('')};`);
+            w.close();
         }));
     }
 

@@ -8,6 +8,7 @@ screen MyRentalsScreen {
   actions StartRental, ReturnBike
   navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
 }
+navigation order "Desk", "Admin"   // once per model, every group: the menu's order
 ```
 
 The UI generator writes to the folder `ui` in `tarol.json`:
@@ -20,11 +21,14 @@ The UI generator writes to the folder `ui` in `tarol.json`:
 | `messages.ts` | one catalogue per language; `fieldEnums` (`<Owner>.<field>` → enum) for ChangeHistory's `enums` |
 
 Message keys: an error's code; `screen.<Name>`; `nav.<group>`; `command.<Name>`; `field.<Command or Aggregate>.<field>`;
-`state.<Aggregate>.<State>` (also `enum.<Aggregate>State.<State>`); `enum.<Enum>.<Member>`; `role.<Name>`; for the change history `event.<Aggregate>[.<Entity>].<Event>`
+`field.<Aggregate>.state`; `state.<Aggregate>.<State>` (also `enum.<Aggregate>State.<State>`); `enum.<Enum>.<Member>`; `role.<Name>`; for the change history `event.<Aggregate>[.<Entity>].<Event>`
 (the stored alias in PascalCase; no label: a readable English name) and `field.<Owner>.<field>` for event fields (the entity
 of an entity event, else the aggregate). Texts come from `en "…" de "…"` on values, fields and record members
 (`field.<Record>.<member>`), enum members, errors, roles, screens, events and `label` on commands. A command input without
 labels takes its aggregate's field of the same name.
+
+`title reason` in a view: the shown member (one value) that heads the detail (`reads.<view>.title`). A read's `users` lists
+its columns or fields of `User`, shown by name.
 
 A view offers a command on the rows of a list of records it shows:
 `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }`.
@@ -45,7 +49,7 @@ context Rentals
 enum Kind: City en "City bike" de "Stadtrad", Cargo
 aggregate Rental { kind: Kind  states Active initial  event Started { kind: Kind  -> Active } }
 command StartRental creates Rental { kind: Kind  label en "Rent a bike"  emits Started from input }
-view RentalDetails of Rental { shows all }
+view RentalDetails of Rental { shows all  title kind }
 list AllRentals of Rental { columns kind, state }
 role Rider en "Rider" { can execute StartRental  can read Rental }
 screen RentalsScreen {
@@ -53,5 +57,7 @@ screen RentalsScreen {
   title en "Rentals" de "Ausleihen"
   shows AllRentals, RentalDetails
   actions StartRental
+  navigation group "Desk"
 }
+navigation order "Desk"
 ```
