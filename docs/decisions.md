@@ -378,7 +378,7 @@ has had `[Count<TFrom>]` and `[Collect<TFrom>]` since 0.1.0-preview.16 (N-23).
 
 ### State field label, detail title, navigation order (Dec 8, 2026)
 
-Proposed and implemented by an agent for the owner's review, from ThermoSphere's gaps 72 to 74 (Tarol-Svelte S-15, S-16).
+Proposed and implemented by an agent, confirmed by the owner on Dec 9, 2026, from ThermoSphere's gaps 72 to 74 (Tarol-Svelte S-15, S-16).
 
 - **D-51 The state field is labelled by texts right after `states`; without them "State" / "Status".** `states en "Status" de
   "Status" Open initial, Closed` writes `field.<Aggregate>.state`, the key every other field's heading has, so a list's state
@@ -401,7 +401,7 @@ Proposed and implemented by an agent for the owner's review, from ThermoSphere's
 
 ### Global search (Dec 8, 2026)
 
-Proposed and implemented by an agent for the owner's review, from ThermoSphere's gap 50 (US-001-08: find logistics flows,
+Proposed and implemented by an agent, confirmed by the owner on Dec 9, 2026, from ThermoSphere's gap 50 (US-001-08: find logistics flows,
 assets and sensors). Tarol-Net has had global search (`Tarol.Search`, `MapTarolSearch`) and Tarol-Svelte its `SearchBox`.
 
 - **D-54 `searchable title name, notes weight C, owner exact` in an aggregate or an entity names what global search finds it
@@ -423,7 +423,7 @@ assets and sensors). Tarol-Net has had global search (`Tarol.Search`, `MapTarolS
 
 ### Fan-out over a list's rows (Dec 8, 2026)
 
-Proposed and implemented by an agent for the owner's review, from N-8's open half (ThermoSphere's `FlowGoods`, gap 71).
+Proposed and implemented by an agent, confirmed by the owner on Dec 9, 2026, from N-8's open half (ThermoSphere's `FlowGoods`, gap 71).
 Tarol-Net's branch runs a reaction factory that reads (`QueryRows`, `IAsyncEnumerable<X>`); it is not released yet.
 
 - **D-55 `reactsTo A.E for each x in List where column == event.v [and …] { … }` runs the change once per row of a list
