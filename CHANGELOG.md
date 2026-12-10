@@ -7,8 +7,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
-- A command's guard may ask a list: `guard g: not any(List where column == this) raises E` (D-56). The change counts the
-  list's rows through Tarol-Net's reading changes (N-35, not released yet) before it decides; one question per command.
+- A command's guard may ask a list: `guard g: not any(List where column == this) raises E` (D-58). The change counts the
+  list's rows through Tarol-Net's reading changes (N-37, not released yet) before it decides; one question per command.
 
 ## [0.1.0]
 

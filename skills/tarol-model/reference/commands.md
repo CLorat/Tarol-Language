@@ -24,7 +24,7 @@
 | `reads X at input.x optional` | X may be missing; no field reads |
 | `reads X at input.x` with `x: X?` | `[Read] Option<Id<X>>`: none reads nothing, an id must exist; fields can't be read |
 | `loads role: EntryRole by "EntryRoles.Of"` | a value from a hand-written loader, passed to the behaviour |
-| `guard g: not any(L where c == this [and …]) raises E` | counts L's rows whose `c` is this one, then decides (D-56). One per command; not with `creates`, `orStart`, `loads`. Tarol-Net > preview.21 |
+| `guard g: not any(L where c == this [and …]) raises E` | counts L's rows whose `c` is this one, then decides (D-58). One per command; not with `creates`, `orStart`, `loads`. Tarol-Net > preview.21 |
 | `does Unlock(input.confirmed, currentUser, now)` | calls an `extern`/`partial` aggregate's behaviour |
 | `implements IAttendanceChange` | an interface on the change |
 | `command C on A implemented in code` | `public partial Result C(…)`, in your `*.Code.cs` |

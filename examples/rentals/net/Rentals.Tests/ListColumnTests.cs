@@ -67,7 +67,7 @@ public sealed class ListColumnTests
         Assert.True((await test.When(new SeeRentalNotes(rental), Actor.User("sam"))).Result.IsSuccess);
         Assert.True((await test.When(new ReturnBike(rental), Actor.User("rita"))).Result.IsSuccess);
         var rows = ProjectionTest<StationRentalsRow>.Over(test.Store);
-        test.WithServices(rows.Services);                       // ClearSeenRentalNotes counts the rental's open invoices (D-56)
+        test.WithServices(rows.Services);                       // ClearSeenRentalNotes counts the rental's open invoices (D-58)
         await rows.CatchUp();
 
         Assert.Equal([("overdue", true), ("returned", false)], rows.Row(rental.Value, tenant)!.History.Select(n => (n.Text, n.Seen)));

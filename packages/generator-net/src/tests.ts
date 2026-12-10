@@ -108,7 +108,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
         w.line('var tenant = Id<ITenant>.New();');
         w.line(`var test = ChangeTest.At(${start}, Json).InTenant(tenant);`);
     } else w.line(`var test = ChangeTest.At(${start}, Json).InTenant(Id<ITenant>.New());`);
-    // a guard that asks a list (D-56): the change counts the rows of a projection over the test's store, caught up before the step
+    // a guard that asks a list (D-58): the change counts the rows of a projection over the test's store, caught up before the step
     const asked = t.steps.flatMap(s => s.kind === 'given' || s.kind === 'when' ? [c.commands.find(x => x.name === s.command)?.count?.rollup.list] : []).find(x => x !== undefined);
     if (asked) {
         w.line(`var asked = ProjectionTest<${asked}Row>.Over(test.Store);`);

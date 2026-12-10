@@ -28,8 +28,8 @@ export interface Scope {
      */
     about?: { item: string, aggregate: ir.AggregateIR };
     /**
-     * A command's guard (D-56): `this` names the command's aggregate in a reverse question (`not any(Components where system ==
-     * this and state == Active)`), answered by a count of the list's rows the change reads before it decides (Tarol-Net N-35).
+     * A command's guard (D-58): `this` names the command's aggregate in a reverse question (`not any(Components where system ==
+     * this and state == Active)`), answered by a count of the list's rows the change reads before it decides (Tarol-Net N-37).
      */
     self?: ir.AggregateIR;
     /** Paths compared with null before (`x.system != null and …`): present where this scope reads them. */

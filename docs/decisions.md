@@ -447,10 +447,10 @@ Tarol-Net's branch runs a reaction factory that reads (`QueryRows`, `IAsyncEnume
 ### Guards that ask a list (Dec 10, 2026)
 
 Asked by the owner on Dec 10, 2026, for Tarol-Atlas: a system is retired only once none of its components is active.
-Tarol-Net's branch `claude/zealous-pasteur-xxcov5` runs a reading change (N-35, `IReads<T, QueryRows, long>`); it is not
+Tarol-Net's branch `claude/zealous-pasteur-xxcov5` runs a reading change (N-37, `IReads<T, QueryRows, long>`); it is not
 released yet.
 
-- **D-56 A command's guard may ask a reverse question: `guard g: not any(List where column == this [and …]) raises E`.**
+- **D-58 A command's guard may ask a reverse question: `guard g: not any(List where column == this [and …]) raises E`.**
   `this` is the command's aggregate; `any`/`none`/`count` ask the rows of a list that refer to it, as a finding's `when`
   does (D-50). The generated change reads the count through Tarol-Net's `QueryRows.Count` before it decides (one
   `ColumnFilter` per condition, the column's stored name), and the behaviour takes the count as a parameter. One question

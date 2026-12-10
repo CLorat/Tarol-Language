@@ -1,5 +1,5 @@
-// A guard that asks a list (D-56): `not any(Components where system == this and state == Active)`. The change counts the list's
-// rows before it decides (Tarol-Net's IReads and QueryRows.Count, N-35). Every check here is triggered by a model that breaks it.
+// A guard that asks a list (D-58): `not any(Components where system == this and state == Active)`. The change counts the list's
+// rows before it decides (Tarol-Net's IReads and QueryRows.Count, N-37). Every check here is triggered by a model that breaks it.
 import { describe, expect, it } from 'vitest';
 import { loadTexts } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';

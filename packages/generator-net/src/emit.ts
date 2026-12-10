@@ -42,7 +42,7 @@ const file = (namespace: string, body: (w: Writer) => void, usings: string[] = [
 };
 
 /**
- * A guard's condition with its reverse question (D-56) read as the count the change read: `any(…)` is `count > 0`, `count(…)` the
+ * A guard's condition with its reverse question (D-58) read as the count the change read: `any(…)` is `count > 0`, `count(…)` the
  * count itself, so `not any(Components where system == this …)` fails as `componentsCount > 0`.
  */
 function counting(e: ExprIR, name: string): ExprIR {
@@ -520,7 +520,7 @@ export class NetGenerator {
             else params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
         }
         if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
-        // a guard's reverse question (D-56): the count of the list's rows the change read (IReads, Tarol-Net N-35)
+        // a guard's reverse question (D-58): the count of the list's rows the change read (IReads, Tarol-Net N-37)
         if (cmd.count) params.push({ decl: `long ${local(cmd.count.name)}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
         if (n.usesActor) params.push({ decl: 'string actor', call: 'context.Operation.Actor.Id' });
@@ -823,7 +823,7 @@ export class NetGenerator {
                 w.line();
             }
             if (cmd.count) {
-                // a guard's reverse question (D-56): count the list's rows that refer to the aggregate, then decide with the count
+                // a guard's reverse question (D-58): count the list's rows that refer to the aggregate, then decide with the count
                 const r = cmd.count.rollup;
                 const filters = [`new ColumnFilter("${snake(r.by)}", ${local(a.name)}.Id.Value)`, ...(r.whereColumn ? [`new ColumnFilter("${snake(r.whereColumn)}", true)`] : [])];
                 w.line(`/// <summary>${xml(`The rows of ${r.list} the guard ${cmd.count.guard} asks about: ${exprText(cmd.guards.find(g => g.name === cmd.count!.guard)!.condition!)}.`)}</summary>`);

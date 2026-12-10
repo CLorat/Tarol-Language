@@ -941,7 +941,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
-        // a guard may also ask a list about the command's aggregate (D-56): any(Components where system == this …)
+        // a guard may also ask a list about the command's aggregate (D-58): any(Components where system == this …)
         const guardScope: Scope = { ...scope, reads: cmd.reads, self: a };
         for (const g of cmd.guards) {
             if (g.condition) {
@@ -1142,7 +1142,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if ('error' in res) d.error(node(ast.isRuleDecl, rl.name), `${rl.name}: ${res.error}`);
         }
     }
-    // a test runs its counting commands (D-56) over one list it projects from the test's store
+    // a test runs its counting commands (D-58) over one list it projects from the test's store
     for (const t of c.tests) {
         const lists = [...new Set(t.steps.flatMap(s => s.kind === 'given' || s.kind === 'when' ? [c.commands.find(x => x.name === s.command)?.count?.rollup.list] : []).filter(x => x !== undefined))];
         if (lists.length > 1) d.error(node(ast.isTestDecl, t.name), `${t.name}: its commands ask ${lists.join(' and ')}; a test projects one list for the guards that ask one (split the test)`);
@@ -1615,8 +1615,8 @@ const questions = (e: ir.ExprIR): Extract<ir.ExprIR, { kind: 'across' }>[] => {
 };
 
 /**
- * A guard's reverse question (D-56): `not any(Components where system == this and state == Active)`. The change counts the rows of
- * the list whose column refers to the command's aggregate before it decides (Tarol-Net N-35), so the command has a stream to ask
+ * A guard's reverse question (D-58): `not any(Components where system == this and state == Active)`. The change counts the rows of
+ * the list whose column refers to the command's aggregate before it decides (Tarol-Net N-37), so the command has a stream to ask
  * about (no creation, no load or start), loads nothing else, and asks one list.
  */
 function checkCount(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
@@ -1642,7 +1642,7 @@ function checkCount(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: A
 }
 
 /**
- * The Bool column of `from`'s row that a rollup's condition, or a guard's count's (D-56), filters by: the condition's own column
+ * The Bool column of `from`'s row that a rollup's condition, or a guard's count's (D-58), filters by: the condition's own column
  * when it names one, else `computed`, a column the generator adds to that row. Undefined after an error, which it reports: the
  * condition reads only that list's columns, as the aggregate holds them.
  */

@@ -202,9 +202,9 @@ export interface CommandIR {
     /** Data for the decision, read in the load by a hand-written function. */
     loads?: { name: string, type: TypeIR, function: string };
     /**
-     * A guard's reverse question (D-56, `not any(Components where system == this and state == Active)`): the change counts the
+     * A guard's reverse question (D-58, `not any(Components where system == this and state == Active)`): the change counts the
      * rows of `rollup.list` whose column `rollup.by` holds the command's aggregate before it decides (Tarol-Net's IReads and
-     * QueryRows.Count, N-35); the behaviour receives the count as `name` (`componentsCount`). Set by the checks.
+     * QueryRows.Count, N-37); the behaviour receives the count as `name` (`componentsCount`). Set by the checks.
      */
     count?: { name: string, guard: string, rollup: RollupIR };
     /** The behaviour is an extern aggregate's method. */
@@ -601,7 +601,7 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
 }
 
 /**
- * The conditions the rollups of other rows (lists' and findings', D-50) and guards' counts (D-56) filter the rows of the list `list` by, each a computed
+ * The conditions the rollups of other rows (lists' and findings', D-50) and guards' counts (D-58) filter the rows of the list `list` by, each a computed
  * Bool column of its row: `column` (the rollup's `whereColumn`) = `where`. A condition that is a Bool column itself is none.
  * In the model's order: the lists, then the findings.
  */

@@ -431,8 +431,8 @@ none reads nothing, an id must exist (422 `Account.NotFound`; Tarol-Net N-21, 0.
 fields of an `optional` read (it may be missing) and of a read at an optional input (it may be absent), of one of two reads
 of one type (it can't say which), and a bare state name that two reads have (`Team.Retired` says which).
 
-**Guards that ask a list (D-56).** A guard may ask a reverse question about the command's aggregate, `this`: how many rows of
-a list of the context refer to it. The change counts them before it decides (Tarol-Net's reading changes, N-35):
+**Guards that ask a list (D-58).** A guard may ask a reverse question about the command's aggregate, `this`: how many rows of
+a list of the context refer to it. The change counts them before it decides (Tarol-Net's reading changes, N-37):
 
 ```tarol
 command ClearSeenRentalNotes on Rental {
@@ -892,7 +892,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `event.x`, `event.stream` | the reacted-to event, the id of the aggregate that raised it (an aggregate with a `key` has an id derived from it: map the key, not the stream) | `e.X`, `(Id<A>)recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
-| `this` | the command's aggregate, only in a guard's reverse question (`any(Invoices where rental == this)`, D-56) | `rental.Id.Value` in the count's filter | — |
+| `this` | the command's aggregate, only in a guard's reverse question (`any(Invoices where rental == this)`, D-58) | `rental.Id.Value` in the count's filter | — |
 | `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
 | `Child.Closed`, `Closed` | a state value of a read aggregate; bare when neither the command's aggregate nor another read has it | `ChildState.Closed` | — |
 
@@ -1018,7 +1018,7 @@ finding's row counts those rows (`count Invoices by rental`, a column `invoicesC
 reads the count as a range: `any(…)` at least 1, `not any(…)` at most 0, `count(…) > 2` (any comparison with a whole number)
 above 2. A reverse question stands in `when` on its own, joined to the rest by `and`, never inside `or`, `if` or a value, and
 never in `severity` or `names`; anywhere else in the model it is refused (a list says it with a rollup column), except in a
-command's guard, where `this` names the command's aggregate and the change counts the rows before it decides (D-56, §5). Its condition
+command's guard, where `this` names the command's aggregate and the change counts the rows before it decides (D-58, §5). Its condition
 becomes a Bool column of the counted list's row (`rentalNotInvoicedFindingInvoicesCountWhere`), so that list needs its next
 `version`.
 
