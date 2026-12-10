@@ -65,6 +65,7 @@ Mistakes and their messages:
 | Mistake | Message |
 |---|---|
 | `searchable owner` (a `User`; a number, date, record) | `owner: User has no text to find (String, Text, a value of them, an enum, List<String>)` |
+| `searchable refs` on `refs: List<Ref>` (a value) | `Tarol.Search indexes a list only of String or Text, not of the value Ref (N-35)…`: search `map(refs, x => "" + x)` |
 | `searchable title format` | `a title is one text (String, Text or a value of them), not Format` |
 | `searchable note` on `note: String?` | `an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34)…` |
 | `searchable donor` on a `pii` field | `personal data is searchable only as an exact value (donor exact), never as text` |

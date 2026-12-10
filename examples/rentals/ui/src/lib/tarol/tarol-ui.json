@@ -187,11 +187,13 @@
   "reads": {
     "bikeDayView": {
       "kind": "view",
-      "aggregate": "BikeDay"
+      "aggregate": "BikeDay",
+      "title": "summary"
     },
     "invoiceDetails": {
       "kind": "view",
       "aggregate": "Invoice",
+      "title": "rental",
       "references": {
         "rental": "Rental"
       }
@@ -267,7 +269,8 @@
   "pickers": {
     "Invoice": {
       "list": "invoices",
-      "label": "rentalBike"
+      "label": "rental",
+      "labelRef": "Rental"
     },
     "Rental": {
       "list": "stationRentals",

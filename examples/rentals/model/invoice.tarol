@@ -46,8 +46,10 @@ command SettleInvoice on Invoice {
   }
 }
 
+/// An invoice, headed by its rental: a form's invoice picker names an invoice as the rental picker names its rental (S-19).
 view InvoiceDetails of Invoice {
   shows all
+  title rental
 }
 
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:

@@ -7,8 +7,23 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- A derived title (ThermoSphere gap 74, L6, D-56): a view's `title` may name a derived member (`title name` with `derived
+  name: String = device + " · " + channel`); `shows all` then shows it, and `shows a, b` may name derived members. The C#
+  view record gets the member, read from the aggregate's computed member, so the OpenAPI schema and the typed client have it.
+  `tarol check` refuses a `hidden` derived member in a view. Views without a derived title generate the same code.
+- A picker named by the title (ThermoSphere gap 60, Tarol-Svelte S-19, D-57): `pickers.<Aggregate>` in `tarol-ui.json` and
+  `screens.ts` is `{ list, label, labelRef? }`; `label` is the title of the aggregate's first view with one when the picker
+  list has it as a column and it is a text or a reference, and `labelRef` names the aggregate a reference title refers to.
 - A command's guard may ask a list: `guard g: not any(List where column == this) raises E` (D-58). The change counts the
   list's rows through Tarol-Net's reading changes (N-37, not released yet) before it decides; one question per command.
+
+### Changed
+
+- `pickers.<Aggregate>.label` changes for an aggregate whose view's title is a column of its picker list (the rentals
+  example's `Invoice`: `rentalBike` → `rental` with `labelRef: "Rental"`); a client that ignores `labelRef` shows the
+  referenced id there. `tarol check` no longer warns that such a picker list has no text column.
+- `searchable` on a list of a text value (`List<Ref>`) is still refused, now saying why (Tarol.Search indexes a collection
+  only of strings, N-35) and which derived list of texts to search instead (L5 stays open).
 
 ## [0.1.0]
 

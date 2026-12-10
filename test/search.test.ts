@@ -19,11 +19,13 @@ aggregate Ticket {
   channel: Channel
   tags: List<String>
   steps: List<Step>
+  subjects: List<Subject>
   reference: Guid
   closedAt: DateTime?
   remark: String?
   contact: String? pii
   derived summary: String = reason
+  derived subjectTexts: List<String> = map(subjects, x => "" + x)
   ${search}
   states Open initial, Closed
   entity Call in calls {
@@ -105,6 +107,12 @@ describe('searchable', () => {
         expect((await load('searchable title tags')).errors).toEqual(['Ticket: searchable tags: a title is one text (String, Text or a value of them), not List<String>']);
         expect((await load('searchable remark')).errors).toEqual(['Ticket: searchable remark: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it']);
         expect((await load('searchable closedAt')).errors).toEqual(['Ticket: searchable closedAt: DateTime? has no text to find (String, Text, a value of them, an enum, List<String>)']);
+    });
+
+    it('refuses a list of a text value, which Tarol.Search can\'t index (N-35), and takes the derived texts it suggests (L5)', async () => {
+        expect((await load('searchable subjects')).errors).toEqual(['Ticket: searchable subjects: Tarol.Search indexes a list only of String or Text, not of the value Subject (N-35); search a derived list of its texts: derived subjectsTexts: List<String> = map(subjects, x => "" + x)']);
+        const root = (await files('searchable subjectTexts')).get('Tickets/Ticket.Aggregate.cs')!;
+        expect(root).toContain('[Searchable] public IReadOnlyList<string> SubjectTexts => [.. Subjects.Select(');
     });
 
     it('refuses personal data as text or as a title, exact lists, and an exact value with a weight', async () => {

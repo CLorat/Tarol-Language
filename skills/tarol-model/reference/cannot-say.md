@@ -16,7 +16,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
 | seeding data by unique key | a hand-written seeder | not filed |
-| search restricted by another read condition than an owner field, search of an optional field, the search index version | `[SearchAudience]` by hand; a required derived text; `s.Version` in the host | N-34, D-54 |
+| search restricted by another read condition than an owner field, search of an optional field or of a list of values (`List<Ref>`), the search index version | `[SearchAudience]` by hand; a required derived text, `map(refs, x => "" + x)`; `s.Version` in the host | N-34, N-35 (L5), D-54 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |

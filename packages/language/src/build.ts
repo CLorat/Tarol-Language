@@ -393,10 +393,13 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 const all = agg ? [...agg.members.filter(ast.isField).map(f => f.name),
                     ...(agg.members.some(ast.isStatesDecl) ? ['state'] : []),
                     ...agg.members.filter(ast.isEntityDecl).map(e => e.collection)] : [];
+                // a title that is a derived member (L6) is shown by `shows all` too, after the stored members
+                const title = v.members.find(ast.isViewTitleDecl)?.field;
+                const derivedTitle = title !== undefined && !all.includes(title) && agg?.members.some(m => ast.isDerivedDecl(m) && m.name === title);
                 return {
                     name: v.name, aggregate: agg?.name ?? v.aggregate.$refText, restricted: v.restricted,
                     route: route(v.members.find(ast.isRouteDecl)),
-                    fields: !shows || shows.all ? all : shows.fields,
+                    fields: !shows || shows.all ? (derivedTitle ? [...all, title!] : all) : shows.fields,
                     rowActions: v.members.filter(ast.isRowActionDecl).map(r => ({
                         field: r.field, ...(r.condition ? { when: r.condition } : {}),
                         command: r.command.ref?.name ?? r.command.$refText,
@@ -1063,14 +1066,16 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const a = agg(v.aggregate);
         if (!a) continue;
         for (const f of v.fields) {
-            if (f !== 'state' && !a.fields.some(x => x.name === f) && !a.entities.some(x => x.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field ${f}`);
+            const x = a.derived.find(y => y.name === f);
+            if (x?.hidden) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${f} is a hidden derived member; a view shows what it writes to JSON`);
+            else if (f !== 'state' && !x && !a.fields.some(y => y.name === f) && !a.entities.some(y => y.collection === f)) d.error(node(ast.isViewDecl, v.name), `${v.name}: ${a.name} has no field or derived member ${f}`);
         }
         // title <member> (S-16): one member the view shows, one value (not a list, a record or an entity's set)
         const titles = files.flatMap(f => f.declarations).filter(ast.isViewDecl).find(x => x.name === v.name)?.members.filter(ast.isViewTitleDecl) ?? [];
         if (titles.length > 1) d.error(titles[1]!, `${v.name}: one title per view`);
         if (v.title !== undefined) {
             const at = titles[0] ?? node(ast.isViewDecl, v.name);
-            const t = v.title === 'state' ? undefined : a.fields.find(x => x.name === v.title)?.type;
+            const t = v.title === 'state' ? undefined : (a.fields.find(x => x.name === v.title) ?? a.derived.find(x => x.name === v.title))?.type;
             if (!v.fields.includes(v.title)) d.error(at, `${v.name}: title ${v.title}: the view doesn't show ${v.title}`);
             else if (a.entities.some(x => x.collection === v.title) || t?.kind === 'list' || t?.kind === 'record')
                 d.error(at, `${v.name}: title ${v.title}: a title is one value, and ${v.title} holds ${t?.kind === 'record' ? 'a record' : 'several'}`);
@@ -1205,7 +1210,10 @@ function checkSearch(c: ir.ContextIR, a: ir.AggregateIR, at: AstNode, d: Diagnos
             const pii = f?.pii ?? false;
             const kind = searchText(t);
             if (f?.extern) d.error(at, `${where}: the field is hand-written (extern); mark it on the hand-written class`);
-            if (!kind) d.error(at, `${where}: ${typeText(t)} has no text to find (String, Text, a value of them, an enum, List<String>)`);
+            // a list of a text value (List<Reference>) is text too, but Tarol.Search indexes a collection only of strings (N-35)
+            const textValues = t.kind === 'list' && t.element.kind === 'value' && (t.element.base === 'String' || t.element.base === 'Text');
+            if (!kind && textValues) d.error(at, `${where}: Tarol.Search indexes a list only of String or Text, not of the value ${typeText(t.element)} (N-35); search a derived list of its texts: derived ${m.name}Texts: List<String> = map(${m.name}, x => "" + x)`);
+            else if (!kind) d.error(at, `${where}: ${typeText(t)} has no text to find (String, Text, a value of them, an enum, List<String>)`);
             else if (t.optional && !pii) d.error(at, `${where}: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it`);
             if (pii && !m.exact) d.error(at, `${where}: personal data is searchable only as an exact value (${m.name} exact), never as text`);
             if (m.exact && kind === 'texts') d.error(at, `${where} exact: a list has no single value to match`);
