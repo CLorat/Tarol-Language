@@ -5,6 +5,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Changed
+
+- `searchable` on a list of a text value (`List<Ref>`) is still refused, now saying why (Tarol.Search indexes a collection
+  only of strings, N-35) and which derived list of texts to search instead (L5 stays open).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

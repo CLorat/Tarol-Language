@@ -1041,6 +1041,8 @@ The members are fields or derived members of the aggregate or entity. `tarol che
 
 - a member without text: only `String`, `Text`, a value of them, an enum (its member's name) and `List<String>` (or `Text`)
   have one; a number, a date, a `Guid`, a `User`, a reference or a record has none;
+- a list of a text value (`List<PlacementReference>`): Tarol.Search indexes a collection only of strings (N-35, L5 open), so
+  search a derived list of its texts (`derived references: List<String> = map(placements, p => "" + p.reference)`);
 - a title that is no single text (an enum, a list), two titles, a member twice, a weight other than A to D;
 - an optional field that isn't personal data: the state holds it as `Option<T>`, which Tarol.Search would index as
   `Some(…)` (N-34). Make it required, or search a required derived text instead;

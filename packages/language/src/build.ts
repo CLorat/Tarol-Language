@@ -1198,7 +1198,10 @@ function checkSearch(c: ir.ContextIR, a: ir.AggregateIR, at: AstNode, d: Diagnos
             const pii = f?.pii ?? false;
             const kind = searchText(t);
             if (f?.extern) d.error(at, `${where}: the field is hand-written (extern); mark it on the hand-written class`);
-            if (!kind) d.error(at, `${where}: ${typeText(t)} has no text to find (String, Text, a value of them, an enum, List<String>)`);
+            // a list of a text value (List<Reference>) is text too, but Tarol.Search indexes a collection only of strings (N-35)
+            const textValues = t.kind === 'list' && t.element.kind === 'value' && (t.element.base === 'String' || t.element.base === 'Text');
+            if (!kind && textValues) d.error(at, `${where}: Tarol.Search indexes a list only of String or Text, not of the value ${typeText(t.element)} (N-35); search a derived list of its texts: derived ${m.name}Texts: List<String> = map(${m.name}, x => "" + x)`);
+            else if (!kind) d.error(at, `${where}: ${typeText(t)} has no text to find (String, Text, a value of them, an enum, List<String>)`);
             else if (t.optional && !pii) d.error(at, `${where}: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it`);
             if (pii && !m.exact) d.error(at, `${where}: personal data is searchable only as an exact value (${m.name} exact), never as text`);
             if (m.exact && kind === 'texts') d.error(at, `${where} exact: a list has no single value to match`);
