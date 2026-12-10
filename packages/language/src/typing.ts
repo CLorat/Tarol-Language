@@ -27,6 +27,11 @@ export interface Scope {
      * (`r.station.name`, read through a copied column, D-34).
      */
     about?: { item: string, aggregate: ir.AggregateIR };
+    /**
+     * A command's guard (D-58): `this` names the command's aggregate in a reverse question (`not any(Components where system ==
+     * this and state == Active)`), answered by a count of the list's rows the change reads before it decides (Tarol-Net N-37).
+     */
+    self?: ir.AggregateIR;
     /** Paths compared with null before (`x.system != null and …`): present where this scope reads them. */
     narrowed?: string[];
     /** Every context of the model: a record another context's event carries is read through its members (a fan-out over it). */
@@ -290,8 +295,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         case 'lambda':
             return { error: 'a condition (x => …) stands only as the second value of any, all, count or sum' };
         case 'across': {
-            if (!s.about) return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) stands only in a finding's when; a list counts the rows that refer to its row with a column (count ${e.list} by <column> as <name>)` };
-            const q = reverseQuestion(e, s.context, s.about.item, s.about.aggregate);
+            if (!s.about && !s.self) return { error: `${exprText(e)}: a reverse question (${e.fn}(<List> where …)) stands only in a finding's when or a command's guard (${e.fn}(${e.list} where <column> == this …)); a list counts the rows that refer to its row with a column (count ${e.list} by <column> as <name>)` };
+            const q = s.about ? reverseQuestion(e, s.context, s.about.item, s.about.aggregate) : reverseQuestion(e, s.context, 'this', s.self!);
             if ('error' in q) return q;
             return { type: b(e.fn === 'count' ? 'Int' : 'Bool') };
         }

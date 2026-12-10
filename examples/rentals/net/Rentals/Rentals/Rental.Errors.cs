@@ -24,4 +24,7 @@ public static class RentalErrors
 
     /// <summary>This is not your rental.</summary>
     public const string NotYourRental = "Rental.NotYourRental";
+
+    /// <summary>An invoice of the rental is open; its notes stay until it is paid.</summary>
+    public const string RentalNotSettled = "Rental.RentalNotSettled";
 }

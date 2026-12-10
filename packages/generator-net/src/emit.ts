@@ -41,6 +41,21 @@ const file = (namespace: string, body: (w: Writer) => void, usings: string[] = [
     return w.text();
 };
 
+/**
+ * A guard's condition with its reverse question (D-58) read as the count the change read: `any(…)` is `count > 0`, `count(…)` the
+ * count itself, so `not any(Components where system == this …)` fails as `componentsCount > 0`.
+ */
+function counting(e: ExprIR, name: string): ExprIR {
+    const count: ExprIR = { kind: 'path', head: name, segments: [] };
+    switch (e.kind) {
+        case 'across': return e.fn === 'count' ? count : { kind: 'binary', op: '>', left: count, right: { kind: 'literal', literal: { kind: 'int', value: '0' } } };
+        case 'binary': return { ...e, left: counting(e.left, name), right: counting(e.right, name) };
+        case 'not': return { ...e, operand: counting(e.operand, name) };
+        case 'if': return { ...e, condition: counting(e.condition, name), then: counting(e.then, name), else: counting(e.else, name) };
+        default: return e;
+    }
+}
+
 const USINGS = ['System.Text.Json.Serialization', 'Microsoft.AspNetCore.Authorization', 'Microsoft.Extensions.DependencyInjection',
     'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives', 'Tarol.Queries', 'Tarol.Results',
     'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations'];
@@ -505,6 +520,8 @@ export class NetGenerator {
             else params.push({ decl: `${r.aggregate} ${name}`, call: several ? `context.Read<${r.aggregate}>(nameof(${member}))` : `context.Read<${r.aggregate}>()` });
         }
         if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
+        // a guard's reverse question (D-58): the count of the list's rows the change read (IReads, Tarol-Net N-37)
+        if (cmd.count) params.push({ decl: `long ${local(cmd.count.name)}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
         if (n.usesActor) params.push({ decl: 'string actor', call: 'context.Operation.Actor.Id' });
         if (n.usesNow) params.push({ decl: 'DateTimeOffset now', call: 'context.Now' });
@@ -513,9 +530,10 @@ export class NetGenerator {
 
     private behaviour(w: Writer, a: AggregateIR, cmd: CommandIR, dir: string) {
         const params = this.behaviourParams(a, cmd).map(p => p.decl).join(', ');
-        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads };
+        const counted = cmd.count ? { name: cmd.count.name, type: { kind: 'builtin', name: 'Long', optional: false } as TypeIR } : undefined;
+        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads ?? counted };
         const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) || (cmd.kind === 'create' && agg === a.name) ? `${local(agg)}Aggregate` : local(agg);
-        const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : undefined });
+        const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined });
         w.docs(cmd.docs);
         if (cmd.inCode) {
             const signature = cmd.kind === 'create' ? `public static partial Result<${a.name}> ${cmd.name}(${params});` : `public partial Result ${cmd.name}(${params});`;
@@ -545,7 +563,7 @@ export class NetGenerator {
             w.docs(g.docs);
             const err = this.error(g.error);
             const failing = g.inCode ? `!${pascal(g.name)}(${this.behaviourParams(a, cmd).filter(p => !p.decl.endsWith('Confirmed')).map(p => p.decl.split(' ').at(-1)).join(', ')})`
-                : negate(g.condition!, ctx);
+                : negate(cmd.count ? counting(g.condition!, cmd.count.name) : g.condition!, ctx);
             if (err.kind === 'confirm') w.line(`if (${failing} && !${local(g.name)}Confirmed) return ${this.raise(g.error)};`);
             else w.line(`if (${failing}) return ${this.raise(g.error, '', g.field)};`);
         }
@@ -765,7 +783,8 @@ export class NetGenerator {
         const loads = !!cmd.key && (cmd.kind === 'orStart' || !!cmd.loads);
         const data = cmd.loads ? csType(cmd.loads.type, 'state', false) : undefined;
         const interfaces = loads ? [data ? `ILoads<${a.name}, ${data}>` : `ILoads<${a.name}>`]
-            : cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`] : [`IChange<${a.name}>`];
+            : cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`]
+            : cmd.count ? [`IReads<${a.name}, QueryRows, long>`] : [`IChange<${a.name}>`];
         interfaces.push('IValidatable', ...cmd.implements);
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         const changeCtx = this.ctx(scope, { input: f => pascal(f.name), now: 'context.Now', actor: 'context.Operation.Actor.Id', data: 'data' });
@@ -803,7 +822,16 @@ export class NetGenerator {
                 w.close();
                 w.line();
             }
-            if (cmd.kind === 'create') w.line(`public Result<${a.name}> Execute(ChangeContext context) => ${a.name}.${call};`);
+            if (cmd.count) {
+                // a guard's reverse question (D-58): count the list's rows that refer to the aggregate, then decide with the count
+                const r = cmd.count.rollup;
+                const filters = [`new ColumnFilter("${snake(r.by)}", ${local(a.name)}.Id.Value)`, ...(r.whereColumn ? [`new ColumnFilter("${snake(r.whereColumn)}", true)`] : [])];
+                w.line(`/// <summary>${xml(`The rows of ${r.list} the guard ${cmd.count.guard} asks about: ${exprText(cmd.guards.find(g => g.name === cmd.count!.guard)!.condition!)}.`)}</summary>`);
+                w.line(`public ValueTask<Result<long>> Read(QueryRows reader, ${a.name} ${local(a.name)}, ChangeContext context, CancellationToken cancellationToken)`);
+                w.line(`    => reader.Count<${r.list}Row>([${filters.join(', ')}], cancellationToken);`);
+                w.line();
+                w.line(`public Result Execute(${a.name} ${local(a.name)}, long data, ChangeContext context) => ${local(a.name)}.${call};`);
+            } else if (cmd.kind === 'create') w.line(`public Result<${a.name}> Execute(ChangeContext context) => ${a.name}.${call};`);
             else if (data) w.line(`public Result Execute(${a.name} ${local(a.name)}, ${data} data, ChangeContext context) => ${local(a.name)}.${call};`);
             else w.line(`public Result Execute(${a.name} ${local(a.name)}, ChangeContext context) => ${local(a.name)}.${call};`);
             w.close();

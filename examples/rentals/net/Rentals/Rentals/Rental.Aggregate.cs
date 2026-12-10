@@ -70,9 +70,13 @@ public partial class Rental : AggregateRoot<Rental>
         return Raise(new NotesSeen(now));
     }
 
-    /// <summary>The notes the staff have read are cleared.</summary>
-    public Result ClearSeenRentalNotes(DateTimeOffset now)
+    /// <summary>
+    /// The notes the staff have read are cleared, once none of the rental's invoices is open: until it is paid, they stay as they
+    /// are. The guard asks the list of invoices (a count of its rows that refer to the rental, read before the change decides).
+    /// </summary>
+    public Result ClearSeenRentalNotes(long invoicesCount, DateTimeOffset now)
     {
+        if (invoicesCount > 0) return Error.Conflict(RentalErrors.RentalNotSettled);
         return Raise(new SeenNotesCleared(now));
     }
 

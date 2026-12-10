@@ -464,3 +464,21 @@ confirmed by the owner.
   it showed the first text column; `tarol check` no longer warns about a picker list without a text column when the title
   names the rows. Not chosen: a `label` line on the list (a second statement of what the title already says); the title
   without the column (a picker shows the rows of its list, not the view).
+### Guards that ask a list (Dec 10, 2026)
+
+Asked by the owner on Dec 10, 2026, for Tarol-Atlas: a system is retired only once none of its components is active.
+Tarol-Net's branch `claude/zealous-pasteur-xxcov5` runs a reading change (N-37, `IReads<T, QueryRows, long>`); it is not
+released yet.
+
+- **D-58 A command's guard may ask a reverse question: `guard g: not any(List where column == this [and …]) raises E`.**
+  `this` is the command's aggregate; `any`/`none`/`count` ask the rows of a list that refer to it, as a finding's `when`
+  does (D-50). The generated change reads the count through Tarol-Net's `QueryRows.Count` before it decides (one
+  `ColumnFilter` per condition, the column's stored name), and the behaviour takes the count as a parameter. One question
+  per command: one count of one list. `tarol check` refuses a second question (two lists, or the same list with other
+  conditions), a creation or `orStart` command (nothing to refer to yet), a command that loads another aggregate (a
+  change loads once), and an input named like the count. A model test projects the list it asks, so one test asks one
+  list. The count is as fresh as the list's projection: a row changed in the same moment can be missed, and while the
+  projection rebuilds the command answers 503 `Projection.Building`; the list's documentation says so. A model without
+  the construct generates the same code. Not chosen: a load of every referring aggregate (unbounded, and no index); a
+  counter on the aggregate kept by a reaction (the same lag, and a field per question); several questions (several reads
+  per change; asked once there is a model that needs it).

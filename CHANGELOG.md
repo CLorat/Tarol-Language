@@ -14,6 +14,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - A picker named by the title (ThermoSphere gap 60, Tarol-Svelte S-19, D-57): `pickers.<Aggregate>` in `tarol-ui.json` and
   `screens.ts` is `{ list, label, labelRef? }`; `label` is the title of the aggregate's first view with one when the picker
   list has it as a column and it is a text or a reference, and `labelRef` names the aggregate a reference title refers to.
+- A command's guard may ask a list: `guard g: not any(List where column == this) raises E` (D-58). The change counts the
+  list's rows through Tarol-Net's reading changes (N-37, not released yet) before it decides; one question per command.
 
 ### Changed
 

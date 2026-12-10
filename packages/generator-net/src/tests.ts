@@ -76,7 +76,8 @@ function modelTests(c: ContextIR, ns: string): string {
     w.line('using Tarol.Kernel;');
     w.line('using Tarol.Options;');
     w.line('using Tarol.Primitives;');
-    if (c.tests.some(t => t.steps.some(s => s.kind === 'finding'))) w.line('using Tarol.Queries;');
+    const counts = (t: TestIR) => t.steps.some(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
+    if (c.tests.some(t => t.steps.some(s => s.kind === 'finding') || counts(t))) w.line('using Tarol.Queries;');
     w.line('using Tarol.Results;');
     w.line('using Tarol.StronglyTypedId;');
     w.line('using Tarol.Validations;');
@@ -107,6 +108,12 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
         w.line('var tenant = Id<ITenant>.New();');
         w.line(`var test = ChangeTest.At(${start}, Json).InTenant(tenant);`);
     } else w.line(`var test = ChangeTest.At(${start}, Json).InTenant(Id<ITenant>.New());`);
+    // a guard that asks a list (D-58): the change counts the rows of a projection over the test's store, caught up before the step
+    const asked = t.steps.flatMap(s => s.kind === 'given' || s.kind === 'when' ? [c.commands.find(x => x.name === s.command)?.count?.rollup.list] : []).find(x => x !== undefined);
+    if (asked) {
+        w.line(`var asked = ProjectionTest<${asked}Row>.Over(test.Store);`);
+        w.line('test.WithServices(asked.Services);');
+    }
     let time = start;
     let findings = 0;
     const bound = new Map<string, string>();   // binding → aggregate
@@ -122,6 +129,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
             if (s.time) w.line(`test.At(${timeOf(s.time)});`);
             if (s.time) time = timeOf(s.time);
+            if (cmd.count) w.line('await asked.CatchUp();');
             const target = cmd.kind === 'create' || a.perTenant || cmd.key ? undefined : s.target ?? latest.get(a.name);
             if (cmd.kind !== 'create' && !a.perTenant && !cmd.key && !target) throw new Error(`${t.name}: ${s.command} needs a ${a.name} (on <binding>)`);
             const args = changeArgs(cmd, a, target, s.values, bound, c, t.name);
