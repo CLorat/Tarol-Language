@@ -97,22 +97,24 @@ describe('searchable', () => {
     });
 
     it('refuses members without text, a title that is no single text, and optional fields', async () => {
-        expect((await load('searchable number')).errors).toEqual(['Ticket: searchable number: Int has no text to find (String, Text, a value of them, an enum, List<String>)']);
+        expect((await load('searchable number')).errors).toEqual(['Ticket: searchable number: Int has no text to find (String, Text, a value of them, an enum, a list of these)']);
         expect((await load('searchable reference, steps, owner')).errors).toEqual([
-            'Ticket: searchable reference: Guid has no text to find (String, Text, a value of them, an enum, List<String>)',
-            'Ticket: searchable steps: List<Step> has no text to find (String, Text, a value of them, an enum, List<String>)',
-            'Ticket: searchable owner: User has no text to find (String, Text, a value of them, an enum, List<String>)'
+            'Ticket: searchable reference: Guid has no text to find (String, Text, a value of them, an enum, a list of these)',
+            'Ticket: searchable steps: List<Step> has no text to find (String, Text, a value of them, an enum, a list of these)',
+            'Ticket: searchable owner: User has no text to find (String, Text, a value of them, an enum, a list of these)'
         ]);
         expect((await load('searchable title channel')).errors).toEqual(['Ticket: searchable channel: a title is one text (String, Text or a value of them), not Channel']);
         expect((await load('searchable title tags')).errors).toEqual(['Ticket: searchable tags: a title is one text (String, Text or a value of them), not List<String>']);
         expect((await load('searchable remark')).errors).toEqual(['Ticket: searchable remark: an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34); make it required, or derive a required text from it']);
-        expect((await load('searchable closedAt')).errors).toEqual(['Ticket: searchable closedAt: DateTime? has no text to find (String, Text, a value of them, an enum, List<String>)']);
+        expect((await load('searchable closedAt')).errors).toEqual(['Ticket: searchable closedAt: DateTime? has no text to find (String, Text, a value of them, an enum, a list of these)']);
     });
 
-    it('refuses a list of a text value, which Tarol.Search can\'t index (N-35), and takes the derived texts it suggests (L5)', async () => {
-        expect((await load('searchable subjects')).errors).toEqual(['Ticket: searchable subjects: Tarol.Search indexes a list only of String or Text, not of the value Subject (N-35); search a derived list of its texts: derived subjectsTexts: List<String> = map(subjects, x => "" + x)']);
-        const root = (await files('searchable subjectTexts')).get('Tickets/Ticket.Aggregate.cs')!;
-        expect(root).toContain('[Searchable] public IReadOnlyList<string> SubjectTexts => [.. Subjects.Select(');
+    it('takes a list of a text value or of an enum, each value indexed by its text (N-35, L5)', async () => {
+        expect((await load('searchable subjects')).errors).toEqual([]);
+        const root = (await files('searchable subjects')).get('Tickets/Ticket.Aggregate.cs')!;
+        expect(root).toMatch(/\[Searchable\] public \S*List<Subject> Subjects/);
+        expect((await load('searchable subjects, subjectTexts')).errors).toEqual([]);
+        expect((await load('searchable title subjects')).errors).toEqual(['Ticket: searchable subjects: a title is one text (String, Text or a value of them), not List<Subject>']);
     });
 
     it('refuses personal data as text or as a title, exact lists, and an exact value with a weight', async () => {

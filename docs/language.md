@@ -1077,10 +1077,9 @@ aggregate Rental {
 
 The members are fields or derived members of the aggregate or entity. `tarol check` refuses:
 
-- a member without text: only `String`, `Text`, a value of them, an enum (its member's name) and `List<String>` (or `Text`)
-  have one; a number, a date, a `Guid`, a `User`, a reference or a record has none;
-- a list of a text value (`List<PlacementReference>`): Tarol.Search indexes a collection only of strings (N-35, L5 open), so
-  search a derived list of its texts (`derived references: List<String> = map(placements, p => "" + p.reference)`);
+- a member without text: only `String`, `Text`, a value of them, an enum (its member's name) and a list of these
+  (`List<String>`, `List<PlacementReference>`, each value indexed by its text; Tarol-Net 0.1.0-preview.22, N-35) have one; a
+  number, a date, a `Guid`, a `User`, a reference or a record has none;
 - a title that is no single text (an enum, a list), two titles, a member twice, a weight other than A to D;
 - an optional field that isn't personal data: the state holds it as `Option<T>`, which Tarol.Search would index as
   `Some(…)` (N-34). Make it required, or search a required derived text instead;

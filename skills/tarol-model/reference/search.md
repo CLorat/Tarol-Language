@@ -10,7 +10,7 @@ searchable [title] <member> [weight A|B|C|D] [exact], …
 
 Rules:
 
-- A member is a field or a derived member with text: `String`, `Text`, a value of them, an enum, `List<String>`. Not a
+- A member is a field or a derived member with text: `String`, `Text`, a value of them, an enum, a list of these. Not a
   number, date, `Guid`, `User`, reference or record. An optional field is refused unless it is `pii` (its `Option` would be
   indexed as `Some(…)`): search a required derived text instead.
 - `title` heads the hit (weight A unless given); one per aggregate or entity, a single text. An entity without a title shows
@@ -64,8 +64,7 @@ Mistakes and their messages:
 
 | Mistake | Message |
 |---|---|
-| `searchable owner` (a `User`; a number, date, record) | `owner: User has no text to find (String, Text, a value of them, an enum, List<String>)` |
-| `searchable refs` on `refs: List<Ref>` (a value) | `Tarol.Search indexes a list only of String or Text, not of the value Ref (N-35)…`: search `map(refs, x => "" + x)` |
+| `searchable owner` (a `User`; a number, date, record) | `owner: User has no text to find (String, Text, a value of them, an enum, a list of these)` |
 | `searchable title format` | `a title is one text (String, Text or a value of them), not Format` |
 | `searchable note` on `note: String?` | `an optional field is an Option, which Tarol.Search indexes as "Some(…)" (N-34)…` |
 | `searchable donor` on a `pii` field | `personal data is searchable only as an exact value (donor exact), never as text` |

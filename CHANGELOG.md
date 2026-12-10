@@ -5,7 +5,18 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
+(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.23: derived titles, pickers named by the title, guards that ask a list, searchable lists of values
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.23` (ThermoSphere's gaps 50, 60 and 74; L5, L6, D-56 to D-58).
+
+#### Added
 
 - A derived title (ThermoSphere gap 74, L6, D-56): a view's `title` may name a derived member (`title name` with `derived
   name: String = device + " · " + channel`); `shows all` then shows it, and `shows a, b` may name derived members. The C#
@@ -15,21 +26,16 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   `screens.ts` is `{ list, label, labelRef? }`; `label` is the title of the aggregate's first view with one when the picker
   list has it as a column and it is a text or a reference, and `labelRef` names the aggregate a reference title refers to.
 - A command's guard may ask a list: `guard g: not any(List where column == this) raises E` (D-58). The change counts the
-  list's rows through Tarol-Net's reading changes (N-37, not released yet) before it decides; one question per command.
+  list's rows through Tarol-Net's reading changes (N-37) before it decides; one question per command.
+- A searchable list of values (ThermoSphere gap 50, L5): `searchable` takes a list of a text value or of an enum
+  (`List<PlacementReference>`), each value indexed by its text (Tarol-Net's N-35); the rentals example searches a
+  rental's accessories.
 
-### Changed
+#### Changed
 
 - `pickers.<Aggregate>.label` changes for an aggregate whose view's title is a column of its picker list (the rentals
   example's `Invoice`: `rentalBike` → `rental` with `labelRef: "Rental"`); a client that ignores `labelRef` shows the
   referenced id there. `tarol check` no longer warns that such a picker list has no text column.
-- `searchable` on a list of a text value (`List<Ref>`) is still refused, now saying why (Tarol.Search indexes a collection
-  only of strings, N-35) and which derived list of texts to search instead (L5 stays open).
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages.
 
 ### In 0.1.0-preview.21: state labels, view titles, navigation order, user names, search, fan-out over a list's rows
 

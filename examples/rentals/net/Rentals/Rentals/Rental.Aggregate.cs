@@ -17,7 +17,7 @@ public partial class Rental : AggregateRoot<Rental>
     /// <summary>What happened to the rental, for the station staff.</summary>
     public IReadOnlyList<RentalNote> History { get; private set; } = [];
     /// <summary>What the rider took along with the bike (a helmet, a lock).</summary>
-    public IReadOnlyList<Accessory> Accessories { get; private set; } = [];
+    [Searchable(SearchWeight.D)] public IReadOnlyList<Accessory> Accessories { get; private set; } = [];
     public decimal OverdueFee { get; private set; }
     public RentalState State { get; private set; }
     public EntitySet<Damage> Damages { get; } = [];

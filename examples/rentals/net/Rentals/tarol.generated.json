@@ -33,7 +33,7 @@
     "Rentals/MarkRentalOverdue.Change.cs": "3040aca841f9e1ffea342973359933e078ebe4f26f8ccb043c1e3df6e94c62ba",
     "Rentals/MyRentalsRow.Projection.cs": "4982e776be85af63ccfa3b4d7bd31f22d1003887f1ef6acf7abddd71c0997e60",
     "Rentals/ReadRentalRule.Rules.cs": "81cecbf4ea6cdb83ec65aca149e509ea5c080aa8c34304eee6da5d647bc25730",
-    "Rentals/Rental.Aggregate.cs": "647756c4ad08bb9a8aba4e08179321b45add6e69b1bc4a614e4837a66611d1a5",
+    "Rentals/Rental.Aggregate.cs": "f9786010e9b705fa36660be2d4eb115cfb2ce3f0346022ccef090c0c88ed0efd",
     "Rentals/Rental.Errors.cs": "17f6affabf3fd11567d91ea9fcc57657f85078553070eff782faf53be32a1631",
     "Rentals/Rental.Events.cs": "1920a1bafb574aa9add5c020528e22ea7f780e96639c80c6b55bc9ab264308f5",
     "Rentals/Rental.Upcasters.cs": "92eecb6818b0e443845f87724208aead90990f0662fac58b507ff1166d5335f7",
