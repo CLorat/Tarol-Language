@@ -238,6 +238,8 @@ public sealed class RentalsModelTests
     public async Task NotesOfARental()
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        var asked = ProjectionTest<InvoicesRow>.Over(test.Store);
+        test.WithServices(asked.Services);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
         var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
@@ -252,6 +254,7 @@ public sealed class RentalsModelTests
         var outcome4 = await test.When(new SeeRentalNotes(rental), Actor.User("staff"));
         Assert.Empty(outcome4.Events);
         test.At(new DateTimeOffset(2026, 11, 2, 11, 7, 0, TimeSpan.Zero));
+        await asked.CatchUp();
         var outcome5 = await test.When(new ClearSeenRentalNotes(rental), Actor.User("staff"));
         var seenNotesCleared5 = Assert.Single(outcome5.Events.OfType<Rental.SeenNotesCleared>());
     }
@@ -372,5 +375,37 @@ public sealed class RentalsModelTests
         await rows3.CatchUp();
         var found3 = (await rows3.Findings(RentalNotInvoicedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
         Assert.DoesNotContain(found3.Items, f => f.Code == "rental-not-invoiced");
+    }
+
+    /// <summary>The seen notes stay while an invoice of the rental is open: the guard counts the open invoices that refer to the rental in the list of invoices, which the test projects from its store before each step that asks it.</summary>
+    [Fact]
+    public async Task SeenNotesKeptWhileInvoiceOpen()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        var asked = ProjectionTest<InvoicesRow>.Over(test.Store);
+        test.WithServices(asked.Services);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-6"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new IssueInvoice(ride, new Euro(6.0m)), Actor.User("staff"));
+        Assert.True(outcome3.Result.IsSuccess, $"given IssueInvoice: {outcome3.Result}");
+        var invoice = (Id<Invoice>)outcome3.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 10, 0, TimeSpan.Zero));
+        await asked.CatchUp();
+        var outcome4 = await test.When(new ClearSeenRentalNotes(ride), Actor.User("staff"));
+        Assert.True(outcome4.Result.TryGetValue(out Violation? violation4), "expected the error RentalNotSettled");
+        Assert.Equal(RentalErrors.RentalNotSettled, Assert.IsType<Error>(violation4).Code);
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 20, 0, TimeSpan.Zero));
+        var outcome5 = await test.When(new SettleInvoice(invoice), Actor.User("staff"));
+        Assert.True(outcome5.Result.IsSuccess, $"given SettleInvoice: {outcome5.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 30, 0, TimeSpan.Zero));
+        await asked.CatchUp();
+        var outcome6 = await test.When(new ClearSeenRentalNotes(ride), Actor.User("staff"));
+        var seenNotesCleared6 = Assert.Single(outcome6.Events.OfType<Rental.SeenNotesCleared>());
     }
 }

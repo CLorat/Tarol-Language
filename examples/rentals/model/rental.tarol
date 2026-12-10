@@ -88,6 +88,7 @@ aggregate Rental {
   error UnspecificDamage confirm en "None of the listed kinds fits?" de "Passt keine der genannten Arten?"
   error BikeOut conflict en "The bike is out." de "Das Rad ist ausgeliehen."
   error NotYourRental forbidden en "This is not your rental." de "Das ist nicht deine Ausleihe."
+  error RentalNotSettled conflict en "An invoice of the rental is open; its notes stay until it is paid." de "Eine Rechnung der Ausleihe ist offen; ihre Notizen bleiben, bis sie bezahlt ist."
 }
 
 /// A rider takes a bike.
@@ -181,8 +182,10 @@ command SeeRentalNotes on Rental {
   emits NotesSeen { at <- now }
 }
 
-/// The notes the staff have read are cleared.
+/// The notes the staff have read are cleared, once none of the rental's invoices is open: until it is paid, they stay as they
+/// are. The guard asks the list of invoices (a count of its rows that refer to the rental, read before the change decides).
 command ClearSeenRentalNotes on Rental {
+  guard settled: not any(Invoices where rental == this and state == Open) raises RentalNotSettled
   emits SeenNotesCleared { at <- now }
 }
 

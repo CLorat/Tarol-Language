@@ -78,6 +78,7 @@ export interface InvoicesRow {
   amount: number;
   state: InvoiceState;
   stationRentalsOpenInvoicesWhere: boolean;
+  clearSeenRentalNotesSettledWhere: boolean;
   rentalBike?: string;
 }
 
@@ -174,7 +175,7 @@ export type ChangeRentalSettingsCode = "Auth.Forbidden" | "Idempotency.Duplicate
 export type ChangeRentalSettingsInput = ChangeRentalSettings;
 
 /** The codes ClearSeenRentalNotes answers with, as the backend declares them (x-tarol-errors). */
-export type ClearSeenRentalNotesCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Stream.VersionConflict";
+export type ClearSeenRentalNotesCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Projection.Building" | "Rental.BikeOut" | "Rental.NotFound" | "Rental.RentalNotSettled" | "Stream.VersionConflict";
 
 /** The input of ClearSeenRentalNotes. */
 export type ClearSeenRentalNotesInput = { readonly rental: RentalId } & ClearSeenRentalNotes;
@@ -594,6 +595,9 @@ export const shapes = {
         stationRentalsOpenInvoicesWhere: {
           type: "boolean",
         },
+        clearSeenRentalNotesSettledWhere: {
+          type: "boolean",
+        },
         rentalBike: {
           type: "text",
           optional: true,
@@ -986,7 +990,7 @@ export const rules = {
 export const errors = {
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
-  clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
+  clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
   invoiceDetails: ["Auth.Forbidden", "Invoice.NotFound"],
   invoices: ["Auth.Forbidden", "Projection.Building"],

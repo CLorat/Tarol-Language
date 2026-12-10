@@ -201,6 +201,12 @@ export interface CommandIR {
     implements: string[];
     /** Data for the decision, read in the load by a hand-written function. */
     loads?: { name: string, type: TypeIR, function: string };
+    /**
+     * A guard's reverse question (D-56, `not any(Components where system == this and state == Active)`): the change counts the
+     * rows of `rollup.list` whose column `rollup.by` holds the command's aggregate before it decides (Tarol-Net's IReads and
+     * QueryRows.Count, N-35); the behaviour receives the count as `name` (`componentsCount`). Set by the checks.
+     */
+    count?: { name: string, guard: string, rollup: RollupIR };
     /** The behaviour is an extern aggregate's method. */
     does?: { behaviour: string, args: ExprIR[] };
     transitions?: { from: string[], to: string };
@@ -595,14 +601,15 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
 }
 
 /**
- * The conditions the rollups of other rows (lists' and findings', D-50) filter the rows of the list `list` by, each a computed
+ * The conditions the rollups of other rows (lists' and findings', D-50) and guards' counts (D-56) filter the rows of the list `list` by, each a computed
  * Bool column of its row: `column` (the rollup's `whereColumn`) = `where`. A condition that is a Bool column itself is none.
  * In the model's order: the lists, then the findings.
  */
 export function rollupWheres(c: ContextIR, list: string): { column: string, where: ExprIR, of: string }[] {
     const rollups = [
         ...c.lists.flatMap(l => l.columns.map(x => ({ x, of: `${l.name}.${x.name}` }))),
-        ...c.findings.flatMap(f => (f.plan?.columns ?? []).map(x => ({ x, of: `the finding ${f.code}` })))
+        ...c.findings.flatMap(f => (f.plan?.columns ?? []).map(x => ({ x, of: `the finding ${f.code}` }))),
+        ...c.commands.flatMap(cmd => cmd.count ? [{ x: { rollup: cmd.count.rollup } as { rollup?: RollupIR }, of: `the guard ${cmd.name}.${cmd.count.guard}` }] : [])
     ].flatMap(({ x, of }) => x.rollup ? [{ r: x.rollup, of }] : []);
     return rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !(r.where.kind === 'path' && r.where.segments.length === 0 && r.where.head === r.whereColumn))
         .map(({ r, of }) => ({ column: r.whereColumn!, where: r.where!, of }));

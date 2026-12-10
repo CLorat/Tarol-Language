@@ -431,6 +431,35 @@ none reads nothing, an id must exist (422 `Account.NotFound`; Tarol-Net N-21, 0.
 fields of an `optional` read (it may be missing) and of a read at an optional input (it may be absent), of one of two reads
 of one type (it can't say which), and a bare state name that two reads have (`Team.Retired` says which).
 
+**Guards that ask a list (D-56).** A guard may ask a reverse question about the command's aggregate, `this`: how many rows of
+a list of the context refer to it. The change counts them before it decides (Tarol-Net's reading changes, N-35):
+
+```tarol
+command ClearSeenRentalNotes on Rental {
+  guard settled: not any(Invoices where rental == this and state == Open) raises RentalNotSettled
+  emits SeenNotesCleared { at <- now }
+}
+```
+
+becomes `ClearSeenRentalNotes : IReads<Rental, QueryRows, long>` with `Read(QueryRows reader, Rental rental, …) =>
+reader.Count<InvoicesRow>([new ColumnFilter("rental", rental.Id.Value), new ColumnFilter("clear_seen_rental_notes_settled_where",
+true)], cancellationToken)` and `Execute(Rental rental, long data, …) => rental.ClearSeenRentalNotes(data, context.Now)`; the
+behaviour takes the count as `invoicesCount` (`<list>Count`) and fails the guard with `if (invoicesCount > 0) return …`.
+`any(…)` is a count above 0, `count(…)` the number (`count(Components where system == this) < 3`), and the question may stand
+anywhere in the guard's condition, also inside `or`. The question names the list, the one column of it that refers to the
+command's aggregate (`rental == this`) and a condition over that list's columns as a rollup's `where`; the condition becomes a
+Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list needs its next `version`.
+
+- The count is read before the change and is not part of its commit: a list lags its commits (by the projection's lag), and a row
+  written while the change runs is not counted. A finding reports what slipped through (`component-of-retired-system`).
+- While the list's projection builds, the command answers 503 `Projection.Building`, as the list does.
+- `tarol check` refuses a second question in one command's guards, a question in a creating or `orStart` command (no stream to
+  ask about yet) or next to `loads`, a condition the list's row can't hold (as a rollup's), an input named like the count, and a
+  test whose commands ask two lists. A question anywhere else than a guard or a finding's `when` is refused.
+- **In tests** the generated test projects the asked list from its store (`ProjectionTest<InvoicesRow>.Over(test.Store)`,
+  `test.WithServices(asked.Services)`) and catches it up before each step that asks it. A hand-written `ChangeTest` that runs the
+  command does the same, or the pipeline refuses it (`ChangePipeline.Services`).
+
 **Hand-written behaviour.** `command X on A implemented in code` generates the change and declares `public partial Result X(…)` on the aggregate. The behaviour is yours. The same applies to `guard g implemented in code raises E` (`private partial bool G(…)`).
 
 **Other members:**
@@ -863,6 +892,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `event.x`, `event.stream` | the reacted-to event, the id of the aggregate that raised it (an aggregate with a `key` has an id derived from it: map the key, not the stream) | `e.X`, `(Id<A>)recorded.StreamId` | — |
 | `now`, `today` | the clock, read once by the pipeline | `context.Now` | — |
 | `currentUser` | the actor's subject | `context.Operation.Actor.Id` | the `sub` claim |
+| `this` | the command's aggregate, only in a guard's reverse question (`any(Invoices where rental == this)`, D-56) | `rental.Id.Value` in the count's filter | — |
 | `Child.field`, `Child.state` | a field or the state of an aggregate the command `reads` (a guard, `does`) | `child.Field` | — |
 | `Child.Closed`, `Closed` | a state value of a read aggregate; bare when neither the command's aggregate nor another read has it | `ChildState.Closed` | — |
 
@@ -987,7 +1017,8 @@ reference, not a list of them), and a condition over that list's columns as a ro
 finding's row counts those rows (`count Invoices by rental`, a column `invoicesCount`, `[Count<InvoicesRow>]`), and the rule
 reads the count as a range: `any(…)` at least 1, `not any(…)` at most 0, `count(…) > 2` (any comparison with a whole number)
 above 2. A reverse question stands in `when` on its own, joined to the rest by `and`, never inside `or`, `if` or a value, and
-never in `severity` or `names`; anywhere else in the model it is refused (a list says it with a rollup column). Its condition
+never in `severity` or `names`; anywhere else in the model it is refused (a list says it with a rollup column), except in a
+command's guard, where `this` names the command's aggregate and the change counts the rows before it decides (D-56, §5). Its condition
 becomes a Bool column of the counted list's row (`rentalNotInvoicedFindingInvoicesCountWhere`), so that list needs its next
 `version`.
 

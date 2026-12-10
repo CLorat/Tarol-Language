@@ -212,7 +212,7 @@
   },
   "lists": {
     "Rentals/Invoices": {
-      "version": 2,
+      "version": 3,
       "columns": [
         {
           "name": "rental",
@@ -237,6 +237,12 @@
         },
         {
           "name": "stationRentalsOpenInvoicesWhere",
+          "type": "Bool",
+          "pii": false,
+          "derived": "state == Open"
+        },
+        {
+          "name": "clearSeenRentalNotesSettledWhere",
           "type": "Bool",
           "pii": false,
           "derived": "state == Open"

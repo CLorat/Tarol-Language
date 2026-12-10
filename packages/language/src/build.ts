@@ -941,7 +941,8 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
-        const guardScope: Scope = { ...scope, reads: cmd.reads };
+        // a guard may also ask a list about the command's aggregate (D-56): any(Components where system == this …)
+        const guardScope: Scope = { ...scope, reads: cmd.reads, self: a };
         for (const g of cmd.guards) {
             if (g.condition) {
                 const t = typeOf(g.condition, guardScope);
@@ -950,6 +951,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
             if (!c.errors.some(e => e.name === g.error.name && e.aggregate === g.error.aggregate) && g.error.context === c.name) d.error(at, `${cmd.name}.${g.name}: unknown error ${g.error.name}`);
         }
+        checkCount(c, cmd, a, at, d);
         for (const sk of cmd.skips) {
             const t = typeOf(sk, scope);
             if ('error' in t) d.error(at, `${cmd.name}: skip when: ${t.error}`);
@@ -1139,6 +1141,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const res = typeOf(rl.formula, { context: c, inputs: [], creating: false, params: rl.params });
             if ('error' in res) d.error(node(ast.isRuleDecl, rl.name), `${rl.name}: ${res.error}`);
         }
+    }
+    // a test runs its counting commands (D-56) over one list it projects from the test's store
+    for (const t of c.tests) {
+        const lists = [...new Set(t.steps.flatMap(s => s.kind === 'given' || s.kind === 'when' ? [c.commands.find(x => x.name === s.command)?.count?.rollup.list] : []).filter(x => x !== undefined))];
+        if (lists.length > 1) d.error(node(ast.isTestDecl, t.name), `${t.name}: its commands ask ${lists.join(' and ')}; a test projects one list for the guards that ask one (split the test)`);
     }
     for (const t of c.tests) for (const s of t.steps) {
         if (s.kind === 'finding' && !c.findings.some(f => f.code === s.code)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${c.name} declares no finding ${s.code}`);
@@ -1589,28 +1596,78 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
             }
         }
         if (!r.where) continue;
-        const fa = c.aggregates.find(x => x.name === from.aggregate);
-        if (!fa) continue;
-        const scope: Scope = { context: c, aggregate: fa, inputs: [], creating: false };
-        const t = typeOf(r.where, scope);
-        if ('error' in t) { d.error(at, `${what}: where: ${t.error}`); continue; }
-        if (t.type.kind !== 'builtin' || t.type.name !== 'Bool' || t.type.optional) { d.error(at, `${what}: where ${exprText(r.where)} is ${typeText(t.type)}, not a condition`); continue; }
-        // the condition is a column of the other list's row: it reads that row's columns, held as the aggregate holds them
-        const stateNames = new Set([...fa.fields.map(f => f.name), ...fa.derived.map(x => x.name), ...fa.entities.map(e => e.collection), 'state', 'id', 'now', 'today', 'currentUser']);
-        const rowSafe = (n: string) => {
-            if (!own(n) || own(n)!.copy || own(n)!.rollup) return false;
-            if (n === 'state') return true;
-            if (fa.derived.some(x => x.name === n) && !fa.fields.some(x => x.name === n)) return true;
-            const f = fa.fields.find(x => x.name === n);
-            if (!f || f.pii) return false;
-            return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
-        };
-        const bad = [...new Set(freeNames(r.where).filter(n => stateNames.has(n) && !rowSafe(n)))];
-        if (bad.length > 0) { d.error(at, `${what}: where reads ${bad.join(', ')}: a rollup's condition reads the columns of ${from.name} (a builtin, an enum, the state or a derived column; add it to the list's columns)`); continue; }
-        const w = r.where;
-        const plain = w.kind === 'path' && w.segments.length === 0 && rowSafe(w.head) ? w.head : undefined;
-        r.whereColumn = plain ?? `${lowerFirst(row)}${upperFirst(col.name)}Where`;
+        const column = whereColumnOf(c, from, r.where, `${lowerFirst(row)}${upperFirst(col.name)}Where`, what, at, d);
+        if (column) r.whereColumn = column;
     }
+}
+
+/** The reverse questions in an expression (any(<List> where …)). */
+const questions = (e: ir.ExprIR): Extract<ir.ExprIR, { kind: 'across' }>[] => {
+    switch (e.kind) {
+        case 'across': return [e];
+        case 'binary': return [...questions(e.left), ...questions(e.right)];
+        case 'not': return questions(e.operand);
+        case 'call': return e.args.flatMap(questions);
+        case 'lambda': return questions(e.body);
+        case 'if': return [...questions(e.condition), ...questions(e.then), ...questions(e.else)];
+        default: return [];
+    }
+};
+
+/**
+ * A guard's reverse question (D-56): `not any(Components where system == this and state == Active)`. The change counts the rows of
+ * the list whose column refers to the command's aggregate before it decides (Tarol-Net N-35), so the command has a stream to ask
+ * about (no creation, no load or start), loads nothing else, and asks one list.
+ */
+function checkCount(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
+    const asked = cmd.guards.flatMap(g => g.condition ? questions(g.condition).map(q => ({ g, q })) : []);
+    if (asked.length === 0) return;
+    const { g, q } = asked[0]!;
+    const what = `${cmd.name}.${g.name}: ${exprText(q)}`;
+    if (asked.length > 1) { d.error(at, `${cmd.name}: its guards ask ${asked.length} reverse questions (${asked.map(x => exprText(x.q)).join(', ')}); a command asks one before it decides (one count of one list)`); return; }
+    if (cmd.kind === 'create') { d.error(at, `${what}: a creating command has no ${a.name} yet to ask about; a list refers to existing streams`); return; }
+    if (cmd.kind === 'orStart') { d.error(at, `${what}: a command that may start its ${a.name} (orStart) can't ask a list; ask in a command on an existing one`); return; }
+    if (cmd.loads) { d.error(at, `${what}: the command loads ${cmd.loads.name} already; a command loads data or asks a list, not both`); return; }
+    const r = reverseQuestion(q, c, 'this', a);
+    if ('error' in r) return;                                                                   // reported by the typing
+    const name = `${lowerFirst(r.list.name)}Count`;
+    if (cmd.inputs.some(f => f.name === name)) { d.error(at, `${what}: the behaviour receives the count as ${name}, which is an input's name; rename the input`); return; }
+    const rollup: ir.RollupIR = { kind: 'count', list: r.list.name, by: r.by, ...(r.where ? { where: r.where } : {}), labels: {} };
+    if (r.where) {
+        const column = whereColumnOf(c, r.list, r.where, `${lowerFirst(cmd.name)}${upperFirst(g.name)}Where`, what, at, d);
+        if (!column) return;
+        rollup.whereColumn = column;
+    }
+    cmd.count = { name, guard: g.name, rollup };
+}
+
+/**
+ * The Bool column of `from`'s row that a rollup's condition, or a guard's count's (D-56), filters by: the condition's own column
+ * when it names one, else `computed`, a column the generator adds to that row. Undefined after an error, which it reports: the
+ * condition reads only that list's columns, as the aggregate holds them.
+ */
+function whereColumnOf(c: ir.ContextIR, from: ir.ListIR, where: ir.ExprIR, computed: string, what: string, at: AstNode, d: Diagnostics): string | undefined {
+    const own = (name: string) => from.columns.find(x => x.name === name) ?? (name === from.forCaller ? { name } as ir.ColumnIR : undefined);
+    const fa = c.aggregates.find(x => x.name === from.aggregate);
+    if (!fa) return undefined;
+    const scope: Scope = { context: c, aggregate: fa, inputs: [], creating: false };
+    const t = typeOf(where, scope);
+    if ('error' in t) { d.error(at, `${what}: where: ${t.error}`); return undefined; }
+    if (t.type.kind !== 'builtin' || t.type.name !== 'Bool' || t.type.optional) { d.error(at, `${what}: where ${exprText(where)} is ${typeText(t.type)}, not a condition`); return undefined; }
+    // the condition is a column of the other list's row: it reads that row's columns, held as the aggregate holds them
+    const stateNames = new Set([...fa.fields.map(f => f.name), ...fa.derived.map(x => x.name), ...fa.entities.map(e => e.collection), 'state', 'id', 'now', 'today', 'currentUser']);
+    const rowSafe = (n: string) => {
+        if (!own(n) || own(n)!.copy || own(n)!.rollup) return false;
+        if (n === 'state') return true;
+        if (fa.derived.some(x => x.name === n) && !fa.fields.some(x => x.name === n)) return true;
+        const f = fa.fields.find(x => x.name === n);
+        if (!f || f.pii) return false;
+        return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
+    };
+    const bad = [...new Set(freeNames(where).filter(n => stateNames.has(n) && !rowSafe(n)))];
+    if (bad.length > 0) { d.error(at, `${what}: where reads ${bad.join(', ')}: a rollup's condition reads the columns of ${from.name} (a builtin, an enum, the state or a derived column; add it to the list's columns)`); return undefined; }
+    const plain = where.kind === 'path' && where.segments.length === 0 && rowSafe(where.head) ? where.head : undefined;
+    return plain ?? computed;
 }
 
 /** Whether a value may be passed where a parameter of a C# method expects `to`: as assignable, and an id where its Guid is, a value object

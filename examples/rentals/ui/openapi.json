@@ -2039,8 +2039,10 @@
           "Auth.Forbidden",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
+          "Projection.Building",
           "Rental.BikeOut",
           "Rental.NotFound",
+          "Rental.RentalNotSettled",
           "Stream.VersionConflict"
         ]
       }
@@ -4434,7 +4436,8 @@
           "rental",
           "amount",
           "state",
-          "stationRentalsOpenInvoicesWhere"
+          "stationRentalsOpenInvoicesWhere",
+          "clearSeenRentalNotesSettledWhere"
         ],
         "type": "object",
         "properties": {
@@ -4454,6 +4457,9 @@
             "$ref": "#/components/schemas/InvoiceState"
           },
           "stationRentalsOpenInvoicesWhere": {
+            "type": "boolean"
+          },
+          "clearSeenRentalNotesSettledWhere": {
             "type": "boolean"
           },
           "rentalBike": {

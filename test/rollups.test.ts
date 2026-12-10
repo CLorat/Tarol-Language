@@ -185,9 +185,9 @@ describe('reverse questions in findings', () => {
         expect(await errorsOf(at, 'when any(Links where target == c and secret == "x")')).toContain('finding component-unused: count Links by target: where: unknown name secret');
     });
 
-    it('refuses a reverse question outside a finding', async () => {
+    it('refuses a reverse question outside a finding and a guard', async () => {
         expect(await errorsOf('command RetireComponent on Component { transitions Active -> Retired  emits Retired { } }',
-            'command RetireComponent on Component { transitions Active -> Retired  guard unused: not any(Links where target == id) raises Used  emits Retired { } }\nerror Used conflict en "Used"'))
-            .toEqual(expect.arrayContaining([expect.stringContaining('a reverse question (any(<List> where …)) stands only in a finding\'s when; a list counts the rows that refer to its row with a column (count Links by <column> as <name>)')]));
+            'command RetireComponent on Component { transitions Active -> Retired  skip when not any(Links where target == this)  emits Retired { } }'))
+            .toEqual(expect.arrayContaining([expect.stringContaining('a reverse question (any(<List> where …)) stands only in a finding\'s when or a command\'s guard (any(Links where <column> == this …)); a list counts the rows that refer to its row with a column (count Links by <column> as <name>)')]));
     });
 });
