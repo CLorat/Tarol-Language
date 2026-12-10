@@ -16,6 +16,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   list has it as a column and it is a text or a reference, and `labelRef` names the aggregate a reference title refers to.
 - A command's guard may ask a list: `guard g: not any(List where column == this) raises E` (D-58). The change counts the
   list's rows through Tarol-Net's reading changes (N-37, not released yet) before it decides; one question per command.
+- A searchable list of values (ThermoSphere gap 50, L5): `searchable` takes a list of a text value or of an enum
+  (`List<PlacementReference>`), each value indexed by its text. Needs Tarol-Net's N-35 (0.1.0-preview.22); the rentals
+  example searches a rental's accessories.
 
 ### Changed
 
