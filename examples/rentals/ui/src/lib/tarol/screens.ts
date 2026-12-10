@@ -214,6 +214,7 @@ export const reads = {
   invoiceDetails: {
     kind: "view",
     aggregate: "Invoice",
+    title: "rental",
     references: {
       rental: "Rental"
     }
@@ -287,11 +288,12 @@ export const reads = {
   }
 } as const;
 
-/** Per aggregate: the list a form's reference picker searches, and the column that names its rows. */
+/** Per aggregate: the list a form's reference picker searches, the column that names its rows, and (`labelRef`) the aggregate that column refers to. */
 export const pickers = {
   Invoice: {
     list: "invoices",
-    label: "rentalBike"
+    label: "rental",
+    labelRef: "Rental"
   },
   Rental: {
     list: "stationRentals",

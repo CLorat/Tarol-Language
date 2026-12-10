@@ -11,9 +11,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   name: String = device + " · " + channel`); `shows all` then shows it, and `shows a, b` may name derived members. The C#
   view record gets the member, read from the aggregate's computed member, so the OpenAPI schema and the typed client have it.
   `tarol check` refuses a `hidden` derived member in a view. Views without a derived title generate the same code.
+- A picker named by the title (ThermoSphere gap 60, Tarol-Svelte S-19, D-57): `pickers.<Aggregate>` in `tarol-ui.json` and
+  `screens.ts` is `{ list, label, labelRef? }`; `label` is the title of the aggregate's first view with one when the picker
+  list has it as a column and it is a text or a reference, and `labelRef` names the aggregate a reference title refers to.
 
 ### Changed
 
+- `pickers.<Aggregate>.label` changes for an aggregate whose view's title is a column of its picker list (the rentals
+  example's `Invoice`: `rentalBike` → `rental` with `labelRef: "Rental"`); a client that ignores `labelRef` shows the
+  referenced id there. `tarol check` no longer warns that such a picker list has no text column.
 - `searchable` on a list of a text value (`List<Ref>`) is still refused, now saying why (Tarol.Search indexes a collection
   only of strings, N-35) and which derived list of texts to search instead (L5 stays open).
 

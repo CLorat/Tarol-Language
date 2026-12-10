@@ -635,9 +635,24 @@ export function isText(t: TypeIR): boolean {
     return base === 'String' || base === 'Text';
 }
 
-/** The column that labels a picker list's options: its first text column, or none. */
+/**
+ * The column that labels a picker list's options (S-19): the title of the aggregate's first titled view when the list has it
+ * as a column and it is a text or a reference to one aggregate (then `labelRef` names that aggregate, whose picker names it);
+ * else the list's first text column; else none.
+ */
+export function pickerName(c: ContextIR, l: ListIR): { label: string, labelRef?: string } | undefined {
+    const title = c.views.find(v => v.aggregate === l.aggregate && v.title !== undefined)?.title;
+    const column = title === undefined ? undefined : l.columns.find(x => x.name === title && !x.copy && !x.rollup);
+    const t = column && columnType(c, l, column.name)?.type;
+    if (t && isText(t)) return { label: column.name };
+    if (t?.kind === 'id') return { label: column!.name, labelRef: t.aggregate };
+    const text = l.columns.find(col => { const x = columnType(c, l, col.name)?.type; return !!x && isText(x); })?.name;
+    return text === undefined ? undefined : { label: text };
+}
+
+/** The column that labels a picker list's options: see pickerName. */
 export function pickerLabel(c: ContextIR, l: ListIR): string | undefined {
-    return l.columns.find(col => { const t = columnType(c, l, col.name)?.type; return !!t && isText(t); })?.name;
+    return pickerName(c, l)?.label;
 }
 
 /** Whether a command has an HTTP entry (a form can run it): not internal, not run by a reaction or a schedule only. */

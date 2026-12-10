@@ -12,7 +12,7 @@
     "Invoices/Invoice.Aggregate.cs": "9c9bfe9f8a9fd4b5921f89b33811015abd14442803fe6dbb4292ae248b950beb",
     "Invoices/Invoice.Errors.cs": "4fe18ade061c97dac0a23b6ddadf14278bf782f1e2cb50c3bde8cf81d73a3f11",
     "Invoices/Invoice.Events.cs": "fde4706db6723da24084b68227107cf122a858697995a34bc20a4c3f081d8e66",
-    "Invoices/InvoiceDetails.View.cs": "2f52bfe199cd1a6fb7afa9b89cfb79a94dba9b9d8595e8bd3664c6a20f04a571",
+    "Invoices/InvoiceDetails.View.cs": "dbf44219fee4eb5ae5dc9484280e4e508e80a903a2fc8127b4b4fb1048142e61",
     "Invoices/InvoiceState.Lifecycle.cs": "feb48fc6b706b98658d347455782810bc4b842ab7d5a6b15772b075d57dbf395",
     "Invoices/InvoicesRow.Projection.cs": "ab2586c346bf648542c8584448073104dd03e51c1695e9e21f91bc68ba1768e1",
     "Invoices/IssueInvoice.Change.cs": "41d4b2bffed5bfa239bb8072529fadbfb592222cf4a444c817728b90f2ec0067",

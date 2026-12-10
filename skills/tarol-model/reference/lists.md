@@ -32,7 +32,7 @@ Row rules don't run on lists: when a role may read A only `where` a condition ho
 gets it only without a condition or with exactly "my rows" (`rider == currentUser` with `forCaller rider`).
 
 When an aggregate has several lists and a command takes a reference to it, mark the one a form's picker searches with
-`picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by its first text column.
+`picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by the view's `title` if a column, else its first text column.
 
 A rollup counts or collects the rows of another list of the context that refer to the row, kept in step by Tarol-Net (D-50):
 `count Rides by station where state == Active as activeRides sort en "Active rides"` (an `Int`, `[Count]`), `collect

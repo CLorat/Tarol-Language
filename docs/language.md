@@ -546,6 +546,9 @@ list Invoices of Invoice {
   A derived title is shown by `shows all` too (`derived name: String = device + " · " + channel` … `view SensorDetails of
   Sensor { shows all  title name }`: the view record ends with `string Name`, D-56); with `shows a, b` it must be among them.
   Without a title the detail is headed as before (the picker list's first text column, else the screen's title).
+- The title names the aggregate's rows in a reference picker too (S-19, D-57): when the picker list has the title as a
+  column and it is a text or a reference, `pickers.<Aggregate>.label` is that column; a reference adds `labelRef`, the
+  aggregate it refers to, whose picker names the row. Otherwise the label is the list's first text column.
 - A view that shows personal data is `Sensitive = true` (an access log).
 - An absent value is `Option<T>`.
 - `restricted` makes `Restricted = true`, readable only through an explicit grant.
@@ -804,7 +807,7 @@ model knows and the document doesn't say:
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
 | `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
-| `pickers` | per aggregate: the list a reference picker searches (`picker`, or its only list) and the column that names a row |
+| `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text) |
 | `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
 

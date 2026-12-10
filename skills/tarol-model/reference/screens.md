@@ -28,7 +28,8 @@ of an entity event, else the aggregate). Texts come from `en "…" de "…"` on 
 labels takes its aggregate's field of the same name.
 
 `title reason` in a view: the shown member (one value, a derived one too: `shows all` then shows it) that heads the detail
-(`reads.<view>.title`). A read's `users` lists its columns or fields of `User`, shown by name.
+(`reads.<view>.title`) and, as a column of the picker list, names a picker's rows (`pickers.<A>.label`, `labelRef` for a
+reference). A read's `users` lists its columns or fields of `User`, shown by name.
 
 A view offers a command on the rows of a list of records it shows:
 `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }`.
