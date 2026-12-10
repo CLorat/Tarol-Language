@@ -443,3 +443,24 @@ Tarol-Net's branch runs a reaction factory that reads (`QueryRows`, `IAsyncEnume
   filters (a list column holding the value, `>=`), which `QueryRows` takes through its query overload; a row read as it was
   at the event (Tarol-Net reads the rows as they are when the reaction runs, so a value that moved on is missed: ThermoSphere's
   `FlowGoods` keeps membership exactly for that reason).
+
+### A derived title, and the title naming a picker's rows (Dec 10, 2026)
+
+Proposed and implemented by an agent on Dec 10, 2026, from ThermoSphere's gaps 74 and 60 (L6, Tarol-Svelte S-19); not yet
+confirmed by the owner.
+
+- **D-56 A view's `title` may be a derived member; `shows all` then shows it, and `shows a, b` may name derived members.**
+  The view record gets the member (`string Name`), read from the aggregate's computed member in `From`, so the OpenAPI
+  schema, the typed client and the manifest have it like any field; a `hidden` derived member is refused (it is kept out of
+  JSON). `shows all` stays the stored members, the state and the entity sets, plus a derived title: a model without a
+  derived title generates the same views. Not chosen: `shows all` showing every derived member (it would change every view
+  of every model with derived members, lists and maps included, for one heading); a title that the view need not show (the
+  client reads the heading from the view's record).
+- **D-57 The view's title names a picker's rows when the picker list has it as a column.** `pickers.<Aggregate>` is
+  `{ list, label, labelRef? }`: `label` is the title of the aggregate's first view with one, when the picker list has it as
+  a plain column (not a copy or a rollup) and it is a text or a reference; else the list's first text column, as before.
+  When it is a reference (`Id<X>`, `X?`), `labelRef` is `X`, and the client names the row as `pickers.X` names the referenced
+  row (an id when it can't). `label` stays a member name, so a client that ignores `labelRef` shows the referenced id where
+  it showed the first text column; `tarol check` no longer warns about a picker list without a text column when the title
+  names the rows. Not chosen: a `label` line on the list (a second statement of what the title already says); the title
+  without the column (a picker shows the rows of its list, not the view).

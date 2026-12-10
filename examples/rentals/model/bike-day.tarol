@@ -19,6 +19,8 @@ aggregate BikeDay {
   day: Date
   rides: Int
   lastSeenAt: Location?
+  /// What heads a bike's day: the bike and its rides that day ("B-12 · 3"); a derived member a view's title shows (L6).
+  derived summary: String = bike + " · " + rides
 
   event Started {
     bike: BikeCode
@@ -42,7 +44,8 @@ command CountRide on BikeDay key (input.bike, input.day) orStart {
   }
 }
 
-/// A bike's day.
+/// A bike's day, headed by its summary: `shows all` shows the derived title too.
 view BikeDayView of BikeDay {
   shows all
+  title summary
 }

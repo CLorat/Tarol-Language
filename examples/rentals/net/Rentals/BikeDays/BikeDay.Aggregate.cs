@@ -26,4 +26,7 @@ public partial class BikeDay : AggregateRoot<BikeDay>
         if (day > DateOnly.FromDateTime(now.UtcDateTime)) return Invalid.Field("day", RentalsErrors.DayInFuture);
         return Raise(new RideCounted(Rides + 1, at));
     }
+
+    /// <summary>What heads a bike's day: the bike and its rides that day ("B-12 · 3"); a derived member a view's title shows (L6).</summary>
+    public string Summary => Bike.Value + " · " + Rides;
 }

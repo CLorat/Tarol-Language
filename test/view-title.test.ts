@@ -1,7 +1,9 @@
 // A view's title (Tarol-Svelte S-16): `title <member>` names the member that heads the detail; the manifest's read has it,
-// and `tarol check` refuses a member the view doesn't show or one that holds several values.
+// and `tarol check` refuses a member the view doesn't show or one that holds several values. A derived member may title it
+// (L6): `shows all` then shows it too.
 import { describe, expect, it } from 'vitest';
 import { loadTexts } from '@tarol/language';
+import { generateNet } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 
 const model = (view: string) => `context Desk
@@ -10,6 +12,8 @@ aggregate Ticket {
   number: Int
   reason: String
   steps: List<Step>
+  derived heading: String = reason + " · " + number
+  derived hint: String = reason hidden
   states Open initial, Closed
   event Opened { number: Int  reason: String  steps: List<Step>  -> Open }
 }
@@ -33,6 +37,26 @@ describe('a view\'s title', () => {
         expect((await generate('shows all  title state')).reads.ticketDetails.title).toBe('state');
         expect((await generate('shows all  title number')).reads.ticketDetails.title).toBe('number');
         expect((await generate('shows all')).reads.ticketDetails.title).toBeUndefined();
+    });
+
+    it('may be a derived member: shows all shows it, the C# view reads it, the manifest has it (L6)', async () => {
+        const { errors, reads } = await generate('shows all  title heading');
+        expect(errors).toEqual([]);
+        expect(reads.ticketDetails.title).toBe('heading');
+        const r = await loadTexts([{ path: 'desk.tarol', text: model('shows all  title heading') }]);
+        const view = generateNet(r.model).get('Desk')!.files.get('Tickets/TicketDetails.View.cs')!;
+        expect(view).toContain('public sealed record TicketDetails(Guid Id, int Number, string Reason, IReadOnlyList<Step> Steps, TicketState State, string Heading)');
+        expect(view).toContain('ticket.Heading)');
+        expect((await generate('shows reason, heading  title heading')).errors).toEqual([]);
+        // without the title, shows all shows the stored members only
+        const plain = await loadTexts([{ path: 'desk.tarol', text: model('shows all') }]);
+        expect(generateNet(plain.model).get('Desk')!.files.get('Tickets/TicketDetails.View.cs')).not.toContain('Heading');
+    });
+
+    it('refuses a derived member the view doesn\'t show, a hidden one, and an unknown member', async () => {
+        expect((await generate('shows reason  title heading')).errors).toEqual(['TicketDetails: title heading: the view doesn\'t show heading']);
+        expect((await generate('shows all  title hint')).errors).toEqual(['TicketDetails: hint is a hidden derived member; a view shows what it writes to JSON']);
+        expect((await generate('shows reason, missing')).errors).toEqual(['TicketDetails: Ticket has no field or derived member missing']);
     });
 
     it('refuses a member the view doesn\'t show, one of several values, and two titles', async () => {

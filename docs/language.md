@@ -538,10 +538,17 @@ list Invoices of Invoice {
 
 **Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
 
-- `shows all` lists every field, the state and the entities. An entity becomes a nested item record.
+- `shows all` lists every field, the state and the entities. An entity becomes a nested item record. `shows a, b` may name
+  a derived member (L6, D-56): the view record has it, read from the aggregate's computed member when the view is read.
+  A `hidden` derived member is refused (the view would write what the aggregate keeps out of JSON).
 - `title reason` names the member that heads the view's detail (Tarol-Svelte S-16, D-52): a member the view shows, holding one
-  value (a field, the state; not a list, a record or an entity set). It changes no C#; the manifest's read has `title`.
-  Without it the detail is headed as before (the picker list's first text column, else the screen's title).
+  value (a field, the state or a derived member; not a list, a record or an entity set); the manifest's read has `title`.
+  A derived title is shown by `shows all` too (`derived name: String = device + " · " + channel` … `view SensorDetails of
+  Sensor { shows all  title name }`: the view record ends with `string Name`, D-56); with `shows a, b` it must be among them.
+  Without a title the detail is headed as before (the picker list's first text column, else the screen's title).
+- The title names the aggregate's rows in a reference picker too (S-19, D-57): when the picker list has the title as a
+  column and it is a text or a reference, `pickers.<Aggregate>.label` is that column; a reference adds `labelRef`, the
+  aggregate it refers to, whose picker names the row. Otherwise the label is the list's first text column.
 - A view that shows personal data is `Sensitive = true` (an access log).
 - An absent value is `Option<T>`.
 - `restricted` makes `Restricted = true`, readable only through an explicit grant.
@@ -800,7 +807,7 @@ model knows and the document doesn't say:
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
 | `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
-| `pickers` | per aggregate: the list a reference picker searches (`picker`, or its only list) and the column that names a row |
+| `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text) |
 | `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
 
@@ -1041,6 +1048,8 @@ The members are fields or derived members of the aggregate or entity. `tarol che
 
 - a member without text: only `String`, `Text`, a value of them, an enum (its member's name) and `List<String>` (or `Text`)
   have one; a number, a date, a `Guid`, a `User`, a reference or a record has none;
+- a list of a text value (`List<PlacementReference>`): Tarol.Search indexes a collection only of strings (N-35, L5 open), so
+  search a derived list of its texts (`derived references: List<String> = map(placements, p => "" + p.reference)`);
 - a title that is no single text (an enum, a list), two titles, a member twice, a weight other than A to D;
 - an optional field that isn't personal data: the state holds it as `Option<T>`, which Tarol.Search would index as
   `Some(…)` (N-34). Make it required, or search a required derived text instead;
