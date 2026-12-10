@@ -443,3 +443,15 @@ Tarol-Net's branch runs a reaction factory that reads (`QueryRows`, `IAsyncEnume
   filters (a list column holding the value, `>=`), which `QueryRows` takes through its query overload; a row read as it was
   at the event (Tarol-Net reads the rows as they are when the reaction runs, so a value that moved on is missed: ThermoSphere's
   `FlowGoods` keeps membership exactly for that reason).
+
+### A derived title (Dec 10, 2026)
+
+Proposed and implemented by an agent on Dec 10, 2026, from ThermoSphere's gap 74 (L6); not yet confirmed by the owner.
+
+- **D-56 A view's `title` may be a derived member; `shows all` then shows it, and `shows a, b` may name derived members.**
+  The view record gets the member (`string Name`), read from the aggregate's computed member in `From`, so the OpenAPI
+  schema, the typed client and the manifest have it like any field; a `hidden` derived member is refused (it is kept out of
+  JSON). `shows all` stays the stored members, the state and the entity sets, plus a derived title: a model without a
+  derived title generates the same views. Not chosen: `shows all` showing every derived member (it would change every view
+  of every model with derived members, lists and maps included, for one heading); a title that the view need not show (the
+  client reads the heading from the view's record).

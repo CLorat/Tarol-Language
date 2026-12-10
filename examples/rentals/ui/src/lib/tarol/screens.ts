@@ -208,7 +208,8 @@ export function actions(screen: Screen, roles: readonly string[]): Screen['actio
 export const reads = {
   bikeDayView: {
     kind: "view",
-    aggregate: "BikeDay"
+    aggregate: "BikeDay",
+    title: "summary"
   },
   invoiceDetails: {
     kind: "view",

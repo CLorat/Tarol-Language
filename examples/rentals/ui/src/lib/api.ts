@@ -32,6 +32,7 @@ export interface BikeDayView {
   day: string;
   rides: number;
   lastSeenAt: Location | null;
+  summary: string;
 }
 
 export interface ChangeRentalSettings {
@@ -543,6 +544,9 @@ export const shapes = {
             },
           },
           nullable: true,
+        },
+        summary: {
+          type: "text",
         },
       },
     },

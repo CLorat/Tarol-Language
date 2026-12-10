@@ -2,7 +2,7 @@
 
 ## Views
 
-`view RentalDetails of Rental { shows all }` (or `shows rider, bike, state`) → `IView<Rental, RentalDetails>`, route
+`view RentalDetails of Rental { shows all }` (or `shows bike, state, derivedX`) → `IView<Rental, RentalDetails>`, route
 `GET /<aggregates>/{<aggregate>}`. An entity becomes a nested item; an absent value is `Option<T>`; showing personal data makes it
 `Sensitive`. `restricted` needs an explicit `can read <View>`.
 

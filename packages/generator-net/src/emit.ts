@@ -926,6 +926,13 @@ export class NetGenerator {
                 values.push(`${name}.${pascal(f)}${field.pii && field.type.optional ? '.ToOption()' : ''}`);
                 continue;
             }
+            // a derived member (L6) is read from the aggregate's computed member when the view is read
+            const derived = a.derived.find(x => x.name === f);
+            if (derived) {
+                members.push(`${csType(derived.type, 'view', false)} ${pascal(f)}`);
+                values.push(`${name}.${pascal(f)}`);
+                continue;
+            }
             const e = a.entities.find(x => x.collection === f)!;
             const item = `${e.name}Item`;
             sensitive ||= e.fields.some(x => x.pii);

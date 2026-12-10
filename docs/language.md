@@ -538,10 +538,14 @@ list Invoices of Invoice {
 
 **Views.** A `view` becomes `IView<Rental, RentalDetails>` with `From(Rental)`. Its route defaults to `GET /<aggregates>/{<aggregate>}`, followed by `/<view>` for every view after the first.
 
-- `shows all` lists every field, the state and the entities. An entity becomes a nested item record.
+- `shows all` lists every field, the state and the entities. An entity becomes a nested item record. `shows a, b` may name
+  a derived member (L6, D-56): the view record has it, read from the aggregate's computed member when the view is read.
+  A `hidden` derived member is refused (the view would write what the aggregate keeps out of JSON).
 - `title reason` names the member that heads the view's detail (Tarol-Svelte S-16, D-52): a member the view shows, holding one
-  value (a field, the state; not a list, a record or an entity set). It changes no C#; the manifest's read has `title`.
-  Without it the detail is headed as before (the picker list's first text column, else the screen's title).
+  value (a field, the state or a derived member; not a list, a record or an entity set); the manifest's read has `title`.
+  A derived title is shown by `shows all` too (`derived name: String = device + " · " + channel` … `view SensorDetails of
+  Sensor { shows all  title name }`: the view record ends with `string Name`, D-56); with `shows a, b` it must be among them.
+  Without a title the detail is headed as before (the picker list's first text column, else the screen's title).
 - A view that shows personal data is `Sensitive = true` (an access log).
 - An absent value is `Option<T>`.
 - `restricted` makes `Restricted = true`, readable only through an explicit grant.

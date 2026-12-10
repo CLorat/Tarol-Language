@@ -4240,7 +4240,8 @@
           "bike",
           "day",
           "rides",
-          "lastSeenAt"
+          "lastSeenAt",
+          "summary"
         ],
         "type": "object",
         "properties": {
@@ -4268,6 +4269,9 @@
                 "$ref": "#/components/schemas/Location"
               }
             ]
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },

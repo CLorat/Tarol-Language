@@ -223,13 +223,13 @@ export interface ViewIR {
     aggregate: string;
     restricted: boolean;
     route?: RouteIR;
-    /** The aggregate's fields it shows; `all` lists every field, the state and the entities. */
+    /** The aggregate's members it shows; `all` lists every field, the state and the entities, and a derived title (L6). */
     fields: string[];
     /** Commands on the rows of a list of records it shows (D-43). */
     rowActions: RowActionIR[];
     /** Lists of rows that refer to the record through a reference column the list filters (D-45). */
     related: { list: string, column: string, labels: Labels }[];
-    /** `title reason`: the member the view shows that heads its detail (S-16). */
+    /** `title reason`: the member the view shows that heads its detail (S-16), a field, the state or a derived member (L6). */
     title?: string;
     labels: Labels;
     docs: string[];

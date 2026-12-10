@@ -187,7 +187,8 @@
   "reads": {
     "bikeDayView": {
       "kind": "view",
-      "aggregate": "BikeDay"
+      "aggregate": "BikeDay",
+      "title": "summary"
     },
     "invoiceDetails": {
       "kind": "view",

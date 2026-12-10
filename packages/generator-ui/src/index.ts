@@ -313,14 +313,15 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
     const out: Record<string, ReadManifest> = {};
     for (const v of c.views) {
         const a = c.aggregates.find(x => x.name === v.aggregate);
-        const references = sorted(Object.fromEntries((a?.fields ?? []).filter(f => v.fields.includes(f.name) && referenceOf(f.type))
-            .map(f => [f.name, referenceOf(f.type)!])));
+        // the view's fields and derived members (L6) with their types
+        const members = [...(a?.fields ?? []), ...(a?.derived ?? [])].filter(f => v.fields.includes(f.name));
+        const references = sorted(Object.fromEntries(members.filter(f => referenceOf(f.type)).map(f => [f.name, referenceOf(f.type)!])));
         const rowActions = v.rowActions.map(r => ({
             field: r.field, request: camel(r.command), ...(r.when ? { when: r.when } : {}),
             ...(Object.keys(r.fill).length ? { fill: sorted(r.fill) } : {}), ...(Object.keys(r.choose).length ? { choose: sorted(r.choose) } : {})
         }));
         const related = v.related.map(r => ({ request: camel(r.list), column: r.column, label: relatedLabel(v, r) }));
-        const users = v.fields.filter(f => { const t = a?.fields.find(x => x.name === f)?.type; return !!t && isUser(t); });
+        const users = v.fields.filter(f => { const t = members.find(x => x.name === f)?.type; return !!t && isUser(t); });
         out[camel(v.name)] = {
             kind: 'view', aggregate: v.aggregate, ...(v.title ? { title: v.title } : {}), ...(Object.keys(references).length ? { references } : {}),
             ...(users.length ? { users } : {}), ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {})

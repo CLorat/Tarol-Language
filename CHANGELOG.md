@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- A derived title (ThermoSphere gap 74, L6, D-56): a view's `title` may name a derived member (`title name` with `derived
+  name: String = device + " · " + channel`); `shows all` then shows it, and `shows a, b` may name derived members. The C#
+  view record gets the member, read from the aggregate's computed member, so the OpenAPI schema and the typed client have it.
+  `tarol check` refuses a `hidden` derived member in a view. Views without a derived title generate the same code.
+
 ### Changed
 
 - `searchable` on a list of a text value (`List<Ref>`) is still refused, now saying why (Tarol.Search indexes a collection
