@@ -12,6 +12,12 @@ the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, th
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
+### In 0.1.0-preview.24: lockstep
+
+No change in the language or its generators. Cut so that `@clorat/tarol` matches Tarol-Net and tarol-svelte
+`0.1.0-preview.24` (tarol-svelte shows a list's filters as chips, CLorat/Tarol-Svelte#99); generated code is the same as
+with preview.23.
+
 ### In 0.1.0-preview.23: derived titles, pickers named by the title, guards that ask a list, searchable lists of values
 
 Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.23` (ThermoSphere's gaps 50, 60 and 74; L5, L6, D-56 to D-58).
