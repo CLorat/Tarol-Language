@@ -12,6 +12,12 @@ the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, th
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
+### In 0.1.0-preview.25: lockstep
+
+No change in the language or its generators. Cut so that `@clorat/tarol` matches Tarol-Net and tarol-svelte
+`0.1.0-preview.25` (tarol-svelte: several values per filter, a query bar and ListScreen's row rule, CLorat/Tarol-Svelte#101);
+generated code is the same as with preview.24.
+
 ### In 0.1.0-preview.24: lockstep
 
 No change in the language or its generators. Cut so that `@clorat/tarol` matches Tarol-Net and tarol-svelte
