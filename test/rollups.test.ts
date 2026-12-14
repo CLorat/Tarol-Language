@@ -138,7 +138,7 @@ describe('rollup columns', () => {
         expect(await errorsOf(at, 'collect Components.id by system as components sort')).toContain('Systems: components collects a list; a list column is never a sort');
         expect(await errorsOf(at, 'count Components by system as name')).toContain('Systems: count Components by system: Systems has a column name already; name the rollup another way (as …)');
         expect(await errorsOf(at, 'count Components by system where name as components')).toContain('Systems: count Components by system: where name is String, not a condition');
-        expect(await errorsOf(at, 'count Components by system where note != null as components')).toContain('Systems: count Components by system: where reads note: a rollup\'s condition reads the columns of Components (a builtin, an enum, the state or a derived column; add it to the list\'s columns)');
+        expect(await errorsOf(at, 'count Components by system where note != null as components')).toContain('Systems: count Components by system: where reads note: a rollup\'s condition reads the columns of Components (a builtin, an enum, the state, a derived or a copied column; add it to the list\'s columns)');
         expect(await errorsOf('collect Links.source by target as neededBy', 'count Systems by name as neededBy')).toContain('Components: count Systems by name: name doesn\'t refer to a Component (it is String); a rollup counts the rows whose column holds this row\'s id');
         // a rollup of a rollup: the stores would not see it change
         expect(await errorsOf('collect Components.frameworks by system where state == Active as frameworks', 'collect Systems.components by supportBy as frameworks'))

@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, pickerLabel, pickerOf, referenceOf, required, sameType, testEvent, typeText } from './ir.js';
+import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, typeText } from './ir.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -421,7 +421,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     .map((c): ir.ColumnIR => c.rollup ? {
                         name: c.alias!, sort: c.sort, descending: c.descending, defaultSort: c.default,
                         rollup: {
-                            kind: c.rollup as 'count' | 'collect', list: c.list!.$refText, by: c.by!,
+                            kind: c.rollup as ir.RollupIR['kind'], list: c.list!.$refText, by: c.by!,
                             ...(c.member ? { member: c.member } : {}), ...(c.where ? { where: expression(c.where) } : {}), labels: labels(c.labels)
                         }
                     } : {
@@ -1546,6 +1546,10 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
     }
     for (const s of l.columns.filter(x => x.sort)) {
         if (s.rollup?.kind === 'collect') { d.error(at, `${l.name}: ${s.name} collects a list; a list column is never a sort`); continue; }
+        if (s.rollup?.kind === 'max' || s.rollup?.kind === 'min') {
+            d.error(at, `${l.name}: ${s.name} is a ${s.rollup.kind}, absent when no row has a value; Tarol-Net sorts no column that may be absent yet (filter it instead)`);
+            continue;
+        }
         const f = a.fields.find(x => x.name === s.name);
         if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
         else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
@@ -1585,6 +1589,19 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
         if (target.kind !== 'id' || target.aggregate !== a.name || (byType.kind === 'list' && listColumn(byType) !== 'uuid[]'))
             d.error(at, `${what}: ${r.by} doesn't refer to a ${a.name} (it is ${typeText(byType)}); a rollup counts the rows whose column holds this row's id`);
         if (r.kind === 'count' && r.member) d.error(at, `${what}: count takes no column (count ${r.list} by ${r.by} as …; collect ${r.list}.${r.member} gathers its values)`);
+        if (r.kind === 'max' || r.kind === 'min') {
+            // Tarol-Net's [Max] / [Min] (D-59): a scalar column of the other list with an order; an enum keeps its declaration order
+            if (!r.member) d.error(at, `${what}: ${r.kind} names the column it compares (${r.kind} ${r.list}.<column> by ${r.by})`);
+            else if (r.member === 'id') d.error(at, `${what}: id is a reference; a ${r.kind} compares an enum, a number, a date, a point in time or a text`);
+            else {
+                const m = own(r.member);
+                const t = m && columnType(c, from, r.member);
+                if (!m || !t) d.error(at, `${what}: ${from.name} has no column ${r.member}`);
+                else if (m.rollup) d.error(at, `${what}: ${r.member} is a rollup of ${from.name}; a rollup reads that list's own columns`);
+                else if (t.pii) d.error(at, `${what}: ${r.member} is personal data; a rollup holds none`);
+                else if (!orderable(t.type)) d.error(at, `${what}: ${r.member} is ${typeText(t.type)}; a ${r.kind} compares an enum, a number (Int, Long, Decimal), a Date, a DateTime or a text, not ${typeText(t.type)}`);
+            }
+        }
         if (r.kind === 'collect') {
             if (!r.member) d.error(at, `${what}: collect names the column it gathers (collect ${r.list}.id by ${r.by}: the rows' ids)`);
             else if (r.member !== 'id') {
@@ -1654,16 +1671,18 @@ function checkCount(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: A
  */
 function whereColumnOf(c: ir.ContextIR, from: ir.ListIR, where: ir.ExprIR, computed: string, what: string, at: AstNode, d: Diagnostics): string | undefined {
     const own = (name: string) => from.columns.find(x => x.name === name) ?? (name === from.forCaller ? { name } as ir.ColumnIR : undefined);
-    const fa = c.aggregates.find(x => x.name === from.aggregate);
+    // the list's copied columns read as fields: the row holds them, and Tarol-Net recomputes a rollup when a copy changes (D-59)
+    const fa = rowAggregate(c, from);
     if (!fa) return undefined;
-    const scope: Scope = { context: c, aggregate: fa, inputs: [], creating: false };
+    // a copied state (rental.state as rentalState) compares with that aggregate's states: Returned, or Rental.Returned
+    const scope: Scope = { context: c, aggregate: fa, inputs: [], creating: false, stateOwners: copiedStateOwners(c, fa) };
     const t = typeOf(where, scope);
     if ('error' in t) { d.error(at, `${what}: where: ${t.error}`); return undefined; }
     if (t.type.kind !== 'builtin' || t.type.name !== 'Bool' || t.type.optional) { d.error(at, `${what}: where ${exprText(where)} is ${typeText(t.type)}, not a condition`); return undefined; }
     // the condition is a column of the other list's row: it reads that row's columns, held as the aggregate holds them
     const stateNames = new Set([...fa.fields.map(f => f.name), ...fa.derived.map(x => x.name), ...fa.entities.map(e => e.collection), 'state', 'id', 'now', 'today', 'currentUser']);
     const rowSafe = (n: string) => {
-        if (!own(n) || own(n)!.copy || own(n)!.rollup) return false;
+        if (!own(n) || own(n)!.rollup) return false;
         if (n === 'state') return true;
         if (fa.derived.some(x => x.name === n) && !fa.fields.some(x => x.name === n)) return true;
         const f = fa.fields.find(x => x.name === n);
@@ -1671,7 +1690,7 @@ function whereColumnOf(c: ir.ContextIR, from: ir.ListIR, where: ir.ExprIR, compu
         return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
     };
     const bad = [...new Set(freeNames(where).filter(n => stateNames.has(n) && !rowSafe(n)))];
-    if (bad.length > 0) { d.error(at, `${what}: where reads ${bad.join(', ')}: a rollup's condition reads the columns of ${from.name} (a builtin, an enum, the state or a derived column; add it to the list's columns)`); return undefined; }
+    if (bad.length > 0) { d.error(at, `${what}: where reads ${bad.join(', ')}: a rollup's condition reads the columns of ${from.name} (a builtin, an enum, the state, a derived or a copied column; add it to the list's columns)`); return undefined; }
     const plain = where.kind === 'path' && where.segments.length === 0 && rowSafe(where.head) ? where.head : undefined;
     return plain ?? computed;
 }

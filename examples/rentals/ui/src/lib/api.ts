@@ -24,6 +24,15 @@ const enc = encodeURIComponent;
 
 export type Accessory = string;
 
+export interface AccessoryLoansRow {
+  id: string;
+  rental: string;
+  accessory: string;
+  tag: string;
+  stationRentalsAccessoriesOutWhere: boolean;
+  rentalState?: RentalState;
+}
+
 export type BikeCode = string;
 
 export interface BikeDayView {
@@ -79,6 +88,7 @@ export interface InvoicesRow {
   amount: number;
   state: InvoiceState;
   stationRentalsOpenInvoicesWhere: boolean;
+  stationRentalsLargestOpenInvoiceWhere: boolean;
   clearSeenRentalNotesSettledWhere: boolean;
   rentalBike?: string;
 }
@@ -160,11 +170,33 @@ export interface StationRentalsRow {
   noteTexts: string[];
   openInvoices?: number;
   invoices?: string[];
+  largestOpenInvoice?: number | null;
+  lowestInvoiceState?: InvoiceState | null;
+  accessoriesOut?: number;
 }
 
 export interface TakeAccessories {
   accessories: Accessory[];
 }
+
+/** The codes AccessoryLoans answers with, as the backend declares them (x-tarol-errors). */
+export type AccessoryLoansCode = "Auth.Forbidden" | "Projection.Building";
+
+/** The query-string parameters of AccessoryLoans. */
+export type AccessoryLoansQuery = {
+  /** Equal to the row's rental; absent: any */
+  readonly rental?: string | undefined;
+  /** Equal to the row's rental_state; absent: any */
+  readonly rentalState?: "Active" | "Overdue" | "Returned" | undefined;
+  /** The order (default Tag); the id breaks ties */
+  readonly sort?: "Tag" | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (default and maximum: the endpoint options) */
+  readonly limit?: number | undefined;
+  /** Also count every row of the filters (total) */
+  readonly count?: boolean | undefined;
+};
 
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
 export type BikeDayViewCode = "Auth.Forbidden" | "BikeDay.NotFound";
@@ -285,6 +317,12 @@ export type StationRentalsQuery = {
   readonly openInvoices?: number | undefined;
   /** A value (repeat the key for more) in the row's invoices; absent: any */
   readonly invoices?: readonly string[] | undefined;
+  /** Equal to the row's largest_open_invoice; absent: any */
+  readonly largestOpenInvoice?: number | undefined;
+  /** Equal to the row's lowest_invoice_state; absent: any */
+  readonly lowestInvoiceState?: "Open" | "Paid" | undefined;
+  /** Equal to the row's accessories_out; absent: any */
+  readonly accessoriesOut?: number | undefined;
   /** The order (default StartedAt); the id breaks ties */
   readonly sort?: "StartedAt" | "OpenInvoices" | undefined;
   /** The cursor of the previous page (its next) */
@@ -376,10 +414,10 @@ export const shapes = {
       params: {},
       fields: {
         overdueAfter: {
-          type: "text",
+          type: "duration",
         },
         damageWindow: {
-          type: "text",
+          type: "duration",
         },
       },
     },
@@ -512,6 +550,44 @@ export const shapes = {
     },
   },
   reads: {
+    accessoryLoans: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        rental: {
+          type: "uuid",
+        },
+        accessory: {
+          type: "text",
+        },
+        tag: {
+          type: "text",
+        },
+        stationRentalsAccessoriesOutWhere: {
+          type: "boolean",
+        },
+        rentalState: {
+          type: "enum",
+          enum: "RentalState",
+          optional: true,
+        },
+      },
+      filters: {
+        rental: {
+          type: "uuid",
+          optional: true,
+        },
+        rentalState: {
+          type: "enum",
+          values: ["Active", "Overdue", "Returned"],
+          optional: true,
+        },
+      },
+      sort: ["Tag"],
+    },
     bikeDayView: {
       kind: "view",
       params: {
@@ -597,6 +673,9 @@ export const shapes = {
           enum: "InvoiceState",
         },
         stationRentalsOpenInvoicesWhere: {
+          type: "boolean",
+        },
+        stationRentalsLargestOpenInvoiceWhere: {
           type: "boolean",
         },
         clearSeenRentalNotesSettledWhere: {
@@ -762,10 +841,10 @@ export const shapes = {
           type: "uuid",
         },
         overdueAfter: {
-          type: "text",
+          type: "duration",
         },
         damageWindow: {
-          type: "text",
+          type: "duration",
         },
       },
     },
@@ -830,6 +909,21 @@ export const shapes = {
           },
           optional: true,
         },
+        largestOpenInvoice: {
+          type: "number",
+          nullable: true,
+          optional: true,
+        },
+        lowestInvoiceState: {
+          type: "enum",
+          enum: "InvoiceState",
+          nullable: true,
+          optional: true,
+        },
+        accessoriesOut: {
+          type: "integer",
+          optional: true,
+        },
       },
       filters: {
         state: {
@@ -857,6 +951,19 @@ export const shapes = {
           of: {
             type: "uuid",
           },
+          optional: true,
+        },
+        largestOpenInvoice: {
+          type: "number",
+          optional: true,
+        },
+        lowestInvoiceState: {
+          type: "enum",
+          values: ["Open", "Paid"],
+          optional: true,
+        },
+        accessoriesOut: {
+          type: "integer",
           optional: true,
         },
       },
@@ -922,6 +1029,8 @@ export const shapes = {
 
 /** Request builders: pass them to the runes (`list(() => requests.x(...))`, `changeForm(requests.y, …)`) or to the client. */
 export const requests = {
+  /** GET /accessory-loans */
+  accessoryLoans: (query: AccessoryLoansQuery = {}): ReadRequest => ({ path: `/accessory-loans`, query }),
   /** GET /bike-days/{bikeDay} */
   bikeDayView: ({ bikeDay }: { readonly bikeDay: BikeDayId }): ReadRequest => ({ path: `/bike-days/${enc(bikeDay)}`, subject: bikeDay, stream: "BikeDay" }),
   /** PUT /settings/rentals */
@@ -992,6 +1101,7 @@ export const rules = {
 
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
 export const errors = {
+  accessoryLoans: ["Auth.Forbidden", "Projection.Building"],
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
@@ -1049,6 +1159,11 @@ export function tarol(client: TarolClient) {
         client.change(requests.takeAccessories(input), options) as Promise<Result<undefined, TakeAccessoriesCode>>,
     },
     queries: {
+      /** GET /accessory-loans */
+      accessoryLoans: (query?: AccessoryLoansQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<AccessoryLoansRow>, AccessoryLoansCode>> => {
+        const r = requests.accessoryLoans(query);
+        return client.read<Page<AccessoryLoansRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<AccessoryLoansRow>, AccessoryLoansCode>>;
+      },
       /** GET /bike-days/{bikeDay} */
       bikeDayView: (p: { readonly bikeDay: BikeDayId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<BikeDayView, BikeDayViewCode>> => {
         const r = requests.bikeDayView(p);

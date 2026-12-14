@@ -258,18 +258,19 @@ export interface ColumnIR {
     name: string, sort: boolean, descending: boolean, defaultSort: boolean,
     /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
     copy?: { reference: string, member: string, list?: string },
-    /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect], N-23, D-50). */
+    /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect] / [Max] / [Min], N-23, D-50, D-59). */
     rollup?: RollupIR
 }
 
 /**
  * `count Invoices by rental where state == Open as openInvoices`: the number of rows of `list` whose column `by` holds this
- * row's id (where `where` holds); `collect Invoices.id by rental as invoices`: the distinct values of its column `member`.
+ * row's id (where `where` holds); `collect Invoices.id by rental as invoices`: the distinct values of its column `member`;
+ * `max Invoices.amount by rental as largest` / `min …`: its highest / lowest value, absent when no row has one (D-59).
  * `whereColumn` (set by the checks) is the Bool column of `list`'s row that Tarol-Net filters by: the condition's own column
  * when it names one, else a computed column the generator adds to that row.
  */
 export interface RollupIR {
-    kind: 'count' | 'collect';
+    kind: 'count' | 'collect' | 'max' | 'min';
     list: string;
     by: string;
     member?: string;
@@ -584,6 +585,11 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
         const from = c.lists.find(x => x.name === r.list);
         const key = `${list.name}.${name}`;
         if (!from || seen.has(key) || !r.member) return undefined;
+        if (r.kind === 'max' || r.kind === 'min') {
+            // the other list's column, absent when no row has a value (D-59); the checks keep it to an orderable scalar
+            const t = r.member === 'id' ? undefined : columnType(c, from, r.member, new Set([...seen, key]))?.type;
+            return t && { type: { ...t, optional: true }, pii: false, derived: false };
+        }
         const element = rollupElement(c, from, r.member, new Set([...seen, key]));
         return element && { type: { kind: 'list', element, optional: false }, pii: false, derived: false };
     }
@@ -598,6 +604,36 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
     if (f) return { type: f.type, pii: f.pii, derived: false };
     const x = a.derived.find(y => y.name === name);
     return x && { type: x.type, pii: false, derived: true };
+}
+
+/**
+ * The aggregate behind the rows of `list` as a rollup's condition reads them (D-59): its fields, derived members and state, and
+ * the list's copied columns as fields of their type (the row holds them as members, kept in step by Tarol-Net's [From]).
+ */
+export function rowAggregate(c: ContextIR, list: ListIR): AggregateIR | undefined {
+    const a = c.aggregates.find(x => x.name === list.aggregate);
+    if (!a) return undefined;
+    const copies = list.columns.filter(x => x.copy && !a.fields.some(f => f.name === x.name) && !a.derived.some(d => d.name === x.name)).flatMap(x => {
+        const t = columnType(c, list, x.name);
+        return t ? [{ name: x.name, type: t.type, pii: t.pii, constraints: [], labels: {}, docs: [] } as FieldIR] : [];
+    });
+    return copies.length === 0 ? a : { ...a, fields: [...a.fields, ...copies] };
+}
+
+/**
+ * The aggregates whose state a list's row holds through a copied column (`rental.state as rentalState`, D-59): a rollup's
+ * condition over that row compares the copy with their states by name (`rentalState != Returned`).
+ */
+export function copiedStateOwners(c: ContextIR, row: AggregateIR): string[] {
+    const enums = new Set(row.fields.flatMap(f => f.type.kind === 'enum' ? [f.type.name] : []));
+    return c.aggregates.filter(x => x.name !== row.name && x.states.length > 0 && enums.has(`${x.name}State`)).map(x => x.name);
+}
+
+/** Whether a type has an order a max or min keeps (D-59): an enum, a whole number, a decimal, a date or point in time, a text. */
+export function orderable(t: TypeIR): boolean {
+    if (t.kind === 'enum') return true;
+    const base = t.kind === 'builtin' ? t.name : t.kind === 'value' ? t.base : undefined;
+    return base === 'Int' || base === 'Long' || base === 'Decimal' || base === 'Date' || base === 'DateTime' || base === 'String' || base === 'Text';
 }
 
 /**

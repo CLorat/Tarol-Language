@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, useContext, xml, baseType, type ExprContext
@@ -1008,15 +1008,16 @@ export class NetGenerator {
             const from = `${c.copy!.list}Row`;
             return [`[From<${from}>(nameof(${pascal(c.copy!.reference)}), nameof(${from}.${pascal(c.copy!.member)}))]`, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${init}`];
         });
-        // a rollup (N-23, D-50) is an init member the stores keep equal to the count, or the distinct values, of the rows of another
-        // list whose reference column holds this row's id ([Count<TRow>], [Collect<TRow>]), filtered by a Bool column of that row
+        // a rollup (N-23, D-50, D-59) is an init member the stores keep equal to the count, the distinct values, or the highest or
+        // lowest value of the rows of another list whose reference column holds this row's id ([Count<TRow>], [Collect<TRow>],
+        // [Max<TRow>], [Min<TRow>]), filtered by a Bool column of that row; a max or min is nullable (none when no row has a value)
         const rollups = l.columns.filter(c => c.rollup).map(c => {
             const r = c.rollup!;
             const from = `${r.list}Row`;
             const where = r.whereColumn ? `, Where = nameof(${from}.${pascal(r.whereColumn)})` : '';
             const attribute = r.kind === 'count'
                 ? `[Count<${from}>(nameof(${from}.${pascal(r.by)})${where})]`
-                : `[Collect<${from}>(nameof(${from}.${pascal(r.by)}), nameof(${from}.${pascal(r.member!)})${where})]`;
+                : `[${pascal(r.kind)}<${from}>(nameof(${from}.${pascal(r.by)}), nameof(${from}.${pascal(r.member!)})${where})]`;
             const t = csType(columnType(this.c, l, c.name)!.type, 'row', false);
             return [attribute, `${c.sort ? '[Sort] ' : ''}public ${t} ${pascal(c.name)} { get; init; }${r.kind === 'collect' ? ' = [];' : ''}`];
         });
@@ -1086,7 +1087,10 @@ export class NetGenerator {
                 : rowValue({ name: x.name, type: x.type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
         });
-        for (const w of wheres) computed.push({ docs: [`Whether the row counts in ${w.of} (a rollup over ${l.name}): ${exprText(w.where)}.`], line: `public bool ${pascal(w.column)} => ${expr(w.where, rowCtx)};` });
+        // a condition may read the list's copied columns (D-59): members of the row, as the aggregate's fields are
+        const whereRow = rowAggregate(this.c, l) ?? a;
+        const whereCtx = wheres.length > 0 ? this.ctx({ context: this.c, aggregate: whereRow, inputs: [], creating: false, stateOwners: copiedStateOwners(this.c, whereRow) }) : rowCtx;
+        for (const w of wheres) computed.push({ docs: [`Whether the row counts in ${w.of} (a rollup over ${l.name}): ${exprText(w.where)}.`], line: `public bool ${pascal(w.column)} => ${expr(w.where, whereCtx)};` });
         const extra = finding ? this.findingMembers(finding.f, finding.plan, a) : undefined;
         const sorts = [...columns, ...l.columns.filter(c => c.copy), ...l.columns.filter(c => c.rollup)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];

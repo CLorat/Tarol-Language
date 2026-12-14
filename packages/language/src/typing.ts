@@ -18,6 +18,8 @@ export interface Scope {
     rowRule?: boolean;
     /** The aggregates a command reads ([Read]): their fields as <Aggregate>.<field>. */
     reads?: ir.ReadIR[];
+    /** The aggregates whose state a rollup's condition reads through a copied column (D-59): their states by name. */
+    stateOwners?: string[];
     /** The data a command loads (loads name: T by …). */
     loads?: { name: string, type: ir.TypeIR };
     /** A record whose fields plain names read (its derived members and checks). */
@@ -180,7 +182,7 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
         return { target: { kind: 'item' }, type: { kind: 'id', aggregate: s.about.aggregate.name, context: s.context.name, optional: false } };
     if (e.segments.length > 0) {
         // SoftwareSystem.Retired: a state of an aggregate a finding reads
-        const owner = s.about && e.segments.length === 1 ? s.context.aggregates.find(x => x.name === e.head && x.states.some(y => y.name === e.segments[0])) : undefined;
+        const owner = (s.about || s.stateOwners?.includes(e.head)) && e.segments.length === 1 ? s.context.aggregates.find(x => x.name === e.head && x.states.some(y => y.name === e.segments[0])) : undefined;
         if (owner) return { target: { kind: 'stateName', name: e.segments[0]!, aggregate: owner.name }, type: { kind: 'enum', name: `${owner.name}State`, optional: false } };
         const en = s.context.enums.find(x => x.name === e.head);
         if (en && e.segments.length === 1 && en.members.some(m => m.name === e.segments[0])) {
@@ -228,7 +230,7 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     // scope has too is its own
     if (s.about?.aggregate.states.some(x => x.name === e.head)) return { target: { kind: 'stateName', name: e.head, aggregate: s.about.aggregate.name }, type: { kind: 'enum', name: `${s.about.aggregate.name}State`, optional: false } };
     const referenced = s.about ? s.about.aggregate.fields.flatMap(f => f.type.kind === 'id' ? [f.type.aggregate] : []) : [];
-    const owners = [...new Set([...(s.reads ?? []).map(r => r.aggregate), ...referenced])].map(n => s.context.aggregates.find(x => x.name === n))
+    const owners = [...new Set([...(s.reads ?? []).map(r => r.aggregate), ...referenced, ...(s.stateOwners ?? [])])].map(n => s.context.aggregates.find(x => x.name === n))
         .filter(x => x?.states.some(y => y.name === e.head));
     if (owners.length === 1) return { target: { kind: 'stateName', name: e.head, aggregate: owners[0]!.name }, type: { kind: 'enum', name: `${owners[0]!.name}State`, optional: false } };
     if (owners.length > 1) return { error: `${e.head} is a state of ${owners.map(x => x!.name).join(' and ')}; say which (${owners[0]!.name}.${e.head})` };

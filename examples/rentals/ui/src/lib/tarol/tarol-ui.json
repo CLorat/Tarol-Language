@@ -185,6 +185,22 @@
     }
   ],
   "reads": {
+    "accessoryLoans": {
+      "kind": "list",
+      "aggregate": "AccessoryLoan",
+      "columns": [
+        "rental",
+        "accessory",
+        "tag",
+        "rentalState"
+      ],
+      "references": {
+        "rental": "Rental"
+      },
+      "copies": {
+        "rentalState": "rental"
+      }
+    },
     "bikeDayView": {
       "kind": "view",
       "aggregate": "BikeDay",
@@ -256,7 +272,10 @@
         "history",
         "noteTexts",
         "openInvoices",
-        "invoices"
+        "invoices",
+        "largestOpenInvoice",
+        "lowestInvoiceState",
+        "accessoriesOut"
       ],
       "references": {
         "invoices": "Invoice"
@@ -267,6 +286,10 @@
     }
   },
   "pickers": {
+    "AccessoryLoan": {
+      "list": "accessoryLoans",
+      "label": "accessory"
+    },
     "Invoice": {
       "list": "invoices",
       "label": "rental",
@@ -291,6 +314,9 @@
     }
   },
   "access": {
+    "accessoryLoans": {
+      "staff": "always"
+    },
     "bikeDayView": {
       "staff": "always"
     },

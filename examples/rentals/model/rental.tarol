@@ -160,12 +160,17 @@ list MyRentals of Rental version 2 {
 
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
 /// searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
-/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid.
-list StationRentals of Rental version 3 {
+/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
+/// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
+/// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
+list StationRentals of Rental version 4 {
   columns rider, bike, startedAt sort default, state, accessories, history, noteTexts,
     count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",
-    collect Invoices.id by rental as invoices en "Invoices" de "Rechnungen"
-  filter state, bike, noteTexts, openInvoices, invoices
+    collect Invoices.id by rental as invoices en "Invoices" de "Rechnungen",
+    max Invoices.amount by rental where state == Open as largestOpenInvoice en "Largest open invoice" de "Größte offene Rechnung",
+    min Invoices.state by rental as lowestInvoiceState en "Lowest invoice state" de "Niedrigster Rechnungsstatus",
+    count AccessoryLoans by rental where rentalState != Returned as accessoriesOut en "Accessories out" de "Zubehör unterwegs"
+  filter state, bike, noteTexts, openInvoices, invoices, largestOpenInvoice, lowestInvoiceState, accessoriesOut
   picker
 }
 
@@ -202,6 +207,13 @@ aggregate AccessoryLoan {
   tag: String
   states Out initial
   event Lent { rental: Rental  accessory: Accessory  tag: String  -> Out }
+}
+
+/// The accessories lent, with the state of their rental: copied from the station's list of rentals and kept in step with it,
+/// so a loan of a returned rental no longer counts as out.
+list AccessoryLoans of AccessoryLoan {
+  columns rental, accessory, tag sort default, rental.state as rentalState from StationRentals
+  filter rental, rentalState
 }
 
 /// Each accessory taken along is lent: a fan-out, one loan per accessory of the event.

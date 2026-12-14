@@ -40,6 +40,7 @@ namespace Rentals;
 [JsonSerializable(typeof(InvoicesRow))]
 [JsonSerializable(typeof(MyRentalsRow))]
 [JsonSerializable(typeof(StationRentalsRow))]
+[JsonSerializable(typeof(AccessoryLoansRow))]
 [JsonSerializable(typeof(RentalOutLongFindingRow))]
 [JsonSerializable(typeof(RentalNotInvoicedFindingRow))]
 [JsonSerializable(typeof(RentalNotChargedFindingRow))]
