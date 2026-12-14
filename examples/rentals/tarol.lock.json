@@ -211,8 +211,40 @@
     }
   },
   "lists": {
+    "Rentals/AccessoryLoans": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "rental",
+          "type": "Rental",
+          "pii": false
+        },
+        {
+          "name": "accessory",
+          "type": "Accessory",
+          "pii": false
+        },
+        {
+          "name": "tag",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "rentalState",
+          "type": "RentalState",
+          "pii": false,
+          "copied": "rental.state from StationRentals"
+        },
+        {
+          "name": "stationRentalsAccessoriesOutWhere",
+          "type": "Bool",
+          "pii": false,
+          "derived": "rentalState != Returned"
+        }
+      ]
+    },
     "Rentals/Invoices": {
-      "version": 3,
+      "version": 4,
       "columns": [
         {
           "name": "rental",
@@ -237,6 +269,12 @@
         },
         {
           "name": "stationRentalsOpenInvoicesWhere",
+          "type": "Bool",
+          "pii": false,
+          "derived": "state == Open"
+        },
+        {
+          "name": "stationRentalsLargestOpenInvoiceWhere",
           "type": "Bool",
           "pii": false,
           "derived": "state == Open"
@@ -290,7 +328,7 @@
       ]
     },
     "Rentals/StationRentals": {
-      "version": 3,
+      "version": 4,
       "columns": [
         {
           "name": "rider",
@@ -342,6 +380,24 @@
           "type": "List<Invoice>",
           "pii": false,
           "rollup": "collect Invoices.id by rental"
+        },
+        {
+          "name": "largestOpenInvoice",
+          "type": "Euro?",
+          "pii": false,
+          "rollup": "max Invoices.amount by rental where state == Open"
+        },
+        {
+          "name": "lowestInvoiceState",
+          "type": "InvoiceState?",
+          "pii": false,
+          "rollup": "min Invoices.state by rental"
+        },
+        {
+          "name": "accessoriesOut",
+          "type": "Int",
+          "pii": false,
+          "rollup": "count AccessoryLoans by rental where rentalState != Returned"
         }
       ]
     }

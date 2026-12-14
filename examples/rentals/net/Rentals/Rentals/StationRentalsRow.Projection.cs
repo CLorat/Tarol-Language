@@ -4,9 +4,11 @@ namespace Rentals;
 /// <summary>
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
 /// searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
-/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid.
+/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
+/// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
+/// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
 /// </summary>
-[Projection("station-rentals", Version = 3)]
+[Projection("station-rentals", Version = 4)]
 public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, RentalState State, string[] Accessories, IReadOnlyList<RentalNote> History)
 {
     public static StationRentalsRow Empty(RecordedEvent r) => new(r.StreamId, "", "", default, RentalState.Active, [], []);
@@ -24,6 +26,12 @@ public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bik
     [Sort] public int OpenInvoices { get; init; }
     [Collect<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Id))]
     public Guid[] Invoices { get; init; } = [];
+    [Max<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Amount), Where = nameof(InvoicesRow.StationRentalsLargestOpenInvoiceWhere))]
+    public decimal? LargestOpenInvoice { get; init; }
+    [Min<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.State))]
+    public InvoiceState? LowestInvoiceState { get; init; }
+    [Count<AccessoryLoansRow>(nameof(AccessoryLoansRow.Rental), Where = nameof(AccessoryLoansRow.StationRentalsAccessoriesOutWhere))]
+    public int AccessoriesOut { get; init; }
 }
 
 public enum StationRentalsSort { StartedAt, OpenInvoices }
@@ -31,7 +39,9 @@ public enum StationRentalsSort { StartedAt, OpenInvoices }
 /// <summary>
 /// Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
 /// searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
-/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid.
+/// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
+/// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
+/// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
 /// </summary>
 [Endpoint("GET /station-rentals", Restricted = true)]
-public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, int? OpenInvoices, Guid[]? Invoices, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;
+public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, int? OpenInvoices, Guid[]? Invoices, decimal? LargestOpenInvoice, InvoiceState? LowestInvoiceState, int? AccessoriesOut, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;

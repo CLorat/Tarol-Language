@@ -12,6 +12,22 @@ the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, th
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
+### In 0.1.0-preview.26: max and min rollups, a rollup's condition over a copy
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.26` (Tarol-Net adds `[Max]` and `[Min]`, CLorat/Tarol-Net#183;
+D-59, asked by Tarol Atlas). The example's StationRentals and Invoices lists move to version 4 (their projections rebuild).
+
+#### Added
+
+- Max and min rollups (D-59, asked by Tarol Atlas): `max Needs.processProtection by space where … as protection` and `min …`
+  keep the highest or lowest value of another list's column among the rows that refer to the row, as Tarol-Net's
+  `[Max<TRow>]`/`[Min<TRow>]` on a nullable member. An enum compares by declaration order; numbers, dates, date-times and
+  texts as their values. The column is the compared column's type made optional, filters and shows as its type (an enum as its
+  label); it is not a sort yet (N-38). `tarol check` refuses a max or min over a list, a record, a `Bool`, a reference, the
+  id, personal data or a rollup, and a sort on one.
+- A rollup's `where` may read a copied column of the counted list (`where processInScope`, `where rentalState != Returned`),
+  the other half of N-23: a copied state compares with that aggregate's states.
+
 ### In 0.1.0-preview.25: lockstep
 
 No change in the language or its generators. Cut so that `@clorat/tarol` matches Tarol-Net and tarol-svelte

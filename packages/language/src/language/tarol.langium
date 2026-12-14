@@ -328,9 +328,11 @@ ColumnsDecl:
 // unless `as` names it, from the one list of SoftwareSystem with that column unless `from` names the list.
 // count Invoices by rental where state == Open as openInvoices: a rollup (N-23, D-50), the number of rows of another list of
 // the context whose reference column holds this row's id ([Count<TFrom>]); collect Invoices.id by rental as invoices: the
-// distinct values of that list's column ([Collect<TFrom>]). `where` keeps the rows where a condition over its columns holds.
+// distinct values of that list's column ([Collect<TFrom>]). `where` keeps the rows where a condition over its columns holds; it
+// may read the list's copied columns. max Needs.processProtection by space as protection: the highest value of that list's column
+// ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one.
 Column:
-    rollup=('count' | 'collect') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)? 'as' alias=Name
+    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)? 'as' alias=Name
         (sort?='sort' (descending?='descending')? (default?='default')?)? labels=Labels?
     | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
 

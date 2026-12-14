@@ -620,16 +620,20 @@ Columns in a row:
   `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
   a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
   where a copy comes from, so adding or changing one needs `version n`.
-- A column may be a **rollup** (N-23, D-50): computed from the rows of another list of the context that refer to the row,
-  kept in step by Tarol-Net in the batch that changes either row, whatever the order of their events.
+- A column may be a **rollup** (N-23, D-50, D-59): computed from the rows of another list of the context that refer to the
+  row, kept in step by Tarol-Net in the batch that changes either row, whatever the order of their events.
 
   ```tarol
-  list StationRentals of Rental version 3 {
+  list StationRentals of Rental version 4 {
     columns bike, startedAt sort default, state,
       count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",
-      collect Invoices.id by rental as invoices en "Invoices"
-    filter openInvoices, invoices
+      collect Invoices.id by rental as invoices en "Invoices",
+      max Invoices.amount by rental where state == Open as largestOpenInvoice,
+      min Invoices.state by rental as lowestInvoiceState,
+      count AccessoryLoans by rental where rentalState != Returned as accessoriesOut
+    filter openInvoices, invoices, largestOpenInvoice, lowestInvoiceState
   }
+  list AccessoryLoans of AccessoryLoan { columns rental, accessory, tag sort default, rental.state as rentalState from StationRentals }
   ```
 
   | Rollup | Row member | Column |
@@ -637,21 +641,25 @@ Columns in a row:
   | `count Invoices by rental [where …] as openInvoices` | `[Count<InvoicesRow>(nameof(InvoicesRow.Rental), Where = …)] public int OpenInvoices` | an `Int`: filters, ranges and sorts |
   | `collect Invoices.<column> by rental [where …] as …` | `[Collect<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.<Column>), …)] public T[] …` | a list of the column's values (its elements, for a list column), distinct, in the store's order: a set filter, never a sort |
   | `collect Invoices.id by rental as invoices` | the same over `nameof(InvoicesRow.Id)`: `Guid[]` | a list of references to the rows (`List<Invoice>`): the UI links them |
+  | `max Invoices.amount by rental [where …] as largestOpenInvoice`, `min …` | `[Max<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Amount), …)] public decimal? LargestOpenInvoice` (`[Min]`) | the highest or lowest value of the column, the column's type made optional (`Euro?`): absent when no row has a value; filters and ranges, never a sort yet (N-38) |
 
   `by` names a column of that list that holds this aggregate's id: a reference, an optional one, or a list of them (a row
   that lists the id twice counts once). A collect gathers texts, whole numbers or references (Tarol-Net's array columns), not
-  an enum, a decimal, a date, personal data or a list of records; it leaves absent values out. Neither reads a rollup of the
-  other list (it would change without a write the stores see). `as` names the rollup, the texts after it label it
+  an enum, a decimal, a date, personal data or a list of records; it leaves absent values out. A max or min compares an enum by its
+  declaration order (`Open` before `Paid`, whatever the names), a number (`Int`, `Long`, `Decimal`), a `Date`, a `DateTime` or
+  a text (ordinal), or a value object over one of them; not a list, a record, a `Bool`, a reference, the id or personal data.
+  None reads a rollup of the other list (it would change without a write the stores see). `as` names the rollup, the texts after it label it
   (`field.<Aggregate>.<name>` in `messages.ts`).
 
   `where` is a condition over that list's own columns, read as its row holds them (a builtin, an enum, the state, a list of
-  records, a derived column; not a copy). Tarol-Net filters by a Bool column of the counted row: a condition that is one
+  records, a derived column, or a copy: `rentalState != Returned` reads the rental's state the loan copies, and compares it
+  with that aggregate's states; Tarol-Net keeps the rollup in step when the copy changes upstream). Tarol-Net filters by a Bool column of the counted row: a condition that is one
   (`where active`) is used as it is; any other becomes a computed column of that row, named `<list><Rollup>Where`
   (`stationRentalsOpenInvoicesWhere` in `InvoicesRow`). So adding or changing a rollup changes both lists' rows: the lock asks for
   the next `version` of each (it records a rollup as `count Invoices by rental where state == Open`, and the condition as a
   derived column of the counted list). The host projects both lists (`AddModules()` registers every projection); while the
-  counted list rebuilds, the counting list answers 503. Not offered: sums, minimums and maximums, a rollup over another
-  context's list or over a copy, transitive closures (`cannot-say.md`).
+  counted list rebuilds, the counting list answers 503. Not offered: sums, a sort by a max or min (N-38), a rollup over
+  another context's list, transitive closures (`cannot-say.md`).
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 - `picker` marks the list a form's reference picker searches for its aggregate (Tarol-Svelte `CommandForm`). An aggregate with

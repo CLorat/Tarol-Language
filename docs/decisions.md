@@ -482,3 +482,16 @@ released yet.
   the construct generates the same code. Not chosen: a load of every referring aggregate (unbounded, and no index); a
   counter on the aggregate kept by a reaction (the same lag, and a field per question); several questions (several reads
   per change; asked once there is a model that needs it).
+- **D-59 A list may keep the highest or lowest value of another list's column: `max L.column by ref [where …] as name`, `min …`
+  (2026-12-14).** Asked by Tarol Atlas (its D-21, upstream suggestion 36): a space shows the highest protection need of the
+  processes on it, and the list must filter by it instead of computing it in the browser. It generates Tarol-Net's
+  `[Max<LRow>(nameof(LRow.Ref), nameof(LRow.Column), Where = …)]` (`[Min]`, CLorat/Tarol-Net#183) on a nullable member. The
+  column is an enum (by declaration order, as `ProtectionLevel` declares it), `Int`, `Long`, `Decimal`, `Date`, `DateTime`,
+  a text, or a value object over one of them; `tarol check` refuses a list, a record, a `Bool`, a reference, the id,
+  personal data and a rollup of the other list. The result is that column made optional: absent when no row has a value,
+  never the first enum member. It filters (`filter protection`) and shows as its type (an enum as its label), but is not a
+  sort until Tarol-Net sorts a nullable column (N-38). With it, a rollup's `where` may read a copied column of the counted
+  list (`where processInScope`, the other open half of N-23): the computed condition column sees the list's copies, and
+  Tarol-Net keeps the rollup in step when the copy changes upstream. Not chosen: a sum (no Tarol-Net support, and Atlas
+  doesn't need it yet); a transitive rollup over `Space.parent` (proposed to Tarol-Net as a follow-up: an ancestor
+  reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write).

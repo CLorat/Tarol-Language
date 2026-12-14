@@ -24,21 +24,22 @@
 | `derived texts: List<String> = map(history, n => n.text)` | computed column; its value is in the lock | as its type |
 | `system.name` with `system` a column | `systemName`, copied from the system's list row and kept in step (D-34) | yes, and sort |
 
-A copy reads the one list of the referenced aggregate with that column. `system.name from Systems` names a list, and
-`system.name as owner` renames the copy. It copies stored scalar columns only, never a list, a derived column or `pii`.
+A copy reads the one list of the referenced aggregate with that column; `system.name from Systems` names a list,
+`system.name as owner` renames it. It copies stored scalar columns, never a list, a derived column or `pii`.
 It may copy a copy (`source.systemName`). It is empty until the referenced row exists.
 
 Row rules don't run on lists: when a role may read A only `where` a condition holds, every list of A is restricted, and a role
 gets it only without a condition or with exactly "my rows" (`rider == currentUser` with `forCaller rider`).
 
-When an aggregate has several lists and a command takes a reference to it, mark the one a form's picker searches with
-`picker` (`list Systems of SoftwareSystem { columns name, … picker }`); the picker names a row by the view's `title` if a column, else its first text column.
+When several lists show an aggregate a command references, mark the one a form's picker searches with
+`picker` (`list Systems of SoftwareSystem { columns name, … picker }`); it names a row by the view's `title` if a column, else its first text column.
 
-A rollup counts or collects the rows of another list of the context that refer to the row, kept in step by Tarol-Net (D-50):
-`count Rides by station where state == Active as activeRides sort en "Active rides"` (an `Int`, `[Count]`), `collect
-Rides.tags by station as tags` or `Rides.id` (their ids; `[Collect]`, distinct values). `by` is a column of that list holding
-this aggregate's id (or a list of ids); a collect gathers texts, whole numbers or references, never an enum or a sort; `where`
-reads that list's own columns (no copies) and becomes a Bool column of its row, so both lists need `version n`.
+A rollup reads the rows of another list of the context that refer to the row, kept in step (D-50, D-59):
+`count Rides by station where state == Active as activeRides sort` (`Int`), `collect Rides.tags by
+station as tags` or `Rides.id` (distinct values), `max Rides.level by station as top` or `min …` (highest or lowest enum by
+declaration, number, date or text; absent when none: filter, never sort). `by` is that list's column
+holding this aggregate's id (or ids); a collect gathers texts, whole numbers or references, never a sort;
+`where` reads that list's columns (copies too) and becomes a Bool column of its row, so both lists need `version n`.
 
 ```tarol
 context Rentals
