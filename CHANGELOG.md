@@ -5,6 +5,19 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+Generates code for Tarol-Net's next preview after 0.1.0-preview.25, which adds `[Max]` and `[Min]` (CLorat/Tarol-Net#183).
+
+### Added
+
+- Max and min rollups (D-59, asked by Tarol Atlas): `max Needs.processProtection by space where … as protection` and `min …`
+  keep the highest or lowest value of another list's column among the rows that refer to the row, as Tarol-Net's
+  `[Max<TRow>]`/`[Min<TRow>]` on a nullable member. An enum compares by declaration order; numbers, dates, date-times and
+  texts as their values. The column is the compared column's type made optional, filters and shows as its type (an enum as its
+  label); it is not a sort yet (N-38). `tarol check` refuses a max or min over a list, a record, a `Bool`, a reference, the
+  id, personal data or a rollup, and a sort on one.
+- A rollup's `where` may read a copied column of the counted list (`where processInScope`, `where rentalState != Returned`),
+  the other half of N-23: a copied state compares with that aggregate's states.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
