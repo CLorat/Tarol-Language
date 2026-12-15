@@ -5,6 +5,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- A generated seed loader (D-60, asked for by Tarol Atlas; proposed, not yet confirmed by the owner): `seed` in a context's
+  block generates `<Context>Seed` and `<Context>.seed.schema.json`. A seed file lists steps, each one command with its input
+  as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`), run through the change pipeline as
+  `System("Seed")`; references are written by the referenced item's title or its step's `"as"`. The first failing step stops
+  the seed, naming it and the refusal. `RunIfEmpty` fills an empty store only. A context without `seed` generates the same
+  code as before. The example has `seed/rentals.json`, loaded by its `SeedTests`.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
