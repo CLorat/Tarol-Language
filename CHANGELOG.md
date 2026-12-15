@@ -5,6 +5,19 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
+(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.27: icons, model tests of lists, a seed loader, rollups within a hierarchy, figures
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.27` (Tarol-Net adds `Within`/`WithinWhere` and facet counts,
+CLorat/Tarol-Net#185, #186; tarol-svelte adds ScreenApp's `icon` and `Figures`, CLorat/Tarol-Svelte#104, #105), all asked by
+Tarol Atlas. The example's StationRentals and Invoices lists move to version 5 (their projections rebuild).
+
 #### Added
 
 - A screen may name its navigation entry's icon, `icon "server"` (D-60): a kebab-case key in the manifest's `screens[].icon`,
@@ -26,13 +39,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   code as before. The example has `seed/rentals.json`, loaded by its `SeedTests`.
 - A max or min within a hierarchy (D-63, asked by Tarol Atlas, suggestion 45): `max Needs.protection by space where … within
   parent [where state == Active] as protection` also reads the rows below the row through the list's own reference `parent`, to
-  any depth, entering only rows where the second condition holds, as Tarol-Net's `Within`/`WithinWhere` (queries.md §27). Needs
-  the Tarol-Net release that ships `Within`. The example's StationRentals moves to version 5 and Invoices to version 5 (their
+  any depth, entering only rows where the second condition holds, as Tarol-Net's `Within`/`WithinWhere` (queries.md §27). The example's StationRentals moves to version 5 and Invoices to version 5 (their
   projections rebuild): a ride shows the largest open invoice of its journey (`ContinueRental`).
 * A screen's `figures { count List where … by filter as name en "…" }` (Tarol Atlas 47, 48): the backend's count of a list's
   rows with fixed values, per value of an enum, state, Bool or reference filter; checked like a tab, written to the manifest
-  (`figures`, the link's tab when one fixes the same values) and the texts (`figure.<Screen>.<key>`). Needs Tarol-Net's facet
-  counts and Tarol-Svelte's `Figures` (both on their `claude/list-facets` branches, not released).
+  (`figures`, the link's tab when one fixes the same values) and the texts (`figure.<Screen>.<key>`), as Tarol-Net's facet
+  counts (queries.md §28) and Tarol-Svelte's `Figures` read them.
 
 #### Changed
 
@@ -49,13 +61,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   (N-39, asked by Tarol Atlas). A list whose name is that long is named the same way.
 - `count(r.areas) == 0` over a list of the finding's item built no more (CS0019): the row keeps a list of text, numbers, enums
   or references as an array, whose count is now `Length` (asked by Tarol Atlas).
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
-(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
 ### In 0.1.0-preview.26: max and min rollups, a rollup's condition over a copy
 

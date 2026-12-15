@@ -561,7 +561,7 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   [where …] as name`** (proposed for the owner, 2026-12-15). Asked by Tarol Atlas (upstream suggestion 45): a space earns the
   highest level of the active spaces inside it (`Space.parent`, recursively), a technical system the highest C/I/A of its
   parts. It generates Tarol-Net's `Within = nameof(Parent)` and `WithinWhere = nameof(…)` on `[Max]`/`[Min]` (Tarol-Net
-  queries.md §27, branch `claude/rollup-within`, not yet released): the value also covers the rows referencing every row below
+  queries.md §27, released in 0.1.0-preview.27): the value also covers the rows referencing every row below
   this one through its own column `parent`, to any depth; a row below is entered, with the rows below it, only where the
   second condition holds; the row itself always counts. A loop in the hierarchy ends (the model has no cycle check).
   `tarol check` refuses `within` on a count or collect, a `within` column the list doesn't have, one that refers to another
