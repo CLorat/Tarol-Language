@@ -19,6 +19,8 @@ public partial class Rental : AggregateRoot<Rental>
     /// <summary>What the rider took along with the bike (a helmet, a lock).</summary>
     [Searchable(SearchWeight.D)] public IReadOnlyList<Accessory> Accessories { get; private set; } = [];
     public decimal OverdueFee { get; private set; }
+    /// <summary>The ride this one continues: the rider swapped bikes on the way, and the rides make one journey.</summary>
+    public Option<Id<Rental>> Follows { get; private set; }
     public RentalState State { get; private set; }
     public EntitySet<Damage> Damages { get; } = [];
     /// <summary>Who finds a Rental in search: its rider, and the roles that read every one (staff).</summary>
@@ -78,6 +80,15 @@ public partial class Rental : AggregateRoot<Rental>
     {
         if (invoicesCount > 0) return Error.Conflict(RentalErrors.RentalNotSettled);
         return Raise(new SeenNotesCleared(now));
+    }
+
+    /// <summary>
+    /// The ride continues another one (the rider swapped bikes on the way), or none any more. Optional: a required reference to
+    /// the command's own aggregate would be a second Id&lt;Rental&gt; of the change, which Tarol-Net refuses (TCHG001).
+    /// </summary>
+    public Result ContinueRental(Option<Id<Rental>> follows)
+    {
+        return Raise(new Continued(follows));
     }
 
     /// <summary>The rider takes accessories along; the list replaces the one before.</summary>

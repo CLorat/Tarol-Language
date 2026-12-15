@@ -630,8 +630,9 @@ Columns in a row:
       collect Invoices.id by rental as invoices en "Invoices",
       max Invoices.amount by rental where state == Open as largestOpenInvoice,
       min Invoices.state by rental as lowestInvoiceState,
-      count AccessoryLoans by rental where rentalState != Returned as accessoriesOut
-    filter openInvoices, invoices, largestOpenInvoice, lowestInvoiceState
+      count AccessoryLoans by rental where rentalState != Returned as accessoriesOut,
+      max Invoices.amount by rental where state == Open within follows where state == Returned as journeyLargestOpenInvoice
+    filter openInvoices, invoices, largestOpenInvoice, lowestInvoiceState, journeyLargestOpenInvoice
   }
   list AccessoryLoans of AccessoryLoan { columns rental, accessory, tag sort default, rental.state as rentalState from StationRentals }
   ```
@@ -642,6 +643,7 @@ Columns in a row:
   | `collect Invoices.<column> by rental [where …] as …` | `[Collect<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.<Column>), …)] public T[] …` | a list of the column's values (its elements, for a list column), distinct, in the store's order: a set filter, never a sort |
   | `collect Invoices.id by rental as invoices` | the same over `nameof(InvoicesRow.Id)`: `Guid[]` | a list of references to the rows (`List<Invoice>`): the UI links them |
   | `max Invoices.amount by rental [where …] as largestOpenInvoice`, `min …` | `[Max<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Amount), …)] public decimal? LargestOpenInvoice` (`[Min]`) | the highest or lowest value of the column, the column's type made optional (`Euro?`): absent when no row has a value; filters and ranges, never a sort yet (N-38) |
+  | `max … by rental [where …] within follows [where state == Returned] as …` (`min`) | the same with `Within = nameof(Follows), WithinWhere = nameof(StationRentalsJourneyLargestOpenInvoiceWithin)` | also over the rows below this one through its own reference `follows`, to any depth (D-60) |
 
   `by` names a column of that list that holds this aggregate's id: a reference, an optional one, or a list of them (a row
   that lists the id twice counts once). A collect gathers texts, whole numbers or references (Tarol-Net's array columns), not
@@ -659,7 +661,15 @@ Columns in a row:
   the next `version` of each (it records a rollup as `count Invoices by rental where state == Open`, and the condition as a
   derived column of the counted list). The host projects both lists (`AddModules()` registers every projection); while the
   counted list rebuilds, the counting list answers 503. Not offered: sums, a sort by a max or min (N-38), a rollup over
-  another context's list, transitive closures (`cannot-say.md`).
+  another context's list, transitive closures over links (`cannot-say.md`).
+
+  `within parent` (D-60, a max or min only) names a column of **this** list that refers to its own aggregate: the row the
+  row lies inside. The value then also covers the rows that refer to every row below this one, to any depth: a space earns the
+  levels of the spaces inside it. `where` after it is a condition over this list's columns that a row below must meet to be
+  entered, with the rows below it (`within parent where state == Active`); the row itself always counts. It becomes a computed
+  Bool column of this list's row (`<list><Rollup>Within`) unless it is a Bool column. A loop in the hierarchy ends (each row
+  is read once). `tarol check` refuses it on a count or collect, a column the list doesn't have, a reference to another
+  aggregate, a copied column and a rollup; the lock records it, so changing it needs the next `version`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 - `picker` marks the list a form's reference picker searches for its aggregate (Tarol-Svelte `CommandForm`). An aggregate with

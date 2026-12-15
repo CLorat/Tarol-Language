@@ -422,7 +422,8 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                         name: c.alias!, sort: c.sort, descending: c.descending, defaultSort: c.default,
                         rollup: {
                             kind: c.rollup as ir.RollupIR['kind'], list: c.list!.$refText, by: c.by!,
-                            ...(c.member ? { member: c.member } : {}), ...(c.where ? { where: expression(c.where) } : {}), labels: labels(c.labels)
+                            ...(c.member ? { member: c.member } : {}), ...(c.where ? { where: expression(c.where) } : {}),
+                            ...(c.within ? { within: c.within } : {}), ...(c.withinWhere ? { withinWhere: expression(c.withinWhere) } : {}), labels: labels(c.labels)
                         }
                     } : {
                         name: c.member ? c.alias ?? c.name! + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name!,
@@ -1618,10 +1619,29 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
                 }
             }
         }
+        if (r.within) checkWithin(c, l, a, row, col.name, r, what, at, d);
         if (!r.where) continue;
         const column = whereColumnOf(c, from, r.where, `${lowerFirst(row)}${upperFirst(col.name)}Where`, what, at, d);
         if (column) r.whereColumn = column;
     }
+}
+
+/**
+ * A rollup within a hierarchy (D-60, Tarol-Net's `Within` and `WithinWhere`, TQRY008): a max or min; `within` is a column of
+ * this list that refers to its own aggregate (the row it lies inside), not copied, not a rollup; its condition reads this list's
+ * columns. Sets `withinWhereColumn`.
+ */
+function checkWithin(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: string, name: string, r: ir.RollupIR, what: string, at: AstNode, d: Diagnostics) {
+    const within = `${what} within ${r.within}`;
+    if (r.kind !== 'max' && r.kind !== 'min') { d.error(at, `${within}: within is offered for a max or min (the highest or lowest value of a tree), not a ${r.kind}`); return; }
+    const column = l.columns.find(x => x.name === r.within);
+    const t = column && !column.copy && !column.rollup ? columnType(c, l, r.within!)?.type : undefined;
+    if (!column) { d.error(at, `${within}: ${l.name} has no column ${r.within}; add the reference to the row it lies inside to its columns`); return; }
+    if (column.copy || column.rollup) { d.error(at, `${within}: ${r.within} is a ${column.copy ? 'copied column' : 'rollup'}; within names a reference ${a.name} holds itself`); return; }
+    if (!t || t.kind !== 'id' || t.aggregate !== a.name) { d.error(at, `${within}: ${r.within} doesn't refer to a ${a.name}${t ? ` (it is ${typeText(t)})` : ''}; within names the ${a.name} this one lies inside`); return; }
+    if (!r.withinWhere) return;
+    const entered = whereColumnOf(c, l, r.withinWhere, `${lowerFirst(row)}${upperFirst(name)}Within`, within, at, d);
+    if (entered) r.withinWhereColumn = entered;
 }
 
 /** The reverse questions in an expression (any(<List> where …)). */

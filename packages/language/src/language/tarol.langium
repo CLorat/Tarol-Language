@@ -330,9 +330,12 @@ ColumnsDecl:
 // the context whose reference column holds this row's id ([Count<TFrom>]); collect Invoices.id by rental as invoices: the
 // distinct values of that list's column ([Collect<TFrom>]). `where` keeps the rows where a condition over its columns holds; it
 // may read the list's copied columns. max Needs.processProtection by space as protection: the highest value of that list's column
-// ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one.
+// ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one. max Needs.protection by space within parent
+// [where state == Active]: also over the rows below this one through its own column parent, to any depth, entering only those
+// where the condition holds (Tarol-Net's Within, WithinWhere; D-60).
 Column:
-    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)? 'as' alias=Name
+    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)?
+        ('within' within=Name ('where' withinWhere=Expression)?)? 'as' alias=Name
         (sort?='sort' (descending?='descending')? (default?='default')?)? labels=Labels?
     | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
 
@@ -542,7 +545,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'within';
 
 QualifiedName returns string:
     ID ('.' ID)*;

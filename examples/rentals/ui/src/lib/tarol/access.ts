@@ -13,6 +13,9 @@ export const access = {
   clearSeenRentalNotes: {
     staff: "always"
   },
+  continueRental: {
+    staff: "always"
+  },
   countRide: {
     staff: "always"
   },

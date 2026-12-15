@@ -276,6 +276,15 @@ export interface RollupIR {
     member?: string;
     where?: ExprIR;
     whereColumn?: string;
+    /**
+     * `max Needs.protection by space within parent [where state == Active]` (D-60, Tarol-Net's `Within`): the column of this list's
+     * own row holding the row it lies inside; the max or min also reads the rows referencing every row below, to any depth.
+     */
+    within?: string;
+    /** The condition a row below must meet to be entered (Tarol-Net's `WithinWhere`), over this list's own columns. */
+    withinWhere?: ExprIR;
+    /** The Bool column of this list's row for `withinWhere` (set by the checks): its own column, or a computed one. */
+    withinWhereColumn?: string;
     labels: Labels;
 }
 
@@ -641,14 +650,18 @@ export function orderable(t: TypeIR): boolean {
  * Bool column of its row: `column` (the rollup's `whereColumn`) = `where`. A condition that is a Bool column itself is none.
  * In the model's order: the lists, then the findings.
  */
-export function rollupWheres(c: ContextIR, list: string): { column: string, where: ExprIR, of: string }[] {
+export function rollupWheres(c: ContextIR, list: string): { column: string, where: ExprIR, of: string, within?: true }[] {
     const rollups = [
         ...c.lists.flatMap(l => l.columns.map(x => ({ x, of: `${l.name}.${x.name}` }))),
         ...c.findings.flatMap(f => (f.plan?.columns ?? []).map(x => ({ x, of: `the finding ${f.code}` }))),
         ...c.commands.flatMap(cmd => cmd.count ? [{ x: { rollup: cmd.count.rollup } as { rollup?: RollupIR }, of: `the guard ${cmd.name}.${cmd.count.guard}` }] : [])
     ].flatMap(({ x, of }) => x.rollup ? [{ r: x.rollup, of }] : []);
-    return rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !(r.where.kind === 'path' && r.where.segments.length === 0 && r.where.head === r.whereColumn))
-        .map(({ r, of }) => ({ column: r.whereColumn!, where: r.where!, of }));
+    const plain = (e: ExprIR, column: string) => e.kind === 'path' && e.segments.length === 0 && e.head === column;
+    // a hierarchy's condition (D-60) is a column of the list's own row
+    const within = c.lists.filter(l => l.name === list).flatMap(l => l.columns.flatMap(x => x.rollup?.withinWhere && x.rollup.withinWhereColumn
+        && !plain(x.rollup.withinWhere, x.rollup.withinWhereColumn) ? [{ column: x.rollup.withinWhereColumn, where: x.rollup.withinWhere, of: `${l.name}.${x.name}`, within: true as const }] : []));
+    return [...rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !plain(r.where, r.whereColumn))
+        .map(({ r, of }) => ({ column: r.whereColumn!, where: r.where!, of })), ...within];
 }
 
 /**

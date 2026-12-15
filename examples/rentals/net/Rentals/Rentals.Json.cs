@@ -16,6 +16,7 @@ namespace Rentals;
 [JsonSerializable(typeof(Rental.NotesSeen), TypeInfoPropertyName = "RentalNotesSeen")]
 [JsonSerializable(typeof(Rental.SeenNotesCleared), TypeInfoPropertyName = "RentalSeenNotesCleared")]
 [JsonSerializable(typeof(Rental.AccessoriesTaken), TypeInfoPropertyName = "RentalAccessoriesTaken")]
+[JsonSerializable(typeof(Rental.Continued), TypeInfoPropertyName = "RentalContinued")]
 [JsonSerializable(typeof(Damage.Reported), TypeInfoPropertyName = "RentalDamageReported")]
 [JsonSerializable(typeof(AccessoryLoan.Lent), TypeInfoPropertyName = "AccessoryLoanLent")]
 [JsonSerializable(typeof(RentalSettings.Started), TypeInfoPropertyName = "RentalSettingsStarted")]
@@ -29,6 +30,7 @@ namespace Rentals;
 [JsonSerializable(typeof(MarkRentalOverdue))]
 [JsonSerializable(typeof(SeeRentalNotes))]
 [JsonSerializable(typeof(ClearSeenRentalNotes))]
+[JsonSerializable(typeof(ContinueRental))]
 [JsonSerializable(typeof(TakeAccessories))]
 [JsonSerializable(typeof(LendAccessory))]
 [JsonSerializable(typeof(ChangeRentalSettings))]
@@ -52,5 +54,6 @@ namespace Rentals;
 [JsonSerializable(typeof(IReadOnlyList<RentalNote>))]
 [JsonSerializable(typeof(Option<DateTimeOffset>))]
 [JsonSerializable(typeof(Option<Euro>))]
+[JsonSerializable(typeof(Option<Id<Rental>>))]
 [JsonSerializable(typeof(Option<Location>))]
 public sealed partial class RentalsJson : JsonSerializerContext;

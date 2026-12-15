@@ -7,20 +7,26 @@ namespace Rentals;
 /// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
 /// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
 /// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
+/// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
+/// any depth (a max within the rides' hierarchy, D-60).
 /// </summary>
-[Projection("station-rentals", Version = 4)]
-public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, RentalState State, string[] Accessories, IReadOnlyList<RentalNote> History)
+[Projection("station-rentals", Version = 5)]
+public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, RentalState State, string[] Accessories, IReadOnlyList<RentalNote> History, Guid? Follows)
 {
-    public static StationRentalsRow Empty(RecordedEvent r) => new(r.StreamId, "", "", default, RentalState.Active, [], []);
+    public static StationRentalsRow Empty(RecordedEvent r) => new(r.StreamId, "", "", default, RentalState.Active, [], [], null);
     public StationRentalsRow When(Rental.Started e) => this with { Rider = e.Rider, Bike = e.Bike.Value, StartedAt = e.StartedAt, State = RentalState.Active };
     public StationRentalsRow When(Rental.MarkedOverdue e) => this with { History = [.. History, new RentalNote(e.At, "overdue", false)], State = RentalState.Overdue };
     public StationRentalsRow When(Rental.Returned e) => this with { History = [.. History, new RentalNote(e.ReturnedAt, "returned", false)], State = RentalState.Returned };
     public StationRentalsRow When(Rental.NotesSeen e) => this with { History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)] };
     public StationRentalsRow When(Rental.SeenNotesCleared e) => this with { History = [.. History.Where(n => !(n.Seen))] };
     public StationRentalsRow When(Rental.AccessoriesTaken e) => this with { Accessories = [.. e.Accessories.Select(static v => v.Value)] };
+    public StationRentalsRow When(Rental.Continued e) => this with { Follows = e.Follows.Map(static v => v.Value).ToNullable() };
 
     /// <summary>The texts of the history's notes ("overdue", "returned"), for a list to find rentals by.</summary>
     public string[] NoteTexts => [.. History.Select(n => n.Text)];
+
+    /// <summary>Whether the row is entered below another in StationRentals.journeyLargestOpenInvoice (a max or min within the hierarchy): state == Returned.</summary>
+    public bool StationRentalsJourneyLargestOpenInvoiceWithin => State == RentalState.Returned;
 
     [Count<InvoicesRow>(nameof(InvoicesRow.Rental), Where = nameof(InvoicesRow.StationRentalsOpenInvoicesWhere))]
     [Sort] public int OpenInvoices { get; init; }
@@ -32,6 +38,8 @@ public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bik
     public InvoiceState? LowestInvoiceState { get; init; }
     [Count<AccessoryLoansRow>(nameof(AccessoryLoansRow.Rental), Where = nameof(AccessoryLoansRow.StationRentalsAccessoriesOutWhere))]
     public int AccessoriesOut { get; init; }
+    [Max<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Amount), Where = nameof(InvoicesRow.StationRentalsJourneyLargestOpenInvoiceWhere), Within = nameof(Follows), WithinWhere = nameof(StationRentalsJourneyLargestOpenInvoiceWithin))]
+    public decimal? JourneyLargestOpenInvoice { get; init; }
 }
 
 public enum StationRentalsSort { StartedAt, OpenInvoices }
@@ -42,6 +50,8 @@ public enum StationRentalsSort { StartedAt, OpenInvoices }
 /// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
 /// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
 /// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
+/// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
+/// any depth (a max within the rides' hierarchy, D-60).
 /// </summary>
 [Endpoint("GET /station-rentals", Restricted = true)]
-public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, int? OpenInvoices, Guid[]? Invoices, decimal? LargestOpenInvoice, InvoiceState? LowestInvoiceState, int? AccessoriesOut, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;
+public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, int? OpenInvoices, Guid[]? Invoices, decimal? LargestOpenInvoice, InvoiceState? LowestInvoiceState, int? AccessoriesOut, decimal? JourneyLargestOpenInvoice, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;

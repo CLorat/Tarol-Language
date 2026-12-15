@@ -104,6 +104,16 @@
         }
       ]
     },
+    "Rentals/rental.continued": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "follows",
+          "type": "Rental?",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.damage.reported": {
       "version": 1,
       "fields": [
@@ -244,7 +254,7 @@
       ]
     },
     "Rentals/Invoices": {
-      "version": 4,
+      "version": 5,
       "columns": [
         {
           "name": "rental",
@@ -275,6 +285,12 @@
         },
         {
           "name": "stationRentalsLargestOpenInvoiceWhere",
+          "type": "Bool",
+          "pii": false,
+          "derived": "state == Open"
+        },
+        {
+          "name": "stationRentalsJourneyLargestOpenInvoiceWhere",
           "type": "Bool",
           "pii": false,
           "derived": "state == Open"
@@ -328,7 +344,7 @@
       ]
     },
     "Rentals/StationRentals": {
-      "version": 4,
+      "version": 5,
       "columns": [
         {
           "name": "rider",
@@ -370,6 +386,11 @@
           "derived": "map(history, n => n.text)"
         },
         {
+          "name": "follows",
+          "type": "Rental?",
+          "pii": false
+        },
+        {
           "name": "openInvoices",
           "type": "Int",
           "pii": false,
@@ -398,6 +419,18 @@
           "type": "Int",
           "pii": false,
           "rollup": "count AccessoryLoans by rental where rentalState != Returned"
+        },
+        {
+          "name": "journeyLargestOpenInvoice",
+          "type": "Euro?",
+          "pii": false,
+          "rollup": "max Invoices.amount by rental where state == Open within follows where state == Returned"
+        },
+        {
+          "name": "stationRentalsJourneyLargestOpenInvoiceWithin",
+          "type": "Bool",
+          "pii": false,
+          "derived": "state == Returned"
         }
       ]
     }
