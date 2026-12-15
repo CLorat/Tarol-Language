@@ -51,7 +51,8 @@
       ],
       "navigation": {
         "hidden": false
-      }
+      },
+      "icon": "bike"
     },
     {
       "name": "StationScreen",
@@ -150,7 +151,8 @@
       "navigation": {
         "hidden": false,
         "group": "Admin"
-      }
+      },
+      "icon": "invoice"
     },
     {
       "name": "SettingsScreen",

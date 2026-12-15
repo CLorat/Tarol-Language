@@ -179,6 +179,8 @@ export interface ScreenManifest {
     /** Roles that may open the screen: those that may read one of its reads or run one of its actions. */
     roles: string[];
     navigation: { hidden: boolean, group?: string };
+    /** The navigation entry's icon, a kebab-case name the app maps to a picture (absent when the model names none). */
+    icon?: string;
 }
 
 /** What a default screen needs to know about a read that its OpenAPI row or view schema can't say. */
@@ -258,7 +260,8 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
                 const cmd = c.commands.find(x => x.name === a)!;
                 return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd) };
             }),
-            roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}) }
+            roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}) },
+            ...(s.icon ? { icon: s.icon } : {})
         };
     });
 }
