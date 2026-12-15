@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+* A screen's `figures { count List where … by filter as name en "…" }` (Tarol Atlas 47, 48): the backend's count of a list's
+  rows with fixed values, per value of an enum, state, Bool or reference filter; checked like a tab, written to the manifest
+  (`figures`, the link's tab when one fixes the same values) and the texts (`figure.<Screen>.<key>`). Needs Tarol-Net's facet
+  counts and Tarol-Svelte's `Figures` (both on their `claude/list-facets` branches, not released).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
