@@ -1,0 +1,521 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "Rentals.seed.schema.json",
+  "title": "The seed of Rentals",
+  "description": "Steps run in order through Rentals's commands (RentalsSeed): { \"<Command>\": { …input… }, \"as\": \"<name>\" }. A reference to an item is the name of one an earlier step created: its title, or its step's \"as\".",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "$comment": {
+      "type": "string"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "description": "Counts a ride of a bike on a day; the first ride of the day starts the day.",
+            "type": "object",
+            "properties": {
+              "CountRide": {
+                "type": "object",
+                "properties": {
+                  "bike": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "day": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "at": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "station": {
+                        "type": "string"
+                      },
+                      "dock": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "station",
+                      "dock"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "bike",
+                  "day"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the BikeDay, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CountRide"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Every returned rental is invoiced; the station staff may issue one by hand too.",
+            "type": "object",
+            "properties": {
+              "IssueInvoice": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Rental an earlier step created."
+                  },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental",
+                  "amount"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Invoice, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "IssueInvoice"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "SettleInvoice": {
+                "type": "object",
+                "properties": {
+                  "invoice": {
+                    "description": "The name of a Invoice an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "invoice"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Invoice, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "SettleInvoice"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "A rider takes a bike.",
+            "type": "object",
+            "properties": {
+              "StartRental": {
+                "type": "object",
+                "properties": {
+                  "bike": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "bike"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "StartRental"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The rider docks the bike; the ride is priced.",
+            "type": "object",
+            "properties": {
+              "ReturnBike": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ReturnBike"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The rider reports a damage while the bike is out.",
+            "type": "object",
+            "properties": {
+              "ReportDamage": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "Flat",
+                      "Brakes",
+                      "Other"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental",
+                  "kind"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ReportDamage"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The overdue check marks a rental overdue a day after its start.",
+            "type": "object",
+            "properties": {
+              "MarkRentalOverdue": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "MarkRentalOverdue"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The staff have read the rental's notes.",
+            "type": "object",
+            "properties": {
+              "SeeRentalNotes": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "SeeRentalNotes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The notes the staff have read are cleared, once none of the rental's invoices is open: until it is paid, they stay as they are. The guard asks the list of invoices (a count of its rows that refer to the rental, read before the change decides).",
+            "type": "object",
+            "properties": {
+              "ClearSeenRentalNotes": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ClearSeenRentalNotes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The ride continues another one (the rider swapped bikes on the way), or none any more. Optional: a required reference to the command's own aggregate would be a second Id<Rental> of the change, which Tarol-Net refuses (TCHG001).",
+            "type": "object",
+            "properties": {
+              "ContinueRental": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "follows": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "description": "The name of a Rental an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ContinueRental"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The rider takes accessories along; the list replaces the one before.",
+            "type": "object",
+            "properties": {
+              "TakeAccessories": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "accessories": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 30
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "TakeAccessories"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Each accessory taken along is lent: a fan-out, one loan per accessory of the event.",
+            "type": "object",
+            "properties": {
+              "LendAccessory": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Rental an earlier step created."
+                  },
+                  "accessory": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30
+                  },
+                  "tag": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental",
+                  "accessory",
+                  "tag"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the AccessoryLoan, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "LendAccessory"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ChangeRentalSettings": {
+                "type": "object",
+                "properties": {
+                  "overdueAfter": {
+                    "type": "string",
+                    "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?$"
+                  },
+                  "damageWindow": {
+                    "type": "string",
+                    "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?$"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "overdueAfter",
+                  "damageWindow"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RentalSettings, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ChangeRentalSettings"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "additionalProperties": false
+}

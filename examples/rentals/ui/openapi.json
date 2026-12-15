@@ -2305,6 +2305,217 @@
         ]
       }
     },
+    "/rentals/{rental}/continue-rental": {
+      "post": {
+        "tags": [
+          "GeneratedEndpoints"
+        ],
+        "operationId": "ContinueRental",
+        "parameters": [
+          {
+            "name": "rental",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-tarol-id": "Rental"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version the change expects (409 when stale)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Makes a retry return the first outcome",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContinueRental"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Committed",
+            "headers": {
+              "ETag": {
+                "description": "The aggregate\u0027s version, for If-Match / If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Position": {
+                "description": "The commit\u0027s position, for Tarol-Read-After on a list or search",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "true when the answer is the first outcome of a repeated Idempotency-Key",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: problem details with errors keyed by JSON paths",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme\u0027s challenge",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also another tenant\u0027s)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A guard, a lifecycle step or a stale If-Match (Stream.VersionConflict)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A read aggregate is missing, or the Idempotency-Key was used for another request",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          }
+        },
+        "x-tarol-kind": "change",
+        "x-tarol-errors": [
+          "Auth.Forbidden",
+          "Idempotency.DuplicateKey",
+          "Idempotency.KeyReused",
+          "Rental.BikeOut",
+          "Rental.NotFound",
+          "Stream.VersionConflict"
+        ]
+      }
+    },
     "/rentals/{rental}/report-damage": {
       "post": {
         "tags": [
@@ -3615,6 +3826,14 @@
             }
           },
           {
+            "name": "journeyLargestOpenInvoice",
+            "in": "query",
+            "description": "Equal to the row\u0027s journey_largest_open_invoice; absent: any",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "The order (default StartedAt); the id breaks ties",
@@ -3859,6 +4078,7 @@
               "type": "array",
               "items": {
                 "enum": [
+                  "active-rental-without-any-accessories",
                   "rental-not-charged",
                   "rental-not-invoiced",
                   "rental-out-long"
@@ -4001,6 +4221,7 @@
                         "properties": {
                           "code": {
                             "enum": [
+                              "active-rental-without-any-accessories",
                               "rental-not-charged",
                               "rental-not-invoiced",
                               "rental-out-long"
@@ -4616,6 +4837,24 @@
       "ClearSeenRentalNotes": {
         "type": "object"
       },
+      "ContinueRental": {
+        "required": [
+          "follows"
+        ],
+        "type": "object",
+        "properties": {
+          "follows": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IdOfRental"
+              }
+            ]
+          }
+        }
+      },
       "CountRide": {
         "required": [
           "bike",
@@ -4761,6 +5000,7 @@
           "state",
           "stationRentalsOpenInvoicesWhere",
           "stationRentalsLargestOpenInvoiceWhere",
+          "stationRentalsJourneyLargestOpenInvoiceWhere",
           "clearSeenRentalNotesSettledWhere"
         ],
         "type": "object",
@@ -4784,6 +5024,9 @@
             "type": "boolean"
           },
           "stationRentalsLargestOpenInvoiceWhere": {
+            "type": "boolean"
+          },
+          "stationRentalsJourneyLargestOpenInvoiceWhere": {
             "type": "boolean"
           },
           "clearSeenRentalNotesSettledWhere": {
@@ -4887,6 +5130,7 @@
           "history",
           "accessories",
           "overdueFee",
+          "follows",
           "state",
           "damages"
         ],
@@ -4944,6 +5188,16 @@
           "overdueFee": {
             "type": "number",
             "format": "double"
+          },
+          "follows": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IdOfRental"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/RentalState"
@@ -5064,7 +5318,9 @@
           "state",
           "accessories",
           "history",
-          "noteTexts"
+          "follows",
+          "noteTexts",
+          "stationRentalsJourneyLargestOpenInvoiceWithin"
         ],
         "type": "object",
         "properties": {
@@ -5097,11 +5353,21 @@
               "$ref": "#/components/schemas/RentalNote"
             }
           },
+          "follows": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
           "noteTexts": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "stationRentalsJourneyLargestOpenInvoiceWithin": {
+            "type": "boolean"
           },
           "openInvoices": {
             "type": "integer",
@@ -5134,6 +5400,13 @@
           "accessoriesOut": {
             "type": "integer",
             "format": "int32"
+          },
+          "journeyLargestOpenInvoice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

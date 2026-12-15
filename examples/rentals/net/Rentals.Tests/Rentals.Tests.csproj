@@ -14,4 +14,8 @@
     <ProjectReference Include="../Rentals/Rentals.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the example's seed, which SeedTests runs through the generated RentalsSeed -->
+    <None Include="../../seed/rentals.json" Link="seed/rentals.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,13 @@
+{
+  "$schema": "../net/Rentals/Rentals.seed.schema.json",
+  "$comment": "The rentals a station starts with, run by RentalsSeed through the commands as System(\"Seed\"). A rental is named by its bike (its title) or by the name its step gives it with \"as\".",
+  "steps": [
+    { "ChangeRentalSettings": { "overdueAfter": "1.00:00:00", "damageWindow": "02:00:00" } },
+    { "StartRental": { "bike": "B-1", "note": "Child seat fitted." } },
+    { "StartRental": { "bike": "B-2" }, "as": "commute" },
+    { "ReportDamage": { "rental": "B-1", "kind": "Flat", "description": "The rear tyre loses air." } },
+    { "TakeAccessories": { "rental": "commute", "accessories": ["Helmet", "Lock"] } },
+    { "SeeRentalNotes": { "rental": "B-1" } },
+    { "CountRide": { "bike": "B-1", "day": "2026-11-02", "at": { "station": "Central", "dock": 4 } } }
+  ]
+}

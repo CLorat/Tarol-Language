@@ -51,6 +51,10 @@ export interface ChangeRentalSettings {
 
 export type ClearSeenRentalNotes = object;
 
+export interface ContinueRental {
+  follows: IdOfRental | null;
+}
+
 export interface CountRide {
   bike: BikeCode;
   day: string;
@@ -89,6 +93,7 @@ export interface InvoicesRow {
   state: InvoiceState;
   stationRentalsOpenInvoicesWhere: boolean;
   stationRentalsLargestOpenInvoiceWhere: boolean;
+  stationRentalsJourneyLargestOpenInvoiceWhere: boolean;
   clearSeenRentalNotesSettledWhere: boolean;
   rentalBike?: string;
 }
@@ -125,6 +130,7 @@ export interface RentalDetails {
   history: RentalNote[];
   accessories: Accessory[];
   overdueFee: number;
+  follows: IdOfRental | null;
   state: RentalState;
   damages: DamageItem[];
 }
@@ -167,12 +173,15 @@ export interface StationRentalsRow {
   state: RentalState;
   accessories: string[];
   history: RentalNote[];
+  follows: string | null;
   noteTexts: string[];
+  stationRentalsJourneyLargestOpenInvoiceWithin: boolean;
   openInvoices?: number;
   invoices?: string[];
   largestOpenInvoice?: number | null;
   lowestInvoiceState?: InvoiceState | null;
   accessoriesOut?: number;
+  journeyLargestOpenInvoice?: number | null;
 }
 
 export interface TakeAccessories {
@@ -212,6 +221,12 @@ export type ClearSeenRentalNotesCode = "Auth.Forbidden" | "Idempotency.Duplicate
 
 /** The input of ClearSeenRentalNotes. */
 export type ClearSeenRentalNotesInput = { readonly rental: RentalId } & ClearSeenRentalNotes;
+
+/** The codes ContinueRental answers with, as the backend declares them (x-tarol-errors). */
+export type ContinueRentalCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Stream.VersionConflict";
+
+/** The input of ContinueRental. */
+export type ContinueRentalInput = { readonly rental: RentalId } & ContinueRental;
 
 /** The codes CountRide answers with, as the backend declares them (x-tarol-errors). */
 export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rentals.DayInFuture" | "Stream.VersionConflict";
@@ -323,6 +338,8 @@ export type StationRentalsQuery = {
   readonly lowestInvoiceState?: "Open" | "Paid" | undefined;
   /** Equal to the row's accessories_out; absent: any */
   readonly accessoriesOut?: number | undefined;
+  /** Equal to the row's journey_largest_open_invoice; absent: any */
+  readonly journeyLargestOpenInvoice?: number | undefined;
   /** The order (default StartedAt); the id breaks ties */
   readonly sort?: "StartedAt" | "OpenInvoices" | undefined;
   /** The cursor of the previous page (its next) */
@@ -345,7 +362,7 @@ export type TarolFindingsCode = "Projection.Building" | "Findings.TooMany" | "Au
 /** The query-string parameters of TarolFindings. */
 export type TarolFindingsQuery = {
   /** Only these findings */
-  readonly code?: readonly ("rental-not-charged" | "rental-not-invoiced" | "rental-out-long")[] | undefined;
+  readonly code?: readonly ("active-rental-without-any-accessories" | "rental-not-charged" | "rental-not-invoiced" | "rental-out-long")[] | undefined;
   /** Only these severities */
   readonly severity?: readonly ("Error" | "Warning" | "Info")[] | undefined;
   /** Only findings about these aggregates */
@@ -363,7 +380,7 @@ export type TarolFindingsQuery = {
 /** A row of TarolFindings. */
 export type TarolFindingsRow = {
   /** The finding (its message is the client's text of this code) */
-  code: "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
+  code: "active-rental-without-any-accessories" | "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
   /** Error, Warning or Info; the list is sorted errors first */
   severity: "Error" | "Warning" | "Info";
   /** The aggregate the finding is about */
@@ -430,6 +447,22 @@ export const shapes = {
         },
       },
       fields: {},
+    },
+    continueRental: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {
+        follows: {
+          type: "id",
+          id: "Rental",
+          nullable: true,
+        },
+      },
     },
     countRide: {
       kind: "change",
@@ -678,6 +711,9 @@ export const shapes = {
         stationRentalsLargestOpenInvoiceWhere: {
           type: "boolean",
         },
+        stationRentalsJourneyLargestOpenInvoiceWhere: {
+          type: "boolean",
+        },
         clearSeenRentalNotesSettledWhere: {
           type: "boolean",
         },
@@ -804,6 +840,11 @@ export const shapes = {
         overdueFee: {
           type: "number",
         },
+        follows: {
+          type: "id",
+          id: "Rental",
+          nullable: true,
+        },
         state: {
           type: "enum",
           enum: "RentalState",
@@ -892,11 +933,18 @@ export const shapes = {
             },
           },
         },
+        follows: {
+          type: "uuid",
+          nullable: true,
+        },
         noteTexts: {
           type: "list",
           of: {
             type: "text",
           },
+        },
+        stationRentalsJourneyLargestOpenInvoiceWithin: {
+          type: "boolean",
         },
         openInvoices: {
           type: "integer",
@@ -922,6 +970,11 @@ export const shapes = {
         },
         accessoriesOut: {
           type: "integer",
+          optional: true,
+        },
+        journeyLargestOpenInvoice: {
+          type: "number",
+          nullable: true,
           optional: true,
         },
       },
@@ -966,6 +1019,10 @@ export const shapes = {
           type: "integer",
           optional: true,
         },
+        journeyLargestOpenInvoice: {
+          type: "number",
+          optional: true,
+        },
       },
       sort: ["StartedAt", "OpenInvoices"],
     },
@@ -975,7 +1032,7 @@ export const shapes = {
       fields: {
         code: {
           type: "enum",
-          values: ["rental-not-charged", "rental-not-invoiced", "rental-out-long"],
+          values: ["active-rental-without-any-accessories", "rental-not-charged", "rental-not-invoiced", "rental-out-long"],
         },
         severity: {
           type: "enum",
@@ -997,7 +1054,7 @@ export const shapes = {
           type: "list",
           of: {
             type: "enum",
-            values: ["rental-not-charged", "rental-not-invoiced", "rental-out-long"],
+            values: ["active-rental-without-any-accessories", "rental-not-charged", "rental-not-invoiced", "rental-out-long"],
           },
           optional: true,
         },
@@ -1037,6 +1094,8 @@ export const requests = {
   changeRentalSettings: (body: ChangeRentalSettingsInput): ChangeRequest<Created<RentalSettingsId> | undefined> => ({ method: 'PUT', path: `/settings/rentals`, body }),
   /** POST /rentals/{rental}/clear-seen-rental-notes */
   clearSeenRentalNotes: ({ rental, ...body }: ClearSeenRentalNotesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/clear-seen-rental-notes`, body }),
+  /** POST /rentals/{rental}/continue-rental */
+  continueRental: ({ rental, ...body }: ContinueRentalInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/continue-rental`, body }),
   /** POST /bike-days/count-ride */
   countRide: (body: CountRideInput): ChangeRequest<Created<BikeDayId> | undefined> => ({ method: 'POST', path: `/bike-days/count-ride`, body }),
   /** GET /invoices/{invoice} */
@@ -1105,6 +1164,7 @@ export const errors = {
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
+  continueRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
   invoiceDetails: ["Auth.Forbidden", "Invoice.NotFound"],
   invoices: ["Auth.Forbidden", "Projection.Building"],
@@ -1133,6 +1193,9 @@ export function tarol(client: TarolClient) {
       /** POST /rentals/{rental}/clear-seen-rental-notes */
       clearSeenRentalNotes: (input: ClearSeenRentalNotesInput, options?: ChangeOptions): Promise<Result<undefined, ClearSeenRentalNotesCode>> =>
         client.change(requests.clearSeenRentalNotes(input), options) as Promise<Result<undefined, ClearSeenRentalNotesCode>>,
+      /** POST /rentals/{rental}/continue-rental */
+      continueRental: (input: ContinueRentalInput, options?: ChangeOptions): Promise<Result<undefined, ContinueRentalCode>> =>
+        client.change(requests.continueRental(input), options) as Promise<Result<undefined, ContinueRentalCode>>,
       /** POST /bike-days/count-ride */
       countRide: (input: CountRideInput, options?: ChangeOptions): Promise<Result<Created<BikeDayId> | undefined, CountRideCode>> =>
         client.change<Created<BikeDayId> | undefined>(requests.countRide(input), options) as Promise<Result<Created<BikeDayId> | undefined, CountRideCode>>,

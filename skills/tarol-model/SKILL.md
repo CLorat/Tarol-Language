@@ -8,7 +8,7 @@ description: >-
 # Writing a Tarol model
 
 Read this page, then the construct's reference file. `reference/cannot-say.md` lists what the language can't
-express yet; read it before you search for syntax or work around a gap.
+say yet; read it before you search for syntax or work around a gap.
 
 ## Rules
 
@@ -16,7 +16,7 @@ express yet; read it before you search for syntax or work around a gap.
 2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in a file of your own.
 3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after its
    name (`event Lent en "Lent" { … }`) label it in the change history.
-4. A command runs in a fixed order: frozen state, `skip when`, `transitions`, guards, `emits`.
+4. A command runs in order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
 6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses the rest).
 7. Test the model with `test` blocks; generate once `tarol check` is clean.
@@ -25,7 +25,7 @@ express yet; read it before you search for syntax or work around a gap.
 
 | Construct | What it says, what it generates | Reference |
 |---|---|---|
-| `context X { tenancy … namespace … routePrefix … partial  term …  setting … }` | context options | [files-and-types](reference/files-and-types.md) |
+| `context X { tenancy … namespace … routePrefix … partial  seed  term …  setting … }` | options, seed loader | [files-and-types](reference/files-and-types.md) |
 | `value`, `enum`, `record`, `extern …`, `uses`, `tarol import` | types, and C# types the model names | [files-and-types](reference/files-and-types.md) |
 | `aggregate X [perTenant] { fields  states  event … }` | state, lifecycle, events | [aggregates](reference/aggregates.md) |
 | `unique (a, b) ignoring case raises E released in S` | a key claimed in the commit | [aggregates](reference/aggregates.md) |
@@ -42,7 +42,7 @@ express yet; read it before you search for syntax or work around a gap.
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, count/collect/max/min rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
+| `test T { given … when … then … }` | pipeline, list and upcast tests | [tests](reference/tests.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
 | `searchable title a, b weight C, c exact` | search | [search](reference/search.md) |
 | `screen S { … figures }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
@@ -95,7 +95,7 @@ test ReturnInTime {
 
 ```bash
 npx tarol check .              # beside tarol.json: diagnostics only
-npx tarol generate .           # C#, tests, UI, this skill; never overwrites hand edits
+npx tarol generate .           # C#, tests, UI, skill; never overwrites hand edits
 npx tarol generate . --check   # in CI
 ```
 

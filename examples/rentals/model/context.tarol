@@ -1,6 +1,8 @@
 /// Riders rent a bike at a station, return it and pay for the ride.
 context Rentals {
   tenancy perTenant
+  /// The rentals a station starts with in development and in the tests (seed/rentals.json).
+  seed
   term Rider "A registered person who rents bikes; owns their own rentals"
   term Rental "One ride of one bike by one rider, from start to payment"
 }

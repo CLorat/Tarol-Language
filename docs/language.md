@@ -33,6 +33,7 @@ context Rentals {
   namespace "Rentals"          // the C# namespace; default: the context's name
   routePrefix "/api"           // prefix of the default routes; default: none
   partial                      // the project is hand-written; the model owns only what it declares
+  seed                         // a generated seed loader, RentalsSeed, and its file's schema (D-62)
   term Rider "A registered person who rents bikes"
 }
 ```
@@ -46,6 +47,38 @@ context Rentals {
   - each file carries its usings;
   - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-31);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
+- **A seed** (D-62). `seed` in the context block generates `<Context>Seed`, which runs a JSON file of steps through the
+  context's commands as the actor `System("Seed")`, and `<Context>.seed.schema.json`, the file's JSON schema. A `///` above
+  `seed` heads the loader's documentation. The file is yours; the example's is `examples/rentals/seed/rentals.json`:
+
+  ```json
+  { "$schema": "../net/Rentals/Rentals.seed.schema.json",
+    "steps": [
+      { "ChangeRentalSettings": { "overdueAfter": "1.00:00:00", "damageWindow": "02:00:00" } },
+      { "StartRental": { "bike": "B-1" } },
+      { "StartRental": { "bike": "B-2" }, "as": "commute" },
+      { "ReportDamage": { "rental": "B-1", "kind": "Flat" } },
+      { "TakeAccessories": { "rental": "commute", "accessories": ["Helmet", "Lock"] } } ] }
+  ```
+
+  - A step names one command and gives its input as the API takes it: the JSON member names of the command (`overdueAfter`),
+    an enum member by name, a date as `2026-11-02`, a point in time as ISO 8601, a duration as `[d.]hh:mm:ss`, a record as an
+    object. A command on an aggregate names its target like a reference (`"rental": "B-1"`). An absent optional input is
+    none, an absent list is empty; `"$comment"` is ignored.
+  - A reference to an aggregate of the context is the **name** of an item an earlier step created or changed: its title, or
+    the name the step gives it with `"as"`. The title is the input the creation sets the aggregate's title member from
+    (`emits … from input`, or `name <- input.name`): the search title (`searchable title name`), else the title of its first
+    titled view, else a one-column unique key, when that member is a text. Names are per aggregate. A title two items share
+    names neither: such an item is referred to by the name its step gives it with `"as"` (Atlas's spaces, `"HAM-2/Cold store 1"`).
+    A name given with `"as"` wins over another item's title, and two steps may not give the same one. A reference to another
+    context's aggregate is its id.
+  - The values' rules are the pipeline's: a value its rules refuse, a guard, a unique key or a state refuses the step as it
+    refuses the API. The first step that fails stops the seed with an `InvalidOperationException` naming the step, the item
+    and the refusal (`seed step 4 (ReportDamage): unknown Rental B-9`); so do an unknown command or input and a missing one.
+  - `RunIfEmpty(services, path, tenant, cancellationToken)` runs the file only into a store that holds no event yet;
+    `Run(services, path, tenant, …)` always, in a scope of the host's services at the host's time; `Run(pipeline, context,
+    stream, …)` with a pipeline and context of your own (a test's `ChangeTest.Pipeline`). A store that must create its schema
+    first (PostgreSQL) is asked once it has (N-40). Every step runs at the time of the run: a seed can't run a step a day later.
 - **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
   a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
@@ -630,8 +663,9 @@ Columns in a row:
       collect Invoices.id by rental as invoices en "Invoices",
       max Invoices.amount by rental where state == Open as largestOpenInvoice,
       min Invoices.state by rental as lowestInvoiceState,
-      count AccessoryLoans by rental where rentalState != Returned as accessoriesOut
-    filter openInvoices, invoices, largestOpenInvoice, lowestInvoiceState
+      count AccessoryLoans by rental where rentalState != Returned as accessoriesOut,
+      max Invoices.amount by rental where state == Open within follows where state == Returned as journeyLargestOpenInvoice
+    filter openInvoices, invoices, largestOpenInvoice, lowestInvoiceState, journeyLargestOpenInvoice
   }
   list AccessoryLoans of AccessoryLoan { columns rental, accessory, tag sort default, rental.state as rentalState from StationRentals }
   ```
@@ -642,6 +676,7 @@ Columns in a row:
   | `collect Invoices.<column> by rental [where …] as …` | `[Collect<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.<Column>), …)] public T[] …` | a list of the column's values (its elements, for a list column), distinct, in the store's order: a set filter, never a sort |
   | `collect Invoices.id by rental as invoices` | the same over `nameof(InvoicesRow.Id)`: `Guid[]` | a list of references to the rows (`List<Invoice>`): the UI links them |
   | `max Invoices.amount by rental [where …] as largestOpenInvoice`, `min …` | `[Max<InvoicesRow>(nameof(InvoicesRow.Rental), nameof(InvoicesRow.Amount), …)] public decimal? LargestOpenInvoice` (`[Min]`) | the highest or lowest value of the column, the column's type made optional (`Euro?`): absent when no row has a value; filters and ranges, never a sort yet (N-38) |
+  | `max … by rental [where …] within follows [where state == Returned] as …` (`min`) | the same with `Within = nameof(Follows), WithinWhere = nameof(StationRentalsJourneyLargestOpenInvoiceWithin)` | also over the rows below this one through its own reference `follows`, to any depth (D-63) |
 
   `by` names a column of that list that holds this aggregate's id: a reference, an optional one, or a list of them (a row
   that lists the id twice counts once). A collect gathers texts, whole numbers or references (Tarol-Net's array columns), not
@@ -659,7 +694,15 @@ Columns in a row:
   the next `version` of each (it records a rollup as `count Invoices by rental where state == Open`, and the condition as a
   derived column of the counted list). The host projects both lists (`AddModules()` registers every projection); while the
   counted list rebuilds, the counting list answers 503. Not offered: sums, a sort by a max or min (N-38), a rollup over
-  another context's list, transitive closures (`cannot-say.md`).
+  another context's list, transitive closures over links (`cannot-say.md`).
+
+  `within parent` (D-63, a max or min only) names a column of **this** list that refers to its own aggregate: the row the
+  row lies inside. The value then also covers the rows that refer to every row below this one, to any depth: a space earns the
+  levels of the spaces inside it. `where` after it is a condition over this list's columns that a row below must meet to be
+  entered, with the rows below it (`within parent where state == Active`); the row itself always counts. It becomes a computed
+  Bool column of this list's row (`<list><Rollup>Within`) unless it is a Bool column. A loop in the hierarchy ends (each row
+  is read once). `tarol check` refuses it on a count or collect, a column the list doesn't have, a reference to another
+  aggregate, a copied column and a rollup; the lock records it, so changing it needs the next `version`.
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 - `picker` marks the list a form's reference picker searches for its aggregate (Tarol-Svelte `CommandForm`). An aggregate with
@@ -729,6 +772,49 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then state <State> [of <binding>]` | the aggregate's state |
 | `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
 | `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
+| `then list <List> row <binding> { column <- value }` | the list's row of that aggregate holds these values (D-61) |
+| `then list <List> row where <column> == <value> [and …] { column <- value }` | exactly one row matches the filters, and it holds these values |
+| `then list <List> [where <column> <op> <value> [and …]] count <n>` | the filters find n rows; `op` is `==`, or `>=`, `<=`, `>`, `<` on a column with an order (a range) |
+
+`tarol check` refuses a value that doesn't fit its field or column: a misspelt enum member, a literal for an enum, `null` for
+a required value, a literal of another type.
+
+**Lists (D-61).** A `then list` step projects the list from the test's store with Tarol-Net's `ProjectionTest<<List>Row>`
+(its copies and rollups too), catches it up with the commands before it, and searches it as the API does: `==` is a
+`ColumnFilter`, the others a `RangeFilter`, and a count is the page's `Total`. A row's values are as the row holds them: a
+reference is its binding, a value object its value, an absent value `null`, a list column the items (in any order for a
+`collect` rollup) or `[]`; a list kept in the row's JSON is compared empty only. `tarol check` refuses an unknown list or
+column, a `where` on a list column, a range on a column without an order, a row without values or without a binding or
+`where`, a count with values, and a `then list` before any command. Sorting is not said in a test.
+
+```tarol
+test StationRentalsCountOpenInvoices {
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00 -> two
+  given ReturnBike on two by rita at 2026-11-02T12:00
+  given IssueInvoice { rental <- two  amount <- 6 } by staff -> first
+  then list StationRentals row two { openInvoices <- 1  invoices <- [first] }
+  then list StationRentals where openInvoices >= 1 count 1
+  then list Invoices row where rentalBike == "B-2" { amount <- 6 }
+}
+```
+
+**Stored payloads (D-61).** A test of its own reads an event as an older version stored it, through the module's upcasters
+and the event's JSON, as the event store reads it:
+
+```tarol
+test OverdueStoredWithoutAFee {
+  when upcast Rental.MarkedOverdue from 1 { }
+  then reads { fee <- 0  at <- 2026-01-01T00:00 }
+}
+```
+
+`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` is the stored payload: literals and lists of them under
+the field names of version n (an enum member as the string it was stored as, `kind <- "Depot"`; a field the event has lost is
+fine). `then reads { field <- value }` checks the fields of the event read, as `then emits` does: an enum member by its name,
+so an upcast that writes a misspelt member as a string (`protection <- "Internl"`) fails the test instead of the first read
+in production. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
+the event's upcasts don't lead from, a name in a stored payload, `then reads` without a `when upcast` before it, and other
+steps in such a test.
 
 The tests don't check access yet: the pipeline runs without a principal.
 
@@ -741,8 +827,14 @@ screen MyRentalsScreen {
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike, ReportDamage
   navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
+  icon "bike"
 }
 ```
+
+`icon "bike"` names the navigation entry's picture (`screens[].icon` in the manifest). The name is a kebab-case key, not a
+path or markup: the app maps it to a picture, e.g. through ScreenApp's `icon` snippet, which receives the name. A screen
+without an icon has none in the manifest, so a model without icons generates the same files. `tarol check` refuses a name that
+isn't kebab-case and a second `icon` line.
 
 A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
 group gives them; `tarol check` refuses two screens that translate one group differently.
@@ -991,7 +1083,8 @@ layout of `tarol-application-layout`:
 
 - one folder per aggregate;
 - files named `Name.Role.cs`;
-- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any.
+- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any,
+  and its `Seed` with `<Context>.seed.schema.json` when it says `seed`.
 
 ## 14. Findings
 
@@ -1063,7 +1156,10 @@ becomes a Bool column of the counted list's row (`rentalNotInvoicedFindingInvoic
 
 **What it generates** (`<Aggregate>/<Name>.Finding.cs`): a projection row with the columns the finding reads (`[From<TRow>]`
 for copies) and the condition without the clock as a computed `bool Holds`, and a `FindingRule` whose comparisons with today
-are range filters. `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
+are range filters. The row's projection is named `<code>-finding`; Tarol.Queries takes at most 40 characters (its table
+`rm_<name>_v<n>` stays within PostgreSQL's 63, N-39), so a longer name is its first 31 characters and a hash of the whole
+(`active-rental-without-any-acces-14fc54ed`): a code may be as long as it needs. `count(r.accessories)` of a list the row keeps
+as an array (text, numbers, enums, references) is its `Length`; a list of records stays a list (`Count`). `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
 role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
 `Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
 /findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of

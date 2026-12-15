@@ -6,7 +6,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
-| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, or transitive (all a component needs, recursively) | copy the column into the counted list and read the copy (`targetState`), filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59) |
+| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, or transitive over links (all a component needs; a tree of the row's own aggregate is `within`) | copy the column into the counted list and read the copy (`targetState`), filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59) |
 | a reverse question by a list of references (`any(Systems where supportBy == v)`) | a list's rollup (`count Systems by supportBy`), or the finding `implemented in code` | N-23 (D-50) |
 | a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports what slipped through | not filed |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
@@ -15,7 +15,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
 | a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
-| seeding data by unique key | a hand-written seeder | not filed |
+| a seed step at a time of its own (a day later), a reference inside a record input, naming items the seed didn't create | hand-written steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by another read condition than an owner field, search of an optional field, the search index version | `[SearchAudience]` by hand; a required derived text; `s.Version` in the host | N-34, D-54 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |

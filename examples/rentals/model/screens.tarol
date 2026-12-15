@@ -5,6 +5,7 @@ screen MyRentalsScreen {
   title en "My rentals" de "Meine Ausleihen"
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike, ReportDamage
+  icon "bike"
 }
 
 screen StationScreen {
@@ -25,6 +26,7 @@ screen InvoicesScreen {
   shows Invoices, InvoiceDetails
   actions IssueInvoice, SettleInvoice
   navigation group "Admin"
+  icon "invoice"
 }
 
 screen SettingsScreen {

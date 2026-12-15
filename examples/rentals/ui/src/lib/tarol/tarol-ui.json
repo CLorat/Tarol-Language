@@ -51,7 +51,8 @@
       ],
       "navigation": {
         "hidden": false
-      }
+      },
+      "icon": "bike"
     },
     {
       "name": "StationScreen",
@@ -167,7 +168,8 @@
       "navigation": {
         "hidden": false,
         "group": "Admin"
-      }
+      },
+      "icon": "invoice"
     },
     {
       "name": "SettingsScreen",
@@ -262,6 +264,9 @@
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
+      "references": {
+        "follows": "Rental"
+      },
       "users": [
         "rider"
       ],
@@ -288,13 +293,16 @@
         "accessories",
         "history",
         "noteTexts",
+        "follows",
         "openInvoices",
         "invoices",
         "largestOpenInvoice",
         "lowestInvoiceState",
-        "accessoriesOut"
+        "accessoriesOut",
+        "journeyLargestOpenInvoice"
       ],
       "references": {
+        "follows": "Rental",
         "invoices": "Invoice"
       },
       "users": [
@@ -341,6 +349,9 @@
       "staff": "always"
     },
     "clearSeenRentalNotes": {
+      "staff": "always"
+    },
+    "continueRental": {
       "staff": "always"
     },
     "countRide": {
@@ -417,6 +428,18 @@
         "warning"
       ],
       "message": "finding.rental-not-invoiced",
+      "values": [
+        "bike"
+      ]
+    },
+    {
+      "code": "active-rental-without-any-accessories",
+      "context": "Rentals",
+      "aggregate": "Rental",
+      "severities": [
+        "info"
+      ],
+      "message": "finding.active-rental-without-any-accessories",
       "values": [
         "bike"
       ]

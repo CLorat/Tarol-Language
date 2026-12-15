@@ -20,6 +20,8 @@ ContextStatement:
     | {infer UsesStmt} 'uses' value=STRING
     | {infer NamespaceStmt} 'namespace' value=STRING
     | {infer RoutePrefixStmt} 'routePrefix' value=STRING
+    // seed: the context gets a generated seed loader (<Context>Seed) and the JSON schema of its seed file (D-62)
+    | {infer SeedStmt} docs+=DOC* seed?='seed'
     | {infer SettingDecl} docs+=DOC* 'setting' name=ID ':' type=TypeRef ('=' default=Literal)?
     | {infer TermDecl} docs+=DOC* 'term' name=ID text=STRING;
 
@@ -330,9 +332,12 @@ ColumnsDecl:
 // the context whose reference column holds this row's id ([Count<TFrom>]); collect Invoices.id by rental as invoices: the
 // distinct values of that list's column ([Collect<TFrom>]). `where` keeps the rows where a condition over its columns holds; it
 // may read the list's copied columns. max Needs.processProtection by space as protection: the highest value of that list's column
-// ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one.
+// ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one. max Needs.protection by space within parent
+// [where state == Active]: also over the rows below this one through its own column parent, to any depth, entering only those
+// where the condition holds (Tarol-Net's Within, WithinWhere; D-63).
 Column:
-    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)? 'as' alias=Name
+    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)?
+        ('within' within=Name ('where' withinWhere=Expression)?)? 'as' alias=Name
         (sort?='sort' (descending?='descending')? (default?='default')?)? labels=Labels?
     | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
 
@@ -421,6 +426,7 @@ ScreenMember:
     | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
     | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
     | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?)
+    | {infer ScreenIcon} 'icon' icon=STRING
     | {infer ScreenTab} 'tab' key=STRING list=[ListDecl:QualifiedName] 'where' conditions+=TabCondition ('and' conditions+=TabCondition)* labels=Labels
     | {infer ScreenFigures} 'figures' '{' (figures+=ScreenFigure)* '}';
 
@@ -455,7 +461,21 @@ TestStep:
     | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
     | {infer ThenOk} 'then' 'ok'
     // then finding rental-overdue on ride at 2026-11-20: the finding holds for the item (today: the step's time, or the last)
-    | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?;
+    | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?
+    // when upcast Rental.MarkedOverdue from 1 { }: a payload as version 1 stored it, read through the upcasters; then reads { fee <- 0 }
+    | {infer WhenUpcast} 'when' 'upcast' event=UpcastEventPath 'from' version=INT input=TestInput?
+    | {infer ThenReads} 'then' 'reads' input=TestInput?
+    // then list Spaces row where name == "Server room" { protection <- HighSecurity }; then list Spaces where protection >= High count 2
+    | {infer ThenList} 'then' 'list' list=ID (row?='row' target=ID?)? ('where' conditions+=ListCondition ('and' conditions+=ListCondition)*)?
+        (input=TestInput | 'count' count=INT)?;
+
+// Rental.MarkedOverdue, Rental.Damage.Reported: an event of an aggregate or of one of its entities
+UpcastEventPath returns string:
+    ID '.' ID ('.' ID)?;
+
+// a column of the list compared with a value: name == "Server room", protection >= HighSecurity, rental == ride
+ListCondition:
+    column=Name op=('==' | '>=' | '<=' | '>' | '<') (literal=Literal | binding=ID);
 
 fragment TestRun:
     ('on' target=ID)? ('by' user=ID)? ('at' time=(DATETIME | DATE))? ('->' bind=ID)?;
@@ -548,8 +568,8 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact';
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within';
 
 QualifiedName returns string:
     ID ('.' ID)*;

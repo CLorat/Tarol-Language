@@ -180,6 +180,8 @@ export interface ScreenManifest {
     /** Roles that may open the screen: those that may read one of its reads or figures' lists or run one of its actions. */
     roles: string[];
     navigation: { hidden: boolean, group?: string };
+    /** The navigation entry's icon, a kebab-case name the app maps to a picture (absent when the model names none). */
+    icon?: string;
     /**
      * A start page's figures (Tarol Atlas 47): the list's request, the query values it fixes, the filter it counts by
      * (`facets`), its label (a message id), and the tab of the list's page with the same values (Tarol Atlas 48).
@@ -275,6 +277,7 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
                 return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd) };
             }),
             roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}) },
+            ...(s.icon ? { icon: s.icon } : {}),
             ...(s.figures.length ? { figures: s.figures.map(f => figureOf(c, s.name, f)) } : {})
         };
     });

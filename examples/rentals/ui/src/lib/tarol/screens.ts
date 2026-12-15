@@ -53,7 +53,8 @@ export const screens = [
     ],
     navigation: {
       hidden: false
-    }
+    },
+    icon: "bike"
   },
   {
     name: "StationScreen",
@@ -169,7 +170,8 @@ export const screens = [
     navigation: {
       hidden: false,
       group: "Admin"
-    }
+    },
+    icon: "invoice"
   },
   {
     name: "SettingsScreen",
@@ -283,6 +285,9 @@ export const reads = {
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
+    references: {
+      follows: "Rental"
+    },
     users: [
       "rider"
     ],
@@ -309,13 +314,16 @@ export const reads = {
       "accessories",
       "history",
       "noteTexts",
+      "follows",
       "openInvoices",
       "invoices",
       "largestOpenInvoice",
       "lowestInvoiceState",
-      "accessoriesOut"
+      "accessoriesOut",
+      "journeyLargestOpenInvoice"
     ],
     references: {
+      follows: "Rental",
       invoices: "Invoice"
     },
     users: [

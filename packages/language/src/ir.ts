@@ -276,6 +276,15 @@ export interface RollupIR {
     member?: string;
     where?: ExprIR;
     whereColumn?: string;
+    /**
+     * `max Needs.protection by space within parent [where state == Active]` (D-63, Tarol-Net's `Within`): the column of this list's
+     * own row holding the row it lies inside; the max or min also reads the rows referencing every row below, to any depth.
+     */
+    within?: string;
+    /** The condition a row below must meet to be entered (Tarol-Net's `WithinWhere`), over this list's own columns. */
+    withinWhere?: ExprIR;
+    /** The Bool column of this list's row for `withinWhere` (set by the checks): its own column, or a computed one. */
+    withinWhereColumn?: string;
     labels: Labels;
 }
 
@@ -394,6 +403,8 @@ export interface ScreenIR {
     figures: { key: string, name: string, list: string, where: { field: string, literal?: LiteralIR, name?: string }[], by?: string, labels: Labels }[];
     /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
     navigation: { hidden: boolean, group?: string, labels?: Labels };
+    /** The navigation entry's icon (`icon "server"`): a kebab-case name the app maps to a picture. */
+    icon?: string;
     docs: string[];
 }
 
@@ -422,7 +433,19 @@ export type TestStepIR =
     | { kind: 'ok' }
     | { kind: 'nothing' }
     /** then [no] finding <code> [on <binding>] [at <time>]: evaluated at `time`, or the time of the last step. */
-    | { kind: 'finding', code: string, no: boolean, target?: string, time?: string };
+    | { kind: 'finding', code: string, no: boolean, target?: string, time?: string }
+    /** when upcast <Aggregate>[.<Entity>].<Event> from <n> { … }: a payload as version n stored it (literals), read through the upcasters. */
+    | { kind: 'upcast', aggregate: string, entity?: string, event: string, from: number, values: TestValueIR[] }
+    /** then reads { … }: the fields of the event the upcast before it read. */
+    | { kind: 'reads', values: TestValueIR[] }
+    /**
+     * then list <List> [row [<binding>]] [where <column> <op> <value> and …] ({ … } | count <n>): the list projected from the test's
+     * store, searched by its filters; one row's columns, or the number of rows.
+     */
+    | { kind: 'list', list: string, row: boolean, target?: string, conditions: ListConditionIR[], values: TestValueIR[], count?: number };
+
+/** A condition of a list step: a column compared with a literal, an enum member or a bound aggregate. */
+export interface ListConditionIR { column: string, op: '==' | '>=' | '<=' | '>' | '<', literal?: LiteralIR, binding?: string }
 
 export interface TestIR { name: string, steps: TestStepIR[], docs: string[] }
 
@@ -435,6 +458,8 @@ export interface ContextIR {
     /** The project is hand-written; the model owns only what it declares. */
     partial: boolean;
     routePrefix?: string;
+    /** `seed` (D-62): a generated seed loader and the JSON schema of its file; its docs head the loader. */
+    seed?: { docs: string[] };
     docs: string[];
     terms: { name: string, text: string }[];
     settings: SettingIR[];
@@ -646,14 +671,18 @@ export function orderable(t: TypeIR): boolean {
  * Bool column of its row: `column` (the rollup's `whereColumn`) = `where`. A condition that is a Bool column itself is none.
  * In the model's order: the lists, then the findings.
  */
-export function rollupWheres(c: ContextIR, list: string): { column: string, where: ExprIR, of: string }[] {
+export function rollupWheres(c: ContextIR, list: string): { column: string, where: ExprIR, of: string, within?: true }[] {
     const rollups = [
         ...c.lists.flatMap(l => l.columns.map(x => ({ x, of: `${l.name}.${x.name}` }))),
         ...c.findings.flatMap(f => (f.plan?.columns ?? []).map(x => ({ x, of: `the finding ${f.code}` }))),
         ...c.commands.flatMap(cmd => cmd.count ? [{ x: { rollup: cmd.count.rollup } as { rollup?: RollupIR }, of: `the guard ${cmd.name}.${cmd.count.guard}` }] : [])
     ].flatMap(({ x, of }) => x.rollup ? [{ r: x.rollup, of }] : []);
-    return rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !(r.where.kind === 'path' && r.where.segments.length === 0 && r.where.head === r.whereColumn))
-        .map(({ r, of }) => ({ column: r.whereColumn!, where: r.where!, of }));
+    const plain = (e: ExprIR, column: string) => e.kind === 'path' && e.segments.length === 0 && e.head === column;
+    // a hierarchy's condition (D-63) is a column of the list's own row
+    const within = c.lists.filter(l => l.name === list).flatMap(l => l.columns.flatMap(x => x.rollup?.withinWhere && x.rollup.withinWhereColumn
+        && !plain(x.rollup.withinWhere, x.rollup.withinWhereColumn) ? [{ column: x.rollup.withinWhereColumn, where: x.rollup.withinWhere, of: `${l.name}.${x.name}`, within: true as const }] : []));
+    return [...rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !plain(r.where, r.whereColumn))
+        .map(({ r, of }) => ({ column: r.whereColumn!, where: r.where!, of })), ...within];
 }
 
 /**
