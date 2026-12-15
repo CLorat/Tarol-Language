@@ -449,7 +449,21 @@ TestStep:
     | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
     | {infer ThenOk} 'then' 'ok'
     // then finding rental-overdue on ride at 2026-11-20: the finding holds for the item (today: the step's time, or the last)
-    | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?;
+    | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?
+    // when upcast Rental.MarkedOverdue from 1 { }: a payload as version 1 stored it, read through the upcasters; then reads { fee <- 0 }
+    | {infer WhenUpcast} 'when' 'upcast' event=UpcastEventPath 'from' version=INT input=TestInput?
+    | {infer ThenReads} 'then' 'reads' input=TestInput?
+    // then list Spaces row where name == "Server room" { protection <- HighSecurity }; then list Spaces where protection >= High count 2
+    | {infer ThenList} 'then' 'list' list=ID (row?='row' target=ID?)? ('where' conditions+=ListCondition ('and' conditions+=ListCondition)*)?
+        (input=TestInput | 'count' count=INT)?;
+
+// Rental.MarkedOverdue, Rental.Damage.Reported: an event of an aggregate or of one of its entities
+UpcastEventPath returns string:
+    ID '.' ID ('.' ID)?;
+
+// a column of the list compared with a value: name == "Server room", protection >= HighSecurity, rental == ride
+ListCondition:
+    column=Name op=('==' | '>=' | '<=' | '>' | '<') (literal=Literal | binding=ID);
 
 fragment TestRun:
     ('on' target=ID)? ('by' user=ID)? ('at' time=(DATETIME | DATE))? ('->' bind=ID)?;

@@ -507,3 +507,25 @@ screen to its picture; proposed and implemented by an agent, not yet confirmed b
   a second `icon` line; `icon` stays usable as a name. A screen without one has no `icon` in the manifest, so a model without
   icons generates the same files. Not chosen: a path or SVG markup in the model (a picture is the app's design, not the
   domain's); a built-in icon set the name must come from (Tarol-Svelte ships none, and a set is a dependency decision there).
+
+### Tests of lists and of stored events (Dec 15, 2026)
+
+Proposed and implemented by an agent on Dec 15, 2026, for the owner's review, from Tarol Atlas's hand-written
+`UpcastTests.cs` and `ProtectionRollupTests.cs` (and its upstream suggestion 33) and the rentals example's hand-written list
+and upcaster tests. Tarol-Net offers what the tests need (`ProjectionTest<TRow>.Row`, `Search` with `ColumnFilter`,
+`RangeFilter` and `Count`, `EventCodec.Decode` over the module's upcasters): no framework change.
+
+- **D-61 A model test may assert a list's rows and read an event as an older version stored it (proposed).** `then list L row
+  <binding> { column <- value }`, `then list L row where column == value [and …] { … }` (exactly one row) and `then list L
+  [where …] count n` project the list from the test's store (`ProjectionTest<LRow>.Over(test.Store)`, once per list and
+  test, caught up before each step) and search it as the API does: `==` a `ColumnFilter`, `>=` `<=` `>` `<` a
+  `RangeFilter`, the count the page's `Total`. A test of its own, `when upcast A[.Entity].E from n { field <- literal }` and
+  `then reads { field <- value }`, decodes the payload with `EventCodec` and the module's registrations (the upcasters in
+  their chain, then the event's JSON) and checks the fields as `then emits` does. `tarol check` now checks a test's values
+  against their field or column (`then emits`, `then reads`, `then list`): a misspelt enum member, a literal for an enum,
+  `null` for a required value or a literal of another type is refused, so an upcast that writes an enum member as a
+  string is guarded by an example that names the member (suggestion 33's "meanwhile", generated). Not chosen: a stored
+  payload as a JSON string (escaping, and no field names to read); typed stored fields (the version's fields are gone from
+  the model); `then reads` against the upcast step's own values (it would test the generator, not the stored data); a
+  sort in a test (one more construct for what Tarol-Net tests); seeding a test from a file (Atlas's rollup test also checks
+  its seed: that stays hand-written).

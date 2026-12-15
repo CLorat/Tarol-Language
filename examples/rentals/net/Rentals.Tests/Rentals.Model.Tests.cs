@@ -4,6 +4,7 @@ using Rentals;
 using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Options;
+using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Results;
@@ -430,5 +431,148 @@ public sealed class RentalsModelTests
         await asked.CatchUp();
         var outcome6 = await test.When(new ClearSeenRentalNotes(ride), Actor.User("staff"));
         var seenNotesCleared6 = Assert.Single(outcome6.Events.OfType<Rental.SeenNotesCleared>());
+    }
+
+    /// <summary>A MarkedOverdue stored at version 1, before the fee, reads with no fee and the day the fee came: the module's upcaster, then the event's JSON.</summary>
+    [Fact]
+    public void OverdueStoredWithoutAFee()
+    {
+        var codec = new EventCodec(Json);
+        global::Rentals.GeneratedModule.Module.Aggregates!(codec);
+        var markedOverdue1 = Assert.IsType<Rental.MarkedOverdue>(codec.Decode(Rental.StreamType, new EventType("rental.marked_overdue", 1), """{}"""u8));
+        Assert.Equal(0.0m, markedOverdue1.Fee);
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), markedOverdue1.At);
+    }
+
+    /// <summary>A rental's row in the station's list counts its open invoices and collects its invoices (rollups over Invoices, D-50), kept in step when an invoice is settled; the staff filter by the count.</summary>
+    [Fact]
+    public async Task StationRentalsCountOpenInvoices()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var none = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(none), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        Assert.True(outcome3.Result.IsSuccess, $"given StartRental: {outcome3.Result}");
+        var two = (Id<Rental>)outcome3.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 0, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new ReturnBike(two), Actor.User("rita"));
+        Assert.True(outcome4.Result.IsSuccess, $"given ReturnBike: {outcome4.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 5, 0, TimeSpan.Zero));
+        var outcome5 = await test.When(new IssueInvoice(two, new Euro(6.0m)), Actor.User("staff"));
+        Assert.True(outcome5.Result.IsSuccess, $"given IssueInvoice: {outcome5.Result}");
+        var first = (Id<Invoice>)outcome5.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 6, 0, TimeSpan.Zero));
+        var outcome6 = await test.When(new IssueInvoice(two, new Euro(7.0m)), Actor.User("staff"));
+        Assert.True(outcome6.Result.IsSuccess, $"given IssueInvoice: {outcome6.Result}");
+        var second = (Id<Invoice>)outcome6.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 10, 0, TimeSpan.Zero));
+        var outcome7 = await test.When(new SettleInvoice(first), Actor.User("staff"));
+        Assert.True(outcome7.Result.IsSuccess, $"given SettleInvoice: {outcome7.Result}");
+        var stationRentalsRows = ProjectionTest<StationRentalsRow>.Over(test.Store);
+        await stationRentalsRows.CatchUp();
+        var row1 = stationRentalsRows.Row(two.Value, tenant);
+        Assert.NotNull(row1);
+        Assert.Equal(1, row1.OpenInvoices);
+        Assert.Equal(new Guid[] { first.Value, second.Value }.Order(), row1.Invoices.Order());
+        Assert.Equal(7m, row1.LargestOpenInvoice);
+        await stationRentalsRows.CatchUp();
+        var row2 = stationRentalsRows.Row(none.Value, tenant);
+        Assert.NotNull(row2);
+        Assert.Equal(0, row2.OpenInvoices);
+        Assert.Empty(row2.Invoices);
+        Assert.Null(row2.LargestOpenInvoice);
+        await stationRentalsRows.CatchUp();
+        var page3 = (await stationRentalsRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(StationRentalsRow.OpenInvoices), 0)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page3.Total);
+        await stationRentalsRows.CatchUp();
+        var page4 = (await stationRentalsRows.Search(new ListQuery(tenant.Value) { Ranges = [new RangeFilter(nameof(StationRentalsRow.OpenInvoices), RangeBound.AtLeast, 1)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page4.Total);
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 20, 0, TimeSpan.Zero));
+        var outcome8 = await test.When(new SettleInvoice(second), Actor.User("staff"));
+        Assert.True(outcome8.Result.IsSuccess, $"given SettleInvoice: {outcome8.Result}");
+        await stationRentalsRows.CatchUp();
+        var row5 = stationRentalsRows.Row(two.Value, tenant);
+        Assert.NotNull(row5);
+        Assert.Equal(0, row5.OpenInvoices);
+        Assert.Null(row5.LargestOpenInvoice);
+        await stationRentalsRows.CatchUp();
+        var page6 = (await stationRentalsRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(StationRentalsRow.OpenInvoices), 0)], Count = true })).GetValueOrThrow();
+        Assert.Equal(2L, page6.Total);
+    }
+
+    /// <summary>An invoice's row holds its rental's bike, copied from the station's list of rentals (D-34): the staff find the invoices of a bike by it.</summary>
+    [Fact]
+    public async Task InvoicesHoldTheirRentalsBike()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var two = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(two), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new IssueInvoice(two, new Euro(6.0m)), Actor.User("staff"));
+        Assert.True(outcome3.Result.IsSuccess, $"given IssueInvoice: {outcome3.Result}");
+        var second = (Id<Invoice>)outcome3.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 10, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        Assert.True(outcome4.Result.IsSuccess, $"given StartRental: {outcome4.Result}");
+        var one = (Id<Rental>)outcome4.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 0, 0, TimeSpan.Zero));
+        var outcome5 = await test.When(new ReturnBike(one), Actor.User("rita"));
+        Assert.True(outcome5.Result.IsSuccess, $"given ReturnBike: {outcome5.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 14, 5, 0, TimeSpan.Zero));
+        var outcome6 = await test.When(new IssueInvoice(one, new Euro(8.0m)), Actor.User("staff"));
+        Assert.True(outcome6.Result.IsSuccess, $"given IssueInvoice: {outcome6.Result}");
+        var first = (Id<Invoice>)outcome6.Result.GetValueOrThrow().StreamId;
+        var invoicesRows = ProjectionTest<InvoicesRow>.Over(test.Store);
+        await invoicesRows.CatchUp();
+        var row1 = invoicesRows.Row(second.Value, tenant);
+        Assert.NotNull(row1);
+        Assert.Equal("B-2", row1.RentalBike);
+        Assert.Equal(two.Value, row1.Rental);
+        Assert.Equal(InvoiceState.Open, row1.State);
+        await invoicesRows.CatchUp();
+        var page2 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.RentalBike), "B-1")], Limit = ListQuery.MaxLimit })).GetValueOrThrow();
+        var row2 = Assert.Single(page2.Items);
+        Assert.Equal(8m, row2.Amount);
+        Assert.Equal(one.Value, row2.Rental);
+        await invoicesRows.CatchUp();
+        var page3 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.RentalBike), "B-2")], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page3.Total);
+        await invoicesRows.CatchUp();
+        var page4 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.Rental), one.Value), new ColumnFilter(nameof(InvoicesRow.State), InvoiceState.Open)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page4.Total);
+    }
+
+    /// <summary>An apply keeps a scalar column of the rider's list in step: the overdue fee.</summary>
+    [Fact]
+    public async Task MyRentalsFollowTheOverdueFee()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new MarkRentalOverdue(ride), Actor.User("system"));
+        Assert.True(outcome2.Result.IsSuccess, $"given MarkRentalOverdue: {outcome2.Result}");
+        var myRentalsRows = ProjectionTest<MyRentalsRow>.Over(test.Store);
+        await myRentalsRows.CatchUp();
+        var row1 = myRentalsRows.Row(ride.Value, tenant);
+        Assert.NotNull(row1);
+        Assert.Equal(50m, row1.OverdueFee);
+        Assert.Equal(RentalState.Overdue, row1.State);
     }
 }

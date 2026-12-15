@@ -12,7 +12,8 @@ namespace Rentals.Tests;
 
 /// <summary>
 /// Hand-written: the list columns (D-29, D-30). Accessories is an array column a set filter finds rows by; History lives in the
-/// row's JSON and follows the events' add, update and remove; NoteTexts is derived from it; MyRentals' OverdueFee follows an apply.
+/// row's JSON and follows the events' add, update and remove; NoteTexts is derived from it. (MyRentals' OverdueFee following an
+/// apply is the model's test MyRentalsFollowTheOverdueFee.)
 /// </summary>
 public sealed class ListColumnTests
 {
@@ -95,20 +96,5 @@ public sealed class ListColumnTests
         var query = new ListQuery(tenant.Value) { Sort = "started_at" };
         var found = await rows.Search(query with { Sets = [SetFilter.Of("note_texts", ["overdue"])] });
         Assert.Equal([overdue.Value], found.GetValueOrThrow().Items.Select(r => r.Id));
-    }
-
-    [Fact]
-    public async Task An_apply_keeps_a_scalar_column_in_step()
-    {
-        var tenant = Id<ITenant>.New();
-        var test = ChangeTest.At(Start, Json).InTenant(tenant);
-        var rental = await Rent(test, "B-1");
-        test.At(Start.AddDays(1));
-        Assert.True((await test.When(new MarkRentalOverdue(rental), Actor.System("overdue"))).Result.IsSuccess);
-        var rows = ProjectionTest<MyRentalsRow>.Over(test.Store);
-        await rows.CatchUp();
-
-        Assert.Equal(50m, rows.Row(rental.Value, tenant)!.OverdueFee);
-        Assert.Equal(test.Load(rental).OverdueFee, rows.Row(rental.Value, tenant)!.OverdueFee);
     }
 }

@@ -324,6 +324,17 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isThenNothing(s)) return { kind: 'nothing' };
     if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
     if (ast.isThenFinding(s)) return { kind: 'finding', code: s.code, no: s.no, target: s.target, time: s.time };
+    if (ast.isWhenUpcast(s)) {
+        const parts = s.event.split('.');
+        return { kind: 'upcast', aggregate: parts[0]!, entity: parts.length === 3 ? parts[1] : undefined, event: parts[parts.length - 1]!, from: Number(s.version), values: testValues(s.input) };
+    }
+    if (ast.isThenReads(s)) return { kind: 'reads', values: testValues(s.input) };
+    if (ast.isThenList(s)) {
+        return {
+            kind: 'list', list: s.list, row: s.row, target: s.target, values: testValues(s.input), count: s.count === undefined ? undefined : Number(s.count),
+            conditions: s.conditions.map(x => ({ column: x.column, op: x.op as ir.ListConditionIR['op'], literal: x.literal ? literal(x.literal) : undefined, binding: x.binding }))
+        };
+    }
     return { kind: 'ok' };
 }
 
@@ -1153,10 +1164,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const found = testEvent(c, current, s.event, s.entity);
             if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }
             for (const v of s.values) {
-                if (!found.event.fields.some(f => f.name === v.field)) d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.entity ? s.entity + '.' : ''}${s.event} has no field ${v.field}`);
+                const f = found.event.fields.find(x => x.name === v.field);
+                if (!f) d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.entity ? s.entity + '.' : ''}${s.event} has no field ${v.field}`);
+                else { const bad = testValueFits(c, v, f.type); if (bad) d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${s.event} { ${v.field} … }: ${bad}`); }
             }
         }
     }
+    for (const t of c.tests) checkTestReads(c, t, node(ast.isTestDecl, t.name), d);
     for (const rl of c.rules) {
         if (rl.formula) {
             const res = typeOf(rl.formula, { context: c, inputs: [], creating: false, params: rl.params });
@@ -1173,6 +1187,129 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (s.kind === 'finding' && c.findings.some(f => f.code === s.code && f.inCode)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${s.code} is implemented in code; test it where its rule is written`);
     }
     for (const f of c.findings) checkFinding(c, f, findingNode(files, f.code, c.name), d);
+}
+
+/** The members of an enum of the context, or the states of an aggregate (<Aggregate>State); undefined for one it doesn't know. */
+function enumMembers(c: ir.ContextIR, name: string): string[] | undefined {
+    const e = c.enums.find(x => x.name === name);
+    if (e) return e.members.map(m => m.name);
+    const a = c.aggregates.find(x => `${x.name}State` === name && x.states.length > 0);
+    return a?.states.map(x => x.name);
+}
+
+/** Why a literal can't stand for a value of `t` (the base type of a value object counts), or undefined when it can. */
+function literalFits(c: ir.ContextIR, l: ir.LiteralIR, t: ir.TypeIR): string | undefined {
+    const text = typeText(t);
+    if (l.kind === 'null') return t.optional ? undefined : `${text} is required: null is no value of it`;
+    if (t.kind === 'enum') {
+        const members = enumMembers(c, t.name);
+        return `${text} is an enum: name its member${members ? ` (${members.join(', ')})` : ''}, not a literal`;
+    }
+    const base = t.kind === 'builtin' ? t.name : t.kind === 'value' ? t.base : t.kind === 'id' ? 'Guid' : undefined;
+    const fits: Record<string, string[]> = {
+        int: ['Int', 'Long', 'Decimal'], decimal: ['Decimal'], string: ['String', 'Text', 'User', 'Guid'], bool: ['Bool'],
+        date: ['Date'], datetime: ['DateTime'], duration: ['Duration']
+    };
+    if (base && fits[l.kind]!.includes(base)) return undefined;
+    return `a ${l.kind} is no value of ${text}`;
+}
+
+/**
+ * Why a test's value can't stand for a value of `t`, or undefined when it can: a literal of its type, a member of its enum
+ * (a misspelt member fails here, not only when the C# builds), a binding for an aggregate's id, or a list of them.
+ */
+function testValueFits(c: ir.ContextIR, v: { literal?: ir.LiteralIR, binding?: string, items?: { literal?: ir.LiteralIR, binding?: string }[] }, t: ir.TypeIR): string | undefined {
+    if (v.items) {
+        if (t.kind !== 'list') return `a list is no value of ${typeText(t)}`;
+        for (const i of v.items) { const bad = testValueFits(c, i, t.element); if (bad) return bad; }
+        return undefined;
+    }
+    if (v.binding) {
+        if (t.kind === 'enum') {
+            const members = enumMembers(c, t.name);
+            return !members || members.includes(v.binding) ? undefined : `${v.binding} is no member of ${t.name} (${members.join(', ')})`;
+        }
+        return t.kind === 'id' ? undefined : `${v.binding} is no value of ${typeText(t)}: a name stands for a member of an enum or an aggregate the test bound`;
+    }
+    return literalFits(c, v.literal!, t);
+}
+
+/**
+ * The steps that read: `when upcast` and `then reads` (a stored payload read through the upcasters, in a test of its own), and
+ * `then list` (a list projected from the test's store: one row's columns, or the number of rows its filters find).
+ */
+function checkTestReads(c: ir.ContextIR, t: ir.TestIR, at: AstNode, d: Diagnostics) {
+    const upcasts = t.steps.some(s => s.kind === 'upcast');
+    let read: ir.EventIR | undefined;
+    let ran = false;
+    for (const s of t.steps) {
+        if (upcasts && s.kind !== 'upcast' && s.kind !== 'reads') {
+            d.error(at, `${t.name}: a test that reads stored payloads (when upcast) holds only when upcast and then reads; run the commands in a test of their own`);
+            return;
+        }
+        if (s.kind === 'given' || s.kind === 'when') ran = true;
+        if (s.kind === 'upcast') {
+            read = undefined;
+            const name = `${s.aggregate}.${s.entity ? s.entity + '.' : ''}${s.event}`;
+            if (!c.aggregates.some(a => a.name === s.aggregate)) { d.error(at, `${t.name}: when upcast ${name}: ${c.name} has no aggregate ${s.aggregate}`); continue; }
+            const found = testEvent(c, s.aggregate, s.event, s.entity);
+            if ('error' in found) { d.error(at, `${t.name}: when upcast ${name}: ${found.error.replace(/ \(the command before.*\)$/, '')}`); continue; }
+            const ev = found.event;
+            if (s.from < 1 || s.from >= ev.version) { d.error(at, `${t.name}: when upcast ${name} from ${s.from}: ${name} is version ${ev.version}; a stored payload is of version 1 to ${ev.version - 1}`); continue; }
+            const missing = Array.from({ length: ev.version - s.from }, (_, i) => s.from + i).find(n => !ev.upcasts.some(u => u.from === n));
+            if (missing !== undefined) { d.error(at, `${t.name}: when upcast ${name} from ${s.from}: no upcast from ${missing} reads version ${missing} as ${missing + 1}`); continue; }
+            for (const v of s.values) {
+                const bound = v.binding ?? v.items?.find(i => i.binding)?.binding;
+                if (bound) d.error(at, `${t.name}: when upcast ${name} { ${v.field} <- ${bound} }: a stored payload holds what was stored, literals: an enum member as its name in a string ("${bound}")`);
+            }
+            read = ev;
+            continue;
+        }
+        if (s.kind === 'reads') {
+            if (!read) { d.error(at, `${t.name}: then reads follows a when upcast`); continue; }
+            for (const v of s.values) {
+                const f = read.fields.find(x => x.name === v.field);
+                if (!f) { d.error(at, `${t.name}: then reads { ${v.field} … }: ${read.name} has no field ${v.field}`); continue; }
+                const bad = testValueFits(c, v, f.type);
+                if (bad) d.error(at, `${t.name}: then reads { ${v.field} … }: ${bad}`);
+            }
+            continue;
+        }
+        if (s.kind !== 'list') continue;
+        const where = `${t.name}: then list ${s.list}`;
+        const l = c.lists.find(x => x.name === s.list);
+        if (!l) { d.error(at, `${where}: ${c.name} has no list ${s.list}`); continue; }
+        if (!ran) d.error(at, `${where}: the list projects what the commands before it stored; give a command first`);
+        if (s.row) {
+            if (s.count !== undefined) d.error(at, `${where} row … count: a row has columns ({ … }), a list a count`);
+            if (s.values.length === 0) d.error(at, `${where} row: say the columns the row holds ({ column <- value })`);
+            if (!s.target && s.conditions.length === 0) d.error(at, `${where} row: name the row, by a binding (row ride) or by a where`);
+            if (s.target && s.conditions.length > 0) d.error(at, `${where} row ${s.target} where …: name the row by its binding or by a where, not both`);
+        } else {
+            if (s.values.length > 0) d.error(at, `${where} { … }: the columns are a row's: then list ${s.list} row … { … }`);
+            if (s.count === undefined) d.error(at, `${where}: say what it holds: a row (row … { … }) or a count (count <n>)`);
+        }
+        const column = (name: string) => name === 'id' ? undefined : columnType(c, l, name);
+        for (const x of s.conditions) {
+            if (!l.columns.some(y => y.name === x.column)) { d.error(at, `${where} where ${x.column}: ${s.list} has no column ${x.column}`); continue; }
+            const ct = column(x.column);
+            if (!ct) continue;
+            if (ct.type.kind === 'list') { d.error(at, `${where} where ${x.column}: ${x.column} is a list; a where compares a column with one value`); continue; }
+            if (x.op !== '==' && !orderable(ct.type)) d.error(at, `${where} where ${x.column} ${x.op}: ${x.column} (${typeText(ct.type)}) has no order; compare it with ==`);
+            if (x.op !== '==' && x.literal?.kind === 'null') d.error(at, `${where} where ${x.column} ${x.op} null: a range needs a value`);
+            const bad = testValueFits(c, x, ct.type);
+            if (bad) d.error(at, `${where} where ${x.column}: ${bad}`);
+        }
+        for (const v of s.values) {
+            if (!l.columns.some(y => y.name === v.field)) { d.error(at, `${where} row { ${v.field} … }: ${s.list} has no column ${v.field}`); continue; }
+            const ct = column(v.field);
+            if (!ct) continue;
+            const bad = testValueFits(c, v, ct.type);
+            if (bad) { d.error(at, `${where} row { ${v.field} … }: ${bad}`); continue; }
+            if (v.items && v.items.length > 0 && listColumn(ct.type) === 'json')
+                d.error(at, `${where} row { ${v.field} … }: ${v.field} is kept in the row's JSON; a test compares it empty ([]), its items in a hand-written test`);
+        }
+    }
 }
 
 /** The declaration of a finding (the last of a code, which the duplicate check reports). */

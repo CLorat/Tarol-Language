@@ -42,7 +42,7 @@ express yet; read it before you search for syntax or work around a gap.
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, count/collect/max/min rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }` | tests through the real pipeline | [tests](reference/tests.md) |
+| `test T { given … when … then … }` | pipeline, list and upcast tests | [tests](reference/tests.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
 | `searchable title a, b weight C, c exact` | search | [search](reference/search.md) |
 | `screen S { … navigation }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
