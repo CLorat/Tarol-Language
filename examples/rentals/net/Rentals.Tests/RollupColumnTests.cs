@@ -10,9 +10,8 @@ using Tarol.Validations;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: rollup columns (D-50). A station rental's row counts its open invoices and collects its invoices from the
-/// invoices' list (<c>count Invoices by rental where state == Open</c>, <c>collect Invoices.id by rental</c>), kept in step by
-/// Tarol-Net when an invoice is issued or settled, so the staff sort and filter by them without a join.
+/// Hand-written: the staff sort the station's rentals by a rollup column (D-50), the count of their open invoices. What the
+/// rollups hold and the filters by them are the model's test StationRentalsCountOpenInvoices; a sort a model test can't say.
 /// </summary>
 public sealed class RollupColumnTests
 {
@@ -36,34 +35,21 @@ public sealed class RollupColumnTests
     }
 
     [Fact]
-    public async Task A_rental_row_counts_its_open_invoices_and_collects_its_invoices()
+    public async Task The_rentals_sort_by_their_open_invoices()
     {
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(Start, Json).InTenant(tenant);
         var none = await Returned(test, "B-1");
         var two = await Returned(test, "B-2");
         var first = await Issue(test, two);
-        var second = await Issue(test, two);
+        await Issue(test, two);
         Assert.True((await test.When(new SettleInvoice(first), Actor.User("staff"))).Result.IsSuccess);
         var rows = ProjectionTest<StationRentalsRow>.Over(test.Store);
         await rows.CatchUp();
 
-        var row = rows.Row(two.Value, tenant)!;
-        Assert.Equal(1, row.OpenInvoices);
-        Assert.Equal(new[] { first.Value, second.Value }.Order(), row.Invoices.Order());
-        Assert.Equal(0, rows.Row(none.Value, tenant)!.OpenInvoices);
-        Assert.Empty(rows.Row(none.Value, tenant)!.Invoices);
-
         var query = new ListQuery(tenant.Value) { Sort = "open_invoices", Descending = true };
         var sorted = await rows.Search(query);
         Assert.Equal([two.Value, none.Value], sorted.GetValueOrThrow().Items.Select(r => r.Id));
-        var open = await rows.Search(query with { Filters = [new ColumnFilter("open_invoices", 0)] });
-        Assert.Equal([none.Value], open.GetValueOrThrow().Items.Select(r => r.Id));
-
-        Assert.True((await test.When(new SettleInvoice(second), Actor.User("staff"))).Result.IsSuccess);
-        await rows.CatchUp();
-        Assert.Equal(0, rows.Row(two.Value, tenant)!.OpenInvoices);
-        Assert.Equal(2, rows.Row(two.Value, tenant)!.Invoices.Length);
     }
 
     /// <summary>

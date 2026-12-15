@@ -53,7 +53,8 @@ export const screens = [
     ],
     navigation: {
       hidden: false
-    }
+    },
+    icon: "bike"
   },
   {
     name: "StationScreen",
@@ -152,7 +153,8 @@ export const screens = [
     navigation: {
       hidden: false,
       group: "Admin"
-    }
+    },
+    icon: "invoice"
   },
   {
     name: "SettingsScreen",

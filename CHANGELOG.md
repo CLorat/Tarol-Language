@@ -5,13 +5,46 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
+#### Added
 
+- A screen may name its navigation entry's icon, `icon "server"` (D-60): a kebab-case key in the manifest's `screens[].icon`,
+  which the app maps to a picture (Tarol-Svelte ScreenApp's `icon` snippet).
+- Model tests of lists (D-61, proposed): `then list StationRentals row ride { openInvoices <- 1 }`, `then list Invoices row
+  where rentalBike == "B-1" { amount <- 8 }` and `then list Spaces where protection >= HighSecurity count 2` project the
+  list from the test's store through Tarol-Net's `ProjectionTest` and search it with the list's filters (`ColumnFilter`,
+  `RangeFilter`), copies and rollups included.
+- Model tests of stored events (D-61): `when upcast Rental.MarkedOverdue from 1 { }` and `then reads { fee <- 0 }` read a
+  payload as an older version stored it through the module's `EventCodec`, its upcasters and the event's JSON.
+- `tarol check` checks a test's values against their field or column in `then emits`, `then reads` and `then list`: a
+  misspelt enum member, a literal for an enum, `null` for a required value and a literal of another type are refused.
+  A model whose `then emits` names a member its enum lacks no longer passes `check`.
+- A generated seed loader (D-62, asked for by Tarol Atlas; proposed, not yet confirmed by the owner): `seed` in a context's
+  block generates `<Context>Seed` and `<Context>.seed.schema.json`. A seed file lists steps, each one command with its input
+  as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`), run through the change pipeline as
+  `System("Seed")`; references are written by the referenced item's title or its step's `"as"`. The first failing step stops
+  the seed, naming it and the refusal. `RunIfEmpty` fills an empty store only. A context without `seed` generates the same
+  code as before. The example has `seed/rentals.json`, loaded by its `SeedTests`.
 - A max or min within a hierarchy (D-63, asked by Tarol Atlas, suggestion 45): `max Needs.protection by space where … within
   parent [where state == Active] as protection` also reads the rows below the row through the list's own reference `parent`, to
   any depth, entering only rows where the second condition holds, as Tarol-Net's `Within`/`WithinWhere` (queries.md §27). Needs
   the Tarol-Net release that ships `Within`. The example's StationRentals moves to version 5 and Invoices to version 5 (their
   projections rebuild): a ride shows the largest open invoice of its journey (`ContinueRental`).
+
+#### Changed
+
+- An empty list in `then emits { tags <- [] }` generates `Assert.Empty(…)` instead of comparing with an empty array (the
+  same check; a regenerated test file changes).
+- The rentals example's hand-written `UpcasterTests.cs` is gone, and its rollup, copied-column and apply tests are model tests
+  now; the hand-written files keep what a model test doesn't say (sorting, set filters, the history's JSON).
+
+#### Fixed
+
+- A finding code longer than 32 characters (`interface-from-retired-application`) built no more: its row's projection
+  `<code>-finding` passed Tarol.Queries' 40 characters (TQRY001). A projection name over 40 characters is now its first 31
+  characters and a hash of the whole, the same on every machine; a name that fits is unchanged, so no projection rebuilds
+  (N-39, asked by Tarol Atlas). A list whose name is that long is named the same way.
+- `count(r.areas) == 0` over a list of the finding's item built no more (CS0019): the row keeps a list of text, numbers, enums
+  or references as an array, whose count is now `Length` (asked by Tarol Atlas).
 
 ## [0.1.0]
 

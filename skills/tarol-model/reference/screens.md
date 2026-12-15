@@ -7,6 +7,7 @@ screen MyRentalsScreen {
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike
   navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
+  icon "bike"                     // kebab-case key; the app maps it to a picture (ScreenApp's `icon` snippet)
 }
 navigation order "Desk", "Admin"   // once per model, every group: the menu's order
 ```

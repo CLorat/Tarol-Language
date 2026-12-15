@@ -10,8 +10,8 @@ using Tarol.Validations;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: a copied column (D-34). An invoice's row holds its rental's bike, copied from the station's list of rentals,
-/// so the invoices sort and filter by it without a join.
+/// Hand-written: the invoices sort by a copied column (D-34), their rental's bike. What the row holds and the filter by it are
+/// the model's test InvoicesHoldTheirRentalsBike; a sort a model test can't say.
 /// </summary>
 public sealed class CopiedColumnTests
 {
@@ -30,7 +30,7 @@ public sealed class CopiedColumnTests
     }
 
     [Fact]
-    public async Task An_invoice_row_holds_its_rentals_bike_and_sorts_and_filters_by_it()
+    public async Task The_invoices_sort_by_their_rentals_bike()
     {
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(Start, Json).InTenant(tenant);
@@ -39,12 +39,8 @@ public sealed class CopiedColumnTests
         var rows = ProjectionTest<InvoicesRow>.Over(test.Store);
         await rows.CatchUp();
 
-        Assert.Equal("B-1", rows.Row(first, tenant)!.RentalBike);
-        Assert.Equal("B-2", rows.Row(second, tenant)!.RentalBike);
         var query = new ListQuery(tenant.Value) { Sort = "rental_bike" };
         var sorted = await rows.Search(query);
         Assert.Equal([first, second], sorted.GetValueOrThrow().Items.Select(r => r.Id));
-        var b2 = await rows.Search(query with { Filters = [new ColumnFilter("rental_bike", "B-2")] });
-        Assert.Equal([second], b2.GetValueOrThrow().Items.Select(r => r.Id));
     }
 }

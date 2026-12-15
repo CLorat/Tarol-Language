@@ -362,7 +362,7 @@ export type TarolFindingsCode = "Projection.Building" | "Findings.TooMany" | "Au
 /** The query-string parameters of TarolFindings. */
 export type TarolFindingsQuery = {
   /** Only these findings */
-  readonly code?: readonly ("rental-not-charged" | "rental-not-invoiced" | "rental-out-long")[] | undefined;
+  readonly code?: readonly ("active-rental-without-any-accessories" | "rental-not-charged" | "rental-not-invoiced" | "rental-out-long")[] | undefined;
   /** Only these severities */
   readonly severity?: readonly ("Error" | "Warning" | "Info")[] | undefined;
   /** Only findings about these aggregates */
@@ -380,7 +380,7 @@ export type TarolFindingsQuery = {
 /** A row of TarolFindings. */
 export type TarolFindingsRow = {
   /** The finding (its message is the client's text of this code) */
-  code: "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
+  code: "active-rental-without-any-accessories" | "rental-not-charged" | "rental-not-invoiced" | "rental-out-long";
   /** Error, Warning or Info; the list is sorted errors first */
   severity: "Error" | "Warning" | "Info";
   /** The aggregate the finding is about */
@@ -1032,7 +1032,7 @@ export const shapes = {
       fields: {
         code: {
           type: "enum",
-          values: ["rental-not-charged", "rental-not-invoiced", "rental-out-long"],
+          values: ["active-rental-without-any-accessories", "rental-not-charged", "rental-not-invoiced", "rental-out-long"],
         },
         severity: {
           type: "enum",
@@ -1054,7 +1054,7 @@ export const shapes = {
           type: "list",
           of: {
             type: "enum",
-            values: ["rental-not-charged", "rental-not-invoiced", "rental-out-long"],
+            values: ["active-rental-without-any-accessories", "rental-not-charged", "rental-not-invoiced", "rental-out-long"],
           },
           optional: true,
         },

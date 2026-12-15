@@ -51,7 +51,8 @@
       ],
       "navigation": {
         "hidden": false
-      }
+      },
+      "icon": "bike"
     },
     {
       "name": "StationScreen",
@@ -150,7 +151,8 @@
       "navigation": {
         "hidden": false,
         "group": "Admin"
-      }
+      },
+      "icon": "invoice"
     },
     {
       "name": "SettingsScreen",
@@ -409,6 +411,18 @@
         "warning"
       ],
       "message": "finding.rental-not-invoiced",
+      "values": [
+        "bike"
+      ]
+    },
+    {
+      "code": "active-rental-without-any-accessories",
+      "context": "Rentals",
+      "aggregate": "Rental",
+      "severities": [
+        "info"
+      ],
+      "message": "finding.active-rental-without-any-accessories",
       "values": [
         "bike"
       ]

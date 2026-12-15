@@ -436,6 +436,38 @@
     }
   },
   "findings": {
+    "Rentals/active-rental-without-any-accessories": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "state",
+          "type": "RentalState",
+          "pii": false
+        },
+        {
+          "name": "accessories",
+          "type": "List<Accessory>",
+          "pii": false,
+          "column": "text[]"
+        },
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "rider",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "holds",
+          "type": "Bool",
+          "pii": false,
+          "derived": "r.state == Rental.Active and count(r.accessories) == 0"
+        }
+      ]
+    },
     "Rentals/rental-not-charged": {
       "version": 1,
       "columns": [

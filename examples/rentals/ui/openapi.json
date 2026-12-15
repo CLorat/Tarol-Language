@@ -4078,6 +4078,7 @@
               "type": "array",
               "items": {
                 "enum": [
+                  "active-rental-without-any-accessories",
                   "rental-not-charged",
                   "rental-not-invoiced",
                   "rental-out-long"
@@ -4220,6 +4221,7 @@
                         "properties": {
                           "code": {
                             "enum": [
+                              "active-rental-without-any-accessories",
                               "rental-not-charged",
                               "rental-not-invoiced",
                               "rental-out-long"

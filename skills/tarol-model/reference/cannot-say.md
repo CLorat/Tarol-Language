@@ -15,7 +15,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
 | a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
-| seeding data by unique key | a hand-written seeder | not filed |
+| a seed step at a time of its own (a day later), a reference inside a record input, naming items the seed didn't create | hand-written steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by another read condition than an owner field, search of an optional field, the search index version | `[SearchAudience]` by hand; a required derived text; `s.Version` in the host | N-34, D-54 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |

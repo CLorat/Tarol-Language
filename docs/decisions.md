@@ -494,6 +494,67 @@ released yet.
   list (`where processInScope`, the other open half of N-23): the computed condition column sees the list's copies, and
   Tarol-Net keeps the rollup in step when the copy changes upstream. Not chosen: a sum (no Tarol-Net support, and Atlas
   doesn't need it yet); a transitive rollup over `Space.parent` (proposed to Tarol-Net as a follow-up: an ancestor
+  reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write).
+
+### A screen's icon (Dec 15, 2026)
+
+Asked by the owner on Dec 15, 2026, for Tarol Atlas, whose `App.svelte` writes one snippet per screen (about 30) only to map a
+screen to its picture; proposed and implemented by an agent, not yet confirmed by the owner.
+
+- **D-60 A screen may name its navigation entry's icon: `icon "server"`.** The name is a kebab-case key, written into the
+  screen's manifest entry (`screens[].icon`); the app maps it to a picture, e.g. through Tarol-Svelte ScreenApp's `icon`
+  snippet, which receives the name, so one snippet serves every screen. `tarol check` refuses a name that isn't kebab-case and
+  a second `icon` line; `icon` stays usable as a name. A screen without one has no `icon` in the manifest, so a model without
+  icons generates the same files. Not chosen: a path or SVG markup in the model (a picture is the app's design, not the
+  domain's); a built-in icon set the name must come from (Tarol-Svelte ships none, and a set is a dependency decision there).
+
+### Tests of lists and of stored events (Dec 15, 2026)
+
+Proposed and implemented by an agent on Dec 15, 2026, for the owner's review, from Tarol Atlas's hand-written
+`UpcastTests.cs` and `ProtectionRollupTests.cs` (and its upstream suggestion 33) and the rentals example's hand-written list
+and upcaster tests. Tarol-Net offers what the tests need (`ProjectionTest<TRow>.Row`, `Search` with `ColumnFilter`,
+`RangeFilter` and `Count`, `EventCodec.Decode` over the module's upcasters): no framework change.
+
+- **D-61 A model test may assert a list's rows and read an event as an older version stored it (proposed).** `then list L row
+  <binding> { column <- value }`, `then list L row where column == value [and …] { … }` (exactly one row) and `then list L
+  [where …] count n` project the list from the test's store (`ProjectionTest<LRow>.Over(test.Store)`, once per list and
+  test, caught up before each step) and search it as the API does: `==` a `ColumnFilter`, `>=` `<=` `>` `<` a
+  `RangeFilter`, the count the page's `Total`. A test of its own, `when upcast A[.Entity].E from n { field <- literal }` and
+  `then reads { field <- value }`, decodes the payload with `EventCodec` and the module's registrations (the upcasters in
+  their chain, then the event's JSON) and checks the fields as `then emits` does. `tarol check` now checks a test's values
+  against their field or column (`then emits`, `then reads`, `then list`): a misspelt enum member, a literal for an enum,
+  `null` for a required value or a literal of another type is refused, so an upcast that writes an enum member as a
+  string is guarded by an example that names the member (suggestion 33's "meanwhile", generated). Not chosen: a stored
+  payload as a JSON string (escaping, and no field names to read); typed stored fields (the version's fields are gone from
+  the model); `then reads` against the upcast step's own values (it would test the generator, not the stored data); a
+  sort in a test (one more construct for what Tarol-Net tests); seeding a test from a file (Atlas's rollup test also checks
+  its seed: that stays hand-written).
+
+### A generated seed loader (Dec 15, 2026)
+
+Proposed for Tarol-Atlas, whose hand-written `AtlasSeed.cs` (462 lines) reads `seed/organisation.json` through the generated
+commands and grows with every model step. **Not yet confirmed by the owner.**
+
+- **D-62 `seed` in a context's block generates a seed loader, `<Context>Seed`, and the JSON schema of its file,
+  `<Context>.seed.schema.json` (proposed 2026-12-15, not yet confirmed by the owner).** A seed file is an ordered list of
+  steps; a step names one command with its input as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`),
+  read with the context's source-generated JSON options (no reflection, AOT-safe) and run through the change pipeline as
+  `Actor.System("Seed")`, so the values' rules, guards, unique keys and states refuse a step as they refuse the API. A
+  reference to an aggregate of the context (and a change's target) is the name of an item an earlier step created or changed:
+  its title, which is the input the creation sets the aggregate's title member from (the search title, else a view's title,
+  else a one-column unique key, when it is a text), or the name the step gives it with `"as"`. Names are per aggregate; a
+  title two items share names neither, a name given with `"as"` wins over another item's title, and two steps may not give
+  the same one. An absent optional input is none and an absent list empty. The first failing step stops the seed with an
+  `InvalidOperationException` naming the step, the item and the refusal; so do an unknown command, an unknown input, a
+  missing one and an unknown name. `RunIfEmpty` runs into a store without events only. Measured on Tarol-Atlas: its
+  `organisation.json` converted to 398 steps (404 lines instead of 3068) and loaded by the generated `AtlasSeed` writes the
+  same 399 events as the hand-written loader, which it replaces whole. Opt-in, because the loader runs every command of the
+  context unchecked by grants. Not chosen: a seed per aggregate in the model (`seed Team { … }`: data in the model, and it
+  can't order steps across aggregates); a flat step with reserved keys (`{ "run": "StartRental", "bike": … }`: `as` and
+  `run` may be input names); resolving names against items already stored (a query per reference, and a seed runs into an
+  empty store); a time per step (`"at"`: a clock of our own in generated code; a seed runs at the time of its run). What
+  the framework should own is N-40.
+
   reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write; D-63).
 
 - **D-63 A max or min may follow a hierarchy of the row's own aggregate: `max L.column by ref [where …] within parent
