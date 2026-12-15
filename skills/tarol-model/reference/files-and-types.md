@@ -33,8 +33,19 @@ a value, an enum, a record, an aggregate (its id, `Id<A>`), `List<T>`, and `T?` 
 - `tarol import <src> Type… -c Context -o file [-p Aggregate]` writes these declarations from C# source. It reads syntax only.
 - `partial` in the context block: the project is hand-written and the model owns only what it declares.
 
+## Seed
+
+`seed` in the context block generates `<Context>Seed` and `<Context>.seed.schema.json` (D-60). The file is a list of steps,
+each one command with its input as the API takes it, run as `System("Seed")`:
+`{ "steps": [{ "PlaceOrder": { "lines": [{ "sku": "A-1", "quantity": 2 }], "size": "Small" }, "as": "first" }] }`.
+
+- A reference (and a change's target) is the name of an item an earlier step made: its title (the input its creation sets the
+  search title, view title or one-column unique key from) or its step's `"as"`. A title two items share names neither: use `"as"`.
+- Absent optional: none; absent list: empty. Enums by name, dates `2026-11-02`, durations `1.00:00:00`.
+- The first failing step stops it: `seed step 2 (PlaceOrder): size is missing`. `RunIfEmpty` runs into an empty store only.
+
 ```tarol
-context Shop
+context Shop { seed }
 value Sku: String (length 1..20) en "SKU"
 value Euro: Decimal (min 0, scale 2)
 enum Size: Small en "Small" de "Klein", Large
