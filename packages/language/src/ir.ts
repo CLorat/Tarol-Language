@@ -417,7 +417,19 @@ export type TestStepIR =
     | { kind: 'ok' }
     | { kind: 'nothing' }
     /** then [no] finding <code> [on <binding>] [at <time>]: evaluated at `time`, or the time of the last step. */
-    | { kind: 'finding', code: string, no: boolean, target?: string, time?: string };
+    | { kind: 'finding', code: string, no: boolean, target?: string, time?: string }
+    /** when upcast <Aggregate>[.<Entity>].<Event> from <n> { … }: a payload as version n stored it (literals), read through the upcasters. */
+    | { kind: 'upcast', aggregate: string, entity?: string, event: string, from: number, values: TestValueIR[] }
+    /** then reads { … }: the fields of the event the upcast before it read. */
+    | { kind: 'reads', values: TestValueIR[] }
+    /**
+     * then list <List> [row [<binding>]] [where <column> <op> <value> and …] ({ … } | count <n>): the list projected from the test's
+     * store, searched by its filters; one row's columns, or the number of rows.
+     */
+    | { kind: 'list', list: string, row: boolean, target?: string, conditions: ListConditionIR[], values: TestValueIR[], count?: number };
+
+/** A condition of a list step: a column compared with a literal, an enum member or a bound aggregate. */
+export interface ListConditionIR { column: string, op: '==' | '>=' | '<=' | '>' | '<', literal?: LiteralIR, binding?: string }
 
 export interface TestIR { name: string, steps: TestStepIR[], docs: string[] }
 

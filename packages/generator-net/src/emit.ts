@@ -1425,7 +1425,7 @@ export const findingRow = (f: FindingIR, plan: FindingPlan): ListIR =>
     ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: f.docs, picker: false });
 
 /** A duration as System.Text.Json writes a TimeSpan: [d.]hh:mm:ss[.fffffff]. */
-function isoDuration(ms: number): string {
+export function isoDuration(ms: number): string {
     const pad = (n: number, w = 2) => String(n).padStart(w, '0');
     const d = Math.floor(ms / 86_400_000), h = Math.floor(ms / 3_600_000) % 24, m = Math.floor(ms / 60_000) % 60, sec = Math.floor(ms / 1000) % 60, f = ms % 1000;
     return `${d > 0 ? d + '.' : ''}${pad(h)}:${pad(m)}:${pad(sec)}${f > 0 ? '.' + pad(f * 10_000, 7) : ''}`;

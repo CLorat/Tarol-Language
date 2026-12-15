@@ -1,8 +1,8 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
-import { camel, csType, literal, local, pascal } from './csharp.js';
-import { HEADER, findingName } from './emit.js';
+import { columnType, eventAlias, listColumn, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
+import { HEADER, findingName, isoDuration } from './emit.js';
 
 class Lines {
     readonly out: string[] = [];
@@ -17,6 +17,7 @@ function value(l: LiteralIR, t: TypeIR, c: ContextIR): string {
     const text = literal(l.kind === 'int' && (t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : '') === 'Decimal' ? { kind: 'decimal', value: l.value + '.0' } : l);
     if (l.kind === 'null') return t.optional && (t.kind === 'value' || t.kind === 'record') ? 'Option.None' : 'null';
     if (t.kind === 'value') return `new ${t.name}(${text})`;
+    if (t.kind === 'id') return `(${baseType(t)})Guid.Parse(${text})`;
     void c;
     return text;
 }
@@ -32,6 +33,7 @@ function listValue(items: NonNullable<TestValueIR['items']>, t: TypeIR, bound: M
 
 function expected(l: LiteralIR, t: TypeIR): { left: string, right: (actual: string) => string } {
     const lit = literal(l.kind === 'int' && ((t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : '') === 'Decimal') ? { kind: 'decimal', value: l.value + '.0' } : l);
+    if (t.kind === 'id') return { left: `Guid.Parse(${lit})`, right: a => t.optional ? `${a}.GetValueOrThrow().Value` : `${a}.Value` };
     if (t.kind === 'value') return { left: lit, right: a => t.optional ? `${a}.GetValueOrThrow().Value` : `${a}.Value` };
     if (t.optional) return { left: lit, right: a => `${a}.GetValueOrThrow()` };
     return { left: lit, right: a => a };
@@ -75,9 +77,10 @@ function modelTests(c: ContextIR, ns: string): string {
     w.line('using Tarol.Changes;');
     w.line('using Tarol.Kernel;');
     w.line('using Tarol.Options;');
+    if (c.tests.some(t => t.steps.some(s => s.kind === 'upcast'))) w.line('using Tarol.Persistence;');
     w.line('using Tarol.Primitives;');
     const counts = (t: TestIR) => t.steps.some(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
-    if (c.tests.some(t => t.steps.some(s => s.kind === 'finding') || counts(t))) w.line('using Tarol.Queries;');
+    if (c.tests.some(t => t.steps.some(s => s.kind === 'finding' || s.kind === 'list') || counts(t))) w.line('using Tarol.Queries;');
     w.line('using Tarol.Results;');
     w.line('using Tarol.StronglyTypedId;');
     w.line('using Tarol.Validations;');
@@ -91,8 +94,13 @@ function modelTests(c: ContextIR, ns: string): string {
         w.line();
         if (t.docs.length > 0) w.line(`/// <summary>${t.docs.join(' ')}</summary>`);
         w.line('[Fact]');
-        w.open(`public async Task ${t.name}()`);
-        testBody(w, c, t);
+        if (t.steps.some(s => s.kind === 'upcast')) {
+            w.open(`public void ${t.name}()`);
+            upcastBody(w, c, t);
+        } else {
+            w.open(`public async Task ${t.name}()`);
+            testBody(w, c, t);
+        }
         w.close();
     }
     w.close();
@@ -104,7 +112,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     const start = first?.time ? literal(first.time.includes('T') ? { kind: 'datetime', value: first.time } : { kind: 'date', value: first.time }) : 'new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)';
     // a step's time; a date alone (then finding … at 2026-02-01) is the start of that day, so today is that date
     const timeOf = (time: string) => literal({ kind: 'datetime', value: time.includes('T') ? time : `${time}T00:00` });
-    if (t.steps.some(s => s.kind === 'finding')) {
+    if (t.steps.some(s => s.kind === 'finding' || s.kind === 'list')) {
         w.line('var tenant = Id<ITenant>.New();');
         w.line(`var test = ChangeTest.At(${start}, Json).InTenant(tenant);`);
     } else w.line(`var test = ChangeTest.At(${start}, Json).InTenant(Id<ITenant>.New());`);
@@ -116,6 +124,8 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     }
     let time = start;
     let findings = 0;
+    let lists = 0;
+    const projected = new Set<string>();   // the lists the test projects from its store, each once
     const bound = new Map<string, string>();   // binding → aggregate
     const latest = new Map<string, string>();  // aggregate → its latest binding
     let outcome = 0;
@@ -169,6 +179,10 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             w.line(`Assert.${s.no ? 'DoesNotContain' : 'Contains'}(found${n}.Items, f => f.Code == "${f.code}");`);
             continue;
         }
+        if (s.kind === 'list') {
+            listStep(w, c, t.name, s, bound, ++lists, projected);
+            continue;
+        }
         if (s.kind === 'ok') w.line(`Assert.True(${current}.Result.IsSuccess, $"{${current}.Result}");`);
         else if (s.kind === 'nothing') w.line(`Assert.Empty(${current}.Events);`);
         else if (s.kind === 'error') {
@@ -187,17 +201,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             for (const x of s.values) {
                 const f = ev.fields.find(y => y.name === x.field);
                 if (!f) throw new Error(`${t.name}: ${s.event} has no field ${x.field}`);
-                if (x.items) {
-                    w.line(`Assert.Equal(${listValue(x.items, f.type, bound, c, t.name)}, ${v}.${pascal(f.name)});`);
-                    continue;
-                }
-                if (x.binding) {
-                    if (bound.has(x.binding)) w.line(`Assert.Equal(${local(x.binding)}, ${v}.${pascal(f.name)});`);
-                    else w.line(`Assert.Equal(${enumValue(f.type, x.binding, c)}, ${v}.${pascal(f.name)});`);
-                    continue;
-                }
-                const e = expected(x.literal!, f.type);
-                w.line(`Assert.Equal(${e.left}, ${e.right(`${v}.${pascal(f.name)}`)});`);
+                assertField(w, `${v}.${pascal(f.name)}`, f, x, bound, c, t.name);
             }
         } else if (s.kind === 'state') {
             const target = s.target ?? currentTarget;
@@ -205,6 +209,146 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             if (!target || !agg) throw new Error(`${t.name}: then state needs an aggregate (of <binding>)`);
             w.line(`Assert.Equal(${agg}State.${s.state}, test.Load(${local(target)}).State);`);
         }
+    }
+}
+
+/** Asserts an event's field (`actual`, in the event's C# type) holds a test's value. */
+function assertField(w: Lines, actual: string, f: FieldIR, x: TestValueIR, bound: Map<string, string>, c: ContextIR, where: string) {
+    if (x.items) {
+        if (x.items.length === 0) w.line(`Assert.Empty(${actual});`);
+        else w.line(`Assert.Equal(${listValue(x.items, f.type, bound, c, where)}, ${actual});`);
+        return;
+    }
+    if (x.binding) {
+        if (bound.has(x.binding)) w.line(`Assert.Equal(${local(x.binding)}, ${actual});`);
+        else w.line(`Assert.Equal(${enumValue(f.type, x.binding, c)}, ${actual});`);
+        return;
+    }
+    if (x.literal!.kind === 'null') {
+        // an absent value: an Option is None, personal data (T?) null
+        w.line(f.pii ? `Assert.Null(${actual});` : `Assert.True(${actual}.IsNone);`);
+        return;
+    }
+    const e = expected(x.literal!, f.type);
+    w.line(`Assert.Equal(${e.left}, ${e.right(actual)});`);
+}
+
+/** A test value as a list row holds it (a value object as its base value, an aggregate's id as its Guid): a C# expression. */
+function rowValue(x: { literal?: LiteralIR, binding?: string }, t: TypeIR, bound: Map<string, string>, c: ContextIR, where: string): string {
+    if (x.binding) {
+        if (bound.has(x.binding)) return `${local(x.binding)}.Value`;
+        return enumValue(t, x.binding, c);
+    }
+    const l = x.literal!;
+    if (l.kind === 'null') return 'null';
+    const base = t.kind === 'builtin' ? t.name : t.kind === 'value' ? t.base : t.kind === 'id' ? 'Guid' : '';
+    if (base === 'Guid') return `Guid.Parse(${literal(l)})`;
+    if (base === 'Decimal' && l.kind === 'int') return literal({ kind: 'decimal', value: l.value });
+    if (base === 'Long' && l.kind === 'int') return `${l.value}L`;
+    void where;
+    return literal(l);
+}
+
+/** A stored payload as JSON: the fields as written (their camelCase names), the values as Tarol-Net stores them. */
+function payload(values: TestValueIR[]): string {
+    const json = (l: LiteralIR): unknown => {
+        switch (l.kind) {
+            case 'int': case 'decimal': return { raw: l.value };
+            case 'string': return l.value;
+            case 'bool': return l.value;
+            case 'null': return null;
+            case 'date': return l.value;
+            case 'datetime': return `${l.value}:00+00:00`;
+            case 'duration': return isoDuration(l.ms);
+        }
+    };
+    const text = (v: unknown): string => v !== null && typeof v === 'object' && 'raw' in v ? String((v as { raw: string }).raw)
+        : Array.isArray(v) ? `[${v.map(text).join(',')}]` : JSON.stringify(v);
+    const fields = values.map(v => `${JSON.stringify(camel(v.field))}:${text(v.items ? v.items.map(i => json(i.literal!)) : json(v.literal!))}`);
+    return `{${fields.join(',')}}`;
+}
+
+/** A test of stored payloads: each read through the module's codec (its upcasters, then the event's JSON), its fields asserted. */
+function upcastBody(w: Lines, c: ContextIR, t: TestIR) {
+    w.line('var codec = new EventCodec(Json);');
+    w.line(`global::${c.namespace}.GeneratedModule.Module.Aggregates!(codec);`);
+    let n = 0;
+    let read: { name: string, fields: FieldIR[] } | undefined;
+    for (const s of t.steps) {
+        if (s.kind === 'upcast') {
+            const found = testEvent(c, s.aggregate, s.event, s.entity);
+            if ('error' in found) throw new Error(`${t.name}: when upcast ${found.error}`);
+            const type = found.entity ? `${found.entity.name}.${s.event}` : `${found.aggregate.name}.${s.event}`;
+            const json = payload(s.values);
+            if (json.includes('"""')) throw new Error(`${t.name}: a stored payload holds three quotes in a row`);
+            const v = `${camel(s.event)}${++n}`;
+            w.line(`var ${v} = Assert.IsType<${type}>(codec.Decode(${found.aggregate.name}.StreamType, new EventType("${eventAlias(found.aggregate.name, found.event)}", ${s.from}), """${json}"""u8));`);
+            read = { name: v, fields: found.event.fields };
+            continue;
+        }
+        if (s.kind !== 'reads' || !read) throw new Error(`${t.name}: a test of stored payloads holds when upcast and then reads`);
+        for (const x of s.values) {
+            const f = read.fields.find(y => y.name === x.field);
+            if (!f) throw new Error(`${t.name}: then reads: no field ${x.field}`);
+            assertField(w, `${read.name}.${pascal(f.name)}`, f, x, new Map(), c, t.name);
+        }
+    }
+}
+
+/** then list: the list projected from the test's store, searched by the step's filters; a row's columns, or the number of rows. */
+function listStep(w: Lines, c: ContextIR, test: string, s: Extract<TestStepIR, { kind: 'list' }>, bound: Map<string, string>, n: number, projected: Set<string>) {
+    const l = c.lists.find(x => x.name === s.list);
+    if (!l) throw new Error(`${test}: then list ${s.list}: no such list`);
+    const row = `${l.name}Row`;
+    const type = (column: string) => {
+        const ct = columnType(c, l, column);
+        if (!ct) throw new Error(`${test}: then list ${s.list}: no column ${column}`);
+        return ct.type;
+    };
+    // the list's projection over the test's store, declared at its first step and caught up with the commands before each
+    const rows = `${camel(l.name)}Rows`;
+    if (!projected.has(l.name)) w.line(`var ${rows} = ProjectionTest<${row}>.Over(test.Store);`);
+    projected.add(l.name);
+    w.line(`await ${rows}.CatchUp();`);
+    let rowName: string | undefined;
+    if (s.target) {
+        if (bound.get(s.target) !== l.aggregate) throw new Error(`${test}: then list ${s.list} row ${s.target}: ${s.target} is no ${l.aggregate} the test bound`);
+        rowName = `row${n}`;
+        w.line(`var ${rowName} = ${rows}.Row(${local(s.target)}.Value, tenant);`);
+        w.line(`Assert.NotNull(${rowName});`);
+    } else {
+        const bounds = { '>=': 'AtLeast', '<=': 'AtMost', '>': 'Above', '<': 'Below' } as const;
+        const member = (column: string) => `nameof(${row}.${pascal(column)})`;
+        const filters = s.conditions.filter(x => x.op === '==').map(x => `new ColumnFilter(${member(x.column)}, ${rowValue(x, type(x.column), bound, c, test)})`);
+        const ranges = s.conditions.filter(x => x.op !== '==').map(x => `new RangeFilter(${member(x.column)}, RangeBound.${bounds[x.op as keyof typeof bounds]}, ${rowValue(x, type(x.column), bound, c, test)})`);
+        const query = [
+            ...(filters.length > 0 ? [`Filters = [${filters.join(', ')}]`] : []),
+            ...(ranges.length > 0 ? [`Ranges = [${ranges.join(', ')}]`] : []),
+            s.row ? 'Limit = ListQuery.MaxLimit' : 'Count = true'
+        ];
+        w.line(`var page${n} = (await ${rows}.Search(new ListQuery(tenant.Value) { ${query.join(', ')} })).GetValueOrThrow();`);
+        if (s.row) {
+            rowName = `row${n}`;
+            w.line(`var ${rowName} = Assert.Single(page${n}.Items);`);
+        } else w.line(`Assert.Equal(${s.count}L, page${n}.Total);`);
+    }
+    if (!rowName) return;
+    for (const x of s.values) {
+        const t = type(x.field);
+        const actual = `${rowName}.${pascal(x.field)}`;
+        if (x.items) {
+            if (x.items.length === 0) { w.line(`Assert.Empty(${actual});`); continue; }
+            if (t.kind !== 'list' || listColumn(t) === 'json') throw new Error(`${test}: then list ${s.list} row { ${x.field} … }: compare a list in the row's JSON empty`);
+            const items = x.items.map(i => rowValue(i, t.element, bound, c, test)).join(', ');
+            const element = csType({ ...t.element, optional: false } as TypeIR, 'row', false);
+            // a collected rollup holds distinct values in no order; a list field keeps the order of its items
+            if (l.columns.find(y => y.name === x.field)?.rollup) w.line(`Assert.Equal(new ${element}[] { ${items} }.Order(), ${actual}.Order());`);
+            else w.line(`Assert.Equal(new ${element}[] { ${items} }, ${actual});`);
+            continue;
+        }
+        if (x.literal?.kind === 'null') { w.line(`Assert.Null(${actual});`); continue; }
+        if (x.literal?.kind === 'bool') { w.line(`Assert.${x.literal.value ? 'True' : 'False'}(${actual});`); continue; }
+        w.line(`Assert.Equal(${rowValue(x, t, bound, c, test)}, ${actual});`);
     }
 }
 
