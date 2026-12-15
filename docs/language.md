@@ -1039,7 +1039,10 @@ becomes a Bool column of the counted list's row (`rentalNotInvoicedFindingInvoic
 
 **What it generates** (`<Aggregate>/<Name>.Finding.cs`): a projection row with the columns the finding reads (`[From<TRow>]`
 for copies) and the condition without the clock as a computed `bool Holds`, and a `FindingRule` whose comparisons with today
-are range filters. `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
+are range filters. The row's projection is named `<code>-finding`; Tarol.Queries takes at most 40 characters (its table
+`rm_<name>_v<n>` stays within PostgreSQL's 63, N-39), so a longer name is its first 31 characters and a hash of the whole
+(`active-rental-without-any-acces-14fc54ed`): a code may be as long as it needs. `count(r.accessories)` of a list the row keeps
+as an array (text, numbers, enums, references) is its `Length`; a list of records stays a list (`Count`). `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
 role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
 `Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
 /findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of

@@ -14,9 +14,9 @@ finding <code> [error | warning | info] about <Aggregate> <item> [version n]
 
 Rules:
 
-- The code is kebab-case and unique across the model (keywords allowed: `link-to-retired`); clients key their texts by it
-  (`finding.<code>` in `messages.ts`).
-- The condition is `Boolean` and reads through the item: `l.dueAt`, `l.state`, `any(l.reminders, r => r.sent)`, and the
+- The code is kebab-case and unique across the model (keywords allowed: `link-to-retired`), of any length; clients key their
+  texts by it (`finding.<code>` in `messages.ts`).
+- The condition is `Boolean` and reads through the item: `l.dueAt`, `l.state`, `any(l.reminders, r => r.sent)`, `count(l.tags) == 0`, and the
   aggregates it refers to (`c.system.state`, copied into the finding's row like a list's copied column). An optional
   reference is compared with `null` first: `c.host != null and …`, or `x == null or x != Api`. `names` may then read it.
 - Two references (`l.target.system.state`) need a list of the middle aggregate with that copy (`columns system, system.state`).

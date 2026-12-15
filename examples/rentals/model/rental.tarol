@@ -239,6 +239,14 @@ finding rental-not-invoiced warning about Rental r
   names r.bike
   en "Bike {bike} was returned, but its rental has no invoice." de "Rad {bike} wurde zurückgegeben, aber die Ausleihe hat keine Rechnung."
 
+/// An active rental whose rider took no accessory along: the station offers a helmet. A count of a list of the item (a
+/// column of the finding's row); the code is longer than a projection name may be, so the row's projection is named by the
+/// code's start and a hash of it.
+finding active-rental-without-any-accessories info about Rental r
+  when r.state == Active and count(r.accessories) == 0
+  names r.bike
+  en "Bike {bike} is out without an accessory: offer a helmet." de "Rad {bike} ist ohne Zubehör unterwegs: einen Helm anbieten."
+
 /// A ride returned without a charge (shorter than the free minutes): the station checks the bike was really out. A code may
 /// hold a keyword (not); after `== null or`, the right side reads the amount as present.
 finding rental-not-charged info about Rental r

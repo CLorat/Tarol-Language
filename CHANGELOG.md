@@ -5,6 +5,15 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+#### Fixed
+
+- A finding code longer than 32 characters (`interface-from-retired-application`) built no more: its row's projection
+  `<code>-finding` passed Tarol.Queries' 40 characters (TQRY001). A projection name over 40 characters is now its first 31
+  characters and a hash of the whole, the same on every machine; a name that fits is unchanged, so no projection rebuilds
+  (N-39, asked by Tarol Atlas). A list whose name is that long is named the same way.
+- `count(r.areas) == 0` over a list of the finding's item built no more (CS0019): the row keeps a list of text, numbers, enums
+  or references as an array, whose count is now `Length` (asked by Tarol Atlas).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
