@@ -354,6 +354,46 @@
             "additionalProperties": false
           },
           {
+            "description": "The ride continues another one (the rider swapped bikes on the way), or none any more. Optional: a required reference to the command's own aggregate would be a second Id<Rental> of the change, which Tarol-Net refuses (TCHG001).",
+            "type": "object",
+            "properties": {
+              "ContinueRental": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "follows": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "description": "The name of a Rental an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ContinueRental"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "The rider takes accessories along; the list replaces the one before.",
             "type": "object",
             "properties": {

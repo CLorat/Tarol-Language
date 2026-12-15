@@ -6,7 +6,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
-| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, or transitive (all a component needs, recursively) | copy the column into the counted list and read the copy (`targetState`), filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59) |
+| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, or transitive over links (all a component needs; a tree of the row's own aggregate is `within`) | copy the column into the counted list and read the copy (`targetState`), filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59) |
 | a reverse question by a list of references (`any(Systems where supportBy == v)`) | a list's rollup (`count Systems by supportBy`), or the finding `implemented in code` | N-23 (D-50) |
 | a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports what slipped through | not filed |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |

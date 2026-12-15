@@ -16,6 +16,8 @@ aggregate Rental {
   /// What the rider took along with the bike (a helmet, a lock).
   accessories: List<Accessory>
   overdueFee: Decimal
+  /// The ride this one continues: the rider swapped bikes on the way, and the rides make one journey.
+  follows: Rental?
 
   /// Global search finds a rental by its bike, its notes' texts and, as a whole value only, the rider's note (GET /search).
   searchable title bike, noteTexts weight C, accessories weight D, note exact
@@ -69,6 +71,9 @@ aggregate Rental {
   }
   event AccessoriesTaken {
     accessories: List<Accessory>
+  }
+  event Continued en "Continued" de "Fortgesetzt" {
+    follows: Rental?
   }
 
   /// Damages reported with a description.
@@ -163,14 +168,18 @@ list MyRentals of Rental version 2 {
 /// (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
 /// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
 /// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
-list StationRentals of Rental version 4 {
-  columns rider, bike, startedAt sort default, state, accessories, history, noteTexts,
+/// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
+/// any depth (a max within the rides' hierarchy, D-63).
+list StationRentals of Rental version 5 {
+  columns rider, bike, startedAt sort default, state, accessories, history, noteTexts, follows,
     count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",
     collect Invoices.id by rental as invoices en "Invoices" de "Rechnungen",
     max Invoices.amount by rental where state == Open as largestOpenInvoice en "Largest open invoice" de "Größte offene Rechnung",
     min Invoices.state by rental as lowestInvoiceState en "Lowest invoice state" de "Niedrigster Rechnungsstatus",
-    count AccessoryLoans by rental where rentalState != Returned as accessoriesOut en "Accessories out" de "Zubehör unterwegs"
-  filter state, bike, noteTexts, openInvoices, invoices, largestOpenInvoice, lowestInvoiceState, accessoriesOut
+    count AccessoryLoans by rental where rentalState != Returned as accessoriesOut en "Accessories out" de "Zubehör unterwegs",
+    max Invoices.amount by rental where state == Open within follows where state == Returned as journeyLargestOpenInvoice
+      en "Largest open invoice of the journey" de "Größte offene Rechnung der Fahrt"
+  filter state, bike, noteTexts, openInvoices, invoices, largestOpenInvoice, lowestInvoiceState, accessoriesOut, journeyLargestOpenInvoice
   picker
 }
 
@@ -192,6 +201,13 @@ command SeeRentalNotes on Rental {
 command ClearSeenRentalNotes on Rental {
   guard settled: not any(Invoices where rental == this and state == Open) raises RentalNotSettled
   emits SeenNotesCleared { at <- now }
+}
+
+/// The ride continues another one (the rider swapped bikes on the way), or none any more. Optional: a required reference to
+/// the command's own aggregate would be a second Id<Rental> of the change, which Tarol-Net refuses (TCHG001).
+command ContinueRental on Rental {
+  follows: Rental?
+  emits Continued { follows <- input.follows }
 }
 
 /// The rider takes accessories along; the list replaces the one before.

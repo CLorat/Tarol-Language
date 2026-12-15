@@ -47,4 +47,7 @@ public partial class Rental
 
     public sealed record AccessoriesTaken(IReadOnlyList<Accessory> Accessories) : Event;
     private void On(AccessoriesTaken e) => Accessories = e.Accessories;
+
+    public sealed record Continued(Option<Id<Rental>> Follows) : Event;
+    private void On(Continued e) => Follows = e.Follows;
 }

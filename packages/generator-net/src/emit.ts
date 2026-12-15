@@ -1016,7 +1016,8 @@ export class NetGenerator {
         const rollups = l.columns.filter(c => c.rollup).map(c => {
             const r = c.rollup!;
             const from = `${r.list}Row`;
-            const where = r.whereColumn ? `, Where = nameof(${from}.${pascal(r.whereColumn)})` : '';
+            const where = (r.whereColumn ? `, Where = nameof(${from}.${pascal(r.whereColumn)})` : '')
+                + (r.within ? `, Within = nameof(${pascal(r.within)})` : '') + (r.withinWhereColumn ? `, WithinWhere = nameof(${pascal(r.withinWhereColumn)})` : '');
             const attribute = r.kind === 'count'
                 ? `[Count<${from}>(nameof(${from}.${pascal(r.by)})${where})]`
                 : `[${pascal(r.kind)}<${from}>(nameof(${from}.${pascal(r.by)}), nameof(${from}.${pascal(r.member!)})${where})]`;
@@ -1092,7 +1093,7 @@ export class NetGenerator {
         // a condition may read the list's copied columns (D-59): members of the row, as the aggregate's fields are
         const whereRow = rowAggregate(this.c, l) ?? a;
         const whereCtx = wheres.length > 0 ? this.ctx({ context: this.c, aggregate: whereRow, inputs: [], creating: false, stateOwners: copiedStateOwners(this.c, whereRow) }) : rowCtx;
-        for (const w of wheres) computed.push({ docs: [`Whether the row counts in ${w.of} (a rollup over ${l.name}): ${exprText(w.where)}.`], line: `public bool ${pascal(w.column)} => ${expr(w.where, whereCtx)};` });
+        for (const w of wheres) computed.push({ docs: [w.within ? `Whether the row is entered below another in ${w.of} (a max or min within the hierarchy): ${exprText(w.where)}.` : `Whether the row counts in ${w.of} (a rollup over ${l.name}): ${exprText(w.where)}.`], line: `public bool ${pascal(w.column)} => ${expr(w.where, whereCtx)};` });
         const extra = finding ? this.findingMembers(finding.f, finding.plan, a) : undefined;
         const sorts = [...columns, ...l.columns.filter(c => c.copy), ...l.columns.filter(c => c.rollup)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];

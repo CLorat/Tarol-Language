@@ -141,6 +141,16 @@ public static class RentalsSeed
                     names.Add("Rental", id, null, name, at);
                     break;
                 }
+                case "ContinueRental":
+                {
+                    at = At(number, command, name);
+                    Inputs(input, at, ["rental", "follows"], ["rental"], []);
+                    names.Refer(input, "rental", "Rental", at);
+                    names.Refer(input, "follows", "Rental", at);
+                    id = Done(await pipeline.Run(Read<ContinueRental>(input, at), context, cancellationToken: cancellationToken), at);
+                    names.Add("Rental", id, null, name, at);
+                    break;
+                }
                 case "TakeAccessories":
                 {
                     at = At(number, command, name);

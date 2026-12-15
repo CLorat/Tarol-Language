@@ -247,6 +247,9 @@
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
+      "references": {
+        "follows": "Rental"
+      },
       "users": [
         "rider"
       ],
@@ -273,13 +276,16 @@
         "accessories",
         "history",
         "noteTexts",
+        "follows",
         "openInvoices",
         "invoices",
         "largestOpenInvoice",
         "lowestInvoiceState",
-        "accessoriesOut"
+        "accessoriesOut",
+        "journeyLargestOpenInvoice"
       ],
       "references": {
+        "follows": "Rental",
         "invoices": "Invoice"
       },
       "users": [
@@ -326,6 +332,9 @@
       "staff": "always"
     },
     "clearSeenRentalNotes": {
+      "staff": "always"
+    },
+    "continueRental": {
       "staff": "always"
     },
     "countRide": {

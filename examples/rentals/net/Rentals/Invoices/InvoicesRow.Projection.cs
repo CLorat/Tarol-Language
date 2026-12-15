@@ -4,9 +4,10 @@ namespace Rentals;
 /// <summary>
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:
 /// the row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of
-/// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice.
+/// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
+/// in the journey's (D-63).
 /// </summary>
-[Projection("invoices", Version = 4)]
+[Projection("invoices", Version = 5)]
 public sealed partial record InvoicesRow(Guid Id, Guid Rental, decimal Amount, InvoiceState State)
 {
     public static InvoicesRow Empty(RecordedEvent r) => new(r.StreamId, default, default, InvoiceState.Open);
@@ -18,6 +19,9 @@ public sealed partial record InvoicesRow(Guid Id, Guid Rental, decimal Amount, I
 
     /// <summary>Whether the row counts in StationRentals.largestOpenInvoice (a rollup over Invoices): state == Open.</summary>
     public bool StationRentalsLargestOpenInvoiceWhere => State == InvoiceState.Open;
+
+    /// <summary>Whether the row counts in StationRentals.journeyLargestOpenInvoice (a rollup over Invoices): state == Open.</summary>
+    public bool StationRentalsJourneyLargestOpenInvoiceWhere => State == InvoiceState.Open;
 
     /// <summary>Whether the row counts in the guard ClearSeenRentalNotes.settled (a rollup over Invoices): state == Open.</summary>
     public bool ClearSeenRentalNotesSettledWhere => State == InvoiceState.Open;
@@ -31,7 +35,8 @@ public enum InvoicesSort { RentalBike }
 /// <summary>
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:
 /// the row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of
-/// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice.
+/// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
+/// in the journey's (D-63).
 /// </summary>
 [Endpoint("GET /invoices")]
 public sealed record Invoices(InvoiceState? State, string? RentalBike, Guid? Rental, InvoicesSort Sort = InvoicesSort.RentalBike) : IQuery<InvoicesRow>;
