@@ -13,6 +13,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   references (a rollup over a rollup); `tarol check` refuses a chain that comes back to its list. The example's AccessoryLoans
   (version 2) and Invoices (version 6) change: their projections rebuild. Needs Tarol-Net `0.1.0-preview.28`.
 
+### Fixed
+
+- The generated seed's `RunIfEmpty` asks Tarol-Net's `TarolStore.IsEmpty`, which prepares the store first: on a new
+  PostgreSQL database it no longer fails with `42P01: relation "tarol.events" does not exist`, and a host needs no check of
+  its own (N-40, Tarol Atlas 54; needs Tarol-Net `0.1.0-preview.28`).
+
+### Changed
+
+- `docs/language.md` audits every aggregate of a context through Tarol-Net's `AuditRegistry.AddModule(GeneratedModule.Module)`
+  instead of naming each (Tarol Atlas 57; needs Tarol-Net `0.1.0-preview.28`).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
