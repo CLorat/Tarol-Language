@@ -355,6 +355,29 @@ describe('findings: what the generators write', () => {
         expect(row).toContain('public bool Holds => State == ComponentState.Active && Tags.Length == 0 && Systems.Length < 2 && Frameworks.Count == 0;');
     });
 
+    it('names a finding\'s projection within Tarol-Net\'s 40 characters, whatever the code\'s length (Atlas 51)', async () => {
+        const { generateNet } = await import('@tarol/generator-net');
+        const code = 'interface-from-retired-application-or-data-store';
+        const text = catalogue + `\nfinding ${code} info about Component c\n  when c.state == Active and c.system.state == Retired\n`;
+        const { errors, model } = await load(text);
+        expect(errors).toEqual([]);
+        const files = generateNet(model).get('Catalogue')!.files;
+        const name = (f: string) => /\[Projection\("([^"]+)"/.exec(files.get(f)!)![1]!;
+        // Tarol.Queries' rule for a projection name: ^[a-z][a-z0-9-]{0,39}$ (NpgsqlReadModels.ProjectionName, TQRY001)
+        const long = name('Components/InterfaceFromRetiredApplicationOrDataStore.Finding.cs');
+        expect(long).toMatch(/^[a-z][a-z0-9-]{0,39}$/);
+        expect(long).toMatch(/^interface-from-retired-applicat-[0-9a-f]{8}$/);
+        expect(files.get('Components/InterfaceFromRetiredApplicationOrDataStore.Finding.cs')).toContain(`("${code}",`);
+        // a name that fits stays as it was (no projection rebuilds), and one 40 long fits exactly
+        expect(name('Components/ComponentOfRetiredSystem.Finding.cs')).toBe('component-of-retired-system-finding');
+        const { projectionName } = await import('@tarol/generator-net');
+        expect(projectionName('a'.repeat(40))).toBe('a'.repeat(40));
+        expect(projectionName('a'.repeat(41))).toHaveLength(40);
+        expect(projectionName('a'.repeat(41))).not.toBe(projectionName('a'.repeat(42)));
+        // the hash is the name's, not the machine's or the run's
+        expect(projectionName(code + '-finding')).toBe(long);
+    });
+
     it('restricts a role that reads only its own items by the owner column, and registers the scope', async () => {
         const { generateNet } = await import('@tarol/generator-net');
         const out = generateNet((await load(owned)).model).get('Catalogue')!;

@@ -145,6 +145,16 @@ function rowArray(e: ExprIR, c: ExprContext): boolean {
     return !('error' in t) && t.type.kind === 'list' && listColumn(t.type) !== 'json';
 }
 
+/** A projection's name as Tarol.Queries takes it (^[a-z][a-z0-9-]{0,39}$, TQRY001; the table rm_<name>_v<n> and its indexes
+ * stay within PostgreSQL's 63): a longer one is its first 31 characters and a hash of the whole (FNV-1a, 8 hex digits), so it is
+ * the same on every machine and two long names that share a start stay apart. A name that fits is kept (no projection rebuilds). */
+export function projectionName(name: string): string {
+    if (name.length <= 40) return name;
+    let h = 0x811c9dc5;
+    for (const ch of name) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    return `${name.slice(0, 31).replace(/-+$/, '')}-${h.toString(16).padStart(8, '0')}`;
+}
+
 const precedence: Record<string, number> = { or: 1, and: 2, '==': 3, '!=': 3, '<': 4, '<=': 4, '>': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6 };
 const opText: Record<string, string> = { or: '||', and: '&&' };
 const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=': '>', '>': '<=', '>=': '<' };
