@@ -56,7 +56,7 @@ view InvoiceDetails of Invoice {
 /// the row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of
 /// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
 /// in the journey's (D-63).
-list Invoices of Invoice version 5 {
+list Invoices of Invoice version 6 {
   columns rental, rental.bike from StationRentals sort default, amount, state
   filter state, rentalBike, rental
 }

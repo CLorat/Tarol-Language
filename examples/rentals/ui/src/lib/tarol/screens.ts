@@ -232,7 +232,8 @@ export const reads = {
       "rental",
       "accessory",
       "tag",
-      "rentalState"
+      "rentalState",
+      "rentalOpenInvoices"
     ],
     references: {
       rental: "Rental"

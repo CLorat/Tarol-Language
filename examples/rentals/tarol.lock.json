@@ -222,7 +222,7 @@
   },
   "lists": {
     "Rentals/AccessoryLoans": {
-      "version": 1,
+      "version": 2,
       "columns": [
         {
           "name": "rental",
@@ -246,6 +246,12 @@
           "copied": "rental.state from StationRentals"
         },
         {
+          "name": "rentalOpenInvoices",
+          "type": "Int",
+          "pii": false,
+          "rollup": "count Invoices by rental on rental where state == Open"
+        },
+        {
           "name": "stationRentalsAccessoriesOutWhere",
           "type": "Bool",
           "pii": false,
@@ -254,7 +260,7 @@
       ]
     },
     "Rentals/Invoices": {
-      "version": 5,
+      "version": 6,
       "columns": [
         {
           "name": "rental",
@@ -291,6 +297,12 @@
         },
         {
           "name": "stationRentalsJourneyLargestOpenInvoiceWhere",
+          "type": "Bool",
+          "pii": false,
+          "derived": "state == Open"
+        },
+        {
+          "name": "accessoryLoansRentalOpenInvoicesWhere",
           "type": "Bool",
           "pii": false,
           "derived": "state == Open"
