@@ -1,5 +1,6 @@
-// The seed loader (D-62): `seed` in a context's block generates `<Context>Seed`, which runs a JSON file of command steps
-// through the change pipeline as `Actor.System("Seed")`, and `<Context>.seed.schema.json`, the JSON schema of that file.
+// The seed loader (D-62): `seed` in a context's block generates `<Context>Seed`, which lists the context's commands for Tarol-Net's
+// seed runner (N-40: `SeedRunner`, `SeedCommand<T>`) that runs a JSON file of command steps through the change pipeline as
+// `Actor.System("Seed")`, and `<Context>.seed.schema.json`, the JSON schema of that file.
 // A step is `{ "<Command>": { <input as the API takes it> }, "as": "<name>" }`; a reference to an aggregate of the context is
 // written by the name of an item an earlier step created: its title (the input its creation sets the title from) or its `as`.
 import type { AggregateIR, CommandIR, ConstraintIR, ContextIR, FieldIR, TypeIR } from '@tarol/language';
@@ -87,7 +88,7 @@ function titleInput(c: ContextIR, a: AggregateIR, cmd: CommandIR): string | unde
     return undefined;
 }
 
-/** The body of `<Context>.Seed.cs`, the loader: the caller writes the file around it (header, usings, namespace). */
+/** The body of `<Context>.Seed.cs`: the commands for Tarol-Net's seed runner; the caller writes the file around it (header, usings, namespace). */
 export function seedLoader(c: ContextIR): string[] {
     const out: string[] = [];
     let depth = 0;
@@ -110,6 +111,24 @@ export function seedLoader(c: ContextIR): string[] {
     open(`public static class ${c.name}Seed`);
     line(`private static readonly System.Text.Json.JsonSerializerOptions Json = ValueObjectJson.Options(${c.name}Json.Default);`);
     line();
+    line(`/// <summary>${c.name}'s commands as Tarol-Net's seed runner reads and runs them (N-40).</summary>`);
+    line('public static SeedRunner Runner { get; } = new(' + q(c.name) + ', [');
+    depth++;
+    for (const s of commands) {
+        const cmd = s.command;
+        const init = [
+            `Members = ${list(s.members.map(m => m.json))}`,
+            ...(s.required.length > 0 ? [`Required = ${list(s.required)}`] : []),
+            ...(s.lists.length > 0 ? [`Lists = ${list(s.lists)}`] : []),
+            ...(s.references.length > 0 ? [`References = [${s.references.map(r => `new(${q(r.json)}, ${q(r.aggregate)})`).join(', ')}]`] : []),
+            ...(s.title ? [`Title = ${q(s.title)}`] : []),
+        ];
+        line(`new SeedCommand<${cmd.name}>(${q(cmd.name)}, ${q(s.aggregate.name)}, Json.GetTypeInfo<${cmd.name}>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))`);
+        line(`    { ${init.join(', ')} },`);
+    }
+    depth--;
+    line(']);');
+    line();
     line('/// <summary>');
     line('/// Runs the file if the store holds no event yet, never into data in use; also before the host starts, on a new database');
     line('/// whose schema the store creates first (<see cref="TarolStore.IsEmpty"/>).');
@@ -119,12 +138,8 @@ export function seedLoader(c: ContextIR): string[] {
     line('/// <param name="tenant">The tenant to fill, or none.</param>');
     line('/// <param name="cancellationToken">Cancels the run.</param>');
     line('/// <returns><see langword="true"/> when the seed ran, <see langword="false"/> when the store held data.</returns>');
-    open('public static async Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)');
-    line('if (!await TarolStore.IsEmpty(services, cancellationToken))');
-    line('    return false;');
-    line('await Run(services, path, tenant, cancellationToken);');
-    line('return true;');
-    close();
+    line('public static Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)');
+    line('    => Runner.RunIfEmpty(services, path, tenant, cancellationToken);');
     line();
     line('/// <summary>Runs the file in a scope of the host\'s services, at the host\'s time.</summary>');
     line('/// <param name="services">The host\'s services.</param>');
@@ -132,13 +147,8 @@ export function seedLoader(c: ContextIR): string[] {
     line('/// <param name="tenant">The tenant to fill, or none.</param>');
     line('/// <param name="cancellationToken">Cancels the run.</param>');
     line('/// <returns>The number of steps run.</returns>');
-    open('public static async Task<int> Run(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)');
-    line('using var scope = services.CreateScope();');
-    line('var clock = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;');
-    line('await using var file = File.OpenRead(path);');
-    line('var context = Tarol.Kernel.OperationContext.Start(Tarol.Kernel.Actor.System("Seed"), tenant, clock);');
-    line('return await Run(scope.ServiceProvider.GetRequiredService<ChangePipeline>(), context, file, cancellationToken);');
-    close();
+    line('public static Task<int> Run(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)');
+    line('    => Runner.Run(services, path, tenant, cancellationToken);');
     line();
     line('/// <summary>Runs the file\'s steps in order, each through the pipeline in <paramref name="context"/>.</summary>');
     line('/// <param name="pipeline">The change pipeline.</param>');
@@ -147,120 +157,8 @@ export function seedLoader(c: ContextIR): string[] {
     line('/// <param name="cancellationToken">Cancels the run.</param>');
     line('/// <returns>The number of steps run.</returns>');
     line('/// <exception cref="InvalidOperationException">A step is malformed, names an unknown item or is refused.</exception>');
-    open('public static async Task<int> Run(ChangePipeline pipeline, Tarol.Kernel.OperationContext context, Stream file, CancellationToken cancellationToken)');
-    line('var root = await System.Text.Json.Nodes.JsonNode.ParseAsync(file, cancellationToken: cancellationToken);');
-    line('var steps = root?["steps"] as System.Text.Json.Nodes.JsonArray ?? throw new InvalidOperationException("seed: the file has no steps");');
-    line('var names = new Names();');
-    open('for (var number = 1; number <= steps.Count; number++)');
-    line('var (command, input, name) = Step(steps[number - 1], number);');
-    line('string at;');
-    line('Guid id;');
-    open('switch (command)');
-    for (const s of commands) {
-        const cmd = s.command;
-        open(`case ${q(cmd.name)}:`);
-        line(`at = At(number, command, name${s.title ? ` ?? Text(input, ${q(s.title)})` : ''});`);
-        line(`Inputs(input, at, ${list(s.members.map(m => m.json))}, ${list(s.required)}, ${list(s.lists)});`);
-        for (const r of s.references) line(`names.Refer(input, ${q(r.json)}, ${q(r.aggregate)}, at);`);
-        line(`id = Done(await pipeline.Run(Read<${cmd.name}>(input, at), context, cancellationToken: cancellationToken), at);`);
-        line(`names.Add(${q(s.aggregate.name)}, id, ${s.title ? `Text(input, ${q(s.title)})` : 'null'}, name, at);`);
-        line('break;');
-        close();
-    }
-    line('default:');
-    line(`    throw new InvalidOperationException($"{At(number, command, name)}: {command} is no command of ${c.name}");`);
-    close();
-    close();
-    line('return steps.Count;');
-    close();
-    line();
-    line('// a step: { "<Command>": { …input… }, "as": "<name>" }, with an optional "$comment"');
-    open('private static (string Command, System.Text.Json.Nodes.JsonObject Input, string? Name) Step(System.Text.Json.Nodes.JsonNode? node, int number)');
-    line('if (node is not System.Text.Json.Nodes.JsonObject step)');
-    line('    throw new InvalidOperationException($"seed step {number}: a step is an object");');
-    line('var name = step["as"] is { } named ? Text(named) ?? throw new InvalidOperationException($"seed step {number}: \\"as\\" is a name") : null;');
-    line('var commands = step.Where(p => p.Key is not ("as" or "$comment")).ToList();');
-    line('if (commands is not [var (command, value)])');
-    line('    throw new InvalidOperationException($"seed step {number}: a step names one command, not {commands.Count}");');
-    line('return value is System.Text.Json.Nodes.JsonObject input ? (command, input, name)');
-    line('    : throw new InvalidOperationException($"{At(number, command, name)}: the command\'s input is an object");');
-    close();
-    line();
-    line('private static string At(int number, string command, string? name) => name is null ? $"seed step {number} ({command})" : $"seed step {number} ({command} {name})";');
-    line();
-    line('// the input\'s members: none unknown, the required ones given, an absent list empty');
-    open('private static void Inputs(System.Text.Json.Nodes.JsonObject input, string at, string[] members, string[] required, string[] lists)');
-    line('foreach (var (key, _) in input)');
-    line('    if (!members.Contains(key))');
-    line('        throw new InvalidOperationException($"{at}: no input {key}");');
-    line('foreach (var key in required)');
-    line('    if (input[key] is null)');
-    line('        throw new InvalidOperationException($"{at}: {key} is missing");');
-    line('foreach (var key in lists)');
-    line('    input[key] ??= new System.Text.Json.Nodes.JsonArray();');
-    close();
-    line();
-    line('// the command from its input, as the API reads it; its values\' rules are checked by the pipeline');
-    open('private static T Read<T>(System.Text.Json.Nodes.JsonObject input, string at)');
-    open('try');
-    line('return System.Text.Json.JsonSerializer.Deserialize(input, (System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)Json.GetTypeInfo(typeof(T)))');
-    line('    ?? throw new InvalidOperationException($"{at}: no input");');
-    close();
-    open('catch (System.Text.Json.JsonException e)');
-    line('throw new InvalidOperationException($"{at}: {e.Message}", e);');
-    close();
-    close();
-    line();
-    line('private static Guid Done(Result<ChangeOutcome> result, string at)');
-    line('    => result.TryGetValue(out ChangeOutcome outcome) ? outcome.StreamId : throw new InvalidOperationException($"{at}: {result}");');
-    line();
-    line('private static string? Text(System.Text.Json.Nodes.JsonObject input, string key) => input[key] is { } value ? Text(value) : null;');
-    line();
-    line('private static string? Text(System.Text.Json.Nodes.JsonNode value)');
-    line('    => value is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? text) && text.Length > 0 ? text : null;');
-    line();
-    line('// the items the steps created, by aggregate and name (a title, or a step\'s "as"); a name two items share names neither');
-    open('private sealed class Names');
-    line('private readonly Dictionary<(string Aggregate, string Name), Guid?> _ids = [];');
-    line('private readonly HashSet<(string Aggregate, string Name)> _given = [];');
-    line();
-    open('public void Add(string aggregate, Guid id, string? title, string? name, string at)');
-    open('if (name is not null)');
-    line('if (!_given.Add((aggregate, name)))');
-    line('    throw new InvalidOperationException($"{at}: an earlier step named a {aggregate} {name}");');
-    line('_ids[(aggregate, name)] = id;');
-    close();
-    line('// a name given with "as" wins over another item\'s title');
-    line('if (title is null || title == name || _given.Contains((aggregate, title)))');
-    line('    return;');
-    line('_ids[(aggregate, title)] = _ids.TryGetValue((aggregate, title), out var other) && other != id ? null : id;');
-    close();
-    line();
-    line('// a reference by name, as the id the API takes; a list of them; none (absent or null)');
-    open('public void Refer(System.Text.Json.Nodes.JsonObject input, string key, string aggregate, string at)');
-    open('switch (input[key])');
-    line('case null:');
-    line('    return;');
-    line('case System.Text.Json.Nodes.JsonArray items:');
-    line('    for (var i = 0; i < items.Count; i++)');
-    line('        items[i] = Id(items[i], aggregate, at);');
-    line('    return;');
-    line('default:');
-    line('    input[key] = Id(input[key], aggregate, at);');
-    line('    return;');
-    close();
-    close();
-    line();
-    open('private System.Text.Json.Nodes.JsonNode Id(System.Text.Json.Nodes.JsonNode? node, string aggregate, string at)');
-    line('var name = node is null ? null : Text(node);');
-    line('if (name is null)');
-    line('    throw new InvalidOperationException($"{at}: a {aggregate} is named by a text");');
-    line('if (!_ids.TryGetValue((aggregate, name), out var id))');
-    line('    throw new InvalidOperationException($"{at}: unknown {aggregate} {name}");');
-    line('return id is { } found ? System.Text.Json.Nodes.JsonValue.Create(found.ToString())');
-    line('    : throw new InvalidOperationException($"{at}: two items are named {aggregate} {name}; name one with \\"as\\"");');
-    close();
-    close();
+    line('public static Task<int> Run(ChangePipeline pipeline, Tarol.Kernel.OperationContext context, Stream file, CancellationToken cancellationToken)');
+    line('    => Runner.Run(pipeline, context, file, cancellationToken);');
     close();
     return out;
 }

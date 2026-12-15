@@ -80,6 +80,9 @@ context Rentals {
     stream, …)` with a pipeline and context of your own (a test's `ChangeTest.Pipeline`). `RunIfEmpty` asks Tarol-Net's
     `TarolStore.IsEmpty`, which prepares the store first, so it works before the host starts on a new PostgreSQL database
     (N-40). Every step runs at the time of the run: a seed can't run a step a day later.
+  - The generated class only lists the context's commands (`Runner`, a `SeedRunner` of `SeedCommand<T>`: each command's
+    members, required inputs, lists, references and title); reading the file, the names and the refusals are Tarol-Net's seed
+    runner (`Tarol.Changes`, N-40).
 - **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
   a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name

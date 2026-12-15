@@ -42,7 +42,7 @@ each one command with its input as the API takes it, run as `System("Seed")`:
 - A reference (and a change's target) is the name of an item an earlier step made: its title (the input its creation sets the
   search title, view title or one-column unique key from) or its step's `"as"`. A title two items share names neither: use `"as"`.
 - Absent optional: none; absent list: empty. Enums by name, dates `2026-11-02`, durations `1.00:00:00`.
-- The first failing step stops it: `seed step 2 (PlaceOrder): size is missing`. `RunIfEmpty` runs into an empty store only, also before the host starts on a new PostgreSQL database.
+- The first failing step stops it: `seed step 2 (PlaceOrder): size is missing`. `RunIfEmpty` runs into an empty store only, also before the host starts on a new PostgreSQL database. The class lists the commands for Tarol-Net's `SeedRunner`.
 
 ```tarol
 context Shop { seed }

@@ -14,6 +14,36 @@ public static class RentalsSeed
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = ValueObjectJson.Options(RentalsJson.Default);
 
+    /// <summary>Rentals's commands as Tarol-Net's seed runner reads and runs them (N-40).</summary>
+    public static SeedRunner Runner { get; } = new("Rentals", [
+        new SeedCommand<CountRide>("CountRide", "BikeDay", Json.GetTypeInfo<CountRide>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["bike", "day", "at"], Required = ["bike", "day"] },
+        new SeedCommand<IssueInvoice>("IssueInvoice", "Invoice", Json.GetTypeInfo<IssueInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental", "amount"], Required = ["rental", "amount"], References = [new("rental", "Rental")] },
+        new SeedCommand<SettleInvoice>("SettleInvoice", "Invoice", Json.GetTypeInfo<SettleInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["invoice"], Required = ["invoice"], References = [new("invoice", "Invoice")] },
+        new SeedCommand<StartRental>("StartRental", "Rental", Json.GetTypeInfo<StartRental>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["bike", "note"], Required = ["bike"], Title = "bike" },
+        new SeedCommand<ReturnBike>("ReturnBike", "Rental", Json.GetTypeInfo<ReturnBike>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
+        new SeedCommand<ReportDamage>("ReportDamage", "Rental", Json.GetTypeInfo<ReportDamage>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental", "kind", "description"], Required = ["rental", "kind"], References = [new("rental", "Rental")] },
+        new SeedCommand<MarkRentalOverdue>("MarkRentalOverdue", "Rental", Json.GetTypeInfo<MarkRentalOverdue>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
+        new SeedCommand<SeeRentalNotes>("SeeRentalNotes", "Rental", Json.GetTypeInfo<SeeRentalNotes>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
+        new SeedCommand<ClearSeenRentalNotes>("ClearSeenRentalNotes", "Rental", Json.GetTypeInfo<ClearSeenRentalNotes>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
+        new SeedCommand<ContinueRental>("ContinueRental", "Rental", Json.GetTypeInfo<ContinueRental>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental", "follows"], Required = ["rental"], References = [new("rental", "Rental"), new("follows", "Rental")] },
+        new SeedCommand<TakeAccessories>("TakeAccessories", "Rental", Json.GetTypeInfo<TakeAccessories>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental", "accessories"], Required = ["rental"], Lists = ["accessories"], References = [new("rental", "Rental")] },
+        new SeedCommand<LendAccessory>("LendAccessory", "AccessoryLoan", Json.GetTypeInfo<LendAccessory>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental", "accessory", "tag"], Required = ["rental", "accessory", "tag"], References = [new("rental", "Rental")] },
+        new SeedCommand<ChangeRentalSettings>("ChangeRentalSettings", "RentalSettings", Json.GetTypeInfo<ChangeRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["overdueAfter", "damageWindow"], Required = ["overdueAfter", "damageWindow"] },
+    ]);
+
     /// <summary>
     /// Runs the file if the store holds no event yet, never into data in use; also before the host starts, on a new database
     /// whose schema the store creates first (<see cref="TarolStore.IsEmpty"/>).
@@ -23,13 +53,8 @@ public static class RentalsSeed
     /// <param name="tenant">The tenant to fill, or none.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns><see langword="true"/> when the seed ran, <see langword="false"/> when the store held data.</returns>
-    public static async Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)
-    {
-        if (!await TarolStore.IsEmpty(services, cancellationToken))
-            return false;
-        await Run(services, path, tenant, cancellationToken);
-        return true;
-    }
+    public static Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)
+        => Runner.RunIfEmpty(services, path, tenant, cancellationToken);
 
     /// <summary>Runs the file in a scope of the host's services, at the host's time.</summary>
     /// <param name="services">The host's services.</param>
@@ -37,14 +62,8 @@ public static class RentalsSeed
     /// <param name="tenant">The tenant to fill, or none.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>The number of steps run.</returns>
-    public static async Task<int> Run(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)
-    {
-        using var scope = services.CreateScope();
-        var clock = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
-        await using var file = File.OpenRead(path);
-        var context = Tarol.Kernel.OperationContext.Start(Tarol.Kernel.Actor.System("Seed"), tenant, clock);
-        return await Run(scope.ServiceProvider.GetRequiredService<ChangePipeline>(), context, file, cancellationToken);
-    }
+    public static Task<int> Run(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)
+        => Runner.Run(services, path, tenant, cancellationToken);
 
     /// <summary>Runs the file's steps in order, each through the pipeline in <paramref name="context"/>.</summary>
     /// <param name="pipeline">The change pipeline.</param>
@@ -53,236 +72,6 @@ public static class RentalsSeed
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>The number of steps run.</returns>
     /// <exception cref="InvalidOperationException">A step is malformed, names an unknown item or is refused.</exception>
-    public static async Task<int> Run(ChangePipeline pipeline, Tarol.Kernel.OperationContext context, Stream file, CancellationToken cancellationToken)
-    {
-        var root = await System.Text.Json.Nodes.JsonNode.ParseAsync(file, cancellationToken: cancellationToken);
-        var steps = root?["steps"] as System.Text.Json.Nodes.JsonArray ?? throw new InvalidOperationException("seed: the file has no steps");
-        var names = new Names();
-        for (var number = 1; number <= steps.Count; number++)
-        {
-            var (command, input, name) = Step(steps[number - 1], number);
-            string at;
-            Guid id;
-            switch (command)
-            {
-                case "CountRide":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["bike", "day", "at"], ["bike", "day"], []);
-                    id = Done(await pipeline.Run(Read<CountRide>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("BikeDay", id, null, name, at);
-                    break;
-                }
-                case "IssueInvoice":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental", "amount"], ["rental", "amount"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<IssueInvoice>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Invoice", id, null, name, at);
-                    break;
-                }
-                case "SettleInvoice":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["invoice"], ["invoice"], []);
-                    names.Refer(input, "invoice", "Invoice", at);
-                    id = Done(await pipeline.Run(Read<SettleInvoice>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Invoice", id, null, name, at);
-                    break;
-                }
-                case "StartRental":
-                {
-                    at = At(number, command, name ?? Text(input, "bike"));
-                    Inputs(input, at, ["bike", "note"], ["bike"], []);
-                    id = Done(await pipeline.Run(Read<StartRental>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, Text(input, "bike"), name, at);
-                    break;
-                }
-                case "ReturnBike":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental"], ["rental"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<ReturnBike>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "ReportDamage":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental", "kind", "description"], ["rental", "kind"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<ReportDamage>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "MarkRentalOverdue":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental"], ["rental"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<MarkRentalOverdue>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "SeeRentalNotes":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental"], ["rental"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<SeeRentalNotes>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "ClearSeenRentalNotes":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental"], ["rental"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<ClearSeenRentalNotes>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "ContinueRental":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental", "follows"], ["rental"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    names.Refer(input, "follows", "Rental", at);
-                    id = Done(await pipeline.Run(Read<ContinueRental>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "TakeAccessories":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental", "accessories"], ["rental"], ["accessories"]);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<TakeAccessories>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("Rental", id, null, name, at);
-                    break;
-                }
-                case "LendAccessory":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["rental", "accessory", "tag"], ["rental", "accessory", "tag"], []);
-                    names.Refer(input, "rental", "Rental", at);
-                    id = Done(await pipeline.Run(Read<LendAccessory>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("AccessoryLoan", id, null, name, at);
-                    break;
-                }
-                case "ChangeRentalSettings":
-                {
-                    at = At(number, command, name);
-                    Inputs(input, at, ["overdueAfter", "damageWindow"], ["overdueAfter", "damageWindow"], []);
-                    id = Done(await pipeline.Run(Read<ChangeRentalSettings>(input, at), context, cancellationToken: cancellationToken), at);
-                    names.Add("RentalSettings", id, null, name, at);
-                    break;
-                }
-                default:
-                    throw new InvalidOperationException($"{At(number, command, name)}: {command} is no command of Rentals");
-            }
-        }
-        return steps.Count;
-    }
-
-    // a step: { "<Command>": { …input… }, "as": "<name>" }, with an optional "$comment"
-    private static (string Command, System.Text.Json.Nodes.JsonObject Input, string? Name) Step(System.Text.Json.Nodes.JsonNode? node, int number)
-    {
-        if (node is not System.Text.Json.Nodes.JsonObject step)
-            throw new InvalidOperationException($"seed step {number}: a step is an object");
-        var name = step["as"] is { } named ? Text(named) ?? throw new InvalidOperationException($"seed step {number}: \"as\" is a name") : null;
-        var commands = step.Where(p => p.Key is not ("as" or "$comment")).ToList();
-        if (commands is not [var (command, value)])
-            throw new InvalidOperationException($"seed step {number}: a step names one command, not {commands.Count}");
-        return value is System.Text.Json.Nodes.JsonObject input ? (command, input, name)
-            : throw new InvalidOperationException($"{At(number, command, name)}: the command's input is an object");
-    }
-
-    private static string At(int number, string command, string? name) => name is null ? $"seed step {number} ({command})" : $"seed step {number} ({command} {name})";
-
-    // the input's members: none unknown, the required ones given, an absent list empty
-    private static void Inputs(System.Text.Json.Nodes.JsonObject input, string at, string[] members, string[] required, string[] lists)
-    {
-        foreach (var (key, _) in input)
-            if (!members.Contains(key))
-                throw new InvalidOperationException($"{at}: no input {key}");
-        foreach (var key in required)
-            if (input[key] is null)
-                throw new InvalidOperationException($"{at}: {key} is missing");
-        foreach (var key in lists)
-            input[key] ??= new System.Text.Json.Nodes.JsonArray();
-    }
-
-    // the command from its input, as the API reads it; its values' rules are checked by the pipeline
-    private static T Read<T>(System.Text.Json.Nodes.JsonObject input, string at)
-    {
-        try
-        {
-            return System.Text.Json.JsonSerializer.Deserialize(input, (System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)Json.GetTypeInfo(typeof(T)))
-                ?? throw new InvalidOperationException($"{at}: no input");
-        }
-        catch (System.Text.Json.JsonException e)
-        {
-            throw new InvalidOperationException($"{at}: {e.Message}", e);
-        }
-    }
-
-    private static Guid Done(Result<ChangeOutcome> result, string at)
-        => result.TryGetValue(out ChangeOutcome outcome) ? outcome.StreamId : throw new InvalidOperationException($"{at}: {result}");
-
-    private static string? Text(System.Text.Json.Nodes.JsonObject input, string key) => input[key] is { } value ? Text(value) : null;
-
-    private static string? Text(System.Text.Json.Nodes.JsonNode value)
-        => value is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? text) && text.Length > 0 ? text : null;
-
-    // the items the steps created, by aggregate and name (a title, or a step's "as"); a name two items share names neither
-    private sealed class Names
-    {
-        private readonly Dictionary<(string Aggregate, string Name), Guid?> _ids = [];
-        private readonly HashSet<(string Aggregate, string Name)> _given = [];
-
-        public void Add(string aggregate, Guid id, string? title, string? name, string at)
-        {
-            if (name is not null)
-            {
-                if (!_given.Add((aggregate, name)))
-                    throw new InvalidOperationException($"{at}: an earlier step named a {aggregate} {name}");
-                _ids[(aggregate, name)] = id;
-            }
-            // a name given with "as" wins over another item's title
-            if (title is null || title == name || _given.Contains((aggregate, title)))
-                return;
-            _ids[(aggregate, title)] = _ids.TryGetValue((aggregate, title), out var other) && other != id ? null : id;
-        }
-
-        // a reference by name, as the id the API takes; a list of them; none (absent or null)
-        public void Refer(System.Text.Json.Nodes.JsonObject input, string key, string aggregate, string at)
-        {
-            switch (input[key])
-            {
-                case null:
-                    return;
-                case System.Text.Json.Nodes.JsonArray items:
-                    for (var i = 0; i < items.Count; i++)
-                        items[i] = Id(items[i], aggregate, at);
-                    return;
-                default:
-                    input[key] = Id(input[key], aggregate, at);
-                    return;
-            }
-        }
-
-        private System.Text.Json.Nodes.JsonNode Id(System.Text.Json.Nodes.JsonNode? node, string aggregate, string at)
-        {
-            var name = node is null ? null : Text(node);
-            if (name is null)
-                throw new InvalidOperationException($"{at}: a {aggregate} is named by a text");
-            if (!_ids.TryGetValue((aggregate, name), out var id))
-                throw new InvalidOperationException($"{at}: unknown {aggregate} {name}");
-            return id is { } found ? System.Text.Json.Nodes.JsonValue.Create(found.ToString())
-                : throw new InvalidOperationException($"{at}: two items are named {aggregate} {name}; name one with \"as\"");
-        }
-    }
+    public static Task<int> Run(ChangePipeline pipeline, Tarol.Kernel.OperationContext context, Stream file, CancellationToken cancellationToken)
+        => Runner.Run(pipeline, context, file, cancellationToken);
 }

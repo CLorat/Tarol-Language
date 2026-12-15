@@ -94,9 +94,9 @@ describe('the seed loader', () => {
         expect(move.members.map(x => x.json)).toEqual(['ticket', 'team']);
         expect(move.references.map(r => r.aggregate)).toEqual(['Ticket', 'Team']);
         const loader = generateNet(m).get('Desk')!.files.get('Desk.Seed.cs')!;
-        expect(loader).toContain('Inputs(input, at, ["team", "reason", "code", "watchers", "kind", "place"], ["team", "reason", "code", "kind"], ["watchers"]);');
-        expect(loader).toContain('names.Refer(input, "watchers", "Team", at);');
-        expect(loader).toContain('names.Add("Ticket", id, Text(input, "code"), name, at);');
+        expect(loader).toContain('new SeedCommand<OpenTicket>("OpenTicket", "Ticket", Json.GetTypeInfo<OpenTicket>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))');
+        expect(loader).toContain('{ Members = ["team", "reason", "code", "watchers", "kind", "place"], Required = ["team", "reason", "code", "kind"], Lists = ["watchers"], References = [new("team", "Team"), new("watchers", "Team")], Title = "code" },');
+        expect(loader).toContain('public static SeedRunner Runner { get; } = new("Desk", [');
     });
 
     it('writes the file\'s JSON schema: a step per command, references by name, values with their rules, absence as null', async () => {
