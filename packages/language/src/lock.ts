@@ -101,7 +101,8 @@ function rowColumns(c: ContextIR, l: ListIR): LockedField[] {
 }
 
 /** A rollup as the model writes it: `count Invoices by rental where state == Open`. */
-const rollupText = (r: RollupIR) => `${r.kind} ${r.list}${r.member ? '.' + r.member : ''} by ${r.by}${r.where ? ` where ${exprText(r.where)}` : ''}`
+const rollupText = (r: RollupIR) => `${r.kind} ${r.list}${r.member ? '.' + r.member : ''} by ${r.by}${r.on ? ` on ${r.on}` : ''}`
+    + `${r.andBy ? ` and ${r.andBy} on ${r.andOn}` : ''}${r.where ? ` where ${exprText(r.where)}` : ''}`
     + `${r.within ? ` within ${r.within}${r.withinWhere ? ` where ${exprText(r.withinWhere)}` : ''}` : ''}`;
 
 function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller?: string): LockedField[] {

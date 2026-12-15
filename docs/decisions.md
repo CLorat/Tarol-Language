@@ -572,3 +572,23 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   candidates), and whether the row itself should obey the condition too (Atlas shows a retired space's own needs, so it does
   not). Not chosen, written down in Tarol-Net §27.7: a second reference (a space earns its type's needs at its site, matched by
   two of its own columns) and a chain (a host earns from the systems on it, a rollup over a rollup).
+
+- **D-64 A rollup may be matched by the row's own references, and read another list's rollup: `max L.column by ref on column
+  [and ref2 on column2] … as name`, `by id on column`** (proposed for the owner, 2026-12-15). Asked by Tarol Atlas (upstream
+  suggestion 55, the other half of 45): a space earns the needs of its *type* by an active process whose sites include the
+  space's site; a host earns what the technical systems of the applications and data stores on it earn. It generates Tarol-Net's
+  `On`, `AndReference` and `AndOn` on `[Count]`/`[Collect]`/`[Max]`/`[Min]` (Tarol-Net queries.md §29): `by spaceType on type`
+  counts the rows whose `spaceType` holds this row's `type` instead of its id; `and sites on site` adds a second pair that must
+  match too (a list holding the value counts); `by id on process` reads the other list's row whose id this row's `process`
+  holds, which is how a need keeps its process's sites (`collect Processes.sites by id on process where state == Active`: a
+  list can't be copied, and the condition says "while the process is active"). A max, min or count of the other list may be
+  read as the member, and a collect of its references as `by` or `and … on`: a rollup over a rollup, which Tarol-Net recomputes
+  when the rollup it reads changes; `tarol check` refuses a chain that comes back to its list (Systems → Hosts → Systems).
+  `on` names a reference the list holds itself, not copied and not a rollup; it combines with `within` (Atlas's space type
+  needs reach the spaces above). The lock records `on` and `and … on`, so a change needs the list's next `version`. The
+  example's AccessoryLoans show the open invoices of the loan's ride (`count Invoices by rental on rental where …`). For the
+  owner: the words (`on`; `=` and `matching` were the other candidates; `by id on` for a row named by a reference), and
+  whether a rollup over a rollup should stay limited to a max, min or count as the member and a collect as the reference. Not
+  built: the value of the nearest row above that has one (Atlas: a technical system part nothing needs is covered by its
+  whole), which is no max; N-43. With it, a copy (`system.name`) that finds the column in several lists of the aggregate reads
+  the one marked `picker` instead of being refused: Atlas keeps rollups in lists no screen shows, beside its main lists.

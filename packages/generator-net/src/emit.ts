@@ -1017,6 +1017,8 @@ export class NetGenerator {
             const r = c.rollup!;
             const from = `${r.list}Row`;
             const where = (r.whereColumn ? `, Where = nameof(${from}.${pascal(r.whereColumn)})` : '')
+                + (r.on ? `, On = nameof(${pascal(r.on)})` : '')
+                + (r.andBy ? `, AndReference = nameof(${from}.${pascal(r.andBy)}), AndOn = nameof(${pascal(r.andOn!)})` : '')
                 + (r.within ? `, Within = nameof(${pascal(r.within)})` : '') + (r.withinWhereColumn ? `, WithinWhere = nameof(${pascal(r.withinWhereColumn)})` : '');
             const attribute = r.kind === 'count'
                 ? `[Count<${from}>(nameof(${from}.${pascal(r.by)})${where})]`

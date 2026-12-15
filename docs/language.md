@@ -651,7 +651,7 @@ Columns in a row:
   columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
   nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and
   it may copy a copy (a link's `source.systemName`). It reads the one list of the referenced aggregate with that column;
-  `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
+  `from Systems` names one where several have it (without it, the one marked `picker`, D-64), `as` names the copy. It copies a stored scalar column, never a derived one,
   a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
   where a copy comes from, so adding or changing one needs `version n`.
 - A column may be a **rollup** (N-23, D-50, D-59): computed from the rows of another list of the context that refer to the
@@ -684,8 +684,9 @@ Columns in a row:
   an enum, a decimal, a date, personal data or a list of records; it leaves absent values out. A max or min compares an enum by its
   declaration order (`Open` before `Paid`, whatever the names), a number (`Int`, `Long`, `Decimal`), a `Date`, a `DateTime` or
   a text (ordinal), or a value object over one of them; not a list, a record, a `Bool`, a reference, the id or personal data.
-  None reads a rollup of the other list (it would change without a write the stores see). `as` names the rollup, the texts after it label it
-  (`field.<Aggregate>.<name>` in `messages.ts`).
+  A max or min may read a max, min or count of the other list, and `by` (or `and … on`) its collected references: a rollup
+  over a rollup (D-64), recomputed when the other list's rollup changes; a chain that comes back to its own list (A over B over
+  A) is refused. `as` names the rollup, the texts after it label it (`field.<Aggregate>.<name>` in `messages.ts`).
 
   `where` is a condition over that list's own columns, read as its row holds them (a builtin, an enum, the state, a list of
   records, a derived column, or a copy: `rentalState != Returned` reads the rental's state the loan copies, and compares it
@@ -695,7 +696,7 @@ Columns in a row:
   the next `version` of each (it records a rollup as `count Invoices by rental where state == Open`, and the condition as a
   derived column of the counted list). The host projects both lists (`AddModules()` registers every projection); while the
   counted list rebuilds, the counting list answers 503. Not offered: sums, a sort by a max or min (N-38), a rollup over
-  another context's list, transitive closures over links (`cannot-say.md`).
+  another context's list, transitive closures over links, the value of the nearest row above that has one (`cannot-say.md`).
 
   `within parent` (D-63, a max or min only) names a column of **this** list that refers to its own aggregate: the row the
   row lies inside. The value then also covers the rows that refer to every row below this one, to any depth: a space earns the
@@ -704,6 +705,16 @@ Columns in a row:
   Bool column of this list's row (`<list><Rollup>Within`) unless it is a Bool column. A loop in the hierarchy ends (each row
   is read once). `tarol check` refuses it on a count or collect, a column the list doesn't have, a reference to another
   aggregate, a copied column and a rollup; the lock records it, so changing it needs the next `version`.
+
+  `by spaceType on type` (D-64) matches the other list's column against a reference of **this** row instead of its id: a
+  space earns the needs of its type. `and sites on site` adds a second pair that must match too: a reference, an optional
+  one or a list of references of the other list (a copied one, or one another rollup collects) holding this row's `site`. So
+  `max SpaceTypeNeeds.protection by spaceType on type and sites on site where state == Active within parent where state ==
+  Active` is the highest level the active needs of the space's type at its site require, on the space and the active spaces
+  inside it. `by id on process` reads the other list's own row whose id this row's `process` holds: `collect Processes.sites by
+  id on process where state == Active as sites` keeps the sites of a need's process while it is active (a list can't be
+  copied). `on` names a reference this list holds itself (not copied, not a rollup); every kind of rollup takes it, and
+  `within` too. A write on the other side recomputes every row holding the value (a type need, every space of that type).
 - A sort column must be required and not personal data.
 - `version n` is the projection's version. Raise it whenever the columns change; it rebuilds.
 - `picker` marks the list a form's reference picker searches for its aggregate (Tarol-Svelte `CommandForm`). An aggregate with

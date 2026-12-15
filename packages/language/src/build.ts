@@ -436,7 +436,8 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                         rollup: {
                             kind: c.rollup as ir.RollupIR['kind'], list: c.list!.$refText, by: c.by!,
                             ...(c.member ? { member: c.member } : {}), ...(c.where ? { where: expression(c.where) } : {}),
-                            ...(c.within ? { within: c.within } : {}), ...(c.withinWhere ? { withinWhere: expression(c.withinWhere) } : {}), labels: labels(c.labels)
+                            ...(c.within ? { within: c.within } : {}), ...(c.withinWhere ? { withinWhere: expression(c.withinWhere) } : {}),
+                            ...(c.on ? { on: c.on } : {}), ...(c.andBy ? { andBy: c.andBy, andOn: c.andOn! } : {}), labels: labels(c.labels)
                         }
                     } : {
                         name: c.member ? c.alias ?? c.name! + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name!,
@@ -1148,6 +1149,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const a = agg(l.aggregate);
         if (a) checkList(c, l, a, node(ast.isListDecl, l.name), d);
     }
+    checkRollupChains(c, l => node(ast.isListDecl, l.name), d);
     // picker: the list a form searches for a reference; one per aggregate, and one wherever a command takes a reference
     for (const a of c.aggregates) {
         const marked = c.lists.filter(l => l.aggregate === a.name && l.picker);
@@ -1552,7 +1554,8 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
         const q = reverseQuestion(e, c, f.item, a);
         if ('error' in q) { refuse(e, q.error); return; }
         const where = q.where ? exprText(q.where) : undefined;
-        let col = plan.columns.find(x => x.rollup && x.rollup.list === q.list.name && x.rollup.by === q.by && (x.rollup.where ? exprText(x.rollup.where) : undefined) === where);
+        let col = plan.columns.find(x => x.rollup && x.rollup.list === q.list.name && x.rollup.by === q.by && !x.rollup.on && !x.rollup.andBy && !x.rollup.within
+            && (x.rollup.where ? exprText(x.rollup.where) : undefined) === where);
         if (!col) {
             const base = `${lowerFirst(q.list.name)}Count`;
             const taken = plan.columns.filter(x => x.name === base || x.name.startsWith(base) && /^\d+$/.test(x.name.slice(base.length))).length;
@@ -1680,7 +1683,9 @@ function resolveCopies(c: ir.ContextIR, l: ir.ListIR) {
         if (!col.copy || col.copy.list) continue;
         const r = a?.fields.find(x => x.name === col.copy!.reference);
         const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
-        if (found.length === 1) col.copy.list = found[0]!.name;
+        // D-64: of several lists with the column, the one a form's picker searches (the aggregate's main list)
+        const chosen = found.length === 1 ? found[0] : found.filter(x => x.picker).length === 1 ? found.find(x => x.picker) : undefined;
+        if (chosen) col.copy.list = chosen.name;
     }
 }
 
@@ -1699,7 +1704,7 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         if (!from) {
             const having = lists.filter(x => x.columns.some(y => y.name === member));
             if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
-            else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
+            else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name}), or mark one picker`);
             else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
             continue;
         }
@@ -1764,13 +1769,29 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
         if (!from) { d.error(at, `${what}: ${r.list} is no list of ${c.name}; a rollup reads a list of its own context`); continue; }
         if (from === l) { d.error(at, `${what}: a list rolls up the rows of another list, not its own`); continue; }
         const own = (name: string) => from.columns.find(x => x.name === name) ?? (name === from.forCaller ? { name } as ir.ColumnIR : undefined);
-        const by = own(r.by);
-        const byType = by && columnType(c, from, r.by)?.type;
+        // D-64: by id on <column>: the other list's row whose id this row's column holds (Tarol-Net's Reference "Id" with On)
+        const byKey = r.by === 'id' && !own('id');
+        if (byKey && !r.on) { d.error(at, `${what}: by id matches the other list's own id; name the column of this row that holds it (by id on <column>)`); continue; }
+        const by = byKey ? { name: 'id' } as ir.ColumnIR : own(r.by);
+        const byType: ir.TypeIR | undefined = byKey ? { kind: 'id', aggregate: from.aggregate, optional: false } as ir.TypeIR : by && columnType(c, from, r.by)?.type;
         if (!by || !byType) { d.error(at, `${what}: ${from.name} has no column ${r.by}`); continue; }
-        if (by.rollup) { d.error(at, `${what}: ${r.by} is a rollup of ${from.name}; a rollup reads that list's own columns`); continue; }
-        const target = byType.kind === 'list' ? byType.element : byType;
-        if (target.kind !== 'id' || target.aggregate !== a.name || (byType.kind === 'list' && listColumn(byType) !== 'uuid[]'))
-            d.error(at, `${what}: ${r.by} doesn't refer to a ${a.name} (it is ${typeText(byType)}); a rollup counts the rows whose column holds this row's id`);
+        // D-64: a rollup over a rollup reads a collect of references of the other list as its reference
+        if (by.rollup && by.rollup.kind !== 'collect') { d.error(at, `${what}: ${r.by} is a ${by.rollup.kind} of ${from.name}; a rollup reads a reference, or the references another rollup collects`); continue; }
+        // D-64: by … on <column>: the other list's column holds this row's column, not its id
+        const matched = r.on ? ownReference(c, l, r.on, `${what} on ${r.on}`, at, d) : a.name;
+        if (!matched) continue;
+        if (!refersTo(byType, matched))
+            d.error(at, `${what}: ${r.by} doesn't refer to a ${matched} (it is ${typeText(byType)}); a rollup counts the rows whose column holds ${r.on ? `this row's ${r.on}` : "this row's id"}`);
+        if (r.andBy) {
+            const second = `${what} and ${r.andBy} on ${r.andOn}`;
+            const and = own(r.andBy);
+            const andType = and && columnType(c, from, r.andBy)?.type;
+            const andMatched = ownReference(c, l, r.andOn!, second, at, d);
+            if (!and || !andType) d.error(at, `${second}: ${from.name} has no column ${r.andBy}`);
+            else if (and.rollup && and.rollup.kind !== 'collect') d.error(at, `${second}: ${r.andBy} is a ${and.rollup.kind} of ${from.name}; the second pair reads a reference of that list, a copied one or the references a rollup collects`);
+            else if (andMatched && !refersTo(andType, andMatched))
+                d.error(at, `${second}: ${r.andBy} doesn't refer to a ${andMatched} (it is ${typeText(andType)}); it must hold this row's ${r.andOn}`);
+        }
         if (r.kind === 'count' && r.member) d.error(at, `${what}: count takes no column (count ${r.list} by ${r.by} as …; collect ${r.list}.${r.member} gathers its values)`);
         if (r.kind === 'max' || r.kind === 'min') {
             // Tarol-Net's [Max] / [Min] (D-59): a scalar column of the other list with an order; an enum keeps its declaration order
@@ -1780,7 +1801,7 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
                 const m = own(r.member);
                 const t = m && columnType(c, from, r.member);
                 if (!m || !t) d.error(at, `${what}: ${from.name} has no column ${r.member}`);
-                else if (m.rollup) d.error(at, `${what}: ${r.member} is a rollup of ${from.name}; a rollup reads that list's own columns`);
+                else if (m.rollup && m.rollup.kind === 'collect') d.error(at, `${what}: ${r.member} collects a list of ${from.name}; a ${r.kind} compares one value per row`);
                 else if (t.pii) d.error(at, `${what}: ${r.member} is personal data; a rollup holds none`);
                 else if (!orderable(t.type)) d.error(at, `${what}: ${r.member} is ${typeText(t.type)}; a ${r.kind} compares an enum, a number (Int, Long, Decimal), a Date, a DateTime or a text, not ${typeText(t.type)}`);
             }
@@ -1805,6 +1826,54 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
         if (!r.where) continue;
         const column = whereColumnOf(c, from, r.where, `${lowerFirst(row)}${upperFirst(col.name)}Where`, what, at, d);
         if (column) r.whereColumn = column;
+    }
+}
+
+/** Whether a column's type refers to `aggregate`: a reference, or a list of references Tarol-Net keeps as an array. */
+function refersTo(t: ir.TypeIR, aggregate: string): boolean {
+    const target = t.kind === 'list' ? t.element : t;
+    return target.kind === 'id' && target.aggregate === aggregate && (t.kind !== 'list' || listColumn(t) === 'uuid[]');
+}
+
+/**
+ * The aggregate a column of this list's own row refers to, for `on` (D-64, Tarol-Net's `On` and `AndOn`, TQRY008): a reference
+ * the row holds itself, not copied and not a rollup.
+ */
+function ownReference(c: ir.ContextIR, l: ir.ListIR, name: string, what: string, at: AstNode, d: Diagnostics): string | undefined {
+    const column = l.columns.find(x => x.name === name);
+    if (!column) { d.error(at, `${what}: ${l.name} has no column ${name}; add the reference to its columns`); return undefined; }
+    if (column.copy || column.rollup) { d.error(at, `${what}: ${name} is a ${column.copy ? 'copied column' : 'rollup'}; on names a reference the row holds itself`); return undefined; }
+    const t = columnType(c, l, name)?.type;
+    if (!t || t.kind !== 'id') { d.error(at, `${what}: ${name} is no reference${t ? ` (it is ${typeText(t)})` : ''}; on names a reference of this row`); return undefined; }
+    return t.aggregate;
+}
+
+/**
+ * Rollups over rollups (D-64) must not go round: a list whose rollup reads a rollup column of another list depends on that list's
+ * rollups, and Tarol-Net refuses a chain that comes back (A over B over A) when it registers them.
+ */
+function checkRollupChains(c: ir.ContextIR, at: (l: ir.ListIR) => AstNode, d: Diagnostics) {
+    const over = (l: ir.ListIR): ir.ListIR[] => l.columns.flatMap(x => {
+        const r = x.rollup;
+        const from = r && c.lists.find(y => y.name === r.list);
+        if (!r || !from) return [];
+        const read = [r.by, r.member, r.andBy].some(n => n && from.columns.some(y => y.name === n && y.rollup));
+        return read ? [from] : [];
+    });
+    for (const l of c.lists) {
+        const seen = new Set<ir.ListIR>();
+        const walk = (x: ir.ListIR, path: string[]): string[] | undefined => {
+            for (const next of over(x)) {
+                if (next === l) return [...path, next.name];
+                if (seen.has(next)) continue;
+                seen.add(next);
+                const found = walk(next, [...path, next.name]);
+                if (found) return found;
+            }
+            return undefined;
+        };
+        const loop = walk(l, [l.name]);
+        if (loop) d.error(at(l), `${l.name}: its rollups read rollups that read its own (${loop.join(' → ')}); a rollup over a rollup must not come back to its list`);
     }
 }
 

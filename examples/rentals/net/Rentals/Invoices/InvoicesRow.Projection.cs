@@ -7,7 +7,7 @@ namespace Rentals;
 /// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
 /// in the journey's (D-63).
 /// </summary>
-[Projection("invoices", Version = 5)]
+[Projection("invoices", Version = 6)]
 public sealed partial record InvoicesRow(Guid Id, Guid Rental, decimal Amount, InvoiceState State)
 {
     public static InvoicesRow Empty(RecordedEvent r) => new(r.StreamId, default, default, InvoiceState.Open);
@@ -22,6 +22,9 @@ public sealed partial record InvoicesRow(Guid Id, Guid Rental, decimal Amount, I
 
     /// <summary>Whether the row counts in StationRentals.journeyLargestOpenInvoice (a rollup over Invoices): state == Open.</summary>
     public bool StationRentalsJourneyLargestOpenInvoiceWhere => State == InvoiceState.Open;
+
+    /// <summary>Whether the row counts in AccessoryLoans.rentalOpenInvoices (a rollup over Invoices): state == Open.</summary>
+    public bool AccessoryLoansRentalOpenInvoicesWhere => State == InvoiceState.Open;
 
     /// <summary>Whether the row counts in the guard ClearSeenRentalNotes.settled (a rollup over Invoices): state == Open.</summary>
     public bool ClearSeenRentalNotesSettledWhere => State == InvoiceState.Open;

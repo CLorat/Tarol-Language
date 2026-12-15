@@ -5,6 +5,14 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- A rollup matched by the row's own references (D-64, proposed): `max SpaceTypeNeeds.protection by spaceType on type and
+  sites on site where … within parent …`, and `by id on process` for the row a reference names; it generates Tarol-Net's `On`,
+  `AndReference` and `AndOn` (N-43, Tarol Atlas 55). A rollup may read another list's max, min or count, or its collected
+  references (a rollup over a rollup); `tarol check` refuses a chain that comes back to its list. The example's AccessoryLoans
+  (version 2) and Invoices (version 6) change: their projections rebuild. Needs Tarol-Net `0.1.0-preview.28`.
+
 ### Fixed
 
 - The generated seed's `RunIfEmpty` asks Tarol-Net's `TarolStore.IsEmpty`, which prepares the store first: on a new

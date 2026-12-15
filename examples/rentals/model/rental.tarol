@@ -226,10 +226,12 @@ aggregate AccessoryLoan {
 }
 
 /// The accessories lent, with the state of their rental: copied from the station's list of rentals and kept in step with it,
-/// so a loan of a returned rental no longer counts as out.
-list AccessoryLoans of AccessoryLoan {
-  columns rental, accessory, tag sort default, rental.state as rentalState from StationRentals
-  filter rental, rentalState
+/// so a loan of a returned rental no longer counts as out. A loan shows the open invoices of its ride: the invoices whose rental
+/// is the loan's rental, matched on that column instead of the loan's id (D-64).
+list AccessoryLoans of AccessoryLoan version 2 {
+  columns rental, accessory, tag sort default, rental.state as rentalState from StationRentals,
+    count Invoices by rental on rental where state == Open as rentalOpenInvoices en "Open invoices of the ride" de "Offene Rechnungen der Ausleihe"
+  filter rental, rentalState, rentalOpenInvoices
 }
 
 /// Each accessory taken along is lent: a fan-out, one loan per accessory of the event.

@@ -229,3 +229,19 @@ test MyRentalsFollowTheOverdueFee {
   given MarkRentalOverdue on ride by system at 2026-11-03T10:00
   then list MyRentals row ride { overdueFee <- 50  state <- Overdue }
 }
+
+/// A loan's row counts the open invoices of its ride: the invoices whose rental is the loan's rental, matched on that column
+/// instead of the loan's id (D-64), kept in step when an invoice is settled.
+test AccessoryLoansCountTheirRidesOpenInvoices {
+  given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00 -> ride
+  given LendAccessory { rental <- ride  accessory <- "helmet"  tag <- "helmet #1" } by system at 2026-11-02T10:01 -> loan
+  given ReturnBike on ride by rita at 2026-11-02T12:00
+  given IssueInvoice { rental <- ride  amount <- 6 } by staff at 2026-11-02T12:05 -> invoice
+  given StartRental { bike <- "B-4" } by rita at 2026-11-02T12:10 -> other
+  given ReturnBike on other by rita at 2026-11-02T12:12
+  given IssueInvoice { rental <- other  amount <- 4 } by staff at 2026-11-02T12:15
+  then list AccessoryLoans row loan { rentalOpenInvoices <- 1 }
+  then list AccessoryLoans where rentalOpenInvoices >= 1 count 1
+  given SettleInvoice on invoice by staff at 2026-11-02T12:20
+  then list AccessoryLoans row loan { rentalOpenInvoices <- 0 }
+}

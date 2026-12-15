@@ -3,9 +3,10 @@ namespace Rentals;
 
 /// <summary>
 /// The accessories lent, with the state of their rental: copied from the station's list of rentals and kept in step with it,
-/// so a loan of a returned rental no longer counts as out.
+/// so a loan of a returned rental no longer counts as out. A loan shows the open invoices of its ride: the invoices whose rental
+/// is the loan's rental, matched on that column instead of the loan's id (D-64).
 /// </summary>
-[Projection("accessory-loans", Version = 1)]
+[Projection("accessory-loans", Version = 2)]
 public sealed partial record AccessoryLoansRow(Guid Id, Guid Rental, string Accessory, [Sort] string Tag)
 {
     public static AccessoryLoansRow Empty(RecordedEvent r) => new(r.StreamId, default, "", "");
@@ -16,13 +17,17 @@ public sealed partial record AccessoryLoansRow(Guid Id, Guid Rental, string Acce
 
     [From<StationRentalsRow>(nameof(Rental), nameof(StationRentalsRow.State))]
     public RentalState RentalState { get; init; }
+
+    [Count<InvoicesRow>(nameof(InvoicesRow.Rental), Where = nameof(InvoicesRow.AccessoryLoansRentalOpenInvoicesWhere), On = nameof(Rental))]
+    public int RentalOpenInvoices { get; init; }
 }
 
 public enum AccessoryLoansSort { Tag }
 
 /// <summary>
 /// The accessories lent, with the state of their rental: copied from the station's list of rentals and kept in step with it,
-/// so a loan of a returned rental no longer counts as out.
+/// so a loan of a returned rental no longer counts as out. A loan shows the open invoices of its ride: the invoices whose rental
+/// is the loan's rental, matched on that column instead of the loan's id (D-64).
 /// </summary>
 [Endpoint("GET /accessory-loans")]
-public sealed record AccessoryLoans(Guid? Rental, RentalState? RentalState, AccessoryLoansSort Sort = AccessoryLoansSort.Tag) : IQuery<AccessoryLoansRow>;
+public sealed record AccessoryLoans(Guid? Rental, RentalState? RentalState, int? RentalOpenInvoices, AccessoryLoansSort Sort = AccessoryLoansSort.Tag) : IQuery<AccessoryLoansRow>;

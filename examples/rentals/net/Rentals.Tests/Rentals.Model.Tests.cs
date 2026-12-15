@@ -575,4 +575,53 @@ public sealed class RentalsModelTests
         Assert.Equal(50m, row1.OverdueFee);
         Assert.Equal(RentalState.Overdue, row1.State);
     }
+
+    /// <summary>A loan's row counts the open invoices of its ride: the invoices whose rental is the loan's rental, matched on that column instead of the loan's id (D-64), kept in step when an invoice is settled.</summary>
+    [Fact]
+    public async Task AccessoryLoansCountTheirRidesOpenInvoices()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 1, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new LendAccessory(ride, new Accessory("helmet"), "helmet #1"), Actor.User("system"));
+        Assert.True(outcome2.Result.IsSuccess, $"given LendAccessory: {outcome2.Result}");
+        var loan = (Id<AccessoryLoan>)outcome2.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new ReturnBike(ride), Actor.User("rita"));
+        Assert.True(outcome3.Result.IsSuccess, $"given ReturnBike: {outcome3.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new IssueInvoice(ride, new Euro(6.0m)), Actor.User("staff"));
+        Assert.True(outcome4.Result.IsSuccess, $"given IssueInvoice: {outcome4.Result}");
+        var invoice = (Id<Invoice>)outcome4.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 10, 0, TimeSpan.Zero));
+        var outcome5 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
+        Assert.True(outcome5.Result.IsSuccess, $"given StartRental: {outcome5.Result}");
+        var other = (Id<Rental>)outcome5.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 12, 0, TimeSpan.Zero));
+        var outcome6 = await test.When(new ReturnBike(other), Actor.User("rita"));
+        Assert.True(outcome6.Result.IsSuccess, $"given ReturnBike: {outcome6.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 15, 0, TimeSpan.Zero));
+        var outcome7 = await test.When(new IssueInvoice(other, new Euro(4.0m)), Actor.User("staff"));
+        Assert.True(outcome7.Result.IsSuccess, $"given IssueInvoice: {outcome7.Result}");
+        var invoice2 = (Id<Invoice>)outcome7.Result.GetValueOrThrow().StreamId;
+        var accessoryLoansRows = ProjectionTest<AccessoryLoansRow>.Over(test.Store);
+        await accessoryLoansRows.CatchUp();
+        var row1 = accessoryLoansRows.Row(loan.Value, tenant);
+        Assert.NotNull(row1);
+        Assert.Equal(1, row1.RentalOpenInvoices);
+        await accessoryLoansRows.CatchUp();
+        var page2 = (await accessoryLoansRows.Search(new ListQuery(tenant.Value) { Ranges = [new RangeFilter(nameof(AccessoryLoansRow.RentalOpenInvoices), RangeBound.AtLeast, 1)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page2.Total);
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 20, 0, TimeSpan.Zero));
+        var outcome8 = await test.When(new SettleInvoice(invoice), Actor.User("staff"));
+        Assert.True(outcome8.Result.IsSuccess, $"given SettleInvoice: {outcome8.Result}");
+        await accessoryLoansRows.CatchUp();
+        var row3 = accessoryLoansRows.Row(loan.Value, tenant);
+        Assert.NotNull(row3);
+        Assert.Equal(0, row3.RentalOpenInvoices);
+    }
 }
