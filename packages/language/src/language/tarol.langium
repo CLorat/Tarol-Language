@@ -421,7 +421,14 @@ ScreenMember:
     | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
     | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
     | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?)
-    | {infer ScreenTab} 'tab' key=STRING list=[ListDecl:QualifiedName] 'where' conditions+=TabCondition ('and' conditions+=TabCondition)* labels=Labels;
+    | {infer ScreenTab} 'tab' key=STRING list=[ListDecl:QualifiedName] 'where' conditions+=TabCondition ('and' conditions+=TabCondition)* labels=Labels
+    | {infer ScreenFigures} 'figures' '{' (figures+=ScreenFigure)* '}';
+
+// count Sites where state = Open by categories as openSites en "Open sites": a figure of a start page, the backend's count
+// of the list's rows with fixed filter values (as a tab's), per value of a filter with `by` (Tarol-Net's facets)
+ScreenFigure:
+    'count' list=[ListDecl:QualifiedName] ('where' conditions+=TabCondition ('and' conditions+=TabCondition)*)?
+    ('by' by=Name)? 'as' name=Name labels=Labels;
 
 // tab "unlinked" Sensors where openLink = false en "Unlinked sensors": the list with fixed filter values (D-44)
 TabCondition:
@@ -540,7 +547,7 @@ PathHead returns string:
 Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
-    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order'
+    | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
     | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact';
 

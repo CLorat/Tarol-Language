@@ -462,6 +462,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     key: unquote(t.key), list: t.list.ref?.name ?? t.list.$refText, labels: labels(t.labels),
                     where: t.conditions.map(w => ({ field: w.field, ...(w.literal ? { literal: literal(w.literal) } : { name: w.name! }) }))
                 })),
+                figures: s.members.filter(ast.isScreenFigures).flatMap(x => x.figures).map(f => ({
+                    key: kebab(f.name), name: f.name, list: f.list.ref?.name ?? f.list.$refText, labels: labels(f.labels),
+                    where: f.conditions.map(w => ({ field: w.field, ...(w.literal ? { literal: literal(w.literal) } : { name: w.name! }) })),
+                    ...(f.by ? { by: f.by } : {})
+                })),
                 navigation: {
                     hidden: s.members.filter(ast.isScreenNavigation).some(n => n.hidden),
                     group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0],
@@ -516,7 +521,8 @@ function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
 
 /** N-8: a fan-out's list, condition and count, and each mapping read with its element. */
 /**
- * A screen's tabs (D-44): a list the screen shows, a key, fields the list filters with a value of their type. A view's related
+ * A screen's tabs (D-44): a list the screen shows, a key, fields the list filters with a value of their type. Its figures: a
+ * unique name, a list with fixed values as a tab's, and a `by` filter of an enum, Bool or reference. A view's related
  * lists (D-45): a list in any context, by a reference column to the view's aggregate that the list filters.
  */
 function checkTabsAndRelated(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
@@ -526,6 +532,17 @@ function checkTabsAndRelated(contexts: ir.ContextIR[], files: ast.File[], d: Dia
     for (const c of contexts) {
         for (const s of c.screens) {
             const at = decl(ast.isScreenDecl, s.name);
+            // a tab's or a figure's fixed values: fields the list filters, each once, with a value of its type
+            const checkFixed = (where: string, found: { c: ir.ContextIR, l: ir.ListIR }, fixed: ir.ScreenIR['tabs'][number]['where']) => {
+                const fields = new Set<string>();
+                for (const w of fixed) {
+                    if (fields.has(w.field)) d.error(at, `${where}: ${w.field} is fixed twice`);
+                    fields.add(w.field);
+                    if (!found.l.filters.includes(w.field)) { d.error(at, `${where}: ${found.l.name} doesn't filter ${w.field} (filter ${w.field})`); continue; }
+                    const t = columnType(found.c, found.l, w.field)?.type;
+                    if (t && !tabValueFits(contexts, found.c, found.l, element(t), w)) d.error(at, `${where}: ${w.field} = ${w.literal ? ('value' in w.literal ? String(w.literal.value) : 'null') : w.name} is not a value of ${typeText(element(t))}`);
+                }
+            };
             const keys = new Set<string>();
             for (const tab of s.tabs) {
                 const where = `${s.name}: tab "${tab.key}"`;
@@ -535,14 +552,24 @@ function checkTabsAndRelated(contexts: ir.ContextIR[], files: ast.File[], d: Dia
                 if (!s.shows.some(x => x.kind === 'list' && x.name === tab.list)) { d.error(at, `${where}: the screen doesn't show ${tab.list} (shows ${tab.list})`); continue; }
                 const found = listOf(tab.list);
                 if (!found) continue;
-                const fields = new Set<string>();
-                for (const w of tab.where) {
-                    if (fields.has(w.field)) d.error(at, `${where}: ${w.field} is fixed twice`);
-                    fields.add(w.field);
-                    if (!found.l.filters.includes(w.field)) { d.error(at, `${where}: ${tab.list} doesn't filter ${w.field} (filter ${w.field})`); continue; }
-                    const t = columnType(found.c, found.l, w.field)?.type;
-                    if (t && !tabValueFits(contexts, found.c, found.l, element(t), w)) d.error(at, `${where}: ${w.field} = ${w.literal ? ('value' in w.literal ? String(w.literal.value) : 'null') : w.name} is not a value of ${typeText(element(t))}`);
-                }
+                checkFixed(where, found, tab.where);
+            }
+            // a figure (Tarol Atlas 47): the list's count with fixed values, per value of an enum, Bool or reference filter
+            const names = new Set<string>();
+            for (const f of s.figures) {
+                const where = `${s.name}: figure ${f.name}`;
+                if (names.has(f.key)) d.error(at, `${where}: the screen has another figure ${f.name}`);
+                names.add(f.key);
+                const found = listOf(f.list);
+                if (!found) continue;
+                checkFixed(where, found, f.where);
+                if (f.by === undefined) continue;
+                if (!found.l.filters.includes(f.by)) { d.error(at, `${where}: ${f.list} doesn't filter ${f.by} (filter ${f.by}); a figure counts by a filter`); continue; }
+                if (f.where.some(w => w.field === f.by)) d.error(at, `${where}: ${f.by} is fixed by where; count by another filter`);
+                const t = columnType(found.c, found.l, f.by)?.type;
+                const e = t && element(t);
+                const countable = e && (e.kind === 'enum' || e.kind === 'id' || (e.kind === 'builtin' && e.name === 'Bool'));
+                if (e && !countable) d.error(at, `${where}: ${f.by} is ${typeText(e)}; a figure counts by an enum, Bool or reference filter`);
             }
         }
         for (const v of c.views) {

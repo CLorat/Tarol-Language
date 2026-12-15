@@ -107,7 +107,24 @@ export const screens = [
     ],
     navigation: {
       hidden: false
-    }
+    },
+    figures: [
+      {
+        key: "rentals-by-state",
+        label: "figure.StationScreen.rentals-by-state",
+        request: "stationRentals",
+        by: "state"
+      },
+      {
+        key: "overdue-rentals",
+        label: "figure.StationScreen.overdue-rentals",
+        request: "stationRentals",
+        query: {
+          state: "Overdue"
+        },
+        tab: "overdue"
+      }
+    ]
   },
   {
     name: "InvoicesScreen",

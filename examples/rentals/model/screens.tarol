@@ -13,6 +13,10 @@ screen StationScreen {
   shows StationRentals, RentalDetails
   actions ReturnBike, ReportDamage
   tab "overdue" StationRentals where state = Overdue en "Overdue" de "Überfällig"
+  figures {
+    count StationRentals by state as rentalsByState en "Rentals by state" de "Ausleihen nach Status"
+    count StationRentals where state = Overdue as overdueRentals en "Overdue rentals" de "Überfällige Ausleihen"
+  }
 }
 
 screen InvoicesScreen {
