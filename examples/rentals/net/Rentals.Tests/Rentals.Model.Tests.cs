@@ -347,6 +347,29 @@ public sealed class RentalsModelTests
         Assert.DoesNotContain(found2.Items, f => f.Code == "rental-not-charged");
     }
 
+    /// <summary>A ride without an accessory is a finding (a count of the rental's list, a column of its row) until the rider takes one along.</summary>
+    [Fact]
+    public async Task RideWithoutAccessoriesIsAFinding()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-6"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        var rows1 = ProjectionTest<ActiveRentalWithoutAnyAccessoriesFindingRow>.Over(test.Store);
+        await rows1.CatchUp();
+        var found1 = (await rows1.Findings(ActiveRentalWithoutAnyAccessoriesFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.Contains(found1.Items, f => f.Code == "active-rental-without-any-accessories");
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 1, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new TakeAccessories(ride, new Accessory[] { new Accessory("helmet") }), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given TakeAccessories: {outcome2.Result}");
+        var rows2 = ProjectionTest<ActiveRentalWithoutAnyAccessoriesFindingRow>.Over(test.Store);
+        await rows2.CatchUp();
+        var found2 = (await rows2.Findings(ActiveRentalWithoutAnyAccessoriesFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 1, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = ride.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
+        Assert.DoesNotContain(found2.Items, f => f.Code == "active-rental-without-any-accessories");
+    }
+
     /// <summary>A returned ride is a finding until it is invoiced: a reverse question, read through the count of the invoices that refer to the rental (the test runs no reactions, so the return alone leaves the rental without one).</summary>
     [Fact]
     public async Task UninvoicedRideIsAFinding()

@@ -496,6 +496,18 @@ released yet.
   doesn't need it yet); a transitive rollup over `Space.parent` (proposed to Tarol-Net as a follow-up: an ancestor
   reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write).
 
+### A screen's icon (Dec 15, 2026)
+
+Asked by the owner on Dec 15, 2026, for Tarol Atlas, whose `App.svelte` writes one snippet per screen (about 30) only to map a
+screen to its picture; proposed and implemented by an agent, not yet confirmed by the owner.
+
+- **D-60 A screen may name its navigation entry's icon: `icon "server"`.** The name is a kebab-case key, written into the
+  screen's manifest entry (`screens[].icon`); the app maps it to a picture, e.g. through Tarol-Svelte ScreenApp's `icon`
+  snippet, which receives the name, so one snippet serves every screen. `tarol check` refuses a name that isn't kebab-case and
+  a second `icon` line; `icon` stays usable as a name. A screen without one has no `icon` in the manifest, so a model without
+  icons generates the same files. Not chosen: a path or SVG markup in the model (a picture is the app's design, not the
+  domain's); a built-in icon set the name must come from (Tarol-Svelte ships none, and a set is a dependency decision there).
+
 ### Tests of lists and of stored events (Dec 15, 2026)
 
 Proposed and implemented by an agent on Dec 15, 2026, for the owner's review, from Tarol Atlas's hand-written
@@ -503,7 +515,7 @@ Proposed and implemented by an agent on Dec 15, 2026, for the owner's review, fr
 and upcaster tests. Tarol-Net offers what the tests need (`ProjectionTest<TRow>.Row`, `Search` with `ColumnFilter`,
 `RangeFilter` and `Count`, `EventCodec.Decode` over the module's upcasters): no framework change.
 
-- **D-60 A model test may assert a list's rows and read an event as an older version stored it (proposed).** `then list L row
+- **D-61 A model test may assert a list's rows and read an event as an older version stored it (proposed).** `then list L row
   <binding> { column <- value }`, `then list L row where column == value [and …] { … }` (exactly one row) and `then list L
   [where …] count n` project the list from the test's store (`ProjectionTest<LRow>.Over(test.Store)`, once per list and
   test, caught up before each step) and search it as the API does: `==` a `ColumnFilter`, `>=` `<=` `>` `<` a

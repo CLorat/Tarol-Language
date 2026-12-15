@@ -389,6 +389,8 @@ export interface ScreenIR {
     tabs: { key: string, list: string, where: { field: string, literal?: LiteralIR, name?: string }[], labels: Labels }[];
     /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
     navigation: { hidden: boolean, group?: string, labels?: Labels };
+    /** The navigation entry's icon (`icon "server"`): a kebab-case name the app maps to a picture. */
+    icon?: string;
     docs: string[];
 }
 

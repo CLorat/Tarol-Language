@@ -479,6 +479,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     ...(s.members.some(n => ast.isScreenNavigation(n) && n.labels)
                         ? { labels: labels(s.members.filter(ast.isScreenNavigation).find(n => n.labels)?.labels) } : {})
                 },
+                ...(s.members.some(ast.isScreenIcon) ? { icon: unquote(s.members.find(ast.isScreenIcon)!.icon) } : {}),
                 docs: docs(s.docs)
             })),
             ...(of(ast.isNavigationOrderDecl).length ? { navigationOrder: of(ast.isNavigationOrderDecl)[0]!.groups.map(unquote) } : {}),
@@ -494,6 +495,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkAcross(contexts, files, d);
     checkReactionMappings(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
+    checkScreenIcons(files, d);
     checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
@@ -625,6 +627,20 @@ function checkNavigationGroups(contexts: ir.ContextIR[], files: ast.File[], d: D
                 d.error(at, `${s.name}: the navigation group "${group}" is "${other}" in ${lang} on ${first.screen}, not "${text}"`);
             }
         }
+    }
+}
+
+/**
+ * A screen's icon (`icon "server"`) is said once, as a kebab-case name: the app maps the name to a picture, so it is a key, not
+ * a path or markup.
+ */
+function checkScreenIcons(files: ast.File[], d: Diagnostics) {
+    for (const s of files.flatMap(f => f.declarations).filter(ast.isScreenDecl)) {
+        const icons = s.members.filter(ast.isScreenIcon);
+        for (const extra of icons.slice(1)) d.error(extra, `${s.name}: the icon is said once; keep one icon line`);
+        const icon = icons[0];
+        if (icon && !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(unquote(icon.icon)))
+            d.error(icon, `${s.name}: the icon "${unquote(icon.icon)}" is a kebab-case name the app maps to a picture (\`server\`, \`data-store\`)`);
     }
 }
 
