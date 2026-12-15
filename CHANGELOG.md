@@ -5,6 +5,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Changed
+
+- The generated `<Context>Seed` runs its file through Tarol-Net's seed runner (`SeedRunner`, `SeedCommand<T>`, N-40): it lists
+  the context's commands and keeps `RunIfEmpty` and both `Run`s; the steps, names and refusal messages are unchanged. Needs
+  Tarol-Net's next release. The example's `Rentals.Seed.cs` goes from 288 lines to 77.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
