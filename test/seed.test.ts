@@ -1,4 +1,4 @@
-// The seed loader (D-60): `seed` in a context's block generates `<Context>Seed` and `<Context>.seed.schema.json`. A step names
+// The seed loader (D-62): `seed` in a context's block generates `<Context>Seed` and `<Context>.seed.schema.json`. A step names
 // a command with its input as the API takes it; a reference is the name of an item an earlier step created, its title (the
 // input its creation sets the title from) or its step's `as`. The loader itself is run by the example's SeedTests (.NET).
 import { describe, expect, it } from 'vitest';

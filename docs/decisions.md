@@ -501,7 +501,7 @@ released yet.
 Proposed for Tarol-Atlas, whose hand-written `AtlasSeed.cs` (462 lines) reads `seed/organisation.json` through the generated
 commands and grows with every model step. **Not yet confirmed by the owner.**
 
-- **D-60 `seed` in a context's block generates a seed loader, `<Context>Seed`, and the JSON schema of its file,
+- **D-62 `seed` in a context's block generates a seed loader, `<Context>Seed`, and the JSON schema of its file,
   `<Context>.seed.schema.json` (proposed 2026-12-15, not yet confirmed by the owner).** A seed file is an ordered list of
   steps; a step names one command with its input as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`),
   read with the context's source-generated JSON options (no reflection, AOT-safe) and run through the change pipeline as
@@ -519,4 +519,4 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   can't order steps across aggregates); a flat step with reserved keys (`{ "run": "StartRental", "bike": … }`: `as` and
   `run` may be input names); resolving names against items already stored (a query per reference, and a seed runs into an
   empty store); a time per step (`"at"`: a clock of our own in generated code; a seed runs at the time of its run). What
-  the framework should own is N-39.
+  the framework should own is N-40.

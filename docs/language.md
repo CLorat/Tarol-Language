@@ -33,7 +33,7 @@ context Rentals {
   namespace "Rentals"          // the C# namespace; default: the context's name
   routePrefix "/api"           // prefix of the default routes; default: none
   partial                      // the project is hand-written; the model owns only what it declares
-  seed                         // a generated seed loader, RentalsSeed, and its file's schema (D-60)
+  seed                         // a generated seed loader, RentalsSeed, and its file's schema (D-62)
   term Rider "A registered person who rents bikes"
 }
 ```
@@ -47,7 +47,7 @@ context Rentals {
   - each file carries its usings;
   - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-31);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
-- **A seed** (D-60). `seed` in the context block generates `<Context>Seed`, which runs a JSON file of steps through the
+- **A seed** (D-62). `seed` in the context block generates `<Context>Seed`, which runs a JSON file of steps through the
   context's commands as the actor `System("Seed")`, and `<Context>.seed.schema.json`, the file's JSON schema. A `///` above
   `seed` heads the loader's documentation. The file is yours; the example's is `examples/rentals/seed/rentals.json`:
 
@@ -78,7 +78,7 @@ context Rentals {
   - `RunIfEmpty(services, path, tenant, cancellationToken)` runs the file only into a store that holds no event yet;
     `Run(services, path, tenant, …)` always, in a scope of the host's services at the host's time; `Run(pipeline, context,
     stream, …)` with a pipeline and context of your own (a test's `ChangeTest.Pipeline`). A store that must create its schema
-    first (PostgreSQL) is asked once it has (N-39). Every step runs at the time of the run: a seed can't run a step a day later.
+    first (PostgreSQL) is asked once it has (N-40). Every step runs at the time of the run: a seed can't run a step a day later.
 - **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
   a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name

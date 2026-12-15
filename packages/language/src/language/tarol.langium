@@ -20,7 +20,7 @@ ContextStatement:
     | {infer UsesStmt} 'uses' value=STRING
     | {infer NamespaceStmt} 'namespace' value=STRING
     | {infer RoutePrefixStmt} 'routePrefix' value=STRING
-    // seed: the context gets a generated seed loader (<Context>Seed) and the JSON schema of its seed file (D-60)
+    // seed: the context gets a generated seed loader (<Context>Seed) and the JSON schema of its seed file (D-62)
     | {infer SeedStmt} docs+=DOC* seed?='seed'
     | {infer SettingDecl} docs+=DOC* 'setting' name=ID ':' type=TypeRef ('=' default=Literal)?
     | {infer TermDecl} docs+=DOC* 'term' name=ID text=STRING;

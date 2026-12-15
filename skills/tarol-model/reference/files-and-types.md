@@ -35,7 +35,7 @@ a value, an enum, a record, an aggregate (its id, `Id<A>`), `List<T>`, and `T?` 
 
 ## Seed
 
-`seed` in the context block generates `<Context>Seed` and `<Context>.seed.schema.json` (D-60). The file is a list of steps,
+`seed` in the context block generates `<Context>Seed` and `<Context>.seed.schema.json` (D-62). The file is a list of steps,
 each one command with its input as the API takes it, run as `System("Seed")`:
 `{ "steps": [{ "PlaceOrder": { "lines": [{ "sku": "A-1", "quantity": 2 }], "size": "Small" }, "as": "first" }] }`.
 

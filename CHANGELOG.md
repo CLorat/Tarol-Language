@@ -7,7 +7,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
-- A generated seed loader (D-60, asked for by Tarol Atlas; proposed, not yet confirmed by the owner): `seed` in a context's
+- A generated seed loader (D-62, asked for by Tarol Atlas; proposed, not yet confirmed by the owner): `seed` in a context's
   block generates `<Context>Seed` and `<Context>.seed.schema.json`. A seed file lists steps, each one command with its input
   as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`), run through the change pipeline as
   `System("Seed")`; references are written by the referenced item's title or its step's `"as"`. The first failing step stops

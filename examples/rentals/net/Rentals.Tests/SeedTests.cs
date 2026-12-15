@@ -11,7 +11,7 @@ using Tarol.Validations;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: the generated seed loader (D-60). <c>seed/rentals.json</c> runs through the commands as <c>System("Seed")</c>,
+/// Hand-written: the generated seed loader (D-62). <c>seed/rentals.json</c> runs through the commands as <c>System("Seed")</c>,
 /// its references by a rental's bike (its title) or by the name a step gives it with <c>as</c>; a broken seed stops at its
 /// step and says why. The host's <c>RunIfEmpty</c> fills an empty store once.
 /// </summary>

@@ -1,4 +1,4 @@
-// The seed loader (D-60): `seed` in a context's block generates `<Context>Seed`, which runs a JSON file of command steps
+// The seed loader (D-62): `seed` in a context's block generates `<Context>Seed`, which runs a JSON file of command steps
 // through the change pipeline as `Actor.System("Seed")`, and `<Context>.seed.schema.json`, the JSON schema of that file.
 // A step is `{ "<Command>": { <input as the API takes it> }, "as": "<name>" }`; a reference to an aggregate of the context is
 // written by the name of an item an earlier step created: its title (the input its creation sets the title from) or its `as`.
