@@ -1683,7 +1683,9 @@ function resolveCopies(c: ir.ContextIR, l: ir.ListIR) {
         if (!col.copy || col.copy.list) continue;
         const r = a?.fields.find(x => x.name === col.copy!.reference);
         const found = r?.type.kind === 'id' ? c.lists.filter(x => x.aggregate === (r.type as { aggregate: string }).aggregate && x.columns.some(y => y.name === col.copy!.member)) : [];
-        if (found.length === 1) col.copy.list = found[0]!.name;
+        // D-64: of several lists with the column, the one a form's picker searches (the aggregate's main list)
+        const chosen = found.length === 1 ? found[0] : found.filter(x => x.picker).length === 1 ? found.find(x => x.picker) : undefined;
+        if (chosen) col.copy.list = chosen.name;
     }
 }
 
@@ -1702,7 +1704,7 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         if (!from) {
             const having = lists.filter(x => x.columns.some(y => y.name === member));
             if (list) d.error(at, `${what} from ${list}: ${list} is no list of ${target}`);
-            else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name})`);
+            else if (having.length > 1) d.error(at, `${what}: ${having.map(x => x.name).join(' and ')} of ${target} have a column ${member}; name one (${reference}.${member} from ${having[0]!.name}), or mark one picker`);
             else d.error(at, `${what}: no list of ${target} has a column ${member}; add it to one, the copy reads that list's row`);
             continue;
         }

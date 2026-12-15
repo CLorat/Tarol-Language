@@ -66,8 +66,14 @@ describe('copied columns', () => {
     it('takes the list from `from` where two lists of the aggregate have the column', async () => {
         const more = 'list SystemNames of System2 { columns name }';
         expect((await load('columns system, system.name', more)).errors)
-            .toEqual(['Components: system.name: Systems and SystemNames of System2 have a column name; name one (system.name from Systems)']);
+            .toEqual(['Components: system.name: Systems and SystemNames of System2 have a column name; name one (system.name from Systems), or mark one picker']);
         const { errors, out } = await load('columns system, system.name from SystemNames', more);
+        expect(errors).toEqual([]);
+        expect(out!.files.get('Components/ComponentsRow.Projection.cs')).toContain('[From<SystemNamesRow>(nameof(System), nameof(SystemNamesRow.Name))]');
+    });
+
+    it('takes the picker\'s list where two lists of the aggregate have the column and one is the picker (D-64)', async () => {
+        const { errors, out } = await load('columns system, system.name', 'list SystemNames of System2 { columns name  picker }');
         expect(errors).toEqual([]);
         expect(out!.files.get('Components/ComponentsRow.Projection.cs')).toContain('[From<SystemNamesRow>(nameof(System), nameof(SystemNamesRow.Name))]');
     });

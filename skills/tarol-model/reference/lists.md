@@ -24,7 +24,7 @@
 | `derived texts: List<String> = map(history, n => n.text)` | computed column; its value is in the lock | as its type |
 | `system.name` with `system` a column | `systemName`, copied from the system's list row and kept in step (D-34) | yes, and sort |
 
-A copy reads the one list of the referenced aggregate with that column (`from Systems` names one, `as owner` renames it):
+A copy reads the one list of the referenced aggregate with that column (`from Systems` names one, else the `picker`; `as owner` renames it):
 stored scalars, not a list, derived or `pii`, or a copy (`source.systemName`); empty until the referenced row exists.
 
 Row rules don't run on lists: a role reading A only `where` a condition holds is refused every list of A, unless the

@@ -650,7 +650,7 @@ Columns in a row:
   columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
   nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and
   it may copy a copy (a link's `source.systemName`). It reads the one list of the referenced aggregate with that column;
-  `from Systems` names one where several have it, `as` names the copy. It copies a stored scalar column, never a derived one,
+  `from Systems` names one where several have it (without it, the one marked `picker`, D-64), `as` names the copy. It copies a stored scalar column, never a derived one,
   a list or personal data. Until the referenced row exists the copy is empty (`""`, `null`, the default). The lock records
   where a copy comes from, so adding or changing one needs `version n`.
 - A column may be a **rollup** (N-23, D-50, D-59): computed from the rows of another list of the context that refer to the

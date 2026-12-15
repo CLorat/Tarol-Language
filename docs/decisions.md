@@ -590,4 +590,5 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   owner: the words (`on`; `=` and `matching` were the other candidates; `by id on` for a row named by a reference), and
   whether a rollup over a rollup should stay limited to a max, min or count as the member and a collect as the reference. Not
   built: the value of the nearest row above that has one (Atlas: a technical system part nothing needs is covered by its
-  whole), which is no max; N-43.
+  whole), which is no max; N-43. With it, a copy (`system.name`) that finds the column in several lists of the aggregate reads
+  the one marked `picker` instead of being refused: Atlas keeps rollups in lists no screen shows, beside its main lists.
