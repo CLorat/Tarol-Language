@@ -6,6 +6,7 @@ import type {
 } from '@tarol/language';
 import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
+import { seedLoader, seedSchema } from './seed.js';
 import {
     camel, csType, defaultValue, expr, kebab, literal, local, mapped, negate, pascal, plural, projectionName, useContext, xml, baseType, type ExprContext
 } from './csharp.js';
@@ -151,6 +152,7 @@ export class NetGenerator {
         if (searchable(this.c).length > 0) this.search();
         if (!this.c.partial) this.security();
         this.jsonContext();
+        if (this.c.seed) this.seed();
         return { files: this.files, tests: generateTests(this.c), holes: this.holes };
     }
 
@@ -1399,6 +1401,12 @@ export class NetGenerator {
             for (const t of this.stateTypes()) w.line(`[JsonSerializable(typeof(${t}))]`);
             w.line(`public sealed partial class ${this.c.name}Json : JsonSerializerContext;`);
         }));
+    }
+
+    /** `seed` (D-62): the loader of the context's seed file and the file's JSON schema. */
+    private seed() {
+        this.add(`${this.c.name}.Seed.cs`, this.file(w => { for (const l of seedLoader(this.c)) w.line(l); }));
+        this.add(`${this.c.name}.seed.schema.json`, seedSchema(this.c));
     }
 
     /** Member types of the stored state beyond primitives and ids: they go through the JSON options. */

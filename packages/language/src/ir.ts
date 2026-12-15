@@ -444,6 +444,8 @@ export interface ContextIR {
     /** The project is hand-written; the model owns only what it declares. */
     partial: boolean;
     routePrefix?: string;
+    /** `seed` (D-62): a generated seed loader and the JSON schema of its file; its docs head the loader. */
+    seed?: { docs: string[] };
     docs: string[];
     terms: { name: string, text: string }[];
     settings: SettingIR[];

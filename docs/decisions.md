@@ -529,3 +529,28 @@ and upcaster tests. Tarol-Net offers what the tests need (`ProjectionTest<TRow>.
   the model); `then reads` against the upcast step's own values (it would test the generator, not the stored data); a
   sort in a test (one more construct for what Tarol-Net tests); seeding a test from a file (Atlas's rollup test also checks
   its seed: that stays hand-written).
+
+### A generated seed loader (Dec 15, 2026)
+
+Proposed for Tarol-Atlas, whose hand-written `AtlasSeed.cs` (462 lines) reads `seed/organisation.json` through the generated
+commands and grows with every model step. **Not yet confirmed by the owner.**
+
+- **D-62 `seed` in a context's block generates a seed loader, `<Context>Seed`, and the JSON schema of its file,
+  `<Context>.seed.schema.json` (proposed 2026-12-15, not yet confirmed by the owner).** A seed file is an ordered list of
+  steps; a step names one command with its input as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`),
+  read with the context's source-generated JSON options (no reflection, AOT-safe) and run through the change pipeline as
+  `Actor.System("Seed")`, so the values' rules, guards, unique keys and states refuse a step as they refuse the API. A
+  reference to an aggregate of the context (and a change's target) is the name of an item an earlier step created or changed:
+  its title, which is the input the creation sets the aggregate's title member from (the search title, else a view's title,
+  else a one-column unique key, when it is a text), or the name the step gives it with `"as"`. Names are per aggregate; a
+  title two items share names neither, a name given with `"as"` wins over another item's title, and two steps may not give
+  the same one. An absent optional input is none and an absent list empty. The first failing step stops the seed with an
+  `InvalidOperationException` naming the step, the item and the refusal; so do an unknown command, an unknown input, a
+  missing one and an unknown name. `RunIfEmpty` runs into a store without events only. Measured on Tarol-Atlas: its
+  `organisation.json` converted to 398 steps (404 lines instead of 3068) and loaded by the generated `AtlasSeed` writes the
+  same 399 events as the hand-written loader, which it replaces whole. Opt-in, because the loader runs every command of the
+  context unchecked by grants. Not chosen: a seed per aggregate in the model (`seed Team { … }`: data in the model, and it
+  can't order steps across aggregates); a flat step with reserved keys (`{ "run": "StartRental", "bike": … }`: `as` and
+  `run` may be input names); resolving names against items already stored (a query per reference, and a seed runs into an
+  empty store); a time per step (`"at"`: a clock of our own in generated code; a seed runs at the time of its run). What
+  the framework should own is N-40.

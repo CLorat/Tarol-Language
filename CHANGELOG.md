@@ -18,6 +18,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - `tarol check` checks a test's values against their field or column in `then emits`, `then reads` and `then list`: a
   misspelt enum member, a literal for an enum, `null` for a required value and a literal of another type are refused.
   A model whose `then emits` names a member its enum lacks no longer passes `check`.
+- A generated seed loader (D-62, asked for by Tarol Atlas; proposed, not yet confirmed by the owner): `seed` in a context's
+  block generates `<Context>Seed` and `<Context>.seed.schema.json`. A seed file lists steps, each one command with its input
+  as the API takes it (`{ "StartRental": { "bike": "B-1" }, "as": "ride" }`), run through the change pipeline as
+  `System("Seed")`; references are written by the referenced item's title or its step's `"as"`. The first failing step stops
+  the seed, naming it and the refusal. `RunIfEmpty` fills an empty store only. A context without `seed` generates the same
+  code as before. The example has `seed/rentals.json`, loaded by its `SeedTests`.
 
 #### Changed
 

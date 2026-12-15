@@ -20,6 +20,8 @@ ContextStatement:
     | {infer UsesStmt} 'uses' value=STRING
     | {infer NamespaceStmt} 'namespace' value=STRING
     | {infer RoutePrefixStmt} 'routePrefix' value=STRING
+    // seed: the context gets a generated seed loader (<Context>Seed) and the JSON schema of its seed file (D-62)
+    | {infer SeedStmt} docs+=DOC* seed?='seed'
     | {infer SettingDecl} docs+=DOC* 'setting' name=ID ':' type=TypeRef ('=' default=Literal)?
     | {infer TermDecl} docs+=DOC* 'term' name=ID text=STRING;
 
@@ -556,7 +558,7 @@ Name returns string:
     ID | 'code' | 'version' | 'key' | 'label' | 'title' | 'count' | 'min' | 'max' | 'scale' | 'length' | 'range'
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order'
-    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as'
+    | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
     | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon';
 
 QualifiedName returns string:

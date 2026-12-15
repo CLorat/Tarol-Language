@@ -33,6 +33,7 @@ context Rentals {
   namespace "Rentals"          // the C# namespace; default: the context's name
   routePrefix "/api"           // prefix of the default routes; default: none
   partial                      // the project is hand-written; the model owns only what it declares
+  seed                         // a generated seed loader, RentalsSeed, and its file's schema (D-62)
   term Rider "A registered person who rents bikes"
 }
 ```
@@ -46,6 +47,38 @@ context Rentals {
   - each file carries its usings;
   - the JSON entries go to `<Context>.Model.Json.cs`, a part of the project's own `<Context>Json` (give it `GenerationMode = JsonSourceGenerationMode.Metadata`, D-31);
   - `tarol check` doesn't ask for grants, because the hand-written role map has them.
+- **A seed** (D-62). `seed` in the context block generates `<Context>Seed`, which runs a JSON file of steps through the
+  context's commands as the actor `System("Seed")`, and `<Context>.seed.schema.json`, the file's JSON schema. A `///` above
+  `seed` heads the loader's documentation. The file is yours; the example's is `examples/rentals/seed/rentals.json`:
+
+  ```json
+  { "$schema": "../net/Rentals/Rentals.seed.schema.json",
+    "steps": [
+      { "ChangeRentalSettings": { "overdueAfter": "1.00:00:00", "damageWindow": "02:00:00" } },
+      { "StartRental": { "bike": "B-1" } },
+      { "StartRental": { "bike": "B-2" }, "as": "commute" },
+      { "ReportDamage": { "rental": "B-1", "kind": "Flat" } },
+      { "TakeAccessories": { "rental": "commute", "accessories": ["Helmet", "Lock"] } } ] }
+  ```
+
+  - A step names one command and gives its input as the API takes it: the JSON member names of the command (`overdueAfter`),
+    an enum member by name, a date as `2026-11-02`, a point in time as ISO 8601, a duration as `[d.]hh:mm:ss`, a record as an
+    object. A command on an aggregate names its target like a reference (`"rental": "B-1"`). An absent optional input is
+    none, an absent list is empty; `"$comment"` is ignored.
+  - A reference to an aggregate of the context is the **name** of an item an earlier step created or changed: its title, or
+    the name the step gives it with `"as"`. The title is the input the creation sets the aggregate's title member from
+    (`emits … from input`, or `name <- input.name`): the search title (`searchable title name`), else the title of its first
+    titled view, else a one-column unique key, when that member is a text. Names are per aggregate. A title two items share
+    names neither: such an item is referred to by the name its step gives it with `"as"` (Atlas's spaces, `"HAM-2/Cold store 1"`).
+    A name given with `"as"` wins over another item's title, and two steps may not give the same one. A reference to another
+    context's aggregate is its id.
+  - The values' rules are the pipeline's: a value its rules refuse, a guard, a unique key or a state refuses the step as it
+    refuses the API. The first step that fails stops the seed with an `InvalidOperationException` naming the step, the item
+    and the refusal (`seed step 4 (ReportDamage): unknown Rental B-9`); so do an unknown command or input and a missing one.
+  - `RunIfEmpty(services, path, tenant, cancellationToken)` runs the file only into a store that holds no event yet;
+    `Run(services, path, tenant, …)` always, in a scope of the host's services at the host's time; `Run(pipeline, context,
+    stream, …)` with a pipeline and context of your own (a test's `ChangeTest.Pipeline`). A store that must create its schema
+    first (PostgreSQL) is asked once it has (N-40). Every step runs at the time of the run: a seed can't run a step a day later.
 - **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
   a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
@@ -1016,7 +1049,8 @@ layout of `tarol-application-layout`:
 
 - one folder per aggregate;
 - files named `Name.Role.cs`;
-- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any.
+- the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any,
+  and its `Seed` with `<Context>.seed.schema.json` when it says `seed`.
 
 ## 14. Findings
 

@@ -374,6 +374,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
         const bodies = group.filter(f => f.body);
         if (bodies.length > 1) d.error(bodies[1]!, `context ${name} has a second context block; keep one`);
         const body = bodies[0]?.body?.statements ?? [];
+        for (const extra of body.filter(ast.isSeedStmt).slice(1)) d.error(extra, `context ${name} says seed twice; keep one`);
         const decls = group.flatMap(f => f.declarations);
         const of = <T extends ast.Declaration>(is: (n: unknown) => n is T) => decls.filter(is);
         const aggregates = of(ast.isAggregateDecl);
@@ -383,6 +384,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             tenancy: (body.find(ast.isTenancyStmt)?.mode as ir.ContextIR['tenancy']) ?? 'perTenant',
             partial: body.some(ast.isPartialStmt),
             routePrefix: body.filter(ast.isRoutePrefixStmt).map(n => unquote(n.value))[0],
+            seed: body.filter(ast.isSeedStmt).map(n => ({ docs: docs(n.docs) }))[0],
             docs: docs(bodies[0]?.docs),
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
