@@ -577,7 +577,7 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   [and ref2 on column2] … as name`, `by id on column`** (proposed for the owner, 2026-12-15). Asked by Tarol Atlas (upstream
   suggestion 55, the other half of 45): a space earns the needs of its *type* by an active process whose sites include the
   space's site; a host earns what the technical systems of the applications and data stores on it earn. It generates Tarol-Net's
-  `On`, `AndReference` and `AndOn` on `[Count]`/`[Collect]`/`[Max]`/`[Min]` (Tarol-Net queries.md §29): `by spaceType on type`
+  `On`, `AndReference` and `AndOn` on `[Count]`/`[Collect]`/`[Max]`/`[Min]` (Tarol-Net queries.md §29, released in 0.1.0-preview.28): `by spaceType on type`
   counts the rows whose `spaceType` holds this row's `type` instead of its id; `and sites on site` adds a second pair that must
   match too (a list holding the value counts); `by id on process` reads the other list's row whose id this row's `process`
   holds, which is how a need keeps its process's sites (`collect Processes.sites by id on process where state == Active`: a

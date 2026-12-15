@@ -5,31 +5,40 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
-
-- A rollup matched by the row's own references (D-64, proposed): `max SpaceTypeNeeds.protection by spaceType on type and
-  sites on site where … within parent …`, and `by id on process` for the row a reference names; it generates Tarol-Net's `On`,
-  `AndReference` and `AndOn` (N-43, Tarol Atlas 55). A rollup may read another list's max, min or count, or its collected
-  references (a rollup over a rollup); `tarol check` refuses a chain that comes back to its list. The example's AccessoryLoans
-  (version 2) and Invoices (version 6) change: their projections rebuild. Needs Tarol-Net `0.1.0-preview.28`.
-
-### Fixed
-
-- The generated seed's `RunIfEmpty` asks Tarol-Net's `TarolStore.IsEmpty`, which prepares the store first: on a new
-  PostgreSQL database it no longer fails with `42P01: relation "tarol.events" does not exist`, and a host needs no check of
-  its own (N-40, Tarol Atlas 54; needs Tarol-Net `0.1.0-preview.28`).
-
-### Changed
-
-- `docs/language.md` audits every aggregate of a context through Tarol-Net's `AuditRegistry.AddModule(GeneratedModule.Module)`
-  instead of naming each (Tarol Atlas 57; needs Tarol-Net `0.1.0-preview.28`).
-
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
 the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.28: rollups matched by a row's references, the seed on a new database, every aggregate audited
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.28` (Tarol-Net adds `TarolStore.IsEmpty`, `AuditRegistry.AddModule`,
+`On`/`AndReference`/`AndOn` and rollups over rollups, CLorat/Tarol-Net#188 … #190; tarol-svelte names a figure's enum values
+by their texts, CLorat/Tarol-Svelte#107), all asked by Tarol Atlas (54 … 57). The example's AccessoryLoans (version 2) and
+Invoices (version 6) lists change (their projections rebuild).
+
+#### Added
+
+- A rollup matched by the row's own references (D-64, proposed): `max SpaceTypeNeeds.protection by spaceType on type and
+  sites on site where … within parent …`, and `by id on process` for the row a reference names; it generates Tarol-Net's `On`,
+  `AndReference` and `AndOn` (N-43, Tarol Atlas 55). A rollup may read another list's max, min or count, or its collected
+  references (a rollup over a rollup); `tarol check` refuses a chain that comes back to its list. The example's AccessoryLoans
+  (version 2) and Invoices (version 6) change: their projections rebuild.
+- A copy (`system.name`) that finds its column in several lists of the aggregate reads the one marked `picker` instead of
+  being refused (D-64).
+
+#### Fixed
+
+- The generated seed's `RunIfEmpty` asks Tarol-Net's `TarolStore.IsEmpty`, which prepares the store first: on a new
+  PostgreSQL database it no longer fails with `42P01: relation "tarol.events" does not exist`, and a host needs no check of
+  its own (N-40, Tarol Atlas 54).
+
+#### Changed
+
+- `docs/language.md` audits every aggregate of a context through Tarol-Net's `AuditRegistry.AddModule(GeneratedModule.Module)`
+  instead of naming each (Tarol Atlas 57).
 
 ### In 0.1.0-preview.27: icons, model tests of lists, a seed loader, rollups within a hierarchy, figures
 
