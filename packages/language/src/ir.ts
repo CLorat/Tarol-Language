@@ -285,6 +285,14 @@ export interface RollupIR {
     withinWhere?: ExprIR;
     /** The Bool column of this list's row for `withinWhere` (set by the checks): its own column, or a computed one. */
     withinWhereColumn?: string;
+    /**
+     * `by spaceType on type` (D-64, Tarol-Net's `On`): the column of this list's own row that `by` holds, instead of the row's id.
+     */
+    on?: string;
+    /** `and sites on site` (D-64, Tarol-Net's `AndReference`): a second column of the other list that must hold `andOn` too. */
+    andBy?: string;
+    /** The column of this list's own row `andBy` must hold (Tarol-Net's `AndOn`). */
+    andOn?: string;
     labels: Labels;
 }
 

@@ -334,9 +334,13 @@ ColumnsDecl:
 // may read the list's copied columns. max Needs.processProtection by space as protection: the highest value of that list's column
 // ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one. max Needs.protection by space within parent
 // [where state == Active]: also over the rows below this one through its own column parent, to any depth, entering only those
-// where the condition holds (Tarol-Net's Within, WithinWhere; D-63).
+// where the condition holds (Tarol-Net's Within, WithinWhere; D-63). max SpaceTypeNeeds.protection by spaceType on type and
+// sites on site: the other list's column matched against a column of this row instead of its id, and a second pair that must
+// match too, a list column holding the value (Tarol-Net's On, AndReference, AndOn; D-64). The other list's column may be one of
+// its rollups (a rollup over a rollup, D-64).
 Column:
-    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)?
+    rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('on' on=Name)?
+        ('and' andBy=Name 'on' andOn=Name)? ('where' where=Expression)?
         ('within' within=Name ('where' withinWhere=Expression)?)? 'as' alias=Name
         (sort?='sort' (descending?='descending')? (default?='default')?)? labels=Labels?
     | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
