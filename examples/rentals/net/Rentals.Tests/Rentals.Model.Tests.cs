@@ -601,10 +601,13 @@ public sealed class RentalsModelTests
         var outcome5 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
         Assert.True(outcome5.Result.IsSuccess, $"given StartRental: {outcome5.Result}");
         var other = (Id<Rental>)outcome5.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 12, 0, TimeSpan.Zero));
+        var outcome6 = await test.When(new ReturnBike(other), Actor.User("rita"));
+        Assert.True(outcome6.Result.IsSuccess, $"given ReturnBike: {outcome6.Result}");
         test.At(new DateTimeOffset(2026, 11, 2, 12, 15, 0, TimeSpan.Zero));
-        var outcome6 = await test.When(new IssueInvoice(other, new Euro(4.0m)), Actor.User("staff"));
-        Assert.True(outcome6.Result.IsSuccess, $"given IssueInvoice: {outcome6.Result}");
-        var invoice2 = (Id<Invoice>)outcome6.Result.GetValueOrThrow().StreamId;
+        var outcome7 = await test.When(new IssueInvoice(other, new Euro(4.0m)), Actor.User("staff"));
+        Assert.True(outcome7.Result.IsSuccess, $"given IssueInvoice: {outcome7.Result}");
+        var invoice2 = (Id<Invoice>)outcome7.Result.GetValueOrThrow().StreamId;
         var accessoryLoansRows = ProjectionTest<AccessoryLoansRow>.Over(test.Store);
         await accessoryLoansRows.CatchUp();
         var row1 = accessoryLoansRows.Row(loan.Value, tenant);
@@ -614,8 +617,8 @@ public sealed class RentalsModelTests
         var page2 = (await accessoryLoansRows.Search(new ListQuery(tenant.Value) { Ranges = [new RangeFilter(nameof(AccessoryLoansRow.RentalOpenInvoices), RangeBound.AtLeast, 1)], Count = true })).GetValueOrThrow();
         Assert.Equal(1L, page2.Total);
         test.At(new DateTimeOffset(2026, 11, 2, 12, 20, 0, TimeSpan.Zero));
-        var outcome7 = await test.When(new SettleInvoice(invoice), Actor.User("staff"));
-        Assert.True(outcome7.Result.IsSuccess, $"given SettleInvoice: {outcome7.Result}");
+        var outcome8 = await test.When(new SettleInvoice(invoice), Actor.User("staff"));
+        Assert.True(outcome8.Result.IsSuccess, $"given SettleInvoice: {outcome8.Result}");
         await accessoryLoansRows.CatchUp();
         var row3 = accessoryLoansRows.Row(loan.Value, tenant);
         Assert.NotNull(row3);

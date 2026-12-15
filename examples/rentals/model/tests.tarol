@@ -238,6 +238,7 @@ test AccessoryLoansCountTheirRidesOpenInvoices {
   given ReturnBike on ride by rita at 2026-11-02T12:00
   given IssueInvoice { rental <- ride  amount <- 6 } by staff at 2026-11-02T12:05 -> invoice
   given StartRental { bike <- "B-4" } by rita at 2026-11-02T12:10 -> other
+  given ReturnBike on other by rita at 2026-11-02T12:12
   given IssueInvoice { rental <- other  amount <- 4 } by staff at 2026-11-02T12:15
   then list AccessoryLoans row loan { rentalOpenInvoices <- 1 }
   then list AccessoryLoans where rentalOpenInvoices >= 1 count 1
