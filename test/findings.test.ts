@@ -342,6 +342,19 @@ describe('findings: what the generators write', () => {
         expect(out.files.get('Catalogue.Json.cs')).toContain('[JsonSerializable(typeof(CertificateExpiringFindingRow))]');
     });
 
+    it('reads count of a list of the item as the length of its array column (Atlas 52)', async () => {
+        const { generateNet } = await import('@tarol/generator-net');
+        const text = catalogue.replace('aggregate Component {\n  name: String', 'aggregate Component {\n  name: String\n  tags: List<String>\n  systems: List<SoftwareSystem>')
+            + '\nfinding component-untagged info about Component c\n  when c.state == Active and count(c.tags) == 0 and count(c.systems) < 2 and count(c.frameworks) == 0\n';
+        const { errors, model } = await load(text);
+        expect(errors).toEqual([]);
+        const row = generateNet(model).get('Catalogue')!.files.get('Components/ComponentUntagged.Finding.cs')!;
+        // the row keeps a list of text or references as an array (string[], Guid[]): Length, not the method group Count;
+        // a list of records stays a list in the row's JSON: Count
+        expect(row).toContain('string[] Tags, Guid[] Systems');
+        expect(row).toContain('public bool Holds => State == ComponentState.Active && Tags.Length == 0 && Systems.Length < 2 && Frameworks.Count == 0;');
+    });
+
     it('restricts a role that reads only its own items by the owner column, and registers the scope', async () => {
         const { generateNet } = await import('@tarol/generator-net');
         const out = generateNet((await load(owned)).model).get('Catalogue')!;

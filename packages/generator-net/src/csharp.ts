@@ -131,6 +131,20 @@ export interface ExprContext {
     rulesClass: string;
 }
 
+/**
+ * A finding's list of the item that its row keeps as an array column (`string[]`, `Guid[]`: csType's row position): its count is
+ * `Length`; any other list (an aggregate's, a record's, one the row keeps as JSON) is an IReadOnlyList with `Count`.
+ */
+function rowArray(e: ExprIR, c: ExprContext): boolean {
+    const about = c.scope.about;
+    if (!c.item || !about || e.kind !== 'path' || e.head !== about.item || e.segments.length === 0) return false;
+    // the item's own list, or a list a reference's copy holds (r.station.tags): a column of the row, not a record's member
+    const first = about.aggregate.fields.find(f => f.name === e.segments[0]);
+    if (!first || (e.segments.length > 1 && first.type.kind !== 'id')) return false;
+    const t = typeOf(e, c.scope);
+    return !('error' in t) && t.type.kind === 'list' && listColumn(t.type) !== 'json';
+}
+
 const precedence: Record<string, number> = { or: 1, and: 2, '==': 3, '!=': 3, '<': 4, '<=': 4, '>': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6 };
 const opText: Record<string, string> = { or: '||', and: '&&' };
 const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=': '>', '>': '<=', '>=': '<' };
@@ -237,7 +251,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 const list = expr(e.args[0]!, c, 7);
                 const fn = e.args[1];
                 if (e.fn === 'map') return `${mapped(e, c)}.ToList()`;
-                if (!fn) return e.fn === 'any' ? `${list}.Any()` : `${list}.Count`;
+                if (!fn) return e.fn === 'any' ? `${list}.Any()` : `${list}.${rowArray(e.args[0]!, c) ? 'Length' : 'Count'}`;
                 const lt = typeOf(e.args[0]!, c.scope);
                 if ('error' in lt) throw new Error(lt.error);
                 const inner = { ...c, scope: lambdaScope(lt.type, (fn as { param: string }).param, c.scope) };
