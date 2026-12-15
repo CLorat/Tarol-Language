@@ -729,6 +729,49 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then state <State> [of <binding>]` | the aggregate's state |
 | `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
 | `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
+| `then list <List> row <binding> { column <- value }` | the list's row of that aggregate holds these values (D-60) |
+| `then list <List> row where <column> == <value> [and …] { column <- value }` | exactly one row matches the filters, and it holds these values |
+| `then list <List> [where <column> <op> <value> [and …]] count <n>` | the filters find n rows; `op` is `==`, or `>=`, `<=`, `>`, `<` on a column with an order (a range) |
+
+`tarol check` refuses a value that doesn't fit its field or column: a misspelt enum member, a literal for an enum, `null` for
+a required value, a literal of another type.
+
+**Lists (D-60).** A `then list` step projects the list from the test's store with Tarol-Net's `ProjectionTest<<List>Row>`
+(its copies and rollups too), catches it up with the commands before it, and searches it as the API does: `==` is a
+`ColumnFilter`, the others a `RangeFilter`, and a count is the page's `Total`. A row's values are as the row holds them: a
+reference is its binding, a value object its value, an absent value `null`, a list column the items (in any order for a
+`collect` rollup) or `[]`; a list kept in the row's JSON is compared empty only. `tarol check` refuses an unknown list or
+column, a `where` on a list column, a range on a column without an order, a row without values or without a binding or
+`where`, a count with values, and a `then list` before any command. Sorting is not said in a test.
+
+```tarol
+test StationRentalsCountOpenInvoices {
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00 -> two
+  given ReturnBike on two by rita at 2026-11-02T12:00
+  given IssueInvoice { rental <- two  amount <- 6 } by staff -> first
+  then list StationRentals row two { openInvoices <- 1  invoices <- [first] }
+  then list StationRentals where openInvoices >= 1 count 1
+  then list Invoices row where rentalBike == "B-2" { amount <- 6 }
+}
+```
+
+**Stored payloads (D-60).** A test of its own reads an event as an older version stored it, through the module's upcasters
+and the event's JSON, as the event store reads it:
+
+```tarol
+test OverdueStoredWithoutAFee {
+  when upcast Rental.MarkedOverdue from 1 { }
+  then reads { fee <- 0  at <- 2026-01-01T00:00 }
+}
+```
+
+`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` is the stored payload: literals and lists of them under
+the field names of version n (an enum member as the string it was stored as, `kind <- "Depot"`; a field the event has lost is
+fine). `then reads { field <- value }` checks the fields of the event read, as `then emits` does: an enum member by its name,
+so an upcast that writes a misspelt member as a string (`protection <- "Internl"`) fails the test instead of the first read
+in production. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
+the event's upcasts don't lead from, a name in a stored payload, `then reads` without a `when upcast` before it, and other
+steps in such a test.
 
 The tests don't check access yet: the pipeline runs without a principal.
 

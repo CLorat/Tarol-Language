@@ -5,6 +5,25 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- Model tests of lists (D-60, proposed): `then list StationRentals row ride { openInvoices <- 1 }`, `then list Invoices row
+  where rentalBike == "B-1" { amount <- 8 }` and `then list Spaces where protection >= HighSecurity count 2` project the
+  list from the test's store through Tarol-Net's `ProjectionTest` and search it with the list's filters (`ColumnFilter`,
+  `RangeFilter`), copies and rollups included.
+- Model tests of stored events (D-60): `when upcast Rental.MarkedOverdue from 1 { }` and `then reads { fee <- 0 }` read a
+  payload as an older version stored it through the module's `EventCodec`, its upcasters and the event's JSON.
+- `tarol check` checks a test's values against their field or column in `then emits`, `then reads` and `then list`: a
+  misspelt enum member, a literal for an enum, `null` for a required value and a literal of another type are refused.
+  A model whose `then emits` names a member its enum lacks no longer passes `check`.
+
+### Changed
+
+- An empty list in `then emits { tags <- [] }` generates `Assert.Empty(…)` instead of comparing with an empty array (the
+  same check; a regenerated test file changes).
+- The rentals example's hand-written `UpcasterTests.cs` is gone, and its rollup, copied-column and apply tests are model tests
+  now; the hand-written files keep what a model test doesn't say (sorting, set filters, the history's JSON).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
