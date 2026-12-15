@@ -5,19 +5,23 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Changed
-
-- The generated `<Context>Seed` runs its file through Tarol-Net's seed runner (`SeedRunner`, `SeedCommand<T>`, N-40): it lists
-  the context's commands and keeps `RunIfEmpty` and both `Run`s; the steps, names and refusal messages are unchanged. Needs
-  Tarol-Net's next release. The example's `Rentals.Seed.cs` goes from 288 lines to 77.
-- D-64 (`on`, `and … on`, `by id on`) is the owner's decision now, no longer a proposal.
-
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
 the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.29: the seed through Tarol-Net's seed runner
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.29` (Tarol-Net adds the seed runner, CLorat/Tarol-Net#192;
+N-40).
+
+#### Changed
+
+- The generated `<Context>Seed` runs its file through Tarol-Net's seed runner (`SeedRunner`, `SeedCommand<T>`, N-40): it lists
+  the context's commands and keeps `RunIfEmpty` and both `Run`s; the steps, names and refusal messages are unchanged. The example's `Rentals.Seed.cs` goes from 288 lines to 77.
+- D-64 (`on`, `and … on`, `by id on`) is the owner's decision now, no longer a proposal.
 
 ### In 0.1.0-preview.28: rollups matched by a row's references, the seed on a new database, every aggregate audited
 
