@@ -888,6 +888,29 @@ often a `derived … = map(…)` column) and be filtered; the detail shows it be
 two columns (a link's `source` and `target`): then each heading names its column, `related.<View>.<List>.<column>` (D-49);
 the same list by the same column twice is refused. Several values for a field (`in`) are not offered yet.
 
+A screen may show **figures**, a start page's counts (Tarol Atlas 47): each the number of a list's rows with fixed filter
+values, counted by the backend, and with `by` the rows per value of one of the list's filters (Tarol-Net's facet counts, from
+`0.1.0-preview.27`):
+
+```tarol
+screen OverviewScreen {
+  route "/overview"
+  title en "Overview" de "Übersicht"
+  figures {
+    count Sites where state = Open by categories as openSites en "Open sites" de "Standorte in Betrieb"
+    count Teams as teams en "Teams" de "Teams"
+  }
+}
+```
+
+`where` fixes fields as a tab does (`=`, `and`); `by` names a filter of the list whose column is an enum, a state, a `Bool`,
+a reference or a list of references or enums (a list column counts each row once per element); a text, number or date
+filter is refused, as is a `by` field the `where` fixes. `as` names the figure: its key is the name in kebab-case, its text
+`figure.<Screen>.<key>`, unique per screen. A screen of figures alone needs no `shows`; who may read one of its lists may
+open it. The figure links to the list's page, on the tab of the first screen showing the list whose values are the same
+(`#/sites?tab=open`, Tarol Atlas 48). The manifest writes each as `{ key, label, request, query?, by?, tab? }`; Tarol-Svelte's
+`Figures` reads the counts with one row each, so a figure stays right past a page of 200 rows.
+
 The UI generator writes four files to the app's folder (`ui` in `tarol.json`):
 
 | File | Content |
@@ -903,6 +926,7 @@ The catalogue keys in `messages.ts`:
 |---|---|
 | error | its code |
 | screen | `screen.<Name>` |
+| figure | `figure.<Screen>.<key>` |
 | navigation group | `nav.<group>` (the group's name) |
 | command | `command.<Name>` |
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |

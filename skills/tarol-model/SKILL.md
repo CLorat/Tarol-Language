@@ -45,7 +45,7 @@ say yet; read it before you search for syntax or work around a gap.
 | `test T { given … when … then … }` | pipeline, list and upcast tests | [tests](reference/tests.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
 | `searchable title a, b weight C, c exact` | search | [search](reference/search.md) |
-| `screen S { … navigation }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
+| `screen S { … figures }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
 | diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |

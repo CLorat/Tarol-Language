@@ -29,6 +29,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   any depth, entering only rows where the second condition holds, as Tarol-Net's `Within`/`WithinWhere` (queries.md §27). Needs
   the Tarol-Net release that ships `Within`. The example's StationRentals moves to version 5 and Invoices to version 5 (their
   projections rebuild): a ride shows the largest open invoice of its journey (`ContinueRental`).
+* A screen's `figures { count List where … by filter as name en "…" }` (Tarol Atlas 47, 48): the backend's count of a list's
+  rows with fixed values, per value of an enum, state, Bool or reference filter; checked like a tab, written to the manifest
+  (`figures`, the link's tab when one fixes the same values) and the texts (`figure.<Screen>.<key>`). Needs Tarol-Net's facet
+  counts and Tarol-Svelte's `Figures` (both on their `claude/list-facets` branches, not released).
 
 #### Changed
 

@@ -101,6 +101,7 @@ export function messagesOf(c: ContextIR, langs?: readonly string[]): Map<string,
     for (const s of c.screens) put(`screen.${s.name}`, s.title);
     for (const s of c.screens) if (s.navigation.group && s.navigation.labels) put(`nav.${s.navigation.group}`, s.navigation.labels);
     for (const s of c.screens) for (const t of s.tabs) put(`tab.${s.name}.${t.key}`, t.labels);
+    for (const s of c.screens) for (const f of s.figures) put(`figure.${s.name}.${f.key}`, f.labels);
     for (const v of c.views) for (const r of v.related) put(relatedLabel(v, r), r.labels);
     const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
     for (const cmd of c.commands) {
@@ -176,11 +177,26 @@ export interface ScreenManifest {
     title: string;
     reads: ScreenRead[];
     actions: ScreenAction[];
-    /** Roles that may open the screen: those that may read one of its reads or run one of its actions. */
+    /** Roles that may open the screen: those that may read one of its reads or figures' lists or run one of its actions. */
     roles: string[];
     navigation: { hidden: boolean, group?: string };
     /** The navigation entry's icon, a kebab-case name the app maps to a picture (absent when the model names none). */
     icon?: string;
+    /**
+     * A start page's figures (Tarol Atlas 47): the list's request, the query values it fixes, the filter it counts by
+     * (`facets`), its label (a message id), and the tab of the list's page with the same values (Tarol Atlas 48).
+     */
+    figures?: ScreenFigure[];
+}
+
+/** A figure of a screen: Tarol-Svelte's `FigureModel`. */
+export interface ScreenFigure {
+    key: string;
+    label: string;
+    request: string;
+    query?: Record<string, unknown>;
+    by?: string;
+    tab?: string;
 }
 
 /** What a default screen needs to know about a read that its OpenAPI row or view schema can't say. */
@@ -243,7 +259,7 @@ export function readRoutes(c: ContextIR, s: ScreenIR): Map<string, string> {
 
 export function screensOf(c: ContextIR, access: Record<string, Record<string, Grant>>): ScreenManifest[] {
     return c.screens.map(s => {
-        const ops = [...s.shows.map(x => x.name), ...s.actions];
+        const ops = [...s.shows.map(x => x.name), ...s.actions, ...s.figures.map(f => f.list)];
         const roles = [...new Set(ops.flatMap(op => Object.keys(access[op] ?? {})))].sort();
         const routes = readRoutes(c, s);
         const aggregateOf = (x: { kind: 'view' | 'list', name: string }) =>
@@ -261,9 +277,25 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
                 return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd) };
             }),
             roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}) },
-            ...(s.icon ? { icon: s.icon } : {})
+            ...(s.icon ? { icon: s.icon } : {}),
+            ...(s.figures.length ? { figures: s.figures.map(f => figureOf(c, s.name, f)) } : {})
         };
     });
+}
+
+/**
+ * A figure as Tarol-Svelte's `Figures` reads it. Its link opens the list's page on the tab that fixes the same values: the
+ * first screen showing the list is the one its route leads to, so a tab there is found by equal query values.
+ */
+function figureOf(c: ContextIR, screen: string, f: ScreenIR['figures'][number]): ScreenFigure {
+    const query = tabQuery(c, f.list, f.where);
+    const same = (q: Record<string, unknown>) => JSON.stringify(sorted(q)) === JSON.stringify(sorted(query));
+    const page = c.screens.find(s => s.shows.some(x => x.kind === 'list' && x.name === f.list));
+    const tab = f.where.length ? page?.tabs.find(t => t.list === f.list && same(tabQuery(c, f.list, t.where))) : undefined;
+    return {
+        key: f.key, label: `figure.${screen}.${f.key}`, request: camel(f.list),
+        ...(f.where.length ? { query } : {}), ...(f.by ? { by: f.by } : {}), ...(tab ? { tab: tab.key } : {})
+    };
 }
 
 /**

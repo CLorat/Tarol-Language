@@ -396,6 +396,11 @@ export interface ScreenIR {
     actions: string[];
     /** A list with fixed filter values, a tab of the list's page (D-44): `where field = value` (a literal, or a member's name). */
     tabs: { key: string, list: string, where: { field: string, literal?: LiteralIR, name?: string }[], labels: Labels }[];
+    /**
+     * A start page's figures: the backend's count of a list's rows with fixed filter values (`where`, as a tab's), and with
+     * `by` per value of one of its filters (Tarol-Net's facets). `key` is the kebab-case of `name` (`figure.<Screen>.<key>`).
+     */
+    figures: { key: string, name: string, list: string, where: { field: string, literal?: LiteralIR, name?: string }[], by?: string, labels: Labels }[];
     /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
     navigation: { hidden: boolean, group?: string, labels?: Labels };
     /** The navigation entry's icon (`icon "server"`): a kebab-case name the app maps to a picture. */
