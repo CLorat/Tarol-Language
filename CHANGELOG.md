@@ -7,7 +7,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
-- A max or min within a hierarchy (D-60, asked by Tarol Atlas, suggestion 45): `max Needs.protection by space where … within
+- A max or min within a hierarchy (D-63, asked by Tarol Atlas, suggestion 45): `max Needs.protection by space where … within
   parent [where state == Active] as protection` also reads the rows below the row through the list's own reference `parent`, to
   any depth, entering only rows where the second condition holds, as Tarol-Net's `Within`/`WithinWhere` (queries.md §27). Needs
   the Tarol-Net release that ships `Within`. The example's StationRentals moves to version 5 and Invoices to version 5 (their

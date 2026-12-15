@@ -5,7 +5,7 @@ namespace Rentals;
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:
 /// the row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of
 /// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
-/// in the journey's (D-60).
+/// in the journey's (D-63).
 /// </summary>
 [Projection("invoices", Version = 5)]
 public sealed partial record InvoicesRow(Guid Id, Guid Rental, decimal Amount, InvoiceState State)
@@ -36,7 +36,7 @@ public enum InvoicesSort { RentalBike }
 /// The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:
 /// the row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of
 /// ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
-/// in the journey's (D-60).
+/// in the journey's (D-63).
 /// </summary>
 [Endpoint("GET /invoices")]
 public sealed record Invoices(InvoiceState? State, string? RentalBike, Guid? Rental, InvoicesSort Sort = InvoicesSort.RentalBike) : IQuery<InvoicesRow>;

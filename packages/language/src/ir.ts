@@ -277,7 +277,7 @@ export interface RollupIR {
     where?: ExprIR;
     whereColumn?: string;
     /**
-     * `max Needs.protection by space within parent [where state == Active]` (D-60, Tarol-Net's `Within`): the column of this list's
+     * `max Needs.protection by space within parent [where state == Active]` (D-63, Tarol-Net's `Within`): the column of this list's
      * own row holding the row it lies inside; the max or min also reads the rows referencing every row below, to any depth.
      */
     within?: string;
@@ -657,7 +657,7 @@ export function rollupWheres(c: ContextIR, list: string): { column: string, wher
         ...c.commands.flatMap(cmd => cmd.count ? [{ x: { rollup: cmd.count.rollup } as { rollup?: RollupIR }, of: `the guard ${cmd.name}.${cmd.count.guard}` }] : [])
     ].flatMap(({ x, of }) => x.rollup ? [{ r: x.rollup, of }] : []);
     const plain = (e: ExprIR, column: string) => e.kind === 'path' && e.segments.length === 0 && e.head === column;
-    // a hierarchy's condition (D-60) is a column of the list's own row
+    // a hierarchy's condition (D-63) is a column of the list's own row
     const within = c.lists.filter(l => l.name === list).flatMap(l => l.columns.flatMap(x => x.rollup?.withinWhere && x.rollup.withinWhereColumn
         && !plain(x.rollup.withinWhere, x.rollup.withinWhereColumn) ? [{ column: x.rollup.withinWhereColumn, where: x.rollup.withinWhere, of: `${l.name}.${x.name}`, within: true as const }] : []));
     return [...rollups.filter(({ r }) => r.list === list && r.where && r.whereColumn && !plain(r.where, r.whereColumn))

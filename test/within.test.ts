@@ -1,4 +1,4 @@
-// A max or min within a hierarchy (D-60, Tarol-Net's Within and WithinWhere): a space shows the highest protection level of the
+// A max or min within a hierarchy (D-63, Tarol-Net's Within and WithinWhere): a space shows the highest protection level of the
 // active needs on it and on the active spaces inside it, to any depth (Tarol Atlas upstream suggestion 45).
 import { describe, expect, it } from 'vitest';
 import { compareLock, loadTexts, lockOf } from '@tarol/language';

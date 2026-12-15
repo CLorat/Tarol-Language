@@ -1627,7 +1627,7 @@ function checkRollups(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: str
 }
 
 /**
- * A rollup within a hierarchy (D-60, Tarol-Net's `Within` and `WithinWhere`, TQRY008): a max or min; `within` is a column of
+ * A rollup within a hierarchy (D-63, Tarol-Net's `Within` and `WithinWhere`, TQRY008): a max or min; `within` is a column of
  * this list that refers to its own aggregate (the row it lies inside), not copied, not a rollup; its condition reads this list's
  * columns. Sets `withinWhereColumn`.
  */

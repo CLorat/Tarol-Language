@@ -8,7 +8,7 @@ namespace Rentals;
 /// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
 /// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
 /// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
-/// any depth (a max within the rides' hierarchy, D-60).
+/// any depth (a max within the rides' hierarchy, D-63).
 /// </summary>
 [Projection("station-rentals", Version = 5)]
 public sealed partial record StationRentalsRow(Guid Id, string Rider, string Bike, [Sort] DateTimeOffset StartedAt, RentalState State, string[] Accessories, IReadOnlyList<RentalNote> History, Guid? Follows)
@@ -51,7 +51,7 @@ public enum StationRentalsSort { StartedAt, OpenInvoices }
 /// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
 /// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
 /// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
-/// any depth (a max within the rides' hierarchy, D-60).
+/// any depth (a max within the rides' hierarchy, D-63).
 /// </summary>
 [Endpoint("GET /station-rentals", Restricted = true)]
 public sealed record StationRentals(RentalState? State, string? Bike, string[]? NoteTexts, int? OpenInvoices, Guid[]? Invoices, decimal? LargestOpenInvoice, InvoiceState? LowestInvoiceState, int? AccessoriesOut, decimal? JourneyLargestOpenInvoice, StationRentalsSort Sort = StationRentalsSort.StartedAt) : IQuery<StationRentalsRow>;

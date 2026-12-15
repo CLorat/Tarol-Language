@@ -332,7 +332,7 @@ ColumnsDecl:
 // may read the list's copied columns. max Needs.processProtection by space as protection: the highest value of that list's column
 // ([Max<TFrom>]), min the lowest ([Min<TFrom>]); absent when no row has one. max Needs.protection by space within parent
 // [where state == Active]: also over the rows below this one through its own column parent, to any depth, entering only those
-// where the condition holds (Tarol-Net's Within, WithinWhere; D-60).
+// where the condition holds (Tarol-Net's Within, WithinWhere; D-63).
 Column:
     rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('where' where=Expression)?
         ('within' within=Name ('where' withinWhere=Expression)?)? 'as' alias=Name

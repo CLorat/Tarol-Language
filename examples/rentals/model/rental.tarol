@@ -169,7 +169,7 @@ list MyRentals of Rental version 2 {
 /// (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
 /// the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
 /// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
-/// any depth (a max within the rides' hierarchy, D-60).
+/// any depth (a max within the rides' hierarchy, D-63).
 list StationRentals of Rental version 5 {
   columns rider, bike, startedAt sort default, state, accessories, history, noteTexts, follows,
     count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",

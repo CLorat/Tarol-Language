@@ -67,7 +67,7 @@ public sealed class RollupColumnTests
     }
 
     /// <summary>
-    /// A max within a hierarchy (D-60): a ride shows the largest open invoice of its journey, its own and those of the returned
+    /// A max within a hierarchy (D-63): a ride shows the largest open invoice of its journey, its own and those of the returned
     /// rides that continue it, to any depth; a ride still out is not entered, nor the rides after it.
     /// </summary>
     [Fact]

@@ -40,7 +40,7 @@ station as tags` or `Rides.id` (distinct values), `max Rides.level by station as
 declaration, number, date or text; absent when none: filter, never sort). `by` is that list's column
 holding this aggregate's id (or ids); a collect gathers texts, whole numbers or references, never a sort;
 `where` reads that list's columns (copies too) and becomes a Bool column of its row, so both lists need `version n`.
-`max … within parent [where …]`: also the rows below, through this list's own reference `parent`, to any depth (D-60).
+`max … within parent [where …]`: also the rows below, through this list's own reference `parent`, to any depth (D-63).
 
 ```tarol
 context Rentals

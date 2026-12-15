@@ -494,9 +494,9 @@ released yet.
   list (`where processInScope`, the other open half of N-23): the computed condition column sees the list's copies, and
   Tarol-Net keeps the rollup in step when the copy changes upstream. Not chosen: a sum (no Tarol-Net support, and Atlas
   doesn't need it yet); a transitive rollup over `Space.parent` (proposed to Tarol-Net as a follow-up: an ancestor
-  reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write; D-60).
+  reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write; D-63).
 
-- **D-60 A max or min may follow a hierarchy of the row's own aggregate: `max L.column by ref [where …] within parent
+- **D-63 A max or min may follow a hierarchy of the row's own aggregate: `max L.column by ref [where …] within parent
   [where …] as name`** (proposed for the owner, 2026-12-15). Asked by Tarol Atlas (upstream suggestion 45): a space earns the
   highest level of the active spaces inside it (`Space.parent`, recursively), a technical system the highest C/I/A of its
   parts. It generates Tarol-Net's `Within = nameof(Parent)` and `WithinWhere = nameof(…)` on `[Max]`/`[Min]` (Tarol-Net
