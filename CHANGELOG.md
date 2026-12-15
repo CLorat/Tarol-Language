@@ -5,6 +5,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/language.md` audits every aggregate of a context through Tarol-Net's `AuditRegistry.AddModule(GeneratedModule.Module)`
+  instead of naming each (Tarol Atlas 57; needs Tarol-Net `0.1.0-preview.28`).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
