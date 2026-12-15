@@ -741,8 +741,14 @@ screen MyRentalsScreen {
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike, ReportDamage
   navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
+  icon "bike"
 }
 ```
+
+`icon "bike"` names the navigation entry's picture (`screens[].icon` in the manifest). The name is a kebab-case key, not a
+path or markup: the app maps it to a picture, e.g. through ScreenApp's `icon` snippet, which receives the name. A screen
+without an icon has none in the manifest, so a model without icons generates the same files. `tarol check` refuses a name that
+isn't kebab-case and a second `icon` line.
 
 A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
 group gives them; `tarol check` refuses two screens that translate one group differently.

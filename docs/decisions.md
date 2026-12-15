@@ -495,3 +495,15 @@ released yet.
   Tarol-Net keeps the rollup in step when the copy changes upstream. Not chosen: a sum (no Tarol-Net support, and Atlas
   doesn't need it yet); a transitive rollup over `Space.parent` (proposed to Tarol-Net as a follow-up: an ancestor
   reference on the rollup, a recursive query in the Npgsql store and a recompute of every ancestor on a write).
+
+### A screen's icon (Dec 15, 2026)
+
+Asked by the owner on Dec 15, 2026, for Tarol Atlas, whose `App.svelte` writes one snippet per screen (about 30) only to map a
+screen to its picture; proposed and implemented by an agent, not yet confirmed by the owner.
+
+- **D-60 A screen may name its navigation entry's icon: `icon "server"`.** The name is a kebab-case key, written into the
+  screen's manifest entry (`screens[].icon`); the app maps it to a picture, e.g. through Tarol-Svelte ScreenApp's `icon`
+  snippet, which receives the name, so one snippet serves every screen. `tarol check` refuses a name that isn't kebab-case and
+  a second `icon` line; `icon` stays usable as a name. A screen without one has no `icon` in the manifest, so a model without
+  icons generates the same files. Not chosen: a path or SVG markup in the model (a picture is the app's design, not the
+  domain's); a built-in icon set the name must come from (Tarol-Svelte ships none, and a set is a dependency decision there).
