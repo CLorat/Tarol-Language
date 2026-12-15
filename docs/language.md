@@ -950,7 +950,10 @@ event MarkedOverdue version 2 en "Marked overdue" de "Als überfällig markiert"
 ```
 
 Wire them into a page with tarol-svelte's `changeHistory(requests.tarolAudit, () => ids)` and
-`<ChangeHistory {history} enums={fieldEnums} />`, the catalogue merged as for any other text.
+`<ChangeHistory {history} enums={fieldEnums} />`, the catalogue merged as for any other text. The host feeds the change log
+with every aggregate of the context, so one added to the model later is in it from its first build:
+`AddAudit(a => a.AddModule(GeneratedModule.Module))` (Tarol.Audit, Tarol-Net `0.1.0-preview.28`); an aggregate kept only
+for its stored events is left out with `.Remove<Issue>()`.
 
 What the manifest adds to the OpenAPI document, for screens built from it without screen-specific code. Each entry is what the
 model knows and the document doesn't say:
