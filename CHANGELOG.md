@@ -5,6 +5,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+#### Added
+
+- A screen may name its navigation entry's icon, `icon "server"` (D-60): a kebab-case key in the manifest's `screens[].icon`,
+  which the app maps to a picture (Tarol-Svelte ScreenApp's `icon` snippet).
+
 #### Fixed
 
 - A finding code longer than 32 characters (`interface-from-retired-application`) built no more: its row's projection
