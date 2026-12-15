@@ -10,6 +10,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - The generated `<Context>Seed` runs its file through Tarol-Net's seed runner (`SeedRunner`, `SeedCommand<T>`, N-40): it lists
   the context's commands and keeps `RunIfEmpty` and both `Run`s; the steps, names and refusal messages are unchanged. Needs
   Tarol-Net's next release. The example's `Rentals.Seed.cs` goes from 288 lines to 77.
+- D-64 (`on`, `and … on`, `by id on`) is the owner's decision now, no longer a proposal.
 
 ## [0.1.0]
 
