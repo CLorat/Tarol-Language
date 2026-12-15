@@ -25,6 +25,17 @@ export const findings = {
       "bike"
     ]
   },
+  "active-rental-without-any-accessories": {
+    context: "Rentals",
+    aggregate: "Rental",
+    severities: [
+      "info"
+    ],
+    message: "finding.active-rental-without-any-accessories",
+    values: [
+      "bike"
+    ]
+  },
   "rental-not-charged": {
     context: "Rentals",
     aggregate: "Rental",

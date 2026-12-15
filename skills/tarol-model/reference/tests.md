@@ -13,34 +13,47 @@ in-memory store, and the stored state goes through the generated JSON.
 | `then emits nothing` | it succeeded without an event (a skip) |
 | `then state S [of binding]` | the aggregate's state |
 | `then finding code [on binding] at 2026-01-09T10:00`, `then no finding code …` | the finding's rows, read at that time ([findings](findings.md)) |
+| `then list L row binding { col <- v }`, `then list L row where col == v { … }` | the list's row (projected from the test's store) holds these values |
+| `then list L [where col >= v and …] count n` | the list's filters (`==`, `>=`, `<=`, `>`, `<`) find n rows |
+| `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through the upcasters |
 
 Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker, Support]`, `tags <- []`). Times are UTC.
-When two aggregates declare an error of the same name, write `then error SoftwareSystem.Retired`.
-Access isn't checked: the pipeline runs without a principal.
+`tarol check` refuses a misspelt enum member or a value of another type. A stored payload holds literals only: an enum member
+as the string it was stored as. A row's absent value is `null`. When two aggregates declare an error of the same name, write
+`then error SoftwareSystem.Retired`. Access isn't checked: the pipeline runs without a principal. Sorting isn't said in a test.
 
 ```tarol
 context Rentals
+enum Level: Low, High
 aggregate Rental {
   rider: User
+  level: Level
   states Active initial, Returned
   frozen in Returned raises AlreadyReturned
-  event Started { rider: User  -> Active }
+  event Started version 2 { rider: User  level: Level  upcast from 1 { level <- "Low" }  -> Active }
   event Returned { -> Returned }
   error AlreadyReturned conflict en "Already returned."
 }
-command StartRental creates Rental { emits Started { rider <- currentUser } }
+list Rides of Rental { columns rider, level, state  filter level, state }
+command StartRental creates Rental { level: Level  emits Started { rider <- currentUser  level <- input.level } }
 command ReturnBike on Rental { transitions Active -> Returned  emits Returned }
 role Rider { can execute StartRental, ReturnBike  can read Rental }
 test ReturnOnce {
-  given StartRental by rita at 2026-11-02T10:00 -> ride
+  given StartRental { level <- High } by rita at 2026-11-02T10:00 -> ride
   given ReturnBike on ride by rita
   when ReturnBike on ride by rita
   then error AlreadyReturned
 }
 test Return {
-  given StartRental by rita -> ride
+  given StartRental { level <- Low } by rita -> ride
   when ReturnBike on ride by rita at 2026-11-02T12:00
   then emits Returned { }
   then state Returned of ride
+  then list Rides row ride { level <- Low  state <- Returned }
+  then list Rides where state == Returned count 1
+}
+test StartedBeforeLevels {
+  when upcast Rental.Started from 1 { rider <- "rita" }
+  then reads { rider <- "rita"  level <- Low }
 }
 ```

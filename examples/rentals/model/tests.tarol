@@ -150,6 +150,14 @@ test FreeRideIsAFinding {
   then no finding rental-not-charged on paid
 }
 
+/// A ride without an accessory is a finding (a count of the rental's list, a column of its row) until the rider takes one along.
+test RideWithoutAccessoriesIsAFinding {
+  given StartRental { bike <- "B-6" } by rita at 2026-11-02T10:00 -> ride
+  then finding active-rental-without-any-accessories on ride
+  given TakeAccessories { accessories <- ["helmet"] } on ride by rita at 2026-11-02T10:01
+  then no finding active-rental-without-any-accessories on ride
+}
+
 /// A returned ride is a finding until it is invoiced: a reverse question, read through the count of the invoices that refer to
 /// the rental (the test runs no reactions, so the return alone leaves the rental without one).
 test UninvoicedRideIsAFinding {
@@ -172,4 +180,52 @@ test SeenNotesKeptWhileInvoiceOpen {
   given SettleInvoice on invoice by staff at 2026-11-02T12:20
   when ClearSeenRentalNotes on ride by staff at 2026-11-02T12:30
   then emits SeenNotesCleared
+}
+
+/// A MarkedOverdue stored at version 1, before the fee, reads with no fee and the day the fee came: the module's upcaster, then
+/// the event's JSON.
+test OverdueStoredWithoutAFee {
+  when upcast Rental.MarkedOverdue from 1 { }
+  then reads { fee <- 0  at <- 2026-01-01T00:00 }
+}
+
+/// A rental's row in the station's list counts its open invoices and collects its invoices (rollups over Invoices, D-50), kept
+/// in step when an invoice is settled; the staff filter by the count.
+test StationRentalsCountOpenInvoices {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> none
+  given ReturnBike on none by rita at 2026-11-02T12:00
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T12:05 -> two
+  given ReturnBike on two by rita at 2026-11-02T14:00
+  given IssueInvoice { rental <- two  amount <- 6 } by staff at 2026-11-02T14:05 -> first
+  given IssueInvoice { rental <- two  amount <- 7 } by staff at 2026-11-02T14:06 -> second
+  given SettleInvoice on first by staff at 2026-11-02T14:10
+  then list StationRentals row two { openInvoices <- 1  invoices <- [first, second]  largestOpenInvoice <- 7 }
+  then list StationRentals row none { openInvoices <- 0  invoices <- []  largestOpenInvoice <- null }
+  then list StationRentals where openInvoices == 0 count 1
+  then list StationRentals where openInvoices >= 1 count 1
+  given SettleInvoice on second by staff at 2026-11-02T14:20
+  then list StationRentals row two { openInvoices <- 0  largestOpenInvoice <- null }
+  then list StationRentals where openInvoices == 0 count 2
+}
+
+/// An invoice's row holds its rental's bike, copied from the station's list of rentals (D-34): the staff find the invoices of
+/// a bike by it.
+test InvoicesHoldTheirRentalsBike {
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00 -> two
+  given ReturnBike on two by rita at 2026-11-02T12:00
+  given IssueInvoice { rental <- two  amount <- 6 } by staff at 2026-11-02T12:05 -> second
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T12:10 -> one
+  given ReturnBike on one by rita at 2026-11-02T14:00
+  given IssueInvoice { rental <- one  amount <- 8 } by staff at 2026-11-02T14:05 -> first
+  then list Invoices row second { rentalBike <- "B-2"  rental <- two  state <- Open }
+  then list Invoices row where rentalBike == "B-1" { amount <- 8  rental <- one }
+  then list Invoices where rentalBike == "B-2" count 1
+  then list Invoices where rental == one and state == Open count 1
+}
+
+/// An apply keeps a scalar column of the rider's list in step: the overdue fee.
+test MyRentalsFollowTheOverdueFee {
+  given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> ride
+  given MarkRentalOverdue on ride by system at 2026-11-03T10:00
+  then list MyRentals row ride { overdueFee <- 50  state <- Overdue }
 }

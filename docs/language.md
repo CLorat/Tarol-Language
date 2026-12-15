@@ -762,6 +762,49 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then state <State> [of <binding>]` | the aggregate's state |
 | `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
 | `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
+| `then list <List> row <binding> { column <- value }` | the list's row of that aggregate holds these values (D-61) |
+| `then list <List> row where <column> == <value> [and …] { column <- value }` | exactly one row matches the filters, and it holds these values |
+| `then list <List> [where <column> <op> <value> [and …]] count <n>` | the filters find n rows; `op` is `==`, or `>=`, `<=`, `>`, `<` on a column with an order (a range) |
+
+`tarol check` refuses a value that doesn't fit its field or column: a misspelt enum member, a literal for an enum, `null` for
+a required value, a literal of another type.
+
+**Lists (D-61).** A `then list` step projects the list from the test's store with Tarol-Net's `ProjectionTest<<List>Row>`
+(its copies and rollups too), catches it up with the commands before it, and searches it as the API does: `==` is a
+`ColumnFilter`, the others a `RangeFilter`, and a count is the page's `Total`. A row's values are as the row holds them: a
+reference is its binding, a value object its value, an absent value `null`, a list column the items (in any order for a
+`collect` rollup) or `[]`; a list kept in the row's JSON is compared empty only. `tarol check` refuses an unknown list or
+column, a `where` on a list column, a range on a column without an order, a row without values or without a binding or
+`where`, a count with values, and a `then list` before any command. Sorting is not said in a test.
+
+```tarol
+test StationRentalsCountOpenInvoices {
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00 -> two
+  given ReturnBike on two by rita at 2026-11-02T12:00
+  given IssueInvoice { rental <- two  amount <- 6 } by staff -> first
+  then list StationRentals row two { openInvoices <- 1  invoices <- [first] }
+  then list StationRentals where openInvoices >= 1 count 1
+  then list Invoices row where rentalBike == "B-2" { amount <- 6 }
+}
+```
+
+**Stored payloads (D-61).** A test of its own reads an event as an older version stored it, through the module's upcasters
+and the event's JSON, as the event store reads it:
+
+```tarol
+test OverdueStoredWithoutAFee {
+  when upcast Rental.MarkedOverdue from 1 { }
+  then reads { fee <- 0  at <- 2026-01-01T00:00 }
+}
+```
+
+`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` is the stored payload: literals and lists of them under
+the field names of version n (an enum member as the string it was stored as, `kind <- "Depot"`; a field the event has lost is
+fine). `then reads { field <- value }` checks the fields of the event read, as `then emits` does: an enum member by its name,
+so an upcast that writes a misspelt member as a string (`protection <- "Internl"`) fails the test instead of the first read
+in production. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
+the event's upcasts don't lead from, a name in a stored payload, `then reads` without a `when upcast` before it, and other
+steps in such a test.
 
 The tests don't check access yet: the pipeline runs without a principal.
 
@@ -774,8 +817,14 @@ screen MyRentalsScreen {
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike, ReportDamage
   navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
+  icon "bike"
 }
 ```
+
+`icon "bike"` names the navigation entry's picture (`screens[].icon` in the manifest). The name is a kebab-case key, not a
+path or markup: the app maps it to a picture, e.g. through ScreenApp's `icon` snippet, which receives the name. A screen
+without an icon has none in the manifest, so a model without icons generates the same files. `tarol check` refuses a name that
+isn't kebab-case and a second `icon` line.
 
 A navigation group's name is its key; its labels are the heading's texts (`nav.<group>` in `messages.ts`). One screen of the
 group gives them; `tarol check` refuses two screens that translate one group differently.
@@ -1073,7 +1122,10 @@ becomes a Bool column of the counted list's row (`rentalNotInvoicedFindingInvoic
 
 **What it generates** (`<Aggregate>/<Name>.Finding.cs`): a projection row with the columns the finding reads (`[From<TRow>]`
 for copies) and the condition without the clock as a computed `bool Holds`, and a `FindingRule` whose comparisons with today
-are range filters. `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
+are range filters. The row's projection is named `<code>-finding`; Tarol.Queries takes at most 40 characters (its table
+`rm_<name>_v<n>` stays within PostgreSQL's 63, N-39), so a longer name is its first 31 characters and a hash of the whole
+(`active-rental-without-any-acces-14fc54ed`): a code may be as long as it needs. `count(r.accessories)` of a list the row keeps
+as an array (text, numbers, enums, references) is its `Length`; a list of records stays a list (`Count`). `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
 role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
 `Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
 /findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of
