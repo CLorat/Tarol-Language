@@ -14,7 +14,10 @@ public static class RentalsSeed
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = ValueObjectJson.Options(RentalsJson.Default);
 
-    /// <summary>Runs the file if the store holds no event yet, never into data in use.</summary>
+    /// <summary>
+    /// Runs the file if the store holds no event yet, never into data in use; also before the host starts, on a new database
+    /// whose schema the store creates first (<see cref="TarolStore.IsEmpty"/>).
+    /// </summary>
     /// <param name="services">The host's services.</param>
     /// <param name="path">The seed file.</param>
     /// <param name="tenant">The tenant to fill, or none.</param>
@@ -22,7 +25,7 @@ public static class RentalsSeed
     /// <returns><see langword="true"/> when the seed ran, <see langword="false"/> when the store held data.</returns>
     public static async Task<bool> RunIfEmpty(IServiceProvider services, string path, Option<Id<Tarol.Kernel.ITenant>> tenant, CancellationToken cancellationToken)
     {
-        await foreach (var _ in services.GetRequiredService<IEventFeed>().ReadAll(GlobalPosition.Start, 1, cancellationToken))
+        if (!await TarolStore.IsEmpty(services, cancellationToken))
             return false;
         await Run(services, path, tenant, cancellationToken);
         return true;

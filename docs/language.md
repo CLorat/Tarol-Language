@@ -77,8 +77,9 @@ context Rentals {
     and the refusal (`seed step 4 (ReportDamage): unknown Rental B-9`); so do an unknown command or input and a missing one.
   - `RunIfEmpty(services, path, tenant, cancellationToken)` runs the file only into a store that holds no event yet;
     `Run(services, path, tenant, …)` always, in a scope of the host's services at the host's time; `Run(pipeline, context,
-    stream, …)` with a pipeline and context of your own (a test's `ChangeTest.Pipeline`). A store that must create its schema
-    first (PostgreSQL) is asked once it has (N-40). Every step runs at the time of the run: a seed can't run a step a day later.
+    stream, …)` with a pipeline and context of your own (a test's `ChangeTest.Pipeline`). `RunIfEmpty` asks Tarol-Net's
+    `TarolStore.IsEmpty`, which prepares the store first, so it works before the host starts on a new PostgreSQL database
+    (N-40). Every step runs at the time of the run: a seed can't run a step a day later.
 - **Names the C# needs.** A type the generator writes (a value, an enum, a record, an aggregate, an entity, an event, a command,
   a view, a list) may not be named `System`, `Tarol` or the first part of the context's namespace: the generated code names
   those namespaces in full (`System.Text.Json…`, `Tarol.Changes…`, `Rentals.RentalsRules` in the tests), and a type of that name
