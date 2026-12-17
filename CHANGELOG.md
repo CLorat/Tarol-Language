@@ -5,20 +5,24 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Fixed
-
-- A scheduled command (`schedule "…"`) builds: its factory takes Tarol-Net's `JobOccurrence` from `Tarol.Changes`, not the
-  `Tarol.Jobs.JobOccurrence` that doesn't exist (CS0234, then TCHG009). The example has a scheduled command now
-  (`StartRentalSettings`), so `eng/verify-net.sh` builds one.
-- `tarol check` refuses a scheduled command with inputs. Its factory makes the change from the occurrence alone, so nothing
-  gave them a value and the generated C# didn't build.
-
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
 the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.30: scheduled commands that build
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.30`.
+
+#### Fixed
+
+- A scheduled command (`schedule "…"`) builds: its factory takes Tarol-Net's `JobOccurrence` from `Tarol.Changes`, not the
+  `Tarol.Jobs.JobOccurrence` that doesn't exist (CS0234, then TCHG009). The example has a scheduled command now
+  (`StartRentalSettings`), so `eng/verify-net.sh` builds one.
+- `tarol check` refuses a scheduled command with inputs. Its factory makes the change from the occurrence alone, so nothing
+  gave them a value and the generated C# didn't build.
 
 ### In 0.1.0-preview.29: the seed through Tarol-Net's seed runner
 
