@@ -28,4 +28,11 @@ describe('a scheduled command', () => {
         expect(change).not.toContain('Tarol.Jobs');
         expect([...files.values()].join('\n')).toContain('global using Tarol.Changes;');
     });
+
+    it('takes no inputs: tarol check refuses one, which the factory could not give a value', async () => {
+        const r = await loadTexts([{ path: 'ledger.tarol', text: model.replace('perTenant\n', 'perTenant\n  day: Date\n') }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([
+            "CloseDay is scheduled, so nothing gives its inputs a value (day): a job's change takes no inputs; read what it needs in its behaviour, or run an IJob in code",
+        ]);
+    });
 });

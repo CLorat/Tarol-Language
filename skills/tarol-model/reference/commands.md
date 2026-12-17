@@ -31,9 +31,9 @@
 | `guard g implemented in code raises E` | `private partial bool G(…)` |
 | `reactsTo A.E [after dueField] { input <- event.x }` | a reaction to an event; no HTTP entry |
 | `reactsTo Ctx.A.E { a <- event.a }` | another context's published `E`; `a <- …` picks the target; the contexts share a project |
-| `reactsTo A.E for each x in event.l [where c] [times n] [numbered i] { f <- x.f }` | a fan-out: one change per element (`times`: repeated), `i` counts from 1; no `after` |
+| `reactsTo A.E for each x in event.l [where c] [times n] [numbered i] { f <- x.f }` | a fan-out: a change per element (`times` repeats; `i` from 1); no `after` |
 | `reactsTo A.E for each x in L where c == event.v [and …] { a <- x.id }` | per row of list `L` (`Ctx.L`) holding the values; `x.id`, `x.c`; no creation |
-| `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | a job; no HTTP entry |
+| `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | a job: no inputs or HTTP entry |
 
 Uniqueness is `unique`, never a guard over a list. A state no command may change is `frozen`, not a guard per command.
 

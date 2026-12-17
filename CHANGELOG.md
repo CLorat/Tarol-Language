@@ -10,6 +10,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - A scheduled command (`schedule "…"`) builds: its factory takes Tarol-Net's `JobOccurrence` from `Tarol.Changes`, not the
   `Tarol.Jobs.JobOccurrence` that doesn't exist (CS0234, then TCHG009). The example has a scheduled command now
   (`StartRentalSettings`), so `eng/verify-net.sh` builds one.
+- `tarol check` refuses a scheduled command with inputs. Its factory makes the change from the occurrence alone, so nothing
+  gave them a value and the generated C# didn't build.
 
 ## [0.1.0]
 
