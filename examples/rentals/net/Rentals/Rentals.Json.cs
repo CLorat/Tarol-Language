@@ -34,6 +34,7 @@ namespace Rentals;
 [JsonSerializable(typeof(TakeAccessories))]
 [JsonSerializable(typeof(LendAccessory))]
 [JsonSerializable(typeof(ChangeRentalSettings))]
+[JsonSerializable(typeof(StartRentalSettings))]
 [JsonSerializable(typeof(BikeDayView))]
 [JsonSerializable(typeof(InvoiceDetails))]
 [JsonSerializable(typeof(RentalDetails.DamageItem), TypeInfoPropertyName = "RentalDetailsDamageItem")]
