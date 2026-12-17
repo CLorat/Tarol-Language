@@ -509,6 +509,29 @@
               "ChangeRentalSettings"
             ],
             "additionalProperties": false
+          },
+          {
+            "description": "Each night, every tenant's settings are started if the tenant has none yet: a job per tenant, no HTTP entry.",
+            "type": "object",
+            "properties": {
+              "StartRentalSettings": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RentalSettings, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "StartRentalSettings"
+            ],
+            "additionalProperties": false
           }
         ]
       }

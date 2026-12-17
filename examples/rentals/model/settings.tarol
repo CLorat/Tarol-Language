@@ -26,3 +26,12 @@ view RentalSettingsView of RentalSettings {
   route GET "/settings/rentals"
   shows overdueAfter, damageWindow
 }
+
+/// Each night, every tenant's settings are started if the tenant has none yet: a job per tenant, no HTTP entry.
+command StartRentalSettings on RentalSettings orStart {
+  schedule "15 2 * * *" zone "Europe/Vienna" perTenant
+  emits Changed {
+    overdueAfter <- overdueAfter
+    damageWindow <- damageWindow
+  }
+}

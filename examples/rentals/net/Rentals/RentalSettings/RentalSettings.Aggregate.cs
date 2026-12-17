@@ -20,4 +20,10 @@ public partial class RentalSettings : AggregateRoot<RentalSettings>, IStartable<
     {
         return Raise(new Changed(overdueAfter, damageWindow));
     }
+
+    /// <summary>Each night, every tenant's settings are started if the tenant has none yet: a job per tenant, no HTTP entry.</summary>
+    public Result StartRentalSettings()
+    {
+        return Raise(new Changed(OverdueAfter, DamageWindow));
+    }
 }

@@ -1057,6 +1057,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (!cmd.reactsTo.mappings.some(m => m.field === i.name) && !i.type.optional) d.error(at, `${cmd.name}: the reaction gives ${i.name} no value`);
             }
         }
+        // a job's factory makes the change from the occurrence alone (`From(JobOccurrence) => new()`): nothing gives an input a value
+        if (cmd.schedule && cmd.inputs.length > 0)
+            d.error(at, `${cmd.name} is scheduled, so nothing gives its inputs a value (${cmd.inputs.map(i => i.name).join(', ')}): a job's change takes no inputs; read what it needs in its behaviour, or run an IJob in code`);
     }
     // Tarol-Net refuses to start a host with an entry no role grants (VA-3): say it here, with the model's words.
     const granted = (name: string, aggregate?: string) => c.roles.some(r => r.grants.some(g => g.targets.some(t =>

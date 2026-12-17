@@ -42,6 +42,8 @@ public static class RentalsSeed
             { Members = ["rental", "accessory", "tag"], Required = ["rental", "accessory", "tag"], References = [new("rental", "Rental")] },
         new SeedCommand<ChangeRentalSettings>("ChangeRentalSettings", "RentalSettings", Json.GetTypeInfo<ChangeRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["overdueAfter", "damageWindow"], Required = ["overdueAfter", "damageWindow"] },
+        new SeedCommand<StartRentalSettings>("StartRentalSettings", "RentalSettings", Json.GetTypeInfo<StartRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = [] },
     ]);
 
     /// <summary>

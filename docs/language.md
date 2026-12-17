@@ -508,7 +508,7 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
 | `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
 | `reactsTo A.E for each x in List [where column == value and …] { … }` | a fan-out over a list's rows (N-8, D-55): a factory that reads `QueryRows` and returns `IAsyncEnumerable<C>`, one change per row (below; Tarol-Net after 0.1.0-preview.20) |
-| `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry |
+| `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | `[Scheduled]` factory (a job); no HTTP entry, no inputs |
 | `internal` (after the aggregate) | no HTTP entry: run by jobs, reactions, sagas in process |
 | `label en "…"` | the command's text in the UI catalogue |
 
