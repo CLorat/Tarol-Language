@@ -803,7 +803,7 @@ export class NetGenerator {
             if (cmd.reactsTo) this.reaction(w, cmd);
             if (cmd.schedule) {
                 w.line(`[Scheduled("${cmd.schedule.cron}"${cmd.schedule.zone ? `, TimeZone = "${cmd.schedule.zone}"` : ''}${cmd.schedule.perTenant ? ', PerTenant = true' : ''})]`);
-                w.line(`public static ${cmd.name} From(Tarol.Jobs.JobOccurrence occurrence) => new();`);
+                w.line(`public static ${cmd.name} From(JobOccurrence occurrence) => new();`);
                 w.line();
             }
             if (cmd.key && !loads) {
