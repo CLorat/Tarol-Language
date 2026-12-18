@@ -8,6 +8,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsAotCompatible Condition="'$(IsTestProject)' != 'true'">true</IsAotCompatible>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
-    <TarolVersion>0.1.0-preview.32</TarolVersion>
+    <TarolVersion>0.1.0-preview.33</TarolVersion>
   </PropertyGroup>
 </Project>
