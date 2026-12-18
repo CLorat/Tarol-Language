@@ -12,6 +12,11 @@ the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, th
 generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
 (N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
+### In 0.1.0-preview.33: lockstep with Tarol-Net and tarol-svelte
+
+Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.33`. The language and the generators are unchanged; the
+generated code is the same as for `0.1.0-preview.32` apart from the Tarol version it pins.
+
 ### In 0.1.0-preview.32: check and generate in seconds
 
 Generates code for Tarol-Net and tarol-svelte `0.1.0-preview.32`.
