@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Fixed
+
+- `tarol check` and `tarol generate` take seconds on a large model, not minutes (Tarol-Atlas's suggestion 84: 28 files,
+  10 700 lines, 1 min 48 s → 1.4 s). Names resolve from a scope built once per build and kind of reference, and the checks
+  find a declaration through an index, where both walked the whole model for every reference or declaration. The generated
+  files are unchanged.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

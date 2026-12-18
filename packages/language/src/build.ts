@@ -763,8 +763,22 @@ function elementNames(c: ir.ContextIR) {
 }
 
 function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
-    const node = <T extends AstNode>(is: (n: unknown) => n is T, name: string): AstNode =>
-        files.flatMap(f => AstUtils.streamAllContents(f).filter(is).toArray()).find(n => (n as { name?: string }).name === name) ?? files[0]!;
+    // the first declaration of a kind with that name, for a diagnostic's place: the files are walked once, not per lookup
+    let all: AstNode[] | undefined;
+    const byKind = new Map<(n: unknown) => boolean, Map<string, AstNode>>();
+    const node = <T extends AstNode>(is: (n: unknown) => n is T, name: string): AstNode => {
+        let named = byKind.get(is);
+        if (!named) {
+            all ??= files.flatMap(f => AstUtils.streamAllContents(f).toArray());
+            named = new Map();
+            for (const n of all) {
+                const key = (n as { name?: unknown }).name;
+                if (is(n) && typeof key === 'string' && !named.has(key)) named.set(key, n);
+            }
+            byKind.set(is, named);
+        }
+        return named.get(name) ?? files[0]!;
+    };
     // the generated C# names the event e in a reaction's factory and in an On handler: a lambda or element named e there hides it
     const eventVariable = (where: string, at: AstNode, names: string[]) => {
         if (names.includes('e')) d.error(at, `${where}: e names the event in the generated code; call the parameter something else (x)`);
