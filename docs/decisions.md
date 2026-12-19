@@ -718,14 +718,13 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   and a model test's (a test can't give a file yet). Decided: the word `Photo` (a general `File` with types later), the 10 MiB limit and the three types (Tarol.Files'
   photo rules), and the example's photo on StartRental (the bike as the rider found it).
 
-- **D-70 An edit keeps the stored photo it leaves out; removing it is `photo <- null`** (proposed for the owner, 2026-12-19:
-  "go on with the photo on edit forms"). An edit form on a detail shows the stored photo (Tarol-Svelte fills a form from the
+- **D-70 An edit keeps the stored photo it leaves out; removing it is `photo <- null`** (owner, 2026-12-19: "go on with the photo on edit
+  forms"; the proposal accepted by merging it and asking for the release). An edit form on a detail shows the stored photo (Tarol-Svelte fills a form from the
   view by name; a photo input named like the read's `photos[].field` gets the stored photo). Tarol-Net reads an absent file
   part as null, and preview.35 copied it (`photo <- input.photo`), so such a form sent without a new photo cleared the stored
   one. Now an optional photo input of a command that changes an aggregate, copied into an event member whose apply writes a
   stored photo field, is generated as `photo ?? Photo` (the aggregate's method reads its state). A creation and a required
   photo copy as before, and a photo member the emits leaves unmapped is null as before. Removing is said in the model,
   `emits PhotoRemoved { photo <- null }`. No new manifest entry and no new check: the name rule is what forms already use.
-  The rentals example has `ChangeRentalNote` (the note and the photo) and `RemoveRentalPhoto`. For the owner: whether an edit
-  should rather clear by default and keep by a word in the model (proposal: keep, the safe default for a form that shows the
-  photo).
+  The rentals example has `ChangeRentalNote` (the note and the photo) and `RemoveRentalPhoto`. Decided: an edit keeps by default
+  (clearing by default with a word to keep was the other option), the safe default for a form that shows the photo.

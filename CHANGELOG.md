@@ -5,7 +5,20 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Changed
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
+(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.36: photos on edit forms
+
+Generates code for Tarol-Net `0.1.0-preview.36`, the same framework as `0.1.0-preview.35`, released for lockstep. A model
+without an edit command that takes an optional photo generates what it did with `0.1.0-preview.35`, apart from the Tarol
+version it pins.
+
+#### Changed
 
 - An edit keeps the stored photo it leaves out (D-70). An optional photo input of a command that changes an aggregate
   (`on`, `orStart`), copied into a member whose apply writes a stored photo field, is generated as `photo ?? Photo`.
@@ -13,17 +26,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   photo cleared the stored one. Remove a photo with `photo <- null` (written `null`). A creation and a required photo copy
   as before.
 
-### Added
+#### Added
 
 - The rentals example's `ChangeRentalNote` (the note and the photo, while the bike is out) and `RemoveRentalPhoto`, with
   hand-written tests.
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
-(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
 ### In 0.1.0-preview.35: scanning and photos
 
