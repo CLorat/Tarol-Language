@@ -5,7 +5,20 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
+(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.35: scanning and photos
+
+Generates code for Tarol-Net `0.1.0-preview.35`, the same framework as `0.1.0-preview.34` (which added Tarol.Files),
+released for lockstep. A model without `scan` or `Photo` generates what it did with `0.1.0-preview.34`, apart from the Tarol
+version it pins.
+
+#### Added
 
 - `scan` (D-68): `value Sku: String (…) scan "ean_13", "code_128"` makes every command input of the value typed or scanned,
   `note: String scan` one input. `tarol-ui.json` hints such an input as `scan` and lists its barcode formats in `scans`
@@ -18,17 +31,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   seed leaves an optional photo out. `Photo` is a keyword now: a type or field named `Photo` must be renamed. Models without a
   photo generate the same files as before.
 
-### Changed
+#### Changed
 
 - The rentals example's `StartRental` takes an optional photo of the bike, so it takes `multipart/form-data` (415 for JSON);
   its host registers Tarol.Files in memory, with keys made at startup.
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
-(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
 ### In 0.1.0-preview.34: business workflows (tasks, calendars) and reaction tests
 

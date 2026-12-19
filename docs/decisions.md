@@ -602,8 +602,8 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   `screens.ts` unchanged, when the model scans nothing); the generated C# is the same and the server checks the value as
   before. `tarol check` refuses a scan on a type that is no `String` (an `Int` would drop an EAN's leading zeros), on a list,
   on a field no form asks for, on an input whose value says it already, and an unknown or repeated format. The component is
-  Tarol-Svelte's (S-21); until it ships, a scan field is a text field, which a scanner in keyboard mode already fills. For the
-  owner: the word (`scan`; `barcode` was the other candidate). Not built, in this order: a reference found by a scanned key
+  Tarol-Svelte's (S-21); until it ships, a scan field is a text field, which a scanner in keyboard mode already fills. The word
+  `scan` (`barcode` was the other candidate) was accepted with the release of 0.1.0-preview.35. Not built, in this order: a reference found by a scanned key
   (`to: Bin scan by code`, through a one-column `unique` key of the target and a list filtering it exactly), and a screen that
   opens the record a scan names (`scan opens PalletDetails by code`).
 
@@ -704,7 +704,8 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   conditions such as `amount > 10000` and `amount <= 10000` are the natural form, and a check can't prove them). It replaces the evaluation's workaround, an intermediate state with one reaction
   per branch. For the owner: whether the order of targets means anything (proposal: no).
 
-- **D-69 A photo is a type: `Photo`, stored by Tarol.Files and kept as a `FileRef`** (proposed for the owner, 2026-12-19). The
+- **D-69 A photo is a type: `Photo`, stored by Tarol.Files and kept as a `FileRef`** (owner, 2026-12-19: the proposals below accepted by merging
+  them and asking for the release). The
   owner asked for taking or picking a picture that is saved, stored in PostgreSQL in a dedicated store, online only, with the
   store swappable for another provider later (Tarol-Net's Files family, FI-A to FI-F). `Photo` is a builtin like `User`: a
   command input is uploaded (`[File(Types = [Jpeg, Png, WebP], MaxBytes = 10 MiB)] FileRef`, Tarol.Files' `FileRules.Photos`),
@@ -714,6 +715,5 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   shows it gets a file view per photo, `<View><Field>` at `<view route>/<field>`, read as the view is; the UI manifest names it
   on the read (`photos`), so a detail screen shows the picture through a signed link. Refused for now: a list of photos, a
   photo of an entity or a record, a list's column (a row holds no file), search, keys, a seed's photo (a seed gives no file)
-  and a model test's (a test can't give a file yet). For the owner: the word (`Photo`; a general `File` with types later), the
-  10 MiB limit and the three types (proposal: Tarol.Files' photo rules), and whether the example's photo belongs on
-  StartRental (proposal: yes, the bike as the rider found it).
+  and a model test's (a test can't give a file yet). Decided: the word `Photo` (a general `File` with types later), the 10 MiB limit and the three types (Tarol.Files'
+  photo rules), and the example's photo on StartRental (the bike as the rider found it).
