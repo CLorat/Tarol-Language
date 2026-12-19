@@ -5,7 +5,20 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
+## [0.1.0]
+
+The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
+the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
+generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
+(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
+
+### In 0.1.0-preview.34: business workflows (tasks, calendars) and reaction tests
+
+Generates code for Tarol-Net `0.1.0-preview.34`, which adds the working calendar and the holiday provider the generated
+code of `working days` and `calendar` uses. A model without tasks or calendars generates what it did
+with `0.1.0-preview.33`, apart from the fixes below and the Tarol version it pins.
+
+#### Added
 
 - Calendars: `calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }` is a tenant's working calendar.
   Each tenant changes the week and the region and adds its own days off and the public holidays it works
@@ -16,8 +29,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - `reads Settings [optional]` without `at` reads the tenant's perTenant aggregate (Tarol-Net's `[Reads<T>]`).
 - Working days for a task's deputy: `deputy <- backup after 2 working days` counts Monday to Friday and keeps the time
   of day, and the expression `addWorkingDays(now, 2)` does the same anywhere. The generated code calls Tarol-Net's
-  `Tarol.Kernel.WorkingCalendar` (N-45), which is new in the Tarol-Net release of this version. Holidays are not yet
-  in the language.
+  `Tarol.Kernel.WorkingCalendar` (N-45), which is new in the Tarol-Net release of this version; calendars (above) add other
+  weeks and holidays.
 - A group inbox for tasks: `candidates <- handlers` offers the task to a `List<User>` of the case; one of them takes it
   (`TakeWarrantyClaim`, or the name after `take by`), the others then get `WarrantyClaimTaken`. `WarrantyClaimInbox` shows
   it to every candidate (D-65).
@@ -37,13 +50,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   with `emits SentToFinance when amount > 10000 { … }` (D-67). The lifecycle gets an edge to each target. `tarol check`
   refuses an event that moves to a state the command's `transitions` don't name, which would leave the lifecycle behind
   (a model with one target that did this now gets the error).
-
 - `tarol check` refuses what Tarol-Net would refuse at build time: a state that no command's `transitions` reach (TPRM017),
   and a timed reaction (`after f`) whose `f` is no required `DateTime` of the event (TCHG008). It warns of a reaction into an
   aggregate with `frozen` states that doesn't say `unfreezes`: when the aggregate is frozen by then, the reaction is retried
   and ends as a dead letter (workflow evaluation, gap G2).
 
-### Fixed
+#### Fixed
 
 - `tarol check` names a test step's value the command has no input for and a required input the step leaves out;
   `tarol generate` stopped on them with a stack trace.
@@ -54,13 +66,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   `nameof(A.E.Field)` was hidden by the change's id member, which has the aggregate's name (CS1061); it now names the type
   in full (`nameof(global::<Namespace>.A.E.Field)`). Every workflow timer has this shape (docs/pilots/workflow-evaluation.md,
   gap G1). The rentals example's overdue check is now such a reaction, so `eng/verify-net.sh` builds one.
-
-## [0.1.0]
-
-The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
-the owner's commercial licence). Its first pre-release is `0.1.0-preview.15`, the Tarol-Net and Tarol-Svelte version it
-generates code for (lockstep); there are no earlier packages. There is no `0.1.0-preview.22`: Tarol-Net's reading changes
-(N-37), which guards that ask a list need, came after Tarol-Net `0.1.0-preview.22`.
 
 ### In 0.1.0-preview.33: lockstep with Tarol-Net and tarol-svelte
 
