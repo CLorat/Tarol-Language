@@ -151,3 +151,10 @@ list Interfaces of Interface { columns system }`)
             'RetiredOnceDecommissioned: its commands ask Components and Interfaces; a test projects one list for the guards that ask one (split the test)');
     });
 });
+
+describe('a test that runs reactions (D-66)', () => {
+    it('refuses a command that asks a list: ReactionTest has no services to read one with yet (N-46)', async () => {
+        expect(await errorsOf('  then state Retired of shop\n', '  then state Retired of shop\n  then reactions\n')).toEqual([
+            "RetiredOnceDecommissioned: RetireSystem asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without then reactions or later"]);
+    });
+});

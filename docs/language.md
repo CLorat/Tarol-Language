@@ -781,7 +781,7 @@ test ReturnPricesTheRide {
 }
 ```
 
-A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It runs Tarol-Net's real change pipeline on an in-memory store (`ChangeTest`), and the stored state goes through the generated JSON.
+A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It runs Tarol-Net's real change pipeline on an in-memory store (`ChangeTest`, or `ReactionTest` when it runs reactions), and the stored state goes through the generated JSON.
 
 **Given and when.** `given` must succeed. `when` is checked by the `then` lines that follow it.
 
@@ -847,6 +847,30 @@ so an upcast that writes a misspelt member as a string (`protection <- "Internl"
 in production. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
 the event's upcasts don't lead from, a name in a stored payload, `then reads` without a `when upcast` before it, and other
 steps in such a test.
+
+**Reactions and the clock (D-66).** `given` and `when` run the change alone; the reactions it causes wait. `then reactions`
+runs every reaction that is due, and the ones their changes cause, until none is left. `later <duration>` moves the clock
+forward, then runs them the same way, so a timed reaction (`reactsTo … after field`) comes due:
+
+```tarol
+test OverdueByItselfAfterADay {
+  given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00 -> ride
+  then reactions
+  then state Active of ride
+  later 1 d
+  then emits MarkedOverdue { fee <- 50 }
+  then state Overdue of ride
+}
+```
+
+Such a test runs on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's `GeneratedReactions.Set` (`Drain()`,
+`Later(…)`). Every reaction must answer done: one that answers an error fails the test with its reaction and reason, rather
+than being retried and ending as a dead letter. After either line, `then emits` reads the events the reactions committed, of
+any aggregate (`Aggregate.Event` when two have an event of that name), and `then emits nothing` says they committed none;
+`then state` and `then list` read the store as it is then. `tarol check` refuses either line before any `given` or `when`,
+`later` with a duration that isn't positive, `then error` after them (a failing reaction fails the test already), and a test
+that runs reactions where a command asks a list or a reaction fans out over a list's rows: `ReactionTest`'s pipeline has no
+services to read a list with yet (Tarol-Net N-46).
 
 The tests don't check access yet: the pipeline runs without a principal.
 

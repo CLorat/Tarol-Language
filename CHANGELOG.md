@@ -7,6 +7,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- Model tests run reactions and move the clock: `then reactions` runs the due reactions, `later 1 d` moves the clock first, so
+  a timed reaction comes due; `then emits` then reads what the reactions emitted. Such a test runs on Tarol-Net's
+  `ReactionTest`, and a reaction that fails fails it (D-66).
 - A command may move to one of several states, chosen by its events: `transitions ManagerApproval -> Ordered, FinanceApproval`
   with `emits SentToFinance when amount > 10000 { … }` (D-67). The lifecycle gets an edge to each target. `tarol check`
   refuses an event that moves to a state the command's `transitions` don't name, which would leave the lifecycle behind

@@ -8,6 +8,7 @@ using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Results;
+using Tarol.Sagas;
 using Tarol.StronglyTypedId;
 using Tarol.Validations;
 
@@ -640,5 +641,54 @@ public sealed class RentalsModelTests
         test.At(new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero));
         var outcome3 = await test.When(new MarkRentalOverdue(rental), Actor.User("system"));
         Assert.Empty(outcome3.Events);
+    }
+
+    /// <summary>A day after the start, the timed overdue check marks the rental overdue by itself (D-66).</summary>
+    [Fact]
+    public async Task OverdueByItselfAfterADay()
+    {
+        var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        Assert.Equal(RentalState.Active, test.Load(ride).State);
+        test.Later(TimeSpan.FromMilliseconds(86400000));
+        var recorded2 = test.Store.Recorded.Count;
+        var attempts2 = await test.Drain();
+        Assert.All(attempts2, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted2 = test.Store.Recorded.Skip(recorded2).Select(r => r.Event.Event).ToArray();
+        var markedOverdue2 = Assert.Single(reacted2.OfType<Rental.MarkedOverdue>());
+        Assert.Equal(50.0m, markedOverdue2.Fee);
+        Assert.Equal(RentalState.Overdue, test.Load(ride).State);
+    }
+
+    /// <summary>Returning the bike issues its invoice through a reaction.</summary>
+    [Fact]
+    public async Task ReturningIssuesTheInvoice()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        var issued1 = Assert.Single(reacted1.OfType<Invoice.Issued>());
+        Assert.Equal(ride, issued1.Rental);
+        var invoicesRows = ProjectionTest<InvoicesRow>.Over(test.Store);
+        await invoicesRows.CatchUp();
+        var page1 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.Rental), ride.Value)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page1.Total);
     }
 }

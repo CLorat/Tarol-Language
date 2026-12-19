@@ -253,3 +253,22 @@ test ReturnedBeforeTheOverdueCheck {
   when MarkRentalOverdue by system at 2026-11-03T10:00
   then emits nothing
 }
+
+/// A day after the start, the timed overdue check marks the rental overdue by itself (D-66).
+test OverdueByItselfAfterADay {
+  given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00 -> ride
+  then reactions
+  then state Active of ride
+  later 1 d
+  then emits MarkedOverdue { fee <- 50 }
+  then state Overdue of ride
+}
+
+/// Returning the bike issues its invoice through a reaction.
+test ReturningIssuesTheInvoice {
+  given StartRental { bike <- "B-4" } by rita at 2026-11-02T10:00 -> ride
+  given ReturnBike on ride by rita at 2026-11-02T10:30
+  then reactions
+  then emits Issued { rental <- ride }
+  then list Invoices where rental == ride count 1
+}

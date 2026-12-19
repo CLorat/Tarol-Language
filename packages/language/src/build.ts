@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, typeText } from './ir.js';
+import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -322,6 +322,8 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     }
     if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
     if (ast.isThenNothing(s)) return { kind: 'nothing' };
+    if (ast.isThenReactions(s)) return { kind: 'reactions' };
+    if (ast.isLaterStep(s)) return { kind: 'later', ms: durationMs(s.duration), text: s.duration };
     if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
     if (ast.isThenFinding(s)) return { kind: 'finding', code: s.code, no: s.no, target: s.target, time: s.time };
     if (ast.isWhenUpcast(s)) {
@@ -1233,11 +1235,52 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
         }
     }
-    // then emits names an event of the aggregate the command before it acts on (two aggregates may share an event's name)
+    // reactions in a test (D-66): ReactionTest's pipeline has no services to read a list with yet (N-46)
+    const readingReaction = c.commands.find(x => {
+        const r = x.reactsTo;
+        const ev = r?.forEach && !r.context ? c.aggregates.find(y => y.name === r.aggregate)?.events.find(e => e.name === r.event) : undefined;
+        const rows = ev ? rowsSource({ context: c, inputs: x.inputs, creating: true, event: ev }, r!.forEach!) : undefined;
+        return !!rows && !('error' in rows);
+    });
+    for (const t of c.tests) {
+        const at = node(ast.isTestDecl, t.name);
+        let started = false;
+        let drained = false;
+        for (const s of t.steps) {
+            if (s.kind === 'given' || s.kind === 'when') { started = true; drained = false; continue; }
+            if (s.kind !== 'reactions' && s.kind !== 'later') {
+                if (drained && s.kind === 'error') d.error(at, `${t.name}: then error after the reactions ran: a reaction that fails fails the test already; test the refusal with its command (when …)`);
+                continue;
+            }
+            if (!started) d.error(at, `${t.name}: ${s.kind === 'later' ? 'later' : 'then reactions'} before any given or when: there is nothing to react to`);
+            if (s.kind === 'later' && s.ms <= 0) d.error(at, `${t.name}: later ${s.text}: the clock moves forward only`);
+            drained = true;
+        }
+        if (t.steps.some(s => s.kind === 'reactions' || s.kind === 'later')) {
+            const asks = t.steps.find(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
+            if (asks && (asks.kind === 'given' || asks.kind === 'when')) d.error(at, `${t.name}: ${asks.command} asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without then reactions or later`);
+            if (readingReaction) d.error(at, `${t.name}: ${readingReaction.name} fans out over a list's rows, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); run its steps with given and when`);
+        }
+    }
+    // then emits names an event of the aggregate the command before it acts on (two aggregates may share an event's name);
+    // after the reactions ran, an event of any aggregate (Aggregate.Event where two have it)
     for (const t of c.tests) {
         let current: string | undefined;
+        let drained = false;
         for (const s of t.steps) {
+            if (s.kind === 'reactions' || s.kind === 'later') { drained = true; continue; }
+            if (s.kind === 'emits' && drained) {
+                const found = drainedEvent(c, s.event, s.entity);
+                if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }
+                for (const v of s.values) {
+                    const f = found.event.fields.find(x => x.name === v.field);
+                    if (!f) d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.event} has no field ${v.field}`);
+                    else { const bad = testValueFits(c, v, f.type); if (bad) d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${s.event} { ${v.field} … }: ${bad}`); }
+                }
+                continue;
+            }
             if (s.kind === 'given' || s.kind === 'when') {
+                drained = false;
                 const cmd = c.commands.find(x => x.name === s.command);
                 current = cmd?.aggregate;
                 // -> x names the stream a step creates, or the one a keyed command found or started

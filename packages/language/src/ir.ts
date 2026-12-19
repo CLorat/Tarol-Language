@@ -441,6 +441,10 @@ export type TestStepIR =
     | { kind: 'state', state: string, target?: string }
     | { kind: 'ok' }
     | { kind: 'nothing' }
+    /** then reactions: runs the due reactions until none is due (D-66); every one must succeed. */
+    | { kind: 'reactions' }
+    /** later <duration>: moves the clock on, then runs the due reactions as `then reactions` does (D-66). */
+    | { kind: 'later', ms: number, text: string }
     /** then [no] finding <code> [on <binding>] [at <time>]: evaluated at `time`, or the time of the last step. */
     | { kind: 'finding', code: string, no: boolean, target?: string, time?: string }
     /** when upcast <Aggregate>[.<Entity>].<Event> from <n> { … }: a payload as version n stored it (literals), read through the upcasters. */
@@ -596,6 +600,22 @@ export function testEvent(c: ContextIR, aggregate: string, event: string, qualif
     const ev = a.events.find(e => e.name === event);
     if (ev) return { aggregate: a, event: ev };
     return { error: `${event} is no event of ${a.name} (the command before acts on ${a.name})` };
+}
+
+/**
+ * An event a test's `then emits` reads after `then reactions` or `later` (D-66): the reactions may have changed any aggregate,
+ * so the event is found by its name in every aggregate (`Escalated`), or named with its aggregate (`Ticket.Escalated`) when
+ * two have it.
+ */
+export function drainedEvent(c: ContextIR, event: string, qualifier?: string):
+    { aggregate: AggregateIR, entity?: EntityIR, event: EventIR } | { error: string } {
+    if (qualifier && c.aggregates.some(a => a.name === qualifier)) return testEvent(c, qualifier, event);
+    const found = c.aggregates.flatMap(a => qualifier
+        ? a.entities.filter(e => e.name === qualifier).flatMap(e => e.events.filter(x => x.name === event).map(x => ({ aggregate: a, entity: e as EntityIR | undefined, event: x })))
+        : a.events.filter(x => x.name === event).map(x => ({ aggregate: a, entity: undefined as EntityIR | undefined, event: x })));
+    if (found.length === 1) return found[0]!;
+    if (found.length === 0) return { error: `${qualifier ? qualifier + '.' : ''}${event} is no event of ${c.name}` };
+    return { error: `${event}: ${found.map(x => x.aggregate.name).join(' and ')} have an event ${event}; name it with its aggregate (${found[0]!.aggregate.name}.${event})` };
 }
 
 /**

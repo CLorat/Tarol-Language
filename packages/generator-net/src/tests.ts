@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, eventAlias, listColumn, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, listColumn, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -82,6 +82,7 @@ function modelTests(c: ContextIR, ns: string): string {
     const counts = (t: TestIR) => t.steps.some(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
     if (c.tests.some(t => t.steps.some(s => s.kind === 'finding' || s.kind === 'list') || counts(t))) w.line('using Tarol.Queries;');
     w.line('using Tarol.Results;');
+    if (c.tests.some(reacts)) w.line('using Tarol.Sagas;');
     w.line('using Tarol.StronglyTypedId;');
     w.line('using Tarol.Validations;');
     w.line();
@@ -107,15 +108,20 @@ function modelTests(c: ContextIR, ns: string): string {
     return w.out.join('\n') + '\n';
 }
 
+/** A test that runs reactions (`then reactions`, `later`, D-66): it runs on Tarol-Net's ReactionTest instead of ChangeTest. */
+const reacts = (t: TestIR) => t.steps.some(s => s.kind === 'reactions' || s.kind === 'later');
+
 function testBody(w: Lines, c: ContextIR, t: TestIR) {
     const first = t.steps.find((s): s is Extract<TestStepIR, { kind: 'given' | 'when' }> => (s.kind === 'given' || s.kind === 'when') && !!s.time);
     const start = first?.time ? literal(first.time.includes('T') ? { kind: 'datetime', value: first.time } : { kind: 'date', value: first.time }) : 'new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)';
     // a step's time; a date alone (then finding … at 2026-02-01) is the start of that day, so today is that date
     const timeOf = (time: string) => literal({ kind: 'datetime', value: time.includes('T') ? time : `${time}T00:00` });
+    // a test that runs reactions: the assembly's reactions (GeneratedReactions, written by Tarol-Net in the assembly's namespace)
+    const runner = reacts(t) ? `ReactionTest.At(${start}, global::${c.namespace}.GeneratedReactions.Set, Json)` : `ChangeTest.At(${start}, Json)`;
     if (t.steps.some(s => s.kind === 'finding' || s.kind === 'list')) {
         w.line('var tenant = Id<ITenant>.New();');
-        w.line(`var test = ChangeTest.At(${start}, Json).InTenant(tenant);`);
-    } else w.line(`var test = ChangeTest.At(${start}, Json).InTenant(Id<ITenant>.New());`);
+        w.line(`var test = ${runner}.InTenant(tenant);`);
+    } else w.line(`var test = ${runner}.InTenant(Id<ITenant>.New());`);
     // a guard that asks a list (D-58): the change counts the rows of a projection over the test's store, caught up before the step
     const asked = t.steps.flatMap(s => s.kind === 'given' || s.kind === 'when' ? [c.commands.find(x => x.name === s.command)?.count?.rollup.list] : []).find(x => x !== undefined);
     if (asked) {
@@ -132,8 +138,26 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     let current = '';
     let currentTarget: string | undefined;
     let currentAggregate = '';
+    let drained = '';   // the events the last `then reactions` or `later` committed, while no step ran after it
+    let drains = 0;
     for (const s of t.steps) {
+        if (s.kind === 'reactions' || s.kind === 'later') {
+            if (!current) throw new Error(`${t.name}: ${s.kind} before any given or when`);
+            const n = ++drains;
+            if (s.kind === 'later') {
+                w.line(`test.Later(TimeSpan.FromMilliseconds(${s.ms}));`);
+                time = `(${time}).AddMilliseconds(${s.ms})`;
+            }
+            // every due reaction runs, and the ones their changes cause; each must succeed (a retry or a dead letter fails the test)
+            w.line(`var recorded${n} = test.Store.Recorded.Count;`);
+            w.line(`var attempts${n} = await test.Drain();`);
+            w.line(`Assert.All(attempts${n}, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));`);
+            w.line(`var reacted${n} = test.Store.Recorded.Skip(recorded${n}).Select(r => r.Event.Event).ToArray();`);
+            drained = `reacted${n}`;
+            continue;
+        }
         if (s.kind === 'given' || s.kind === 'when') {
+            drained = '';
             const cmd = c.commands.find(x => x.name === s.command);
             if (!cmd) throw new Error(`${t.name}: unknown command ${s.command}`);
             const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
@@ -181,6 +205,21 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
         }
         if (s.kind === 'list') {
             listStep(w, c, t.name, s, bound, ++lists, projected);
+            continue;
+        }
+        if (s.kind === 'ok' && drained) continue;   // the drain asserted every reaction succeeded
+        if (s.kind === 'nothing' && drained) { w.line(`Assert.Empty(${drained});`); continue; }
+        if (s.kind === 'emits' && drained) {
+            const found = drainedEvent(c, s.event, s.entity);
+            if ('error' in found) throw new Error(`${t.name}: then emits ${found.error}`);
+            const type = found.entity ? `${found.entity.name}.${s.event}` : `${found.aggregate.name}.${s.event}`;
+            const v = `${camel(s.event)}${drains}`;
+            w.line(`var ${v} = Assert.Single(${drained}.OfType<${type}>());`);
+            for (const x of s.values) {
+                const f = found.event.fields.find(y => y.name === x.field);
+                if (!f) throw new Error(`${t.name}: ${s.event} has no field ${x.field}`);
+                assertField(w, `${v}.${pascal(f.name)}`, f, x, bound, c, t.name);
+            }
             continue;
         }
         if (s.kind === 'ok') w.line(`Assert.True(${current}.Result.IsSuccess, $"{${current}.Result}");`);

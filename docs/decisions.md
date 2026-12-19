@@ -629,8 +629,9 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due
   reactions (`Drain()`), and `later 3 d` moves the clock and drains (`Later(…)`, then `Drain()`). The `then` lines after it
   read the aggregates as they are then (`then state S of x`, `then list …`), and `then emits E` reads the events the drain
-  committed. A reaction that fails is a failing test with its error, not a dead letter to look up. `tarol check` refuses
-  `later` with a duration that isn't positive, and both lines in a test whose commands ask a list (a guard or a fan-out over a
+  committed, of any aggregate (`Aggregate.Event` when two have it). A reaction that fails is a failing test with its error,
+  not a dead letter to look up, so `then error` after either line is refused. `tarol check` refuses `later` with a duration
+  that isn't positive, and both lines in a test whose commands ask a list (a guard or a fan-out over a
   list's rows), because `ReactionTest`'s pipeline has no services to read a list with yet (the test says so; a Tarol-Net
   change to add them is N-46). For the owner: the words (`then reactions`; `later 3 d` or `after 3 d`; proposal: `later`,
   since `after` already times a reaction).
