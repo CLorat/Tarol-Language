@@ -11,6 +11,9 @@
 //   Cancel<Task>       reacts to each case event that leaves the step (a sibling task's outcome too) and cancels an open task
 //   list My<Task>s     the caller's tasks
 //
+// With `candidates <- f` (a group inbox) the task opens untaken for a List<User> of the case: Take<Task> makes it the
+// caller's, and the list <Task>Inbox shows the caller the tasks offered to them (an IListScope over the array column).
+//
 // Tasks of one step run in parallel. An outcome that emits decides alone, and the others are cancelled; an outcome that
 // `joins E` counts toward the step's join, which follows with E once every task of the step has joined:
 //
@@ -95,6 +98,7 @@ export function expandTasks(documents: LangiumDocument[], found: Found[]): { exp
         for (const f of tasks) {
             const t = f.task, T = t.name;
             written.push([T, 'aggregate', f], [`My${T}s`, 'list', f]);
+            if (t.candidates) written.push([takeName(t), 'command', f], [`${T}Inbox`, 'list', f]);
             for (const e of kase.entering) written.push([`Open${T}${kase.entering.length > 1 ? 'On' + e : ''}`, 'command', f]);
             if (t.deputy) written.push([`Escalate${T}`, 'command', f]);
             for (const o of t.outcomes) written.push([o.command, 'command', f], ...followNames(t, o).map(n => [n, 'command', f] as [string, string, Found]));
@@ -134,6 +138,12 @@ function checkTask({ task: t }: Found, kase: Case, err: (m: string) => void) {
         if (!f) err(`${what} <- ${name}: ${C} has no field ${name}`);
         else if (f.type.builtin !== 'User' || f.type.optional) err(`${what} <- ${name}: ${C}.${name} is ${cst(f.type)}; a task is assigned to a required User of its case`);
     }
+    if (t.candidates) {
+        const f = fields.find(x => x.name === t.candidates);
+        if (!f) err(`candidates <- ${t.candidates}: ${C} has no field ${t.candidates}`);
+        else if (!f.type.list || f.type.optional || f.type.element?.builtin !== 'User' || f.type.element.optional)
+            err(`candidates <- ${t.candidates}: ${C}.${t.candidates} is ${cst(f.type)}; a group inbox offers the task to a List<User> of its case`);
+    }
     const reserved = new Set(['Waiting', 'Open', 'Cancelled']);
     const seen = new Set<string>();
     const leaves = (o: ast.TaskOutcome, name: string) => {
@@ -165,6 +175,9 @@ function checkTask({ task: t }: Found, kase: Case, err: (m: string) => void) {
     }
 }
 
+/** The command with which one of a group inbox's candidates takes the task. */
+export const takeName = (t: ast.TaskDecl) => t.take ?? `Take${t.name}`;
+
 /** The commands with which the case follows an outcome: one, or one per alternative. */
 const followNames = (t: ast.TaskDecl, o: ast.TaskOutcome) =>
     o.joins ? [] : o.targets.length === 1 ? [`On${t.name}${o.name}`] : o.targets.map(x => `On${t.name}${o.name}${x.event}`);
@@ -191,17 +204,21 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
     if (t.labels) out(`  label ${cst(t.labels)}`);
     out(`  key ${c}`);
     out(`  ${c}: ${C}`);
+    if (t.candidates) out('  candidates: List<User>');
     out('  assignee: User?');
     if (deputy) { out('  deputy: User?'); out('  dueAt: DateTime?'); }
     out(`  states Waiting initial, Open, ${done.join(', ')}`);
     out(`  frozen in ${done.join(', ')} raises ${T}Closed`);
     out(`  event Started { ${c}: ${C}  -> Waiting }`);
-    out(`  event Opened { assignee: User${deputy ? '  deputy: User  dueAt: DateTime' : ''}  -> Open }`);
+    // a group inbox opens untaken: Opened clears the assignee of an earlier round
+    out(`  event Opened { ${t.candidates ? 'candidates: List<User>  assignee: User?' : 'assignee: User'}${deputy ? '  deputy: User  dueAt: DateTime' : ''}  -> Open }`);
+    if (t.candidates) out('  event Taken { assignee: User }');
     if (deputy) out('  event Escalated { assignee: User }');
     for (const o of t.outcomes) out(`  event ${o.name} { ${c}: ${C}${o.fields.map(f => '  ' + cst(f)).join('')}  -> ${o.name} }`);
     if (leaving.length) out('  event Cancelled { -> Cancelled }');
     out(`  error ${T}Closed conflict en "The task is done."`);
     out(`  error NotYour${T} forbidden en "The task is someone else's."`);
+    if (t.candidates) out(`  error ${T}Taken conflict en "Someone else has taken the task."`);
     out('}');
     for (const e of kase.entering) {
         out('');
@@ -211,7 +228,7 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
         out(`  reactsTo ${C}.${e} { ${c} <- event.stream }`);
         out(`  reads ${C} at input.${c}`);
         out(`  transitions Waiting, ${done.join(', ')} -> Open`);
-        out(`  emits Opened { assignee <- ${C}.${t.assignee}${deputy ? `  deputy <- ${C}.${t.deputy}  dueAt <- now + ${t.due}` : ''} }`);
+        out(`  emits Opened { ${t.candidates ? `candidates <- ${C}.${t.candidates}` : `assignee <- ${C}.${t.assignee}`}${deputy ? `  deputy <- ${C}.${t.deputy}  dueAt <- now + ${t.due}` : ''} }`);
         out('}');
     }
     if (deputy) {
@@ -223,6 +240,17 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
         out(`  reactsTo ${T}.Opened after dueAt { ${t_} <- event.stream  dueAt <- event.dueAt  deputy <- event.deputy }`);
         out('  skip when state != Open or dueAt == null or dueAt != input.dueAt');
         out('  emits Escalated { assignee <- input.deputy }');
+        out('}');
+    }
+    if (t.candidates) {
+        out('');
+        out(`/// One of the candidates takes the open task; it is then theirs (task ${T})`);
+        out(`command ${takeName(t)} on ${T} key (input.${c}) {`);
+        out(`  ${c}: ${C}`);
+        out('  skip when assignee != null and assignee == currentUser');
+        out(`  guard open: state == Open raises ${T}Closed`);
+        out(`  guard free: assignee == null raises ${T}Taken`);
+        out('  emits Taken { assignee <- currentUser }');
         out('}');
     }
     for (const o of t.outcomes) {
@@ -284,6 +312,11 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
     out('');
     out(`/// The caller's ${T} tasks (task ${T})`);
     out(`list My${T}s of ${T} { columns ${c} sort default, assignee${deputy ? ', dueAt' : ''}, state  forCaller assignee  filter state }`);
+    if (t.candidates) {
+        out('');
+        out(`/// The ${T} tasks offered to the caller, taken or not (task ${T})`);
+        out(`list ${T}Inbox of ${T} { columns ${c} sort default, assignee${deputy ? ', dueAt' : ''}, state  forCaller candidates  filter state }`);
+    }
     return lines.join('\n') + '\n';
 }
 

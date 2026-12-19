@@ -11,8 +11,9 @@ role Rider claim "rider" en "Rider" de "Fahrer:in" {
 role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
   can execute ReturnBike, ReportDamage, IssueInvoice, SettleInvoice, ChangeRentalSettings
   can execute CountRide, SeeRentalNotes, ClearSeenRentalNotes, ContinueRental
-  can execute RequestRepair, WithdrawRepair
-  can read Rental, Invoice, RentalSettings, BikeDay, AccessoryLoan, Repair
+  can execute RequestRepair, WithdrawRepair, StartWarrantyCase
+  can read Rental, Invoice, RentalSettings, BikeDay, AccessoryLoan, Repair, WarrantyCase
+  can work WarrantyClaim
 }
 
 /// A mechanic in the workshop: the repairs assigned to them.

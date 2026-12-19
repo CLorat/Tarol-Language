@@ -574,6 +574,27 @@ export type ExprIR =
     /** any(Links where target == c): a reverse question over another aggregate's list (Tarol-Net's rollup columns, N-23); refused until the generator writes them. */
     | { kind: 'across', fn: string, list: string, where: ExprIR };
 
+/**
+ * Whether a read condition allows every row a `forCaller` list shows: the rows whose column holds the caller. True for
+ * `f == currentUser`, for `any(f, x => x == currentUser)` over a list column, for an `or` with such a side, and for an `and`
+ * with such a side whose other side is such or `f != null` (D-65's `assignee != null and assignee == currentUser`).
+ */
+export function callerRowsOnly(condition: ExprIR, column: string): boolean {
+    const isPath = (x: ExprIR, head: string) => x.kind === 'path' && x.head === head && x.segments.length === 0;
+    const own = (x: ExprIR): boolean => {
+        if (x.kind === 'binary' && x.op === '==') return (isPath(x.left, column) && isPath(x.right, 'currentUser')) || (isPath(x.right, column) && isPath(x.left, 'currentUser'));
+        if (x.kind === 'call' && x.fn === 'any' && x.args.length === 2 && isPath(x.args[0]!, column) && x.args[1]!.kind === 'lambda') {
+            const { param, body } = x.args[1]!;
+            return body.kind === 'binary' && body.op === '==' && [body.left, body.right].some(y => isPath(y, param)) && [body.left, body.right].some(y => isPath(y, 'currentUser'));
+        }
+        if (x.kind === 'binary' && x.op === 'or') return own(x.left) || own(x.right);
+        if (x.kind === 'binary' && x.op === 'and') return (own(x.left) && implied(x.right)) || (implied(x.left) && own(x.right));
+        return false;
+    };
+    const implied = (x: ExprIR): boolean => own(x) || (x.kind === 'binary' && x.op === '!=' && isPath(x.left, column) && x.right.kind === 'literal' && x.right.literal.kind === 'null');
+    return own(condition);
+}
+
 export const isOptional = (t: TypeIR) => t.optional;
 export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });
 export const typeText = (t: TypeIR): string => {

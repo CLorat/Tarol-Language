@@ -44,6 +44,8 @@ public static class RentalsSeed
             { Members = ["bike", "mechanic", "workshopLead"], Required = ["bike", "mechanic", "workshopLead"] },
         new SeedCommand<WithdrawRepair>("WithdrawRepair", "Repair", Json.GetTypeInfo<WithdrawRepair>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<StartWarrantyCase>("StartWarrantyCase", "WarrantyCase", Json.GetTypeInfo<StartWarrantyCase>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["bike", "handlers"], Required = ["bike"], Lists = ["handlers"] },
         new SeedCommand<ChangeRentalSettings>("ChangeRentalSettings", "RentalSettings", Json.GetTypeInfo<ChangeRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["overdueAfter", "damageWindow"], Required = ["overdueAfter", "damageWindow"] },
         new SeedCommand<StartRentalSettings>("StartRentalSettings", "RentalSettings", Json.GetTypeInfo<StartRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
@@ -86,6 +88,18 @@ public static class RentalsSeed
             { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
         new SeedCommand<OnRepairOpenJoin>("OnRepairOpenJoin", "Repair", Json.GetTypeInfo<OnRepairOpenJoin>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<OpenWarrantyClaim>("OpenWarrantyClaim", "WarrantyClaim", Json.GetTypeInfo<OpenWarrantyClaim>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["warrantyCase"], Required = ["warrantyCase"], References = [new("warrantyCase", "WarrantyCase")] },
+        new SeedCommand<TakeWarrantyClaim>("TakeWarrantyClaim", "WarrantyClaim", Json.GetTypeInfo<TakeWarrantyClaim>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["warrantyCase"], Required = ["warrantyCase"], References = [new("warrantyCase", "WarrantyCase")] },
+        new SeedCommand<FileClaim>("FileClaim", "WarrantyClaim", Json.GetTypeInfo<FileClaim>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["warrantyCase"], Required = ["warrantyCase"], References = [new("warrantyCase", "WarrantyCase")] },
+        new SeedCommand<DropClaim>("DropClaim", "WarrantyClaim", Json.GetTypeInfo<DropClaim>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["warrantyCase", "reason"], Required = ["warrantyCase", "reason"], References = [new("warrantyCase", "WarrantyCase")] },
+        new SeedCommand<OnWarrantyClaimFiled>("OnWarrantyClaimFiled", "WarrantyCase", Json.GetTypeInfo<OnWarrantyClaimFiled>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["warrantyCase"], Required = ["warrantyCase"], References = [new("warrantyCase", "WarrantyCase")] },
+        new SeedCommand<OnWarrantyClaimDropped>("OnWarrantyClaimDropped", "WarrantyCase", Json.GetTypeInfo<OnWarrantyClaimDropped>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["warrantyCase", "reason"], Required = ["warrantyCase", "reason"], References = [new("warrantyCase", "WarrantyCase")] },
     ]);
 
     /// <summary>

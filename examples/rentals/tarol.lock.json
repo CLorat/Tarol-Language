@@ -448,6 +448,95 @@
           "pii": false
         }
       ]
+    },
+    "Rentals/warranty_case.dropped": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_case.filed": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/warranty_case.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "handlers",
+          "type": "List<User>",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.dropped": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        },
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.filed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "candidates",
+          "type": "List<User>",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.taken": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        }
+      ]
     }
   },
   "lists": {
@@ -630,6 +719,26 @@
         }
       ]
     },
+    "Rentals/MyWarrantyClaims": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "WarrantyClaimState",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/StationRentals": {
       "version": 5,
       "columns": [
@@ -718,6 +827,32 @@
           "type": "Bool",
           "pii": false,
           "derived": "state == Returned"
+        }
+      ]
+    },
+    "Rentals/WarrantyClaimInbox": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "candidates",
+          "type": "List<User>",
+          "pii": false,
+          "column": "text[]"
+        },
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "WarrantyClaimState",
+          "pii": false
         }
       ]
     }

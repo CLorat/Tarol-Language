@@ -612,7 +612,7 @@ view RentalDetails of Rental { shows all }          // or: shows rider, bike, st
 list MyRentals of Rental {
   route GET "/my/rentals"
   columns bike, startedAt sort descending default, returnedAt, state
-  forCaller rider            // [FromClaim("sub")]: the caller's own rows
+  forCaller rider            // [FromClaim("sub")]: the caller's own rows; over a List<User>, the rows that list the caller (IListScope)
   filter state
 }
 list Invoices of Invoice {
@@ -744,7 +744,7 @@ Columns in a row:
   until one says `picker`, and two lists that both say it are an error. The picker names a row by the list's first text
   column (a warning if it has none). It changes no C#. Without a picker a form asks for the id as text.
 
-**Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`).
+**Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`, `any(handlers, h => h == currentUser)` for `forCaller handlers`; also as a side of an `or`, or with `rider != null and …`).
 
 ## 7. Access
 
@@ -1337,10 +1337,11 @@ role Mechanic claim "mechanic" { can work RepairWork, SafetyCheck }
 | `task <Task> of <Case> in <State>` | while the case is in the state, its task is open |
 | `assignee <- <field>` | a required `User` field of the case does the work |
 | `deputy <- <field> after <duration>` | after the duration an open task goes to that field's user |
+| `candidates <- <field> [take by <Command>]` | instead of an assignee, a group inbox: a required `List<User>` field of the case; one of them takes the task (`Take<Task>`) and then runs the outcomes |
 | `outcome <Outcome> [{ <inputs> }] by <Command> emits <Event>` | the assignee runs the command; the task ends in the outcome's state, and the case follows with its event, which moves it out of the state |
 | `… emits <Event> when <condition>, <Event>` | several targets: the first event whose condition holds, the last one when none does. A condition reads the case's fields and the outcome's inputs (`input.underWarranty`) |
 | `… joins <Event>` | the outcome counts toward the step's join: the case follows with the event once every task of the step has joined |
-| `can work <Task>` | in a role: the outcome commands and reading the task, where `assignee == currentUser` (the error `NotYour<Task>`) |
+| `can work <Task>` | in a role: the outcome commands and reading the task, where `assignee == currentUser` (the error `NotYour<Task>`); with candidates also `Take<Task>` and reading the task where `any(candidates, c => c == currentUser)` |
 
 **What it writes.** A task is model text a person would write, parsed, checked and generated with the rest of the model;
 nothing new in Tarol-Net. The workflow evaluation's style (b) proved the shape (docs/pilots/workflow-evaluation.md), keyed by
@@ -1356,6 +1357,7 @@ the case so that each step is a keyed reaction and a model test runs it with `th
 | leaving | `Cancel<Task>` (`Cancel<Task>On<Event>` when several): reacts to each event of a case command whose `transitions` start in the state and move elsewhere, and to each event a sibling task's outcome emits, and cancels an open task. Without such an event the task has no `Cancelled` |
 | the join | with an outcome that joins: `aggregate <Case><State>Join`, keyed by the case, with a `Bool` per task (`repairWorkDone`); `Reset<Case><State>Join` clears them when the case enters the state; `Join<Task><Outcome>` sets the task's and, when every one is set, raises `AllJoined` (`emits AllJoined when repairWorkDone and safetyCheckDone`); `On<Case><State>Join` makes the case follow with the joined event |
 | the inbox | `list My<Task>s of <Task> { columns <case> sort default, assignee, dueAt, state  forCaller assignee  filter state }` |
+| a group inbox | with `candidates`: the task also stores `candidates: List<User>` (`Opened` sets them and clears `assignee` each round); `Take<Task>` (`key (input.<case>)`, `skip when assignee != null and assignee == currentUser`, guards `open` and `free`, the error `<Task>Taken`) emits `Taken { assignee <- currentUser }`; `list <Task>Inbox of <Task> { … forCaller candidates }` |
 
 **Tasks in parallel.** The tasks of one case in one state are open together. An outcome that emits decides for the step
 alone: the case moves, and the other tasks are cancelled ("any one of them"). An outcome that joins waits for the others ("all
@@ -1363,11 +1365,17 @@ of them"): when one task of the state has an outcome that joins, every task of t
 event, which carries no required field (each task's inputs stay with its outcome). A task may have both: the safety check above
 joins when it passes and decides alone when it fails.
 
+**A group inbox.** With `candidates <- controllers` the task is offered to every user in the case's list: they all find it in
+`<Task>Inbox`, one takes it, and from then on it is that user's like an assigned task (`My<Task>s`, the outcomes). Taking a
+task someone else holds is `<Task>Taken`; taking it again changes nothing. A new round starts untaken. The rentals example's
+`WarrantyClaim` is offered to a warranty case's handlers.
+
 A case event that leaves the state while no task was opened starts the task's stream in `Waiting`; no list shows it.
 The outcome commands are found by the case: `FinishRepair { repair <- repair }`.
 
 `tarol check` refuses a case that is no aggregate of the context (or is extern or partial), a state the case doesn't have or
-no event moves to, an assignee or deputy that is no required `User` field of the case, an outcome named `Waiting`, `Open` or
+no event moves to, an assignee or deputy that is no required `User` field of the case, candidates that are no required
+`List<User>` field, an outcome named `Waiting`, `Open` or
 `Cancelled` or named twice, an outcome event that doesn't move the case out of the state or needs a required field the
 outcome doesn't ask for, several targets where an event but the last has no condition, the last has one, or an event comes
 twice, a join that a task of the state never joins, joins of two events, a joined event with a required field, a join of a
@@ -1375,7 +1383,7 @@ single task, a name the task writes that the context declares already, and `can 
 with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
 task.
 
-Not yet: several targets after a join, a group inbox (Tarol-Net N-44), reminders (N-10), working days (N-45), an overdue
+Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), working days (N-45), an overdue
 finding and a list of every open task.
 
 ## 17. Not yet in the language

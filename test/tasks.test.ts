@@ -2,7 +2,7 @@
 // task aggregate keyed by its case, the reactions that open, escalate and cancel it, the outcome commands and the case's
 // follow-ups, and the caller's list. Every refusal here is triggered by a model that breaks it.
 import { describe, expect, it } from 'vitest';
-import { exprText as exprOf, loadTexts } from '@tarol/language';
+import { callerRowsOnly, exprText as exprOf, loadTexts } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';
 
 const task = `task ManagerReview of PurchaseRequest in ManagerApproval {
@@ -227,5 +227,120 @@ role Staff { can execute StartOnboarding  can work ItSetup, HrSetup  can read On
         const one = parallel().replace(/task HrSetup[\s\S]*?\n}\n/, '').replace('can work ItSetup, HrSetup', 'can work ItSetup');
         expect((await load(one)).errors.map(e => e.replace(/^\d+: /, ''))).toEqual([
             'task ItSetup: joins: ItSetup is the only task of Onboarding in Preparing; with one task, emits Prepared']);
+    });
+});
+
+describe('a group inbox', () => {
+    const inbox = (review = 'candidates <- controllers', extra = '') => `context Purchasing
+value Reason: Text (length 1..2000)
+aggregate PurchaseRequest {
+  requester: User
+  controllers: List<User>
+  approvers: List<User>?
+  states Draft initial, FinanceApproval, Ordered
+  event Created { requester: User  controllers: List<User>  -> Draft }
+  event Submitted { -> FinanceApproval }
+  event Approved { -> Ordered }
+  event SentBack { reason: Reason  -> Draft }
+}
+command CreateRequest creates PurchaseRequest { controllers: List<User>  emits Created from input { requester <- currentUser } }
+command SubmitRequest on PurchaseRequest { transitions Draft -> FinanceApproval  emits Submitted }
+task FinanceReview of PurchaseRequest in FinanceApproval {
+  ${review}
+  outcome Approved by ApproveSpending emits Approved
+  outcome SentBack { reason: Reason } by SendBackSpending emits SentBack
+}
+role Employee { can execute CreateRequest  can execute SubmitRequest where requester == currentUser  can read PurchaseRequest where requester == currentUser }
+role Controller claim "controller" { can work FinanceReview }
+${extra}`;
+
+    it('offers the task to the case\'s candidates: one takes it, and the inbox shows it to each of them', async () => {
+        const { errors, model: m } = await load(inbox());
+        expect(errors).toEqual([]);
+        const c = m.contexts[0]!;
+        const review = c.aggregates.find(a => a.name === 'FinanceReview')!;
+        expect(review.fields.map(f => `${f.name}: ${f.type.optional ? '?' : ''}${f.type.kind}`)).toEqual(['purchaseRequest: id', 'candidates: list', 'assignee: ?builtin']);
+        // no Cancelled: only the outcomes' events leave the step
+        expect(review.events.map(e => e.name)).toEqual(['Started', 'Opened', 'Taken', 'Approved', 'SentBack']);
+        const take = c.commands.find(x => x.name === 'TakeFinanceReview')!;
+        expect(take.guards.map(g => g.name)).toEqual(['open', 'free']);
+        expect(take.skips.map(exprOf)).toEqual(['(assignee != null) and (assignee == currentUser)']);
+        expect(c.lists.map(l => `${l.name} forCaller ${l.forCaller}`)).toEqual(['MyFinanceReviews forCaller assignee', 'FinanceReviewInbox forCaller candidates']);
+        const grants = c.roles.find(r => r.name === 'Controller')!.grants;
+        expect(grants.map(g => `${g.action} ${g.targets.map(t => t.name).join(', ')} where ${exprOf(g.condition!)}`)).toEqual([
+            'execute ApproveSpending, SendBackSpending where (assignee != null) and (assignee == currentUser)',
+            'execute TakeFinanceReview where any(candidates, c => c == currentUser)',
+            'read FinanceReview where ((assignee != null) and (assignee == currentUser)) or any(candidates, c => c == currentUser)']);
+    });
+
+    it('scopes the inbox to the caller in the query: Tarol-Net\'s IListScope, ListScope.In over the candidates', async () => {
+        const { model: m } = await load(inbox());
+        const files = [...generateNet(m).get('Purchasing')!.files.entries()];
+        const all = files.map(([, t]) => t).join('\n');
+        expect(all).toContain('public sealed class FinanceReviewInboxScope : IListScope<FinanceReviewInbox>');
+        expect(all).toContain('ListScope.In("candidates", [sub])');
+        expect(all).toContain('RequiresScope = true');
+        expect(all).toContain('services.AddSingleton<IListScope<FinanceReviewInbox>, FinanceReviewInboxScope>();');
+        // the role that works the task reads the inbox and the task: its read condition allows every row the inbox shows
+        expect(all).toMatch(/\.MayRead<FinanceReview, FinanceReviewInbox>\(\)/);
+    });
+
+    it.each([
+        ['a list of users', 'candidates <- controllers', 'candidates <- requester',
+            'task FinanceReview: candidates <- requester: PurchaseRequest.requester is User; a group inbox offers the task to a List<User> of its case'],
+        ['a required list', 'candidates <- controllers', 'candidates <- approvers',
+            'task FinanceReview: candidates <- approvers: PurchaseRequest.approvers is List<User>?; a group inbox offers the task to a List<User> of its case']
+    ])('refuses candidates that are not %s', async (_, from, to, message) => {
+        expect(await errorsOf(from, to, inbox())).toContain(message);
+    });
+
+    it('names the take command as the model says', async () => {
+        const { errors, model: m } = await load(inbox('candidates <- controllers take by ClaimReview'));
+        expect(errors).toEqual([]);
+        expect(m.contexts[0]!.commands.some(x => x.name === 'ClaimReview')).toBe(true);
+        expect(m.contexts[0]!.commands.some(x => x.name === 'TakeFinanceReview')).toBe(false);
+    });
+});
+
+describe('a list for the caller', () => {
+    const lists = (forCaller: string) => `context Purchasing
+aggregate PurchaseRequest {
+  requester: User
+  watcher: User?
+  owner: User? pii
+  controllers: List<User>
+  approvers: List<User>?
+  states Draft initial
+  event Created { requester: User  controllers: List<User>  -> Draft }
+}
+command CreateRequest creates PurchaseRequest { controllers: List<User>  emits Created from input { requester <- currentUser } }
+list Mine of PurchaseRequest { columns requester sort default, state  forCaller ${forCaller} }
+role Employee { can execute CreateRequest  can read PurchaseRequest where requester == currentUser }
+`;
+
+    it('takes a List<User>, of whom each sees the row', async () => {
+        expect((await load(lists('controllers'))).errors).toEqual([]);
+        expect((await load(lists('requester'))).errors).toEqual([]);
+        expect((await load(lists('watcher'))).errors).toEqual([]);
+        expect((await load(lists('approvers'))).errors.map(e => e.replace(/^\d+: /, ''))).toEqual([
+            'Mine: forCaller approvers must be a User field, or a List<User> of whom each sees the row']);
+        expect((await load(lists('owner'))).errors.map(e => e.replace(/^\d+: /, ''))).toEqual([
+            'Mine: forCaller owner is personal data; a list compares the caller with a stored column']);
+    });
+
+    it.each([
+        ['requester == currentUser', 'requester', true],
+        ['currentUser == requester', 'requester', true],
+        ['requester != null and requester == currentUser', 'requester', true],
+        ['requester != null and requester != null', 'requester', false],
+        ['requester == currentUser or state == Draft', 'requester', true],
+        ['requester == currentUser and state == Draft', 'requester', false],
+        ['watcher == currentUser', 'requester', false],
+        ['any(controllers, c => c == currentUser)', 'controllers', true],
+        ['any(controllers, c => c != currentUser)', 'controllers', false]
+    ])('counts %s as the caller\'s rows of forCaller %s: %s', async (condition, column, expected) => {
+        const { model: m } = await load(lists(column).replace('where requester == currentUser', `where ${condition}`));
+        const grant = m.contexts[0]!.roles[0]!.grants.find(g => g.action === 'read')!;
+        expect(callerRowsOnly(grant.condition!, column)).toBe(expected);
     });
 });

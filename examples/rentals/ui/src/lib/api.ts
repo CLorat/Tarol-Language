@@ -21,6 +21,8 @@ export type RentalId = Id<'Rental'>;
 export type RentalSettingsId = Id<'RentalSettings'>;
 /** The id of a Repair (a UUID string). */
 export type RepairId = Id<'Repair'>;
+/** The id of a WarrantyCase (a UUID string). */
+export type WarrantyCaseId = Id<'WarrantyCase'>;
 
 const enc = encodeURIComponent;
 
@@ -75,12 +77,21 @@ export type DamageKind = "Flat" | "Brakes" | "Other";
 
 export type Description = string;
 
+export interface DropClaim {
+  warrantyCase: IdOfWarrantyCase;
+  reason: Description;
+}
+
 export type Euro = number;
 
 export interface FailSafetyCheck {
   repair: IdOfRepair;
   underWarranty: boolean;
   reason: Description;
+}
+
+export interface FileClaim {
+  warrantyCase: IdOfWarrantyCase;
 }
 
 export interface FinishRepair {
@@ -90,6 +101,8 @@ export interface FinishRepair {
 export type IdOfRental = RentalId;
 
 export type IdOfRepair = RepairId;
+
+export type IdOfWarrantyCase = WarrantyCaseId;
 
 export interface InvoiceDetails {
   id: string;
@@ -148,6 +161,13 @@ export interface MySafetyChecksRow {
   repair: string;
   assignee: string | null;
   state: SafetyCheckState;
+}
+
+export interface MyWarrantyClaimsRow {
+  id: string;
+  warrantyCase: string;
+  assignee: string | null;
+  state: WarrantyClaimState;
 }
 
 export interface PassSafetyCheck {
@@ -215,6 +235,11 @@ export interface StartRental {
   note: string | null;
 }
 
+export interface StartWarrantyCase {
+  bike: BikeCode;
+  handlers: string[];
+}
+
 export interface StationRentalsRow {
   id: string;
   rider: string;
@@ -237,6 +262,20 @@ export interface StationRentalsRow {
 export interface TakeAccessories {
   accessories: Accessory[];
 }
+
+export interface TakeWarrantyClaim {
+  warrantyCase: IdOfWarrantyCase;
+}
+
+export interface WarrantyClaimInboxRow {
+  id: string;
+  candidates: string[];
+  warrantyCase: string;
+  assignee: string | null;
+  state: WarrantyClaimState;
+}
+
+export type WarrantyClaimState = "Waiting" | "Open" | "Filed" | "Dropped";
 
 export type WithdrawRepair = object;
 
@@ -308,11 +347,23 @@ export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Ide
 /** The input of CountRide. */
 export type CountRideInput = CountRide;
 
+/** The codes DropClaim answers with, as the backend declares them (x-tarol-errors). */
+export type DropClaimCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict" | "WarrantyClaim.NotFound" | "WarrantyClaim.NotYourWarrantyClaim" | "WarrantyClaim.WarrantyClaimClosed" | "WarrantyClaimState.NotAllowed";
+
+/** The input of DropClaim. */
+export type DropClaimInput = DropClaim;
+
 /** The codes FailSafetyCheck answers with, as the backend declares them (x-tarol-errors). */
 export type FailSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "SafetyCheck.NotFound" | "SafetyCheck.NotYourSafetyCheck" | "SafetyCheck.SafetyCheckClosed" | "SafetyCheckState.NotAllowed" | "Stream.VersionConflict";
 
 /** The input of FailSafetyCheck. */
 export type FailSafetyCheckInput = FailSafetyCheck;
+
+/** The codes FileClaim answers with, as the backend declares them (x-tarol-errors). */
+export type FileClaimCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict" | "WarrantyClaim.NotFound" | "WarrantyClaim.NotYourWarrantyClaim" | "WarrantyClaim.WarrantyClaimClosed" | "WarrantyClaimState.NotAllowed";
+
+/** The input of FileClaim. */
+export type FileClaimInput = FileClaim;
 
 /** The codes FinishRepair answers with, as the backend declares them (x-tarol-errors). */
 export type FinishRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "RepairWork.NotFound" | "RepairWork.NotYourRepairWork" | "RepairWork.RepairWorkClosed" | "RepairWorkState.NotAllowed" | "Stream.VersionConflict";
@@ -460,6 +511,36 @@ export type MySafetyChecksFacets = {
 })[];
 };
 
+/** The codes MyWarrantyClaims answers with, as the backend declares them (x-tarol-errors). */
+export type MyWarrantyClaimsCode = "Auth.Forbidden" | "Projection.Building";
+
+/** The query-string parameters of MyWarrantyClaims. */
+export type MyWarrantyClaimsQuery = {
+  /** Equal to the row's state; absent: any */
+  readonly state?: "Waiting" | "Open" | "Filed" | "Dropped" | undefined;
+  /** The order (default WarrantyCase); the id breaks ties */
+  readonly sort?: "WarrantyCase" | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (default and maximum: the endpoint options) */
+  readonly limit?: number | undefined;
+  /** Also count every row of the filters (total) */
+  readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly "state"[] | undefined;
+};
+
+/** The facet counts of MyWarrantyClaims (`facets: [...]`): per facet the values held, the most frequent first. */
+export type MyWarrantyClaimsFacets = {
+  /** The values of state held by the rows of the filters, the most frequent first (an array column: per element) */
+  state?: ({
+  /** A value of state (null: the rows without one) */
+  value: "Waiting" | "Open" | "Filed" | "Dropped" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+};
+
 /** The codes PassSafetyCheck answers with, as the backend declares them (x-tarol-errors). */
 export type PassSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "SafetyCheck.NotFound" | "SafetyCheck.NotYourSafetyCheck" | "SafetyCheck.SafetyCheckClosed" | "SafetyCheckState.NotAllowed" | "Stream.VersionConflict";
 
@@ -513,6 +594,12 @@ export type StartRentalCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "I
 
 /** The input of StartRental. */
 export type StartRentalInput = StartRental;
+
+/** The codes StartWarrantyCase answers with, as the backend declares them (x-tarol-errors). */
+export type StartWarrantyCaseCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of StartWarrantyCase. */
+export type StartWarrantyCaseInput = StartWarrantyCase;
 
 /** The codes StationRentals answers with, as the backend declares them (x-tarol-errors). */
 export type StationRentalsCode = "Auth.Forbidden" | "Projection.Building";
@@ -580,6 +667,12 @@ export type TakeAccessoriesCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" 
 /** The input of TakeAccessories. */
 export type TakeAccessoriesInput = { readonly rental: RentalId } & TakeAccessories;
 
+/** The codes TakeWarrantyClaim answers with, as the backend declares them (x-tarol-errors). */
+export type TakeWarrantyClaimCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict" | "WarrantyClaim.NotFound" | "WarrantyClaim.NotYourWarrantyClaim" | "WarrantyClaim.WarrantyClaimClosed" | "WarrantyClaim.WarrantyClaimTaken";
+
+/** The input of TakeWarrantyClaim. */
+export type TakeWarrantyClaimInput = TakeWarrantyClaim;
+
 /** The codes TarolFindings answers with, as the backend declares them (x-tarol-errors). */
 export type TarolFindingsCode = "Projection.Building" | "Findings.TooMany" | "Auth.Forbidden" | "Tenant.NotFound";
 
@@ -638,6 +731,36 @@ export type TarolSearchQuery = {
   readonly lang?: string | undefined;
 };
 
+/** The codes WarrantyClaimInbox answers with, as the backend declares them (x-tarol-errors). */
+export type WarrantyClaimInboxCode = "Auth.Forbidden" | "Projection.Building";
+
+/** The query-string parameters of WarrantyClaimInbox. */
+export type WarrantyClaimInboxQuery = {
+  /** Equal to the row's state; absent: any */
+  readonly state?: "Waiting" | "Open" | "Filed" | "Dropped" | undefined;
+  /** The order (default WarrantyCase); the id breaks ties */
+  readonly sort?: "WarrantyCase" | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (default and maximum: the endpoint options) */
+  readonly limit?: number | undefined;
+  /** Also count every row of the filters (total) */
+  readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly "state"[] | undefined;
+};
+
+/** The facet counts of WarrantyClaimInbox (`facets: [...]`): per facet the values held, the most frequent first. */
+export type WarrantyClaimInboxFacets = {
+  /** The values of state held by the rows of the filters, the most frequent first (an array column: per element) */
+  state?: ({
+  /** A value of state (null: the rows without one) */
+  value: "Waiting" | "Open" | "Filed" | "Dropped" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+};
+
 /** The codes WithdrawRepair answers with, as the backend declares them (x-tarol-errors). */
 export type WithdrawRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Repair.NotFound" | "RepairState.NotAllowed" | "Stream.VersionConflict";
 
@@ -656,6 +779,7 @@ export const shapes = {
     RentalState: ["Active", "Overdue", "Returned"],
     RepairWorkState: ["Waiting", "Open", "Done", "Unfixable", "Cancelled"],
     SafetyCheckState: ["Waiting", "Open", "Passed", "Failed", "Cancelled"],
+    WarrantyClaimState: ["Waiting", "Open", "Filed", "Dropped"],
   },
   changes: {
     changeRentalSettings: {
@@ -721,6 +845,19 @@ export const shapes = {
         },
       },
     },
+    dropClaim: {
+      kind: "change",
+      params: {},
+      fields: {
+        warrantyCase: {
+          type: "id",
+          id: "WarrantyCase",
+        },
+        reason: {
+          type: "text",
+        },
+      },
+    },
     failSafetyCheck: {
       kind: "change",
       params: {},
@@ -734,6 +871,16 @@ export const shapes = {
         },
         reason: {
           type: "text",
+        },
+      },
+    },
+    fileClaim: {
+      kind: "change",
+      params: {},
+      fields: {
+        warrantyCase: {
+          type: "id",
+          id: "WarrantyCase",
         },
       },
     },
@@ -860,6 +1007,21 @@ export const shapes = {
         },
       },
     },
+    startWarrantyCase: {
+      kind: "creation",
+      params: {},
+      fields: {
+        bike: {
+          type: "text",
+        },
+        handlers: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+        },
+      },
+    },
     takeAccessories: {
       kind: "change",
       params: {
@@ -874,6 +1036,16 @@ export const shapes = {
           of: {
             type: "text",
           },
+        },
+      },
+    },
+    takeWarrantyClaim: {
+      kind: "change",
+      params: {},
+      fields: {
+        warrantyCase: {
+          type: "id",
+          id: "WarrantyCase",
         },
       },
     },
@@ -1160,6 +1332,35 @@ export const shapes = {
         },
       },
       sort: ["Repair"],
+      facets: ["state"],
+    },
+    myWarrantyClaims: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        warrantyCase: {
+          type: "uuid",
+        },
+        assignee: {
+          type: "text",
+          nullable: true,
+        },
+        state: {
+          type: "enum",
+          enum: "WarrantyClaimState",
+        },
+      },
+      filters: {
+        state: {
+          type: "enum",
+          values: ["Waiting", "Open", "Filed", "Dropped"],
+          optional: true,
+        },
+      },
+      sort: ["WarrantyCase"],
       facets: ["state"],
     },
     rentalDetails: {
@@ -1464,6 +1665,41 @@ export const shapes = {
       },
       sort: [],
     },
+    warrantyClaimInbox: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        candidates: {
+          type: "list",
+          of: {
+            type: "text",
+          },
+        },
+        warrantyCase: {
+          type: "uuid",
+        },
+        assignee: {
+          type: "text",
+          nullable: true,
+        },
+        state: {
+          type: "enum",
+          enum: "WarrantyClaimState",
+        },
+      },
+      filters: {
+        state: {
+          type: "enum",
+          values: ["Waiting", "Open", "Filed", "Dropped"],
+          optional: true,
+        },
+      },
+      sort: ["WarrantyCase"],
+      facets: ["state"],
+    },
   },
 } as const;
 
@@ -1481,8 +1717,12 @@ export const requests = {
   continueRental: ({ rental, ...body }: ContinueRentalInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/continue-rental`, body }),
   /** POST /bike-days/count-ride */
   countRide: (body: CountRideInput): ChangeRequest<Created<BikeDayId> | undefined> => ({ method: 'POST', path: `/bike-days/count-ride`, body }),
+  /** POST /warranty-claims/drop-claim */
+  dropClaim: (body: DropClaimInput): ChangeRequest => ({ method: 'POST', path: `/warranty-claims/drop-claim`, body }),
   /** POST /safety-checks/fail-safety-check */
   failSafetyCheck: (body: FailSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/fail-safety-check`, body }),
+  /** POST /warranty-claims/file-claim */
+  fileClaim: (body: FileClaimInput): ChangeRequest => ({ method: 'POST', path: `/warranty-claims/file-claim`, body }),
   /** POST /repair-works/finish-repair */
   finishRepair: (body: FinishRepairInput): ChangeRequest => ({ method: 'POST', path: `/repair-works/finish-repair`, body }),
   /** GET /invoices/{invoice} */
@@ -1497,6 +1737,8 @@ export const requests = {
   myRepairWorks: (query: MyRepairWorksQuery = {}): ReadRequest => ({ path: `/my-repair-works`, query }),
   /** GET /my-safety-checks */
   mySafetyChecks: (query: MySafetyChecksQuery = {}): ReadRequest => ({ path: `/my-safety-checks`, query }),
+  /** GET /my-warranty-claims */
+  myWarrantyClaims: (query: MyWarrantyClaimsQuery = {}): ReadRequest => ({ path: `/my-warranty-claims`, query }),
   /** POST /safety-checks/pass-safety-check */
   passSafetyCheck: (body: PassSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/pass-safety-check`, body }),
   /** GET /rentals/{rental} */
@@ -1517,14 +1759,20 @@ export const requests = {
   settleInvoice: ({ invoice, ...body }: SettleInvoiceInput): ChangeRequest => ({ method: 'POST', path: `/invoices/${enc(invoice)}/settle-invoice`, body }),
   /** POST /rentals */
   startRental: (body: StartRentalInput): ChangeRequest<Created<RentalId>> => ({ method: 'POST', path: `/rentals`, body }),
+  /** POST /warranty-cases */
+  startWarrantyCase: (body: StartWarrantyCaseInput): ChangeRequest<Created<WarrantyCaseId>> => ({ method: 'POST', path: `/warranty-cases`, body }),
   /** GET /station-rentals */
   stationRentals: (query: StationRentalsQuery = {}): ReadRequest => ({ path: `/station-rentals`, query }),
   /** POST /rentals/{rental}/take-accessories */
   takeAccessories: ({ rental, ...body }: TakeAccessoriesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/take-accessories`, body }),
+  /** POST /warranty-claims/take-warranty-claim */
+  takeWarrantyClaim: (body: TakeWarrantyClaimInput): ChangeRequest => ({ method: 'POST', path: `/warranty-claims/take-warranty-claim`, body }),
   /** GET /findings */
   tarolFindings: (query: TarolFindingsQuery = {}): ReadRequest => ({ path: `/findings`, query }),
   /** GET /search */
   tarolSearch: (query: TarolSearchQuery): ReadRequest => ({ path: `/search`, query }),
+  /** Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page. */
+  warrantyClaimInbox: (query: WarrantyClaimInboxQuery = {}): ReadRequest => ({ path: `/warranty-claim-inbox`, query }),
   /** POST /repairs/{repair}/withdraw-repair */
   withdrawRepair: ({ repair, ...body }: WithdrawRepairInput): ChangeRequest => ({ method: 'POST', path: `/repairs/${enc(repair)}/withdraw-repair`, body }),
 };
@@ -1541,10 +1789,17 @@ export const rules = {
     "at.station": [{"rule":"Required","code":"Required"}],
     "at.dock": [{"rule":"Required","code":"Required"}],
   },
+  dropClaim: {
+    "warrantyCase": [{"rule":"Required","code":"Required"}],
+    "reason": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":2000}],
+  },
   failSafetyCheck: {
     "repair": [{"rule":"Required","code":"Required"}],
     "underWarranty": [{"rule":"Required","code":"Required"}],
     "reason": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":2000}],
+  },
+  fileClaim: {
+    "warrantyCase": [{"rule":"Required","code":"Required"}],
   },
   finishRepair: {
     "repair": [{"rule":"Required","code":"Required"}],
@@ -1572,8 +1827,15 @@ export const rules = {
   startRental: {
     "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
   },
+  startWarrantyCase: {
+    "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
+    "handlers": [{"rule":"Required","code":"Required"}],
+  },
   takeAccessories: {
     "accessories": [{"rule":"Required","code":"Required"}],
+  },
+  takeWarrantyClaim: {
+    "warrantyCase": [{"rule":"Required","code":"Required"}],
   },
 } as const;
 
@@ -1584,7 +1846,9 @@ export const limits = {
   myRentals: { facets: { maxItems: 8 } },
   myRepairWorks: { facets: { maxItems: 8 } },
   mySafetyChecks: { facets: { maxItems: 8 } },
+  myWarrantyClaims: { facets: { maxItems: 8 } },
   stationRentals: { facets: { maxItems: 8 } },
+  warrantyClaimInbox: { facets: { maxItems: 8 } },
 } as const;
 
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
@@ -1595,7 +1859,9 @@ export const errors = {
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
   continueRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
+  dropClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   failSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
+  fileClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   finishRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairWork.NotFound", "RepairWork.NotYourRepairWork", "RepairWork.RepairWorkClosed", "RepairWorkState.NotAllowed", "Stream.VersionConflict"],
   invoiceDetails: ["Auth.Forbidden", "Invoice.NotFound"],
   invoices: ["Auth.Forbidden", "Projection.Building"],
@@ -1603,6 +1869,7 @@ export const errors = {
   myRentals: ["Auth.Forbidden", "Projection.Building"],
   myRepairWorks: ["Auth.Forbidden", "Projection.Building"],
   mySafetyChecks: ["Auth.Forbidden", "Projection.Building"],
+  myWarrantyClaims: ["Auth.Forbidden", "Projection.Building"],
   passSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
@@ -1613,10 +1880,13 @@ export const errors = {
   seeRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   settleInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.NotFound", "InvoiceState.NotAllowed", "Stream.VersionConflict"],
   startRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Stream.VersionConflict"],
+  startWarrantyCase: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   stationRentals: ["Auth.Forbidden", "Projection.Building"],
   takeAccessories: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
+  takeWarrantyClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaim.WarrantyClaimTaken"],
   tarolFindings: ["Projection.Building", "Findings.TooMany", "Auth.Forbidden", "Tenant.NotFound"],
   tarolSearch: ["Search.Building", "Auth.Forbidden", "Tenant.NotFound"],
+  warrantyClaimInbox: ["Auth.Forbidden", "Projection.Building"],
   withdrawRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Repair.NotFound", "RepairState.NotAllowed", "Stream.VersionConflict"],
 } as const;
 
@@ -1636,9 +1906,15 @@ export function tarol(client: TarolClient) {
       /** POST /bike-days/count-ride */
       countRide: (input: CountRideInput, options?: ChangeOptions): Promise<Result<Created<BikeDayId> | undefined, CountRideCode>> =>
         client.change<Created<BikeDayId> | undefined>(requests.countRide(input), options) as Promise<Result<Created<BikeDayId> | undefined, CountRideCode>>,
+      /** POST /warranty-claims/drop-claim */
+      dropClaim: (input: DropClaimInput, options?: ChangeOptions): Promise<Result<undefined, DropClaimCode>> =>
+        client.change(requests.dropClaim(input), options) as Promise<Result<undefined, DropClaimCode>>,
       /** POST /safety-checks/fail-safety-check */
       failSafetyCheck: (input: FailSafetyCheckInput, options?: ChangeOptions): Promise<Result<undefined, FailSafetyCheckCode>> =>
         client.change(requests.failSafetyCheck(input), options) as Promise<Result<undefined, FailSafetyCheckCode>>,
+      /** POST /warranty-claims/file-claim */
+      fileClaim: (input: FileClaimInput, options?: ChangeOptions): Promise<Result<undefined, FileClaimCode>> =>
+        client.change(requests.fileClaim(input), options) as Promise<Result<undefined, FileClaimCode>>,
       /** POST /repair-works/finish-repair */
       finishRepair: (input: FinishRepairInput, options?: ChangeOptions): Promise<Result<undefined, FinishRepairCode>> =>
         client.change(requests.finishRepair(input), options) as Promise<Result<undefined, FinishRepairCode>>,
@@ -1669,9 +1945,15 @@ export function tarol(client: TarolClient) {
       /** POST /rentals */
       startRental: (input: StartRentalInput, options?: ChangeOptions): Promise<Result<Created<RentalId>, StartRentalCode>> =>
         client.change<Created<RentalId>>(requests.startRental(input), options) as Promise<Result<Created<RentalId>, StartRentalCode>>,
+      /** POST /warranty-cases */
+      startWarrantyCase: (input: StartWarrantyCaseInput, options?: ChangeOptions): Promise<Result<Created<WarrantyCaseId>, StartWarrantyCaseCode>> =>
+        client.change<Created<WarrantyCaseId>>(requests.startWarrantyCase(input), options) as Promise<Result<Created<WarrantyCaseId>, StartWarrantyCaseCode>>,
       /** POST /rentals/{rental}/take-accessories */
       takeAccessories: (input: TakeAccessoriesInput, options?: ChangeOptions): Promise<Result<undefined, TakeAccessoriesCode>> =>
         client.change(requests.takeAccessories(input), options) as Promise<Result<undefined, TakeAccessoriesCode>>,
+      /** POST /warranty-claims/take-warranty-claim */
+      takeWarrantyClaim: (input: TakeWarrantyClaimInput, options?: ChangeOptions): Promise<Result<undefined, TakeWarrantyClaimCode>> =>
+        client.change(requests.takeWarrantyClaim(input), options) as Promise<Result<undefined, TakeWarrantyClaimCode>>,
       /** POST /repairs/{repair}/withdraw-repair */
       withdrawRepair: (input: WithdrawRepairInput, options?: ChangeOptions): Promise<Result<undefined, WithdrawRepairCode>> =>
         client.change(requests.withdrawRepair(input), options) as Promise<Result<undefined, WithdrawRepairCode>>,
@@ -1711,6 +1993,11 @@ export function tarol(client: TarolClient) {
       mySafetyChecks: (query?: MySafetyChecksQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<MySafetyChecksRow, MySafetyChecksFacets>, MySafetyChecksCode>> => {
         const r = requests.mySafetyChecks(query);
         return client.read<Page<MySafetyChecksRow, MySafetyChecksFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<MySafetyChecksRow, MySafetyChecksFacets>, MySafetyChecksCode>>;
+      },
+      /** GET /my-warranty-claims */
+      myWarrantyClaims: (query?: MyWarrantyClaimsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<MyWarrantyClaimsRow, MyWarrantyClaimsFacets>, MyWarrantyClaimsCode>> => {
+        const r = requests.myWarrantyClaims(query);
+        return client.read<Page<MyWarrantyClaimsRow, MyWarrantyClaimsFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<MyWarrantyClaimsRow, MyWarrantyClaimsFacets>, MyWarrantyClaimsCode>>;
       },
       /** GET /rentals/{rental} */
       rentalDetails: (p: { readonly rental: RentalId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<RentalDetails, RentalDetailsCode>> => {
@@ -1814,6 +2101,11 @@ export function tarol(client: TarolClient) {
   /** The cursor of the next page (after); null on the last */
   next: string | null;
 }, TarolSearchCode>>;
+      },
+      /** Scope: the server lists only the rows the caller may see; a caller who may see none gets an empty page. */
+      warrantyClaimInbox: (query?: WarrantyClaimInboxQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<WarrantyClaimInboxRow, WarrantyClaimInboxFacets>, WarrantyClaimInboxCode>> => {
+        const r = requests.warrantyClaimInbox(query);
+        return client.read<Page<WarrantyClaimInboxRow, WarrantyClaimInboxFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<WarrantyClaimInboxRow, WarrantyClaimInboxFacets>, WarrantyClaimInboxCode>>;
       },
     },
   };

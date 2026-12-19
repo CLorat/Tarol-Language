@@ -642,6 +642,15 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   unless its condition is the first that holds, so that each is a command with one target. For the owner: `joins` as the
   word, and whether a join should allow several targets as an outcome does.
 
+  The group inbox is built too (2026-12-19): `candidates <- handlers` instead of `assignee <-` offers the task to a
+  required `List<User>` of the case. One of them takes it (`Take<Task>`, renamed with `take by C`), and then it is that
+  user's like an assigned task; each round starts untaken. The inbox `<Task>Inbox` is a `forCaller` list over the
+  candidates, which `forCaller` now takes generally: a `List<User>` column is written as Tarol-Net's `IListScope` with
+  `ListScope.In`, so N-44 needs no framework change for a list of users (a group by claim stays open). Reading lists with a
+  condition now also recognises `any(fs, u => u == currentUser)` and an `assignee != null and assignee == currentUser`
+  side, which fixes the first slice: nobody was granted `My<Task>s`. For the owner: `candidates` and `take by` as the
+  words, and whether the group should come from a claim instead (N-44's open part).
+
 - **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
   owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's
   `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due

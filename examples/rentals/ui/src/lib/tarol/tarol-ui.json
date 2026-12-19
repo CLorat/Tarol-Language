@@ -293,6 +293,21 @@
         "assignee"
       ]
     },
+    "myWarrantyClaims": {
+      "kind": "list",
+      "aggregate": "WarrantyClaim",
+      "columns": [
+        "warrantyCase",
+        "assignee",
+        "state"
+      ],
+      "references": {
+        "warrantyCase": "WarrantyCase"
+      },
+      "users": [
+        "assignee"
+      ]
+    },
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
@@ -340,6 +355,21 @@
       "users": [
         "rider"
       ]
+    },
+    "warrantyClaimInbox": {
+      "kind": "list",
+      "aggregate": "WarrantyClaim",
+      "columns": [
+        "warrantyCase",
+        "assignee",
+        "state"
+      ],
+      "references": {
+        "warrantyCase": "WarrantyCase"
+      },
+      "users": [
+        "assignee"
+      ]
     }
   },
   "pickers": {
@@ -358,6 +388,9 @@
     }
   },
   "hints": {
+    "dropClaim": {
+      "reason": "multiline"
+    },
     "failSafetyCheck": {
       "reason": "multiline"
     },
@@ -395,8 +428,14 @@
     "countRide": {
       "staff": "always"
     },
+    "dropClaim": {
+      "staff": "when"
+    },
     "failSafetyCheck": {
       "mechanic": "when"
+    },
+    "fileClaim": {
+      "staff": "when"
     },
     "finishRepair": {
       "mechanic": "when"
@@ -412,6 +451,15 @@
     },
     "myRentals": {
       "rider": "always",
+      "staff": "always"
+    },
+    "myRepairWorks": {
+      "mechanic": "always"
+    },
+    "mySafetyChecks": {
+      "mechanic": "always"
+    },
+    "myWarrantyClaims": {
       "staff": "always"
     },
     "passSafetyCheck": {
@@ -447,14 +495,23 @@
     "startRental": {
       "rider": "always"
     },
+    "startWarrantyCase": {
+      "staff": "always"
+    },
     "stationRentals": {
       "staff": "always"
     },
     "takeAccessories": {
       "rider": "when"
     },
+    "takeWarrantyClaim": {
+      "staff": "when"
+    },
     "tarolFindings": {
       "rider": "always",
+      "staff": "always"
+    },
+    "warrantyClaimInbox": {
       "staff": "always"
     },
     "withdrawRepair": {

@@ -314,6 +314,21 @@ export const reads = {
       "assignee"
     ]
   },
+  myWarrantyClaims: {
+    kind: "list",
+    aggregate: "WarrantyClaim",
+    columns: [
+      "warrantyCase",
+      "assignee",
+      "state"
+    ],
+    references: {
+      warrantyCase: "WarrantyCase"
+    },
+    users: [
+      "assignee"
+    ]
+  },
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
@@ -361,6 +376,21 @@ export const reads = {
     users: [
       "rider"
     ]
+  },
+  warrantyClaimInbox: {
+    kind: "list",
+    aggregate: "WarrantyClaim",
+    columns: [
+      "warrantyCase",
+      "assignee",
+      "state"
+    ],
+    references: {
+      warrantyCase: "WarrantyCase"
+    },
+    users: [
+      "assignee"
+    ]
   }
 } as const;
 
@@ -383,6 +413,9 @@ export const pickers = {
 
 /** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text). */
 export const hints = {
+  dropClaim: {
+    reason: "multiline"
+  },
   failSafetyCheck: {
     reason: "multiline"
   },

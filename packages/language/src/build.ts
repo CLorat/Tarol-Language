@@ -3,6 +3,7 @@ import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'lang
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
 import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
+import { takeName } from './tasks.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -316,7 +317,7 @@ function testValues(input: ast.TestInput | undefined) {
  */
 function workGrants(g: ast.Grant, d: Diagnostics): ir.GrantIR[] {
     if (g.condition) d.error(g, 'can work takes no where: the task\'s assignee is the condition');
-    return g.targets.flatMap(t => {
+    return g.targets.flatMap((t): ir.GrantIR[] => {
         const task = t.ref;
         if (!ast.isTaskDecl(task)) { d.error(g, `can work ${t.$refText}: ${t.$refText} is no task (can work names a task, can execute its commands)`); return []; }
         const context = AstUtils.getContainerOfType(task, ast.isFile)!.context;
@@ -325,9 +326,17 @@ function workGrants(g: ast.Grant, d: Diagnostics): ir.GrantIR[] {
             left: { kind: 'binary', op: '!=', left: assignee, right: { kind: 'literal', literal: { kind: 'null' } } },
             right: { kind: 'binary', op: '==', left: assignee, right: { kind: 'path', head: 'currentUser', segments: [] } } };
         const error: ir.ErrorRef = { context, aggregate: task.name, name: `NotYour${task.name}` };
-        return [
+        if (!task.candidates) return [
             { action: 'execute' as const, targets: task.outcomes.map(o => ({ kind: 'command' as const, name: o.command })), condition, error },
             { action: 'read' as const, targets: [{ kind: 'aggregate' as const, name: task.name }], condition }
+        ];
+        // a group inbox: the candidates take it and read it; the one who took it runs the outcomes
+        const offered: ir.ExprIR = { kind: 'call', fn: 'any', args: [{ kind: 'path', head: 'candidates', segments: [] },
+            { kind: 'lambda', param: 'c', body: { kind: 'binary', op: '==', left: { kind: 'path', head: 'c', segments: [] }, right: { kind: 'path', head: 'currentUser', segments: [] } } }] };
+        return [
+            { action: 'execute' as const, targets: task.outcomes.map(o => ({ kind: 'command' as const, name: o.command })), condition, error },
+            { action: 'execute' as const, targets: [{ kind: 'command' as const, name: takeName(task) }], condition: offered, error },
+            { action: 'read' as const, targets: [{ kind: 'aggregate' as const, name: task.name }], condition: { kind: 'binary', op: 'or', left: condition, right: offered } }
         ];
     });
 }
@@ -1865,7 +1874,11 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
     if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
     if (l.forCaller) {
         const f = a.fields.find(x => x.name === l.forCaller);
-        if (f && !(f.type.kind === 'builtin' && f.type.name === 'User')) d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field`);
+        // a list of users (D-65's group inbox): the rows whose column holds the caller, as an IListScope over the array column
+        const isUser = (t: ir.TypeIR) => t.kind === 'builtin' && t.name === 'User';
+        if (f && !isUser(f.type) && !(f.type.kind === 'list' && isUser(f.type.element) && !f.type.element.optional && !f.type.optional))
+            d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field, or a List<User> of whom each sees the row`);
+        else if (f?.pii) d.error(at, `${l.name}: forCaller ${l.forCaller} is personal data; a list compares the caller with a stored column`);
     }
 }
 

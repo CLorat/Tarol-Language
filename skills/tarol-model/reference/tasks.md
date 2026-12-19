@@ -7,15 +7,17 @@ generated like your own. Orchestration between systems is `reactsTo` ([commands]
 |---|---|
 | `task T of A in S { … }` | while the case `A` is in `S`, its task `T` is open |
 | `assignee <- f` / `deputy <- g after 3 d` | a required `User` field of the case does it; after 3 days an open task goes to `g` |
+| `candidates <- fs` (`take by C`) | a group inbox: one of a required `List<User>` takes it (`TakeT`, else `TTaken`) |
 | `outcome O { f: Type } by C emits E` | the assignee runs `C` (asking for `f`); the task ends `O`; the case emits `E` |
 | `… emits E when cond, F` | the first event whose condition holds (over the case, `input.f`); the last otherwise |
 | `… joins E` | the case emits `E` once every task of the step has joined |
-| `can work T` (in a role) | runs the outcomes and reads the task where `assignee == currentUser` |
+| `can work T` (in a role) | runs the outcomes and reads the task where `assignee == currentUser`; takes and reads it as a candidate |
 
 `T` is an aggregate keyed by the case: `Waiting initial, Open`, one state per outcome, `Cancelled`; frozen once done
 (`TClosed`). Events that enter `S` open it, and reopen it next round. Outcome commands are keyed by the case:
 `C { a <- request }`. The case follows while still in `S`; each event must move it out of `S`, and the outcome asks for
-every required field. Events leaving `S` cancel open tasks. `MyTs` lists the caller's tasks.
+every required field. Events leaving `S` cancel open tasks. `MyTs` lists the caller's tasks, `TInbox` a group's (each round
+starts untaken).
 
 Tasks of one step run in parallel. An outcome that emits decides alone and cancels the others ("any one"). If one task's
 outcome joins, every task of the step needs one that joins the same field-less event ("all"); the join is
@@ -62,8 +64,8 @@ test RepairedWhenBothAreDone {
 Test tasks with `then reactions` and `later` ([tests](tests.md)).
 
 `tarol check` names: a case or step that doesn't exist, a step no event enters, an assignee that isn't a required `User`,
-an outcome named `Waiting`/`Open`/`Cancelled` or twice, an event that stays in the step or needs an unasked field, a
+candidates that aren't a required `List<User>`, an outcome named `Waiting`/`Open`/`Cancelled` or twice, an event that stays in the step or needs an unasked field, a
 missing or misplaced `when`, a join some task of the step never joins, two joined events, a join of one task, a name the
 context has, `can work` on a non-task. An expansion's diagnostic starts `task T:` at the task's line.
 
-Not yet: a group inbox (N-44), reminders, working days (N-45), several targets after a join.
+Not yet: an inbox for a claim's group (N-44), reminders, working days (N-45), several targets after a join.

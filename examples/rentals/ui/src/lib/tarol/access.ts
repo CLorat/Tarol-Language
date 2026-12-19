@@ -19,8 +19,14 @@ export const access = {
   countRide: {
     staff: "always"
   },
+  dropClaim: {
+    staff: "when"
+  },
   failSafetyCheck: {
     mechanic: "when"
+  },
+  fileClaim: {
+    staff: "when"
   },
   finishRepair: {
     mechanic: "when"
@@ -36,6 +42,15 @@ export const access = {
   },
   myRentals: {
     rider: "always",
+    staff: "always"
+  },
+  myRepairWorks: {
+    mechanic: "always"
+  },
+  mySafetyChecks: {
+    mechanic: "always"
+  },
+  myWarrantyClaims: {
     staff: "always"
   },
   passSafetyCheck: {
@@ -71,14 +86,23 @@ export const access = {
   startRental: {
     rider: "always"
   },
+  startWarrantyCase: {
+    staff: "always"
+  },
   stationRentals: {
     staff: "always"
   },
   takeAccessories: {
     rider: "when"
   },
+  takeWarrantyClaim: {
+    staff: "when"
+  },
   tarolFindings: {
     rider: "always",
+    staff: "always"
+  },
+  warrantyClaimInbox: {
     staff: "always"
   },
   withdrawRepair: {

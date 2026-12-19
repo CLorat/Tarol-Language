@@ -548,6 +548,44 @@
             "additionalProperties": false
           },
           {
+            "description": "The station staff opens a warranty case and names who may handle it.",
+            "type": "object",
+            "properties": {
+              "StartWarrantyCase": {
+                "type": "object",
+                "properties": {
+                  "bike": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "handlers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "bike"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyCase, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "StartWarrantyCase"
+            ],
+            "additionalProperties": false
+          },
+          {
             "type": "object",
             "properties": {
               "ChangeRentalSettings": {
@@ -1257,6 +1295,208 @@
             },
             "required": [
               "OnRepairOpenJoin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "WarrantyCase entered Open: open the task, or reopen it for the next round (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "OpenWarrantyClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OpenWarrantyClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "One of the candidates takes the open task; it is then theirs (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "TakeWarrantyClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "TakeWarrantyClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "FileClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "FileClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "DropClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "DropClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "WarrantyClaim ended Filed: WarrantyCase follows with Filed, if it is still in Open (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "OnWarrantyClaimFiled": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "description": "The name of a WarrantyCase an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyCase, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnWarrantyClaimFiled"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "WarrantyClaim ended Dropped: WarrantyCase follows with Dropped, if it is still in Open (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "OnWarrantyClaimDropped": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "description": "The name of a WarrantyCase an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyCase, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnWarrantyClaimDropped"
             ],
             "additionalProperties": false
           }

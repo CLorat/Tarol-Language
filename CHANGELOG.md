@@ -7,6 +7,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- A group inbox for tasks: `candidates <- handlers` offers the task to a `List<User>` of the case; one of them takes it
+  (`TakeWarrantyClaim`, or the name after `take by`), the others then get `WarrantyClaimTaken`. `WarrantyClaimInbox` shows
+  it to every candidate (D-65).
+- `forCaller` takes a `List<User>` column: the list shows the rows that list the caller, generated as Tarol-Net's
+  `IListScope` (N-44 for a list of users).
 - Tasks in parallel and outcomes with several targets: the tasks of one step are open together; an outcome that `emits`
   decides alone and cancels the others, one that `joins Fixed` waits for every task of the step. `emits SentToMaker when
   input.underWarranty, WrittenOff` follows with the first event whose condition holds (D-65).
@@ -29,6 +34,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Fixed
 
+- `My<Task>s` lists of tasks could be read by nobody: the role that works the task reads it `where assignee != null and
+  assignee == currentUser`, which wasn't recognised as "the caller's rows", so the list stayed restricted. Such a condition,
+  `any(fs, u => u == currentUser)` and an `or` with one of them as a side now grant the `forCaller` list.
 - A timed reaction (`reactsTo A.E after field`) on a change of the aggregate that raised the event compiles. The generated
   `nameof(A.E.Field)` was hidden by the change's id member, which has the aggregate's name (CS1061); it now names the type
   in full (`nameof(global::<Namespace>.A.E.Field)`). Every workflow timer has this shape (docs/pilots/workflow-evaluation.md,

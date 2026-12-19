@@ -13,7 +13,7 @@
 
 - `columns a, b sort [descending] [default], state`: a column takes the same-name event field, `state` the event's `-> S`.
 - `filter a, b`: query filters; on a list column a set filter (`?tags=a&tags=b`).
-- `forCaller rider`: only the caller's rows (`[FromClaim("sub")]`).
+- `forCaller rider`: only the caller's rows (`[FromClaim("sub")]`; a `List<User>`: rows listing the caller).
 - `version n`: raise it when the columns change (the projection rebuilds); the lock insists.
 - A sort column is required, not `pii`. A value object column is its base value, a reference its `Guid`.
 
@@ -27,8 +27,8 @@
 A copy reads the one list of the referenced aggregate with that column (`from Systems` names one, else the `picker`; `as owner` renames it):
 stored scalars, not a list, derived or `pii`, or a copy (`source.systemName`); empty until the referenced row exists.
 
-Row rules don't run on lists: a role reading A only `where` a condition holds is refused every list of A, unless the
-condition is exactly "my rows" (`rider == currentUser` with `forCaller rider`).
+Row rules don't run on lists: a role reading A only `where` a condition holds is refused A's lists, unless the
+condition is exactly "my rows" (`rider == currentUser`; `any(fs, u => u == currentUser)`).
 
 With several lists of an aggregate, `picker` marks the one a form's reference picker searches (by `title`, else the first text).
 

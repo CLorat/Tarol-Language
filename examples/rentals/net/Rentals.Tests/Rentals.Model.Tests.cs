@@ -835,4 +835,55 @@ public sealed class RentalsModelTests
         Assert.True(outcome3.Result.TryGetValue(out Violation? violation3), "expected the error RepairWorkClosed");
         Assert.Equal(RepairWorkErrors.RepairWorkClosed, Assert.IsType<Error>(violation3).Code);
     }
+
+    /// <summary>A warranty claim waits in its handlers' inbox; one takes it, the other can't any more, and the one who took it files it.</summary>
+    [Fact]
+    public async Task AHandlerTakesTheWarrantyClaim()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ReactionTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(tenant);
+        var outcome1 = await test.When(new StartWarrantyCase(new BikeCode("B-9"), new string[] { "sam", "sue" }), Actor.User("staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartWarrantyCase: {outcome1.Result}");
+        var wc = (Id<WarrantyCase>)outcome1.Result.GetValueOrThrow().StreamId;
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        var warrantyClaimInboxRows = ProjectionTest<WarrantyClaimInboxRow>.Over(test.Store);
+        await warrantyClaimInboxRows.CatchUp();
+        var page1 = (await warrantyClaimInboxRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(WarrantyClaimInboxRow.State), WarrantyClaimState.Open)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page1.Total);
+        var outcome2 = await test.When(new TakeWarrantyClaim(wc), Actor.User("sue"));
+        Assert.True(outcome2.Result.IsSuccess, $"given TakeWarrantyClaim: {outcome2.Result}");
+        var taken2 = Assert.Single(outcome2.Events.OfType<WarrantyClaim.Taken>());
+        Assert.Equal("sue", taken2.Assignee);
+        var outcome3 = await test.When(new TakeWarrantyClaim(wc), Actor.User("sam"));
+        Assert.True(outcome3.Result.TryGetValue(out Violation? violation3), "expected the error WarrantyClaimTaken");
+        Assert.Equal(WarrantyClaimErrors.WarrantyClaimTaken, Assert.IsType<Error>(violation3).Code);
+        var outcome4 = await test.When(new FileClaim(wc), Actor.User("sue"));
+        Assert.True(outcome4.Result.IsSuccess, $"given FileClaim: {outcome4.Result}");
+        var recorded2 = test.Store.Recorded.Count;
+        var attempts2 = await test.Drain();
+        Assert.All(attempts2, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted2 = test.Store.Recorded.Skip(recorded2).Select(r => r.Event.Event).ToArray();
+        Assert.Equal(WarrantyCaseState.Filed, test.Load(wc).State);
+    }
+
+    /// <summary>Taking a claim one holds already changes nothing.</summary>
+    [Fact]
+    public async Task TakingTheClaimTwiceChangesNothing()
+    {
+        var test = ReactionTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(Id<ITenant>.New());
+        var outcome1 = await test.When(new StartWarrantyCase(new BikeCode("B-10"), new string[] { "sam", "sue" }), Actor.User("staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartWarrantyCase: {outcome1.Result}");
+        var wc = (Id<WarrantyCase>)outcome1.Result.GetValueOrThrow().StreamId;
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        var outcome2 = await test.When(new TakeWarrantyClaim(wc), Actor.User("sam"));
+        Assert.True(outcome2.Result.IsSuccess, $"given TakeWarrantyClaim: {outcome2.Result}");
+        var outcome3 = await test.When(new TakeWarrantyClaim(wc), Actor.User("sam"));
+        Assert.Empty(outcome3.Events);
+    }
 }

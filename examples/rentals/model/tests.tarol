@@ -333,3 +333,26 @@ test WithdrawingCancelsTheRepairWork {
   when FinishRepair { repair <- repair } by mo
   then error RepairWorkClosed
 }
+
+/// A warranty claim waits in its handlers' inbox; one takes it, the other can't any more, and the one who took it files it.
+test AHandlerTakesTheWarrantyClaim {
+  given StartWarrantyCase { bike <- "B-9"  handlers <- ["sam", "sue"] } by staff -> wc
+  then reactions
+  then list WarrantyClaimInbox where state == Open count 1
+  given TakeWarrantyClaim { warrantyCase <- wc } by sue
+  then emits Taken { assignee <- "sue" }
+  when TakeWarrantyClaim { warrantyCase <- wc } by sam
+  then error WarrantyClaimTaken
+  given FileClaim { warrantyCase <- wc } by sue
+  then reactions
+  then state Filed of wc
+}
+
+/// Taking a claim one holds already changes nothing.
+test TakingTheClaimTwiceChangesNothing {
+  given StartWarrantyCase { bike <- "B-10"  handlers <- ["sam", "sue"] } by staff -> wc
+  then reactions
+  given TakeWarrantyClaim { warrantyCase <- wc } by sam
+  when TakeWarrantyClaim { warrantyCase <- wc } by sam
+  then emits nothing
+}

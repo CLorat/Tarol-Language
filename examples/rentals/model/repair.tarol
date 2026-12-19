@@ -43,3 +43,27 @@ task SafetyCheck of Repair in Open {
   outcome Passed by PassSafetyCheck joins Fixed
   outcome Failed { underWarranty: Bool  reason: Description } by FailSafetyCheck emits SentToMaker when input.underWarranty, WrittenOff
 }
+
+/// A warranty claim to a bike's maker. Any of its handlers may take it (a group inbox, D-65).
+aggregate WarrantyCase {
+  bike: BikeCode
+  handlers: List<User>
+  states Open initial en "Open" de "Offen", Filed en "Filed" de "Eingereicht", Dropped en "Dropped" de "Verworfen"
+  event Started { bike: BikeCode  handlers: List<User>  -> Open }
+  event Filed { -> Filed }
+  event Dropped { reason: Description  -> Dropped }
+}
+
+/// The station staff opens a warranty case and names who may handle it.
+command StartWarrantyCase creates WarrantyCase {
+  bike: BikeCode
+  handlers: List<User>
+  emits Started from input
+}
+
+/// One of the handlers takes the claim, then files it with the maker or drops it.
+task WarrantyClaim of WarrantyCase in Open {
+  candidates <- handlers
+  outcome Filed by FileClaim emits Filed
+  outcome Dropped { reason: Description } by DropClaim emits Dropped
+}

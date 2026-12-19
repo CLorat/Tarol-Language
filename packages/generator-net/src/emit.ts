@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -1101,8 +1101,10 @@ export class NetGenerator {
         const sorts = [...columns, ...l.columns.filter(c => c.copy), ...l.columns.filter(c => c.rollup)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];
         const restricted = this.restrictedLists(a.name);
+        // forCaller over a List<User> (D-65's group inbox): [FromClaim] binds one value, so a scope restricts the array column
+        const scoped = this.callerScoped(l);
         const queryMembers = [
-            ...(l.forCaller ? [`[FromClaim("sub")] string ${pascal(l.forCaller)}`] : []),
+            ...(l.forCaller && !scoped ? [`[FromClaim("sub")] string ${pascal(l.forCaller)}`] : []),
             ...l.filters.filter(f => f !== l.forCaller).map(f => {
                 const { type } = typeOfColumn(f);
                 const t = csType({ ...type, optional: true }, 'row', false);
@@ -1111,7 +1113,7 @@ export class NetGenerator {
             ...(defaultSort ? [`${l.name}Sort Sort = ${l.name}Sort.${pascal(defaultSort.name)}`] : [])
         ];
         const route = l.route ? `${l.route.verb} ${l.route.path}` : `GET ${this.c.routePrefix ?? ''}/${kebab(l.name)}`;
-        const options = restricted ? ', Restricted = true' : '';
+        const options = `${restricted ? ', Restricted = true' : ''}${scoped ? ', RequiresScope = true' : ''}`;
         this.add(finding ? `${dir}/${findingName(finding.f)}.Finding.cs` : `${dir}/${row}.Projection.cs`, this.file(w => {
             w.docs(finding ? [`The row of the finding ${finding.f.code}: what its condition, severity and values read (FD-1).`] : l.docs);
             w.line(`[Projection("${projectionName(finding ? finding.f.code + '-finding' : kebab(l.name))}", Version = ${l.version})]`);
@@ -1138,6 +1140,15 @@ export class NetGenerator {
             w.docs(l.docs);
             w.line(`[Endpoint("${route}"${options})]`);
             w.line(`public sealed record ${l.name}(${queryMembers.join(', ')}) : IQuery<${row}>;`);
+            if (scoped) {
+                w.line();
+                w.line(`/// <summary>The rows of ${xml(l.name)} whose ${xml(l.forCaller!)} hold the caller.</summary>`);
+                w.open(`public sealed class ${l.name}Scope : IListScope<${l.name}>`);
+                w.line('/// <inheritdoc />');
+                w.line('public ValueTask<ListScope> Scope(ChangeContext context, System.Security.Claims.ClaimsPrincipal principal, CancellationToken cancellationToken)');
+                w.line(`    => ValueTask.FromResult(principal.FindFirst("sub")?.Value is { } sub ? ListScope.In("${snake(l.forCaller!)}", [sub]) : ListScope.None);`);
+                w.close();
+            }
         }));
         this.json.push({ type: row });
     }
@@ -1190,10 +1201,11 @@ export class NetGenerator {
             for (const l of lines) w.line(l);
             w.close();
             w.line();
-            w.line(`/// <summary>Registers the row rules${this.findingScopes().length > 0 ? ' and the finding scopes' : ''} (singletons).</summary>`);
+            w.line(`/// <summary>Registers the row rules${this.findingScopes().length > 0 ? ' and the finding scopes' : ''}${c.lists.some(x => this.callerScoped(x)) ? ' and the list scopes' : ''} (singletons).</summary>`);
             w.open(`public static IServiceCollection Add${c.name}Rules(this IServiceCollection services)`);
             for (const r of conditional) w.line(`services.AddSingleton<IAuthorizationHandler, ${this.ruleName(r.change)}>();`);
             for (const a of this.findingScopes()) w.line(`services.AddSingleton<IFindingScope<${a.name}>, ${a.name}FindingScope>();`);
+            for (const l of c.lists.filter(x => this.callerScoped(x))) w.line(`services.AddSingleton<IListScope<${l.name}>, ${l.name}Scope>();`);
             w.line('return services;');
             w.close();
             w.close();
@@ -1220,13 +1232,16 @@ export class NetGenerator {
         }
     }
 
+    /** Whether a list's forCaller is a List<User>: its rows are restricted by a generated IListScope, not a [FromClaim]. */
+    private callerScoped(l: ListIR): boolean {
+        return !!l.forCaller && this.agg(l.aggregate).fields.find(x => x.name === l.forCaller)?.type.kind === 'list';
+    }
+
     private ruleName(change: string) { return change.startsWith('Read<') ? `Read${change.slice(5, -1)}Rule` : `${change}Rule`; }
 
     /** Whether a read condition says no more than the list's own rows (rider == currentUser for forCaller rider). */
     private ownRowsOnly(condition: import('@tarol/language').ExprIR, l: ListIR): boolean {
-        if (!l.forCaller || condition.kind !== 'binary' || condition.op !== '==') return false;
-        const names = [condition.left, condition.right].map(x => x.kind === 'path' ? x.head : '');
-        return names.includes(l.forCaller) && names.includes('currentUser');
+        return !!l.forCaller && callerRowsOnly(condition, l.forCaller);
     }
 
     // ---- findings (D-39, FD-1) ----
