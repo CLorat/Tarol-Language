@@ -6,8 +6,9 @@ namespace Rentals;
 [JsonConverter(typeof(JsonStringEnumConverter<RepairState>))]
 public enum RepairState
 {
-    [To(Repaired, Scrapped, Withdrawn)] Open,
+    [To(Repaired, Scrapped, Withdrawn, AtMaker)] Open,
     Repaired,
     Scrapped,
-    Withdrawn
+    Withdrawn,
+    AtMaker
 }

@@ -634,6 +634,14 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   tasks. For the owner, besides the words: whether the generated texts of the task's errors are enough, or a task carries
   its own (`en "…" de "…"`).
 
+  Tasks in parallel and several targets are built too (2026-12-19), without a word beyond `joins`: the tasks of one step
+  are the parallel ones, so `opens all` / `opens any` became the outcome's choice. An outcome that `emits` decides alone
+  and cancels the step's other tasks ("any"); one that `joins E` waits until every task of the step has joined ("all"),
+  counted by a join aggregate keyed by the case and reset when the case enters the step. Several targets reuse D-67's
+  form, `emits SentToFinance when amount > 10000, ReviewApproved`, generated as one follow-up per event, each skipped
+  unless its condition is the first that holds, so that each is a command with one target. For the owner: `joins` as the
+  word, and whether a join should allow several targets as an outcome does.
+
 - **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
   owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's
   `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due

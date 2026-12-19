@@ -7,6 +7,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- Tasks in parallel and outcomes with several targets: the tasks of one step are open together; an outcome that `emits`
+  decides alone and cancels the others, one that `joins Fixed` waits for every task of the step. `emits SentToMaker when
+  input.underWarranty, WrittenOff` follows with the first event whose condition holds (D-65).
 - Tasks: `task RepairWork of Repair in Open { assignee <- mechanic  deputy <- workshopLead after 2 d  outcome Done by
   FinishRepair emits Fixed }` and `can work RepairWork` in a role. A task is work a person does while a case is in a state;
   it expands into a task aggregate keyed by the case, the reactions that open, escalate and cancel it, the outcome commands,

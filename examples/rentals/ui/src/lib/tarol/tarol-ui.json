@@ -278,6 +278,21 @@
         "assignee"
       ]
     },
+    "mySafetyChecks": {
+      "kind": "list",
+      "aggregate": "SafetyCheck",
+      "columns": [
+        "repair",
+        "assignee",
+        "state"
+      ],
+      "references": {
+        "repair": "Repair"
+      },
+      "users": [
+        "assignee"
+      ]
+    },
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
@@ -343,6 +358,9 @@
     }
   },
   "hints": {
+    "failSafetyCheck": {
+      "reason": "multiline"
+    },
     "reportDamage": {
       "description": "multiline"
     },
@@ -377,6 +395,9 @@
     "countRide": {
       "staff": "always"
     },
+    "failSafetyCheck": {
+      "mechanic": "when"
+    },
     "finishRepair": {
       "mechanic": "when"
     },
@@ -392,6 +413,9 @@
     "myRentals": {
       "rider": "always",
       "staff": "always"
+    },
+    "passSafetyCheck": {
+      "mechanic": "when"
     },
     "rentalDetails": {
       "rider": "when",

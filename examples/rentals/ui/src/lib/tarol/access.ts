@@ -19,6 +19,9 @@ export const access = {
   countRide: {
     staff: "always"
   },
+  failSafetyCheck: {
+    mechanic: "when"
+  },
   finishRepair: {
     mechanic: "when"
   },
@@ -34,6 +37,9 @@ export const access = {
   myRentals: {
     rider: "always",
     staff: "always"
+  },
+  passSafetyCheck: {
+    mechanic: "when"
   },
   rentalDetails: {
     rider: "when",

@@ -380,9 +380,15 @@ TaskDecl:
     outcomes+=TaskOutcome+ '}';
 
 // outcome SentBack { reason: Reason } by SendBackRequest emits ReviewSentBack: the task's state and event, the command the
-// assignee runs, and the case's event that follows it
+// assignee runs, and the case's event that follows it. emits SentToFinance when amount > 10000, ReviewApproved: the first
+// alternative whose condition holds, the last one otherwise. joins Ready: the case follows once every task of the step has
+// ended in an outcome that joins (tasks in one step run in parallel; an outcome that emits decides alone)
 TaskOutcome:
-    docs+=DOC* 'outcome' name=ID ('{' fields+=Field* '}')? 'by' command=ID labels=Labels? 'emits' event=ID;
+    docs+=DOC* 'outcome' name=ID ('{' fields+=Field* '}')? 'by' command=ID labels=Labels?
+    ('emits' targets+=OutcomeTarget (',' targets+=OutcomeTarget)* | joins?='joins' joined=ID);
+
+OutcomeTarget:
+    event=ID ('when' condition=Expression)?;
 
 // ---- rules ------------------------------------------------------------------------------------------------
 
@@ -592,7 +598,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins';
 
 QualifiedName returns string:
     ID ('.' ID)*;

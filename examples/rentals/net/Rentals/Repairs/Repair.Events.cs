@@ -20,4 +20,7 @@ public partial class Repair
 
     public sealed record Withdrawn : Event;
     private void On(Withdrawn e) => State = RepairState.Withdrawn;
+
+    public sealed record SentToMaker : Event;
+    private void On(SentToMaker e) => State = RepairState.AtMaker;
 }

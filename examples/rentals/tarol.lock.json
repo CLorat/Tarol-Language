@@ -229,6 +229,61 @@
         }
       ]
     },
+    "Rentals/repair_open_join.all_joined": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.repair_work_joined": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repairWorkDone",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.reset": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repairWorkDone",
+          "type": "Bool",
+          "pii": false
+        },
+        {
+          "name": "safetyCheckDone",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.safety_check_joined": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "safetyCheckDone",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/repair_work.cancelled": {
       "version": 1,
       "fields": []
@@ -322,6 +377,10 @@
         }
       ]
     },
+    "Rentals/repair.sent_to_maker": {
+      "version": 1,
+      "fields": []
+    },
     "Rentals/repair.withdrawn": {
       "version": 1,
       "fields": []
@@ -332,6 +391,60 @@
         {
           "name": "reason",
           "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.cancelled": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/safety_check.failed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "underWarranty",
+          "type": "Bool",
+          "pii": false
+        },
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.passed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
           "pii": false
         }
       ]
@@ -493,6 +606,26 @@
         {
           "name": "state",
           "type": "RepairWorkState",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/MySafetyChecks": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "SafetyCheckState",
           "pii": false
         }
       ]

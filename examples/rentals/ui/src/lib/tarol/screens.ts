@@ -299,6 +299,21 @@ export const reads = {
       "assignee"
     ]
   },
+  mySafetyChecks: {
+    kind: "list",
+    aggregate: "SafetyCheck",
+    columns: [
+      "repair",
+      "assignee",
+      "state"
+    ],
+    references: {
+      repair: "Repair"
+    },
+    users: [
+      "assignee"
+    ]
+  },
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
@@ -368,6 +383,9 @@ export const pickers = {
 
 /** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text). */
 export const hints = {
+  failSafetyCheck: {
+    reason: "multiline"
+  },
   reportDamage: {
     description: "multiline"
   },

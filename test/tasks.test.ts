@@ -2,7 +2,7 @@
 // task aggregate keyed by its case, the reactions that open, escalate and cancel it, the outcome commands and the case's
 // follow-ups, and the caller's list. Every refusal here is triggered by a model that breaks it.
 import { describe, expect, it } from 'vitest';
-import { loadTexts } from '@tarol/language';
+import { exprText as exprOf, loadTexts } from '@tarol/language';
 import { generateNet } from '@tarol/generator-net';
 
 const task = `task ManagerReview of PurchaseRequest in ManagerApproval {
@@ -141,5 +141,91 @@ describe('a task', () => {
         const r = await load(model() + '\ntest T {\n  given ApproveRequest { purchaseRequest <- x } by max\n}\n');
         expect(r.errors.length).toBe(1);
         expect(r.errors[0]).toContain("Expecting token of type 'ID' but found `max`");
+    });
+});
+
+describe('an outcome with several targets', () => {
+    const targets = task.replace('outcome Approved by ApproveRequest emits ReviewApproved',
+        'outcome Approved by ApproveRequest emits SentToFinance when amount > 10000, ReviewApproved');
+    const withFinance = (t: string) => model(t).replace('  amount: Decimal\n', '').replace('  backup: User?\n', '  backup: User?\n  amount: Decimal\n')
+        .replace('states Draft initial, ManagerApproval,', 'states Draft initial, ManagerApproval, FinanceApproval,')
+        .replace('  event Submitted { -> ManagerApproval }', '  event Submitted { -> ManagerApproval }\n  event SentToFinance { -> FinanceApproval }')
+        .replace('command WithdrawRequest on PurchaseRequest { transitions Draft, ManagerApproval -> Withdrawn',
+            'command WithdrawRequest on PurchaseRequest { transitions Draft, ManagerApproval, FinanceApproval -> Withdrawn');
+
+    it('follows with the first event whose condition holds, the last one otherwise: one reaction each', async () => {
+        const { errors, model: m } = await load(withFinance(targets));
+        expect(errors).toEqual([]);
+        const skips = (n: string) => (m.contexts[0]!.commands.find(x => x.name === n)!.skips.map(exprOf).join(" | "));
+        expect(skips('OnManagerReviewApprovedSentToFinance')).toBe('(state != ManagerApproval) or not (amount > 10000)');
+        expect(skips('OnManagerReviewApprovedReviewApproved')).toBe('(state != ManagerApproval) or (amount > 10000)');
+        expect(m.contexts[0]!.commands.some(x => x.name === 'OnManagerReviewApproved')).toBe(false);
+    });
+
+    it.each([
+        ['a condition on every event but the last', 'emits SentToFinance when amount > 10000, ReviewApproved', 'emits SentToFinance, ReviewApproved',
+            'task ManagerReview: outcome Approved emits SentToFinance, ReviewApproved: every event but the last needs a condition (emits SentToFinance when …, ReviewApproved)'],
+        ['a last event without one', 'emits SentToFinance when amount > 10000, ReviewApproved', 'emits SentToFinance when amount > 10000',
+            'task ManagerReview: outcome Approved emits SentToFinance when …: the last event has no condition, it follows when none before it holds'],
+        ['each event once', 'emits SentToFinance when amount > 10000, ReviewApproved', 'emits ReviewApproved when amount > 10000, ReviewApproved',
+            'task ManagerReview: outcome Approved emits an event twice']
+    ])('refuses an outcome without %s', async (_, from, to, message) => {
+        expect(await errorsOf(from, to, withFinance(targets))).toContain(message);
+    });
+});
+
+describe('tasks in parallel', () => {
+    const parallel = (itOutcome = 'outcome Done by FinishIt joins Prepared', hr = 'outcome Done by FinishHr joins Prepared') => `context People
+value Reason: Text (length 1..2000)
+aggregate Onboarding {
+  itLead: User
+  hrLead: User
+  states Preparing initial, Ready, Stopped
+  event Started { itLead: User  hrLead: User  -> Preparing }
+  event Prepared { -> Ready }
+  event Stopped { reason: Reason  -> Stopped }
+}
+command StartOnboarding creates Onboarding { itLead: User  hrLead: User  emits Started from input }
+task ItSetup of Onboarding in Preparing {
+  assignee <- itLead
+  ${itOutcome}
+  outcome Blocked { reason: Reason } by BlockIt emits Stopped
+}
+task HrSetup of Onboarding in Preparing {
+  assignee <- hrLead
+  ${hr}
+}
+role Staff { can execute StartOnboarding  can work ItSetup, HrSetup  can read Onboarding }
+`;
+
+    it('joins: a join keyed by the case counts the tasks, and the last to join moves the case', async () => {
+        const { errors, model: m } = await load(parallel());
+        expect(errors).toEqual([]);
+        const c = m.contexts[0]!;
+        const join = c.aggregates.find(a => a.name === 'OnboardingPreparingJoin')!;
+        expect(join.key).toEqual(['onboarding']);
+        expect(join.fields.map(f => f.name)).toEqual(['onboarding', 'itSetupDone', 'hrSetupDone']);
+        expect(c.commands.map(x => x.name).filter(n => /Join|Reset/.test(n))).toEqual(['JoinItSetupDone', 'JoinHrSetupDone', 'ResetOnboardingPreparingJoin', 'OnOnboardingPreparingJoin']);
+        const joinIt = c.commands.find(x => x.name === 'JoinItSetupDone')!;
+        expect(joinIt.emits.map(e => `${e.event}${e.when ? ' when ' + exprOf(e.when) : ''}`)).toEqual(['ItSetupJoined', 'AllJoined when itSetupDone and hrSetupDone']);
+        // a sibling's outcome that emits moves the case and cancels the other task
+        expect(c.commands.some(x => x.name === 'CancelHrSetup' && x.reactsTo?.event === 'Stopped')).toBe(true);
+    });
+
+    it.each([
+        ['every task of the step joining', 'outcome Done by FinishHr joins Prepared', 'outcome Done by FinishHr emits Prepared',
+            'task HrSetup: no outcome of HrSetup joins, so the join of Onboarding in Preparing (ItSetup) would wait for it forever: let one join (outcome … joins Prepared)'],
+        ['one joined event', 'outcome Done by FinishHr joins Prepared', 'outcome Done by FinishHr joins Stopped',
+            'task ItSetup: the tasks of Onboarding in Preparing join with Prepared and Stopped; a step\'s join follows with one event'],
+        ['a joined event that carries nothing', 'outcome Done by FinishHr joins Prepared', 'outcome Done by FinishHr joins Stopped',
+            'task HrSetup: outcome Done joins Stopped, which needs reason: a joined event carries nothing (the inputs stay with each task\'s outcome); emits it, or make them optional']
+    ])('refuses a join without %s', async (_, from, to, message) => {
+        expect(await errorsOf(from, to, parallel())).toContain(message);
+    });
+
+    it('refuses a join of one task', async () => {
+        const one = parallel().replace(/task HrSetup[\s\S]*?\n}\n/, '').replace('can work ItSetup, HrSetup', 'can work ItSetup');
+        expect((await load(one)).errors.map(e => e.replace(/^\d+: /, ''))).toEqual([
+            'task ItSetup: joins: ItSetup is the only task of Onboarding in Preparing; with one task, emits Prepared']);
     });
 });

@@ -1319,11 +1319,17 @@ it. The example's workshop:
 task RepairWork of Repair in Open {
   assignee <- mechanic
   deputy <- workshopLead after 2 d
-  outcome Done by FinishRepair emits Fixed
+  outcome Done by FinishRepair joins Fixed
   outcome Unfixable { reason: Description } by ScrapBike emits WrittenOff
 }
 
-role Mechanic claim "mechanic" { can work RepairWork }
+task SafetyCheck of Repair in Open {
+  assignee <- workshopLead
+  outcome Passed by PassSafetyCheck joins Fixed
+  outcome Failed { underWarranty: Bool  reason: Description } by FailSafetyCheck emits SentToMaker when input.underWarranty, WrittenOff
+}
+
+role Mechanic claim "mechanic" { can work RepairWork, SafetyCheck }
 ```
 
 | Part | Meaning |
@@ -1332,6 +1338,8 @@ role Mechanic claim "mechanic" { can work RepairWork }
 | `assignee <- <field>` | a required `User` field of the case does the work |
 | `deputy <- <field> after <duration>` | after the duration an open task goes to that field's user |
 | `outcome <Outcome> [{ <inputs> }] by <Command> emits <Event>` | the assignee runs the command; the task ends in the outcome's state, and the case follows with its event, which moves it out of the state |
+| `… emits <Event> when <condition>, <Event>` | several targets: the first event whose condition holds, the last one when none does. A condition reads the case's fields and the outcome's inputs (`input.underWarranty`) |
+| `… joins <Event>` | the outcome counts toward the step's join: the case follows with the event once every task of the step has joined |
 | `can work <Task>` | in a role: the outcome commands and reading the task, where `assignee == currentUser` (the error `NotYour<Task>`) |
 
 **What it writes.** A task is model text a person would write, parsed, checked and generated with the rest of the model;
@@ -1344,9 +1352,16 @@ the case so that each step is a keyed reaction and a model test runs it with `th
 | opening | `Open<Task>` (`Open<Task>On<Event>` when several events enter the state): `key (input.<case>) orStart internal unfreezes`, reacting to each case event that moves to the state, reading the case for the assignee; it reopens a task of an earlier round |
 | escalation | `Escalate<Task>`: `reactsTo <Task>.Opened after dueAt`, skipped unless the task is open with that due time, so a timer of an earlier round does nothing |
 | outcomes | the outcome's command, `key (input.<case>)`: `transitions Open -> <Outcome>`, `emits <Outcome> from input` |
-| the case follows | `On<Task><Outcome>`: reacts to the outcome, skipped unless the case is still in the state (`unfreezes` when the case has frozen states), emits the outcome's event, with the outcome's inputs of the same name |
-| leaving | `Cancel<Task>` (`Cancel<Task>On<Event>` when several): reacts to each event of a case command whose `transitions` start in the state and move elsewhere, and cancels an open task. Without such an event the task has no `Cancelled` |
+| the case follows | `On<Task><Outcome>`: reacts to the outcome with its inputs, skipped unless the case is still in the state (`unfreezes` when the case has frozen states), emits the outcome's event from the inputs of the same name. With several targets, one command per event (`On<Task><Outcome><Event>`), each also skipped unless its condition is the first that holds: `skip when (state != Open) or (c1) or not (c2)` |
+| leaving | `Cancel<Task>` (`Cancel<Task>On<Event>` when several): reacts to each event of a case command whose `transitions` start in the state and move elsewhere, and to each event a sibling task's outcome emits, and cancels an open task. Without such an event the task has no `Cancelled` |
+| the join | with an outcome that joins: `aggregate <Case><State>Join`, keyed by the case, with a `Bool` per task (`repairWorkDone`); `Reset<Case><State>Join` clears them when the case enters the state; `Join<Task><Outcome>` sets the task's and, when every one is set, raises `AllJoined` (`emits AllJoined when repairWorkDone and safetyCheckDone`); `On<Case><State>Join` makes the case follow with the joined event |
 | the inbox | `list My<Task>s of <Task> { columns <case> sort default, assignee, dueAt, state  forCaller assignee  filter state }` |
+
+**Tasks in parallel.** The tasks of one case in one state are open together. An outcome that emits decides for the step
+alone: the case moves, and the other tasks are cancelled ("any one of them"). An outcome that joins waits for the others ("all
+of them"): when one task of the state has an outcome that joins, every task of the state needs one, and they all join the same
+event, which carries no required field (each task's inputs stay with its outcome). A task may have both: the safety check above
+joins when it passes and decides alone when it fails.
 
 A case event that leaves the state while no task was opened starts the task's stream in `Waiting`; no list shows it.
 The outcome commands are found by the case: `FinishRepair { repair <- repair }`.
@@ -1354,13 +1369,14 @@ The outcome commands are found by the case: `FinishRepair { repair <- repair }`.
 `tarol check` refuses a case that is no aggregate of the context (or is extern or partial), a state the case doesn't have or
 no event moves to, an assignee or deputy that is no required `User` field of the case, an outcome named `Waiting`, `Open` or
 `Cancelled` or named twice, an outcome event that doesn't move the case out of the state or needs a required field the
-outcome doesn't ask for, a name the task writes that the context declares already, and `can work` on anything but a task or
+outcome doesn't ask for, several targets where an event but the last has no condition, the last has one, or an event comes
+twice, a join that a task of the state never joins, joins of two events, a joined event with a required field, a join of a
+single task, a name the task writes that the context declares already, and `can work` on anything but a task or
 with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
 task.
 
-Not in this first part of D-65: tasks in parallel (`opens all`, `opens any`), an outcome that moves the case to one of several
-states (D-67's targets), a group inbox (Tarol-Net N-44), reminders (N-10), working days (N-45), an overdue finding and a list
-of every open task.
+Not yet: several targets after a join, a group inbox (Tarol-Net N-44), reminders (N-10), working days (N-45), an overdue
+finding and a list of every open task.
 
 ## 17. Not yet in the language
 

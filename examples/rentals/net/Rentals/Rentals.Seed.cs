@@ -56,11 +56,35 @@ public static class RentalsSeed
             { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
         new SeedCommand<ScrapBike>("ScrapBike", "RepairWork", Json.GetTypeInfo<ScrapBike>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["repair", "reason"], Required = ["repair", "reason"], References = [new("repair", "Repair")] },
-        new SeedCommand<OnRepairWorkDone>("OnRepairWorkDone", "Repair", Json.GetTypeInfo<OnRepairWorkDone>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
-            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
         new SeedCommand<OnRepairWorkUnfixable>("OnRepairWorkUnfixable", "Repair", Json.GetTypeInfo<OnRepairWorkUnfixable>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["repair", "reason"], Required = ["repair", "reason"], References = [new("repair", "Repair")] },
-        new SeedCommand<CancelRepairWork>("CancelRepairWork", "RepairWork", Json.GetTypeInfo<CancelRepairWork>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+        new SeedCommand<CancelRepairWorkOnWithdrawn>("CancelRepairWorkOnWithdrawn", "RepairWork", Json.GetTypeInfo<CancelRepairWorkOnWithdrawn>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<CancelRepairWorkOnSentToMaker>("CancelRepairWorkOnSentToMaker", "RepairWork", Json.GetTypeInfo<CancelRepairWorkOnSentToMaker>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<CancelRepairWorkOnWrittenOff>("CancelRepairWorkOnWrittenOff", "RepairWork", Json.GetTypeInfo<CancelRepairWorkOnWrittenOff>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<JoinRepairWorkDone>("JoinRepairWorkDone", "RepairOpenJoin", Json.GetTypeInfo<JoinRepairWorkDone>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<OpenSafetyCheck>("OpenSafetyCheck", "SafetyCheck", Json.GetTypeInfo<OpenSafetyCheck>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<PassSafetyCheck>("PassSafetyCheck", "SafetyCheck", Json.GetTypeInfo<PassSafetyCheck>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<FailSafetyCheck>("FailSafetyCheck", "SafetyCheck", Json.GetTypeInfo<FailSafetyCheck>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair", "underWarranty", "reason"], Required = ["repair", "underWarranty", "reason"], References = [new("repair", "Repair")] },
+        new SeedCommand<OnSafetyCheckFailedSentToMaker>("OnSafetyCheckFailedSentToMaker", "Repair", Json.GetTypeInfo<OnSafetyCheckFailedSentToMaker>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair", "underWarranty", "reason"], Required = ["repair", "underWarranty", "reason"], References = [new("repair", "Repair")] },
+        new SeedCommand<OnSafetyCheckFailedWrittenOff>("OnSafetyCheckFailedWrittenOff", "Repair", Json.GetTypeInfo<OnSafetyCheckFailedWrittenOff>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair", "underWarranty", "reason"], Required = ["repair", "underWarranty", "reason"], References = [new("repair", "Repair")] },
+        new SeedCommand<CancelSafetyCheckOnWithdrawn>("CancelSafetyCheckOnWithdrawn", "SafetyCheck", Json.GetTypeInfo<CancelSafetyCheckOnWithdrawn>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<CancelSafetyCheckOnWrittenOff>("CancelSafetyCheckOnWrittenOff", "SafetyCheck", Json.GetTypeInfo<CancelSafetyCheckOnWrittenOff>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<JoinSafetyCheckPassed>("JoinSafetyCheckPassed", "RepairOpenJoin", Json.GetTypeInfo<JoinSafetyCheckPassed>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<ResetRepairOpenJoin>("ResetRepairOpenJoin", "RepairOpenJoin", Json.GetTypeInfo<ResetRepairOpenJoin>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<OnRepairOpenJoin>("OnRepairOpenJoin", "Repair", Json.GetTypeInfo<OnRepairOpenJoin>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
     ]);
 

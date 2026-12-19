@@ -17,5 +17,5 @@ role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
 
 /// A mechanic in the workshop: the repairs assigned to them.
 role Mechanic claim "mechanic" en "Mechanic" de "Mechaniker:in" {
-  can work RepairWork
+  can work RepairWork, SafetyCheck
 }

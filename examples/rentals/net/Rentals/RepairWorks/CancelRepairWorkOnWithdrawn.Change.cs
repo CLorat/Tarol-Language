@@ -2,10 +2,10 @@
 namespace Rentals;
 
 /// <summary>Repair left Open (Withdrawn): an open task is cancelled (task RepairWork)</summary>
-public sealed partial record CancelRepairWork(Id<Repair> Repair) : ILoads<RepairWork>, IValidatable
+public sealed partial record CancelRepairWorkOnWithdrawn(Id<Repair> Repair) : ILoads<RepairWork>, IValidatable
 {
     [OnEvent<Repair.Withdrawn>]
-    public static CancelRepairWork From(Repair.Withdrawn e, RecordedEvent recorded) => new((Id<Repair>)recorded.StreamId);
+    public static CancelRepairWorkOnWithdrawn From(Repair.Withdrawn e, RecordedEvent recorded) => new((Id<Repair>)recorded.StreamId);
 
     public async ValueTask<Result<RepairWork>> Load(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)
     {
@@ -13,5 +13,5 @@ public sealed partial record CancelRepairWork(Id<Repair> Repair) : ILoads<Repair
         return found.TryGetValue(out RepairWork? existing) ? existing : RepairWork.Begin(Repair);
     }
 
-    public Result Execute(RepairWork repairWork, ChangeContext context) => repairWork.CancelRepairWork();
+    public Result Execute(RepairWork repairWork, ChangeContext context) => repairWork.CancelRepairWorkOnWithdrawn();
 }

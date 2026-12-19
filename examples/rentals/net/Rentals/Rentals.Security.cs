@@ -9,7 +9,7 @@ public static class RentalsSecurity
     {
         roles.Role("rider").May<StartRental>().May<ReturnBike>().May<ReportDamage>().May<TakeAccessories>().May<Read<Rental>>().MayRead<Rental, MyRentals>();
         roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<RequestRepair>().May<WithdrawRepair>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>().May<Read<Repair>>();
-        roles.Role("mechanic").May<FinishRepair>().May<ScrapBike>().May<Read<RepairWork>>();
+        roles.Role("mechanic").May<FinishRepair>().May<ScrapBike>().May<Read<RepairWork>>().May<PassSafetyCheck>().May<FailSafetyCheck>().May<Read<SafetyCheck>>();
     }
 
     /// <summary>Registers the row rules and the finding scopes (singletons).</summary>
@@ -22,6 +22,9 @@ public static class RentalsSecurity
         services.AddSingleton<IAuthorizationHandler, FinishRepairRule>();
         services.AddSingleton<IAuthorizationHandler, ScrapBikeRule>();
         services.AddSingleton<IAuthorizationHandler, ReadRepairWorkRule>();
+        services.AddSingleton<IAuthorizationHandler, PassSafetyCheckRule>();
+        services.AddSingleton<IAuthorizationHandler, FailSafetyCheckRule>();
+        services.AddSingleton<IAuthorizationHandler, ReadSafetyCheckRule>();
         services.AddSingleton<IFindingScope<Rental>, RentalFindingScope>();
         return services;
     }
