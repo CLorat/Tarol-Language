@@ -12,12 +12,22 @@ const sorted = <T>(o: Record<string, T>): Record<string, T> => Object.fromEntrie
 
 type Grant = 'always' | 'when';
 
+/** A view's photos (D-69): each is read through its file view, `<View><Field>`, authorized as the view is. */
+const photosOf = (c: ContextIR, view: string): { field: string, op: string }[] => {
+    const v = c.views.find(x => x.name === view);
+    const a = c.aggregates.find(x => x.name === v?.aggregate);
+    return (v?.fields ?? []).filter(f => a?.fields.some(x => x.name === f && x.type.kind === 'builtin' && x.type.name === 'Photo'))
+        .map(f => ({ field: f, op: v!.name + f[0]!.toUpperCase() + f.slice(1) }));
+};
+
 /** Who may run each operation: `always`, or `when` a condition holds that the server checks on the record. */
 export function accessOf(c: ContextIR): Record<string, Record<string, Grant>> {
     const out: Record<string, Record<string, Grant>> = {};
     const grant = (op: string, role: RoleIR, g: Grant) => {
-        const roles = (out[op] ??= {});
-        if (roles[role.claim] !== 'always') roles[role.claim] = g;
+        for (const name of [op, ...photosOf(c, op).map(p => p.op)]) {
+            const roles = (out[name] ??= {});
+            if (roles[role.claim] !== 'always') roles[role.claim] = g;
+        }
     };
     const restrictedLists = (aggregate: string) => c.roles.some(r => r.grants.some(g => g.action === 'read' && g.condition
         && g.targets.some(t => t.kind === 'aggregate' && t.name === aggregate)));
@@ -215,6 +225,11 @@ export interface ReadManifest {
     title?: string;
     /** The columns or view fields holding a user id (`User`, `User?`, `List<User>`, S-15): shown by the person's name. */
     users?: string[];
+    /**
+     * A view's photos (D-69): the field, which the view's JSON leaves out, and the request of its file view
+     * (`rentalDetailsPhoto`: `GET <view route>/photo`, `?link` for a signed link an `<img>` can show).
+     */
+    photos?: { field: string, request: string }[];
 }
 
 /** A command on each row of a view's records: where the Bool member `when` holds, inputs filled from or chosen among members. */
@@ -359,9 +374,11 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
         }));
         const related = v.related.map(r => ({ request: camel(r.list), column: r.column, label: relatedLabel(v, r) }));
         const users = v.fields.filter(f => { const t = members.find(x => x.name === f)?.type; return !!t && isUser(t); });
+        const photos = photosOf(c, v.name).map(p => ({ field: p.field, request: camel(p.op) }));
         out[camel(v.name)] = {
             kind: 'view', aggregate: v.aggregate, ...(v.title ? { title: v.title } : {}), ...(Object.keys(references).length ? { references } : {}),
-            ...(users.length ? { users } : {}), ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {})
+            ...(users.length ? { users } : {}), ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {}),
+            ...(photos.length ? { photos } : {})
         };
     }
     for (const l of c.lists) {
@@ -415,16 +432,43 @@ export function errorFieldsOf(c: ContextIR): Record<string, Record<string, strin
     return sorted(out);
 }
 
-/** Widget hints per command input the OpenAPI document can't say: `multiline` for a Text (long text, a text area). */
-export function hintsOf(c: ContextIR): Record<string, Record<string, 'multiline'>> {
-    const out: Record<string, Record<string, 'multiline'>> = {};
+/**
+ * Widget hints per command input the OpenAPI document can't say: `multiline` for a Text (long text, a text area), `scan` for an
+ * input typed or scanned (D-68; its formats in {@link scansOf}).
+ */
+export function hintsOf(c: ContextIR): Record<string, Record<string, Hint>> {
+    const out: Record<string, Record<string, Hint>> = {};
     for (const cmd of c.commands.filter(hasEndpoint)) {
-        const fields: Record<string, 'multiline'> = {};
+        const fields: Record<string, Hint> = {};
         for (const f of cmd.inputs) {
             const base = f.type.kind === 'builtin' ? f.type.name : f.type.kind === 'value' ? f.type.base : undefined;
             if (base === 'Text') fields[f.name] = 'multiline';
+            else if (scanOf(c, f)) fields[f.name] = 'scan';
         }
         if (Object.keys(fields).length) out[camel(cmd.name)] = fields;
+    }
+    return sorted(out);
+}
+
+export type Hint = 'multiline' | 'scan';
+
+/** The barcode formats of a scanned input: its own `scan`, else its value's (D-68); [] for every format. */
+function scanOf(c: ContextIR, f: FieldIR): string[] | undefined {
+    if (f.scan) return f.scan;
+    const t = f.type;
+    return t.kind === 'value' ? c.values.find(v => v.name === t.name)?.scan : undefined;
+}
+
+/** Per command and scanned input: the barcode formats the camera looks for, sorted; [] for every format it reads (D-68). */
+export function scansOf(c: ContextIR): Record<string, Record<string, { formats: string[] }>> {
+    const out: Record<string, Record<string, { formats: string[] }>> = {};
+    for (const cmd of c.commands.filter(hasEndpoint)) {
+        const fields: Record<string, { formats: string[] }> = {};
+        for (const f of cmd.inputs) {
+            const formats = f.type.kind !== 'list' ? scanOf(c, f) : undefined;
+            if (formats) fields[f.name] = { formats: [...formats].sort() };
+        }
+        if (Object.keys(fields).length) out[camel(cmd.name)] = sorted(fields);
     }
     return sorted(out);
 }
@@ -461,7 +505,8 @@ export function generateUi(model: ModelIR): Map<string, string> {
     const messages = new Map<string, Record<string, string>>();
     let reads: Record<string, ReadManifest> = {};
     let pickers: Record<string, PickerManifest> = {};
-    let hints: Record<string, Record<string, 'multiline'>> = {};
+    let hints: Record<string, Record<string, Hint>> = {};
+    let scans: Record<string, Record<string, { formats: string[] }>> = {};
     let errorFields: Record<string, Record<string, string>> = {};
     let search: Record<string, string> = {};
     const findings: FindingManifest[] = [];
@@ -480,12 +525,13 @@ export function generateUi(model: ModelIR): Map<string, string> {
         reads = sorted({ ...reads, ...readsOf(c) });
         pickers = sorted({ ...pickers, ...pickersOf(c) });
         hints = sorted({ ...hints, ...hintsOf(c) });
+        scans = sorted({ ...scans, ...scansOf(c) });
         errorFields = sorted({ ...errorFields, ...errorFieldsOf(c) });
         search = sorted({ ...search, ...searchOf(c) });
         for (const [lang, m] of messagesOf(c, modelLangs)) messages.set(lang, { ...(messages.get(lang) ?? {}), ...m });
     }
     if (order) inNavigationOrder(screens, order);
-    files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, errorFields, access, ...(findings.length > 0 ? { findings } : {}), ...(Object.keys(search).length > 0 ? { search } : {}) }, null, 2) + '\n');
+    files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, ...(Object.keys(scans).length > 0 ? { scans } : {}), errorFields, access, ...(findings.length > 0 ? { findings } : {}), ...(Object.keys(search).length > 0 ? { search } : {}) }, null, 2) + '\n');
     if (findings.length > 0) files.set('findings.ts', `${HEADER}
 /** The model's findings (GET /findings, \`requests.tarolFindings\`): per code its aggregate, its possible severities, its message id (messages.ts) and the values its {placeholders} read. */
 export const findings = ${ts(Object.fromEntries(findings.map(({ code, ...rest }) => [code, rest])))} as const;
@@ -547,14 +593,17 @@ export const reads = ${ts(reads)} as const;
 /** Per aggregate: the list a form's reference picker searches, the column that names its rows, and (\`labelRef\`) the aggregate that column refers to. */
 export const pickers = ${ts(pickers)} as const;
 
-/** Widget hints per command input that the OpenAPI document can't say (\`multiline\`: a long text). */
+/** Widget hints per command input that the OpenAPI document can't say (\`multiline\`: a long text; \`scan\`: typed or scanned). */
 export const hints = ${ts(hints)} as const;
-
+${Object.keys(scans).length > 0 ? `
+/** Per command and scanned input: the barcode formats the camera looks for, [] for every format (the input is typed too). */
+export const scans = ${ts(scans)} as const;
+` : ''}
 /** The input a coded refusal belongs to (a 409 of a \`unique\` field the command sets): a form shows the code at that input. */
 export const errorFields = ${ts(errorFields)} as const;
 
 /** Everything a default screen app needs from the model: \`<ScreenApp app={app} …>\` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, errorFields, navigation, actions, may: allows };
+export const app = { screens, reads, pickers, hints, ${Object.keys(scans).length > 0 ? 'scans, ' : ''}errorFields, navigation, actions, may: allows };
 ${Object.keys(search).length > 0 ? `
 /** Per search document type (a hit's \`type\` from GET /search): the aggregate whose detail opens it, at the route of its view in \`screens\`. */
 export const search: Readonly<Record<string, string>> = ${ts(search)};

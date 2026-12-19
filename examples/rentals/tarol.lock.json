@@ -226,6 +226,11 @@
           "name": "note",
           "type": "Text?",
           "pii": true
+        },
+        {
+          "name": "photo",
+          "type": "Photo?",
+          "pii": false
         }
       ]
     },

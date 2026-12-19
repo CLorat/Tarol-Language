@@ -60,6 +60,10 @@ export const access = {
     rider: "when",
     staff: "always"
   },
+  rentalDetailsPhoto: {
+    rider: "when",
+    staff: "always"
+  },
   rentalSettingsView: {
     staff: "always"
   },

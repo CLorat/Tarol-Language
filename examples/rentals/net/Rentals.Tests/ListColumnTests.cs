@@ -23,7 +23,7 @@ public sealed class ListColumnTests
     private static async Task<Id<Rental>> Rent(ChangeTest test, string bike, params string[] accessories)
     {
         test.At(Start);
-        var started = await test.When(new StartRental(new BikeCode(bike), null), Actor.User("rita"));
+        var started = await test.When(new StartRental(new BikeCode(bike), null, null), Actor.User("rita"));
         var rental = (Id<Rental>)started.Result.GetValueOrThrow().StreamId;
         if (accessories.Length > 0)
         {

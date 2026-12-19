@@ -7,7 +7,8 @@ context Rentals {
   term Rental "One ride of one bike by one rider, from start to payment"
 }
 
-value BikeCode: String (length 1..20) en "Bike" de "Rad"
+/// The code on the bike's sticker: typed, or scanned from its QR code or barcode (D-68).
+value BikeCode: String (length 1..20) scan "qr_code", "code_128" en "Bike" de "Rad"
 value Euro: Decimal (min 0, scale 2)
 value Description: Text (length 1..2000) en "Description" de "Beschreibung"
 value Accessory: String (length 1..30) en "Accessory" de "Zubehör"

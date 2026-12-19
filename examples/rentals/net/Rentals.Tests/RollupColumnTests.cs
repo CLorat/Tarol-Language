@@ -21,7 +21,7 @@ public sealed class RollupColumnTests
     private static async Task<Id<Rental>> Returned(ChangeTest test, string bike)
     {
         test.At(Start);
-        var started = await test.When(new StartRental(new BikeCode(bike), null), Actor.User("rita"));
+        var started = await test.When(new StartRental(new BikeCode(bike), null, null), Actor.User("rita"));
         var rental = (Id<Rental>)started.Result.GetValueOrThrow().StreamId;
         test.At(Start.AddHours(2));
         Assert.True((await test.When(new ReturnBike(rental), Actor.User("rita"))).Result.IsSuccess);
@@ -85,7 +85,7 @@ public sealed class RollupColumnTests
 
         // a ride still out is not entered: the rides after it no longer count for the first
         test.At(Start.AddHours(3));
-        var out1 = (Id<Rental>)(await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"))).Result.GetValueOrThrow().StreamId;
+        var out1 = (Id<Rental>)(await test.When(new StartRental(new BikeCode("B-4"), null, null), Actor.User("rita"))).Result.GetValueOrThrow().StreamId;
         var fourth = await Returned(test, "B-5");
         Assert.True((await test.When(new ContinueRental(out1, first), Actor.User("staff"))).Result.IsSuccess);
         Assert.True((await test.When(new ContinueRental(fourth, out1), Actor.User("staff"))).Result.IsSuccess);

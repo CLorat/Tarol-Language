@@ -19,9 +19,14 @@ export const local = (s: string) => csharpKeywords.has(camel(s)) ? '@' + camel(s
 
 const builtin: Record<string, string> = {
     String: 'string', Text: 'string', Int: 'int', Long: 'long', Decimal: 'decimal', Bool: 'bool', Date: 'DateOnly',
-    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string'
+    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string', Photo: 'FileRef'
 };
-const referenceTypes = new Set(['string']);
+const referenceTypes = new Set(['string', 'FileRef']);
+
+/** A photo (D-69): Tarol.Files' FileRef, a record; absent it is null (`FileRef?`) wherever it stands, as Tarol-Net's [File] member is. */
+export const isPhoto = (t: TypeIR) => t.kind === 'builtin' && t.name === 'Photo';
+/** Absent as null, not as an Option: personal data and photos. */
+export const nullable = (f: { pii: boolean, type: TypeIR }) => f.pii || isPhoto(f.type);
 
 /**
  * Where a type stands decides how its absence is written:
@@ -55,7 +60,7 @@ export function csType(t: TypeIR, position: Position, pii: boolean): string {
     }
     const base = baseType(t);
     if (!t.optional) return base;
-    if (pii) return base + '?';
+    if (pii || isPhoto(t)) return base + '?';
     // an input's absent primitive or enum is T? (bound as JSON null or missing), a value object or record Option<T>
     if (position === 'input' && (t.kind === 'builtin' || t.kind === 'enum')) return base + '?';
     return `Option<${base}>`;
@@ -231,7 +236,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             const throughParam = t.kind === 'param';
             // an input is T? for a builtin or enum, an Option<T> for anything else (csType)
             const optionInput = t.kind === 'input' && !declared?.pii && !(declared?.type.kind === 'builtin' || declared?.type.kind === 'enum');
-            const nullableHere = (c.nullable && !throughParam) || declared?.pii || (t.kind === 'input' && !optionInput);
+            const nullableHere = (c.nullable && !throughParam) || (declared && nullable(declared)) || (t.kind === 'input' && !optionInput);
             if (declared?.type.optional && !r.type.optional && c.scope.narrowed?.includes(path)) {
                 if (!nullableHere) return `${text}.GetValueOrThrow()`;
                 // if x != null then x else d: a nullable input or row value is the value itself
@@ -346,8 +351,8 @@ function piiOf(e: ExprIR, scope: Scope): boolean {
     if (e.kind !== 'path') return false;
     const r = resolvePath(e, scope);
     if ('error' in r) return false;
-    if (r.last) return r.last.pii;
-    return (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event') && r.target.field.pii;
+    if (r.last) return nullable(r.last);
+    return (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event') && nullable(r.target.field);
 }
 
 /** The condition's opposite, written as a person would (a >= b rather than !(a < b)). */

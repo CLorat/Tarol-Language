@@ -52,6 +52,8 @@ public sealed class SeedTests
     [InlineData("""{ "StartRental": { "bike": "B-123456789012345678901" } }""", "seed step 1 (StartRental B-123456789012345678901): Failure(")]
     [InlineData("""{ "StartRental": { "bike": "B-1" } }, { "ReportDamage": { "rental": "B-1", "kind": "Puncture" } }""", "seed step 2 (ReportDamage): ")]
     [InlineData("""{ "StartRental": { "bike": "B-1", "colour": "red" } }""", "seed step 1 (StartRental B-1): no input colour")]
+    // a seed gives no file (D-69): the photo is no input of a seed step
+    [InlineData("""{ "StartRental": { "bike": "B-1", "photo": { "id": "0193f5a0-0000-7000-8000-000000000001" } } }""", "seed step 1 (StartRental B-1): no input photo")]
     [InlineData("""{ "StartRental": { "note": "no bike" } }""", "seed step 1 (StartRental): bike is missing")]
     [InlineData("""{ "RentBike": { "bike": "B-1" } }""", "seed step 1 (RentBike): RentBike is no command of Rentals")]
     [InlineData("""{ "StartRental": { "bike": "B-1" }, "ReturnBike": { "rental": "B-1" } }""", "seed step 1: a step names one command, not 2")]

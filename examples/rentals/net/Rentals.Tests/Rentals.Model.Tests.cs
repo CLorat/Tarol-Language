@@ -25,7 +25,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
@@ -41,11 +41,11 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 5, 0, TimeSpan.Zero));
-        var outcome2 = await test.When(new StartRental(new BikeCode("b-1"), null), Actor.User("rolf"));
+        var outcome2 = await test.When(new StartRental(new BikeCode("b-1"), null, null), Actor.User("rolf"));
         Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error BikeOut");
         Assert.Equal(RentalErrors.BikeOut, Assert.IsType<Error>(violation2).Code);
     }
@@ -56,14 +56,14 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
         var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"));
         Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
         test.At(new DateTimeOffset(2026, 11, 2, 11, 5, 0, TimeSpan.Zero));
-        var outcome3 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rolf"));
+        var outcome3 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rolf"));
         var rental = (Id<Rental>)outcome3.Result.GetValueOrThrow().StreamId;
         Assert.Equal(RentalState.Active, test.Load(rental).State);
     }
@@ -74,7 +74,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 17, 0, 0, TimeSpan.Zero));
@@ -88,7 +88,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 1, 0, TimeSpan.Zero));
@@ -103,7 +103,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
@@ -121,7 +121,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), "basket loose"), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), "basket loose", null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));
@@ -136,7 +136,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));
@@ -151,7 +151,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
@@ -169,7 +169,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 20, 0, 0, TimeSpan.Zero));
@@ -223,7 +223,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-7"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 10, 0, TimeSpan.Zero));
@@ -243,7 +243,7 @@ public sealed class RentalsModelTests
         var asked = ProjectionTest<InvoicesRow>.Over(test.Store);
         test.WithServices(asked.Services);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
@@ -267,7 +267,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero));
@@ -282,7 +282,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));
@@ -298,7 +298,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-9"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-9"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         var rows1 = ProjectionTest<RentalOutLongFindingRow>.Over(test.Store);
@@ -325,7 +325,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var free = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 5, 0, TimeSpan.Zero));
@@ -336,7 +336,7 @@ public sealed class RentalsModelTests
         var found1 = (await rows1.Findings(RentalNotChargedFinding.Rule).List(new FindingsQuery(tenant.Value, FindingClock.At(new DateTimeOffset(2026, 11, 2, 10, 5, 0, TimeSpan.Zero), TimeZoneInfo.Utc)) { Id = free.Value }, FindingAccess.All, CancellationToken.None)).GetValueOrThrow();
         Assert.Contains(found1.Items, f => f.Code == "rental-not-charged");
         test.At(new DateTimeOffset(2026, 11, 2, 11, 0, 0, TimeSpan.Zero));
-        var outcome3 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
+        var outcome3 = await test.When(new StartRental(new BikeCode("B-4"), null, null), Actor.User("rita"));
         Assert.True(outcome3.Result.IsSuccess, $"given StartRental: {outcome3.Result}");
         var paid = (Id<Rental>)outcome3.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 13, 0, 0, TimeSpan.Zero));
@@ -355,7 +355,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-6"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-6"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         var rows1 = ProjectionTest<ActiveRentalWithoutAnyAccessoriesFindingRow>.Over(test.Store);
@@ -378,7 +378,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-5"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-5"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         var rows1 = ProjectionTest<RentalNotInvoicedFindingRow>.Over(test.Store);
@@ -410,7 +410,7 @@ public sealed class RentalsModelTests
         var asked = ProjectionTest<InvoicesRow>.Over(test.Store);
         test.WithServices(asked.Services);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-6"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-6"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
@@ -452,14 +452,14 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var none = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
         var outcome2 = await test.When(new ReturnBike(none), Actor.User("rita"));
         Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
         test.At(new DateTimeOffset(2026, 11, 2, 12, 5, 0, TimeSpan.Zero));
-        var outcome3 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        var outcome3 = await test.When(new StartRental(new BikeCode("B-2"), null, null), Actor.User("rita"));
         Assert.True(outcome3.Result.IsSuccess, $"given StartRental: {outcome3.Result}");
         var two = (Id<Rental>)outcome3.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 14, 0, 0, TimeSpan.Zero));
@@ -515,7 +515,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var two = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
@@ -526,7 +526,7 @@ public sealed class RentalsModelTests
         Assert.True(outcome3.Result.IsSuccess, $"given IssueInvoice: {outcome3.Result}");
         var second = (Id<Invoice>)outcome3.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 10, 0, TimeSpan.Zero));
-        var outcome4 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome4 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome4.Result.IsSuccess, $"given StartRental: {outcome4.Result}");
         var one = (Id<Rental>)outcome4.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 14, 0, 0, TimeSpan.Zero));
@@ -563,7 +563,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero));
@@ -584,7 +584,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 1, 0, TimeSpan.Zero));
@@ -599,7 +599,7 @@ public sealed class RentalsModelTests
         Assert.True(outcome4.Result.IsSuccess, $"given IssueInvoice: {outcome4.Result}");
         var invoice = (Id<Invoice>)outcome4.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 10, 0, TimeSpan.Zero));
-        var outcome5 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
+        var outcome5 = await test.When(new StartRental(new BikeCode("B-4"), null, null), Actor.User("rita"));
         Assert.True(outcome5.Result.IsSuccess, $"given StartRental: {outcome5.Result}");
         var other = (Id<Rental>)outcome5.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 12, 0, TimeSpan.Zero));
@@ -632,7 +632,7 @@ public sealed class RentalsModelTests
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
@@ -649,7 +649,7 @@ public sealed class RentalsModelTests
     {
         var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(Id<ITenant>.New());
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-3"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         var recorded1 = test.Store.Recorded.Count;
@@ -674,7 +674,7 @@ public sealed class RentalsModelTests
         var tenant = Id<ITenant>.New();
         var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(tenant);
         test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
-        var outcome1 = await test.When(new StartRental(new BikeCode("B-4"), null), Actor.User("rita"));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-4"), null, null), Actor.User("rita"));
         Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
         var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
         test.At(new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.Zero));

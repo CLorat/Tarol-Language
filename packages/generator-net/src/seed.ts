@@ -51,13 +51,15 @@ export function seedTitle(c: ContextIR, a: AggregateIR): string | undefined {
 }
 
 export function seedCommands(c: ContextIR): SeedCommand[] {
-    return c.commands.map(cmd => {
+    // a seed gives no files (D-69): a command that needs a photo isn't a step, an optional photo is left out (none)
+    const photo = (f: FieldIR) => f.type.kind === 'builtin' && f.type.name === 'Photo';
+    return c.commands.filter(cmd => !cmd.inputs.some(f => photo(f) && !f.type.optional)).map(cmd => {
         const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
         const members: Member[] = [];
         if (cmd.kind !== 'create' && !a.perTenant && !cmd.key)
             members.push({ json: jsonName(a.name), type: { kind: 'id', aggregate: a.name, context: c.name, optional: false }, docs: [`The ${a.name} the command changes.`] });
         // the record lists the read inputs first (emit.ts); a body is read by name, so the members keep the model's order
-        for (const f of cmd.inputs) members.push({ json: jsonName(pascal(f.name)), type: f.type, field: f, docs: f.docs });
+        for (const f of cmd.inputs.filter(x => !photo(x))) members.push({ json: jsonName(pascal(f.name)), type: f.type, field: f, docs: f.docs });
         const own = (t: TypeIR) => (t.kind === 'id' ? t : t.kind === 'list' && t.element.kind === 'id' ? t.element : undefined);
         const references = members.flatMap(m => {
             const id = own(m.type);

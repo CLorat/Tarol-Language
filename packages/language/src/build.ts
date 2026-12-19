@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
+import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
@@ -94,7 +94,8 @@ function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
         name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
-        initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined
+        initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined,
+        scan: f.scan ? f.scan.formats.map(unquote) : undefined
     };
 }
 
@@ -424,7 +425,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             calendars: of(ast.isCalendarDecl).map(c => ({ name: c.name, aggregate: calendarAggregate(c.name), week: weekOf(c) ?? [], zone: unquote(c.zone), region: unquote(c.region), docs: docs(c.docs) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
-            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern })),
+            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern, scan: v.scan ? v.scan.formats.map(unquote) : undefined })),
             records: of(ast.isRecordDecl).map(r => ({
                 name: r.name, fields: r.fields.map(f => field(f, d)), docs: docs(r.docs), extern: r.extern,
                 derived: r.derived.map(x => derived(x, d)),
@@ -541,6 +542,8 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkReactionMappings(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
     checkScreenIcons(files, d);
+    checkScans(files, d);
+    checkPhotos(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
@@ -708,6 +711,95 @@ function checkScreenIcons(files: ast.File[], d: Diagnostics) {
         const icon = icons[0];
         if (icon && !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(unquote(icon.icon)))
             d.error(icon, `${s.name}: the icon "${unquote(icon.icon)}" is a kebab-case name the app maps to a picture (\`server\`, \`data-store\`)`);
+    }
+}
+
+/**
+ * `scan` (D-68) says how an input is typed, so it belongs to a command's input, or to a value every such input of it takes. A
+ * barcode is text (an `Int` would drop an EAN's leading zeros), read one at a time (no list), in a format the camera knows.
+ */
+function checkScans(files: ast.File[], d: Diagnostics) {
+    const formats = (owner: string, s: ast.Scan) => {
+        const seen = new Set<string>();
+        for (const f of s.formats.map(unquote)) {
+            if (!(barcodeFormats as readonly string[]).includes(f))
+                d.error(s, `${owner}: scan "${f}" is no barcode format; one of ${barcodeFormats.join(', ')}, or none for every format`);
+            else if (seen.has(f)) d.error(s, `${owner}: scan "${f}" is named twice`);
+            seen.add(f);
+        }
+    };
+    for (const v of files.flatMap(f => f.declarations).filter(ast.isValueDecl)) {
+        if (!v.scan) continue;
+        if (v.base !== 'String') d.error(v.scan, `${v.name}: scan reads a barcode as text; the value's type is String, not ${v.base}`);
+        formats(v.name, v.scan);
+    }
+    for (const f of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isField).toArray())) {
+        if (!f.scan) continue;
+        const cmd = f.$container;
+        if (!ast.isCommandDecl(cmd)) {
+            d.error(f.scan, `${f.name}: scan belongs to a command's input (or to its value: value Code: String scan); a form never asks for this field`);
+            continue;
+        }
+        const owner = `${cmd.name}.${f.name}`;
+        const t = f.type;
+        const target = t.ref?.ref;
+        const text = t.builtin === 'String' || (ast.isValueDecl(target) && target.base === 'String');
+        if (t.list || !text) d.error(f.scan, `${owner}: scan reads one barcode as text; the input is a String or a value of String, not ${t.$cstNode?.text ?? '?'}`);
+        else if (ast.isValueDecl(target) && target.scan) d.error(f.scan, `${owner}: ${target.name} says scan already; drop scan here, or move it to the inputs that need it`);
+        formats(owner, f.scan);
+    }
+}
+
+/**
+ * A photo (D-69): a file the server stores, encrypted, and the state keeps a reference to (Tarol.Files' `FileRef`). It is a
+ * field of an aggregate or a member of one of its events, optional there (the file can be gone: an erased tenant), or a
+ * command's input that a client uploads: one file each, never in a list, a record, an entity or anything the server reads
+ * from JSON (a list's row, a key, search, a seed's required input), nor in a test step, which can't give a file yet.
+ */
+function checkPhotos(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const isPhoto = (t: ir.TypeIR) => t.kind === 'builtin' && t.name === 'Photo';
+    for (const t of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isTypeRef).toArray())) {
+        if (t.builtin !== 'Photo') continue;
+        if (ast.isTypeRef(t.$container)) { d.error(t, 'a photo is one file: List<Photo> is not stored yet (one Photo? field per photo)'); continue; }
+        const f = t.$container;
+        const owner = f.$container;
+        if (!ast.isField(f) || !owner) { d.error(t, 'a photo is a field of an aggregate, a member of its event or a command\'s input'); continue; }
+        if (f.pii) d.error(f, `${f.name}: a photo is encrypted with its tenant's key already; drop pii`);
+        if (f.initial !== undefined || f.initialName !== undefined) d.error(f, `${f.name}: a photo has no initial value`);
+        if (ast.isCommandDecl(owner)) {
+            if (owner.members.some(m => ast.isReactsToDecl(m) || ast.isScheduleDecl(m)) || owner.internal)
+                d.error(f, `${owner.name}.${f.name}: a photo is uploaded by a client; ${owner.name} has no HTTP entry (a reaction, a schedule or internal)`);
+            continue;
+        }
+        const aggregate = ast.isAggregateDecl(owner) ? owner : ast.isEventDecl(owner) && ast.isAggregateDecl(owner.$container) ? owner.$container : undefined;
+        if (!aggregate) {
+            const where = ast.isRecordDecl(owner) ? `record ${owner.name}` : ast.isEntityDecl(owner) || ast.isEntityDecl(owner.$container) ? 'an entity' : 'a task\'s outcome';
+            d.error(f, `${f.name}: a photo is a field of an aggregate, a member of its event or a command's input, not of ${where}`);
+            continue;
+        }
+        if (aggregate.extern || aggregate.partial) { d.error(f, `${f.name}: a photo is a field of an aggregate the model writes, not of ${aggregate.extern ? 'an extern' : 'a partial'} aggregate`); continue; }
+        if (!t.optional) d.error(f, `${f.name}: a stored photo is optional (${f.name}: Photo?): its file can be gone (an erased tenant)`);
+    }
+    const node = (is: (n: unknown) => boolean, name: string) => files.flatMap(x => x.declarations).find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
+    for (const c of contexts) {
+        for (const a of c.aggregates) {
+            const photo = (n: string) => a.fields.some(f => f.name === n && isPhoto(f.type));
+            const at = node(ast.isAggregateDecl, a.name);
+            // a key and unique refuse it already: a key is no Photo, a unique field is required and a stored photo optional
+            for (const m of (a.search ?? []).filter(x => photo(x.name))) d.error(at, `${a.name}: searchable ${m.name} is a photo; search reads text`);
+        }
+        for (const l of c.lists) for (const col of l.columns) {
+            const t = columnType(c, l, col.name)?.type;
+            if (t && isPhoto(t)) d.error(node(ast.isListDecl, l.name), `${l.name}: column ${col.name} is a photo; a list's row holds no file (its view shows it)`);
+        }
+        for (const v of c.views) if (v.title && c.aggregates.find(a => a.name === v.aggregate)?.fields.some(f => f.name === v.title && isPhoto(f.type)))
+            d.error(node(ast.isViewDecl, v.name), `${v.name}: title ${v.title} is a photo; a title is text`);
+        for (const t of c.tests) for (const s of t.steps) {
+            const step = s.kind === 'given' || s.kind === 'when' ? { name: s.command, fields: c.commands.find(x => x.name === s.command)?.inputs, values: s.values }
+                : s.kind === 'emits' ? { name: s.event, fields: c.aggregates.flatMap(a => a.events).find(e => e.name === s.event)?.fields, values: s.values } : undefined;
+            for (const v of step?.values ?? []) if (step?.fields?.some(i => i.name === v.field && isPhoto(i.type)))
+                d.error(node(ast.isTestDecl, t.name), `${t.name}: ${step.name}.${v.field} is a photo; a test can't give a file yet (leave the optional photo out)`);
+        }
     }
 }
 

@@ -21,7 +21,7 @@ public sealed class CopiedColumnTests
     private static async Task<Guid> Invoice(ChangeTest test, string bike)
     {
         test.At(Start);
-        var started = await test.When(new StartRental(new BikeCode(bike), null), Actor.User("rita"));
+        var started = await test.When(new StartRental(new BikeCode(bike), null, null), Actor.User("rita"));
         var rental = (Id<Rental>)started.Result.GetValueOrThrow().StreamId;
         test.At(Start.AddHours(2));
         Assert.True((await test.When(new ReturnBike(rental), Actor.User("rita"))).Result.IsSuccess);

@@ -5,7 +5,7 @@
   `tenancy` is `perTenant` (default) or `global`. `///` is documentation and becomes `<summary>`. `//` is a comment.
 - Keywords may be names where the position tells them apart (`version: Int`). The exceptions are the path roots `input`,
   `event`, `now`, `currentUser` and `today`.
-- A type the generator writes may not be named `System`, `Tarol` or the namespace's first part (it would hide them).
+- A type the generator writes may not be named `System`, `Tarol` or the namespace's first part.
 - A name is visible as itself in its context and as `<Context>.<Name>`. One declared inside an aggregate is also visible as
   `<Aggregate>.<Name>`. When two aggregates declare the same name, write the qualified name outside them.
 
@@ -15,6 +15,7 @@
 |---|---|
 | `value Code: String (length 1..20) en "Code" de "Code"` | `readonly partial record struct Code([Length(1, 20)] string Value)` + `Create` |
 | constraints `length 1..20`, `length <= 20`, `range 1..5`, `min 0`, `max 100`, `scale 2`, `count 1..50`, `pattern "…"`, `email`, `notEmpty` | Tarol.Validations attributes, sent to the browser as `x-tarol-rules` |
+| `scan "ean_13", "qr_code"` (formats optional) on a String value or command input | a form field typed or scanned |
 | `enum Kind: Flat en "Flat tyre", Brakes` | a C# enum written by name; texts are labels |
 | `record Location { station: String  dock: Int  check dock >= 1 raises DockUnknown at dock }` | `sealed partial record Location(…) : IValidatable` |
 

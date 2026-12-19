@@ -114,6 +114,7 @@ namespace Rentals;
 [JsonSerializable(typeof(BikeCode))]
 [JsonSerializable(typeof(Description))]
 [JsonSerializable(typeof(Euro))]
+[JsonSerializable(typeof(FileRef))]
 [JsonSerializable(typeof(IReadOnlyList<Accessory>))]
 [JsonSerializable(typeof(IReadOnlyList<RentalNote>))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]

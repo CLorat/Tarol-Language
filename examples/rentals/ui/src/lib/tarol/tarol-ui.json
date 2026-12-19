@@ -323,6 +323,12 @@
           "column": "rental",
           "label": "related.RentalDetails.Invoices"
         }
+      ],
+      "photos": [
+        {
+          "field": "photo",
+          "request": "rentalDetailsPhoto"
+        }
       ]
     },
     "rentalSettingsView": {
@@ -388,6 +394,9 @@
     }
   },
   "hints": {
+    "countRide": {
+      "bike": "scan"
+    },
     "dropClaim": {
       "reason": "multiline"
     },
@@ -397,11 +406,52 @@
     "reportDamage": {
       "description": "multiline"
     },
+    "requestRepair": {
+      "bike": "scan"
+    },
     "scrapBike": {
       "reason": "multiline"
     },
     "startRental": {
+      "bike": "scan",
       "note": "multiline"
+    },
+    "startWarrantyCase": {
+      "bike": "scan"
+    }
+  },
+  "scans": {
+    "countRide": {
+      "bike": {
+        "formats": [
+          "code_128",
+          "qr_code"
+        ]
+      }
+    },
+    "requestRepair": {
+      "bike": {
+        "formats": [
+          "code_128",
+          "qr_code"
+        ]
+      }
+    },
+    "startRental": {
+      "bike": {
+        "formats": [
+          "code_128",
+          "qr_code"
+        ]
+      }
+    },
+    "startWarrantyCase": {
+      "bike": {
+        "formats": [
+          "code_128",
+          "qr_code"
+        ]
+      }
     }
   },
   "errorFields": {
@@ -466,6 +516,10 @@
       "mechanic": "when"
     },
     "rentalDetails": {
+      "rider": "when",
+      "staff": "always"
+    },
+    "rentalDetailsPhoto": {
       "rider": "when",
       "staff": "always"
     },

@@ -17,6 +17,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
 | a seed step at a time of its own (a day later), a reference inside a record input, naming items the seed didn't create | hand-written steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by another read condition than an owner field, search of an optional field, the search index version | `[SearchAudience]` by hand; a required derived text; `s.Version` in the host | N-34, D-54 |
+| several photos in one field, a photo of an entity, a PDF, a photo in a model test or a seed | one `Photo?` field per photo on the aggregate; hand-written tests with a `FileRef` | D-69 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | `then reactions` or `later` in a test whose commands ask a list, or whose reactions fan out over rows | test the steps with `given` and `when` | N-46 (D-66) |

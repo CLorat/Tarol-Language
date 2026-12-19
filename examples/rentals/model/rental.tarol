@@ -11,6 +11,8 @@ aggregate Rental {
   amountDue: Euro?
   /// What the rider noted at the start, sealed with the rental as subject.
   note: Text? pii
+  /// The bike as the rider found it: a photo taken at the start, stored as a file (D-69).
+  photo: Photo?
   /// What happened to the rental, for the station staff.
   history: List<RentalNote>
   /// What the rider took along with the bike (a helmet, a lock).
@@ -42,6 +44,7 @@ aggregate Rental {
     bike: BikeCode
     startedAt: DateTime
     note: Text? pii
+    photo: Photo?
     -> Active
   }
   /// Version 2 carries the fee (version 1 had none: such rentals were charged nothing).
@@ -103,12 +106,15 @@ command StartRental creates Rental {
   route POST "/rentals"
   bike: BikeCode
   note: Text?
+  /// A photo of the bike as the rider found it (a scratch, a bent mudguard): JPEG, PNG or WebP up to 10 MiB.
+  photo: Photo?
 
   emits Started {
     rider <- currentUser
     bike <- input.bike
     startedAt <- now
     note <- input.note
+    photo <- input.photo
   }
   emits OverdueCheckDue { at <- now + 1 d }
 }
