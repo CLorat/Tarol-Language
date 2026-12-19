@@ -666,7 +666,9 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   per tenant whose answer is recorded as an event of the calendar: a due time is then reproducible, testable without the
   provider, and computed when the provider is down. The region is per calendar, not per case (the owner's choice); holidays
   imported for another region don't count. Due times are fixed when a task opens. For the owner: the words (`calendar`,
-  `week`, `region`), and whether a later calendar change should move the due times of open tasks.
+  `week`, `region`). Due times stay fixed (owner, 2026-12-19: "keep due times fixed"): a later change of the calendar, its
+  days off or its holidays doesn't move the due time of a task that is already open; the escalation compares the due time
+  the task opened with.
 
 - **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
   owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's

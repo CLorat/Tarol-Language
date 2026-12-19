@@ -1394,7 +1394,7 @@ calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }
 
 The provider is asked in the job, never while a task opens: the holidays are events of the calendar, so a due time is
 reproducible, testable (`given Import…Holidays { holidayRegion <- "AT"  holidays <- [2026-12-24] }`) and still computed
-when the provider is down. A due time is fixed when the task opens. Holidays imported for another region don't count until
+when the provider is down. A due time is fixed when the task opens, and a later calendar change doesn't move it (owner, 2026-12-19). Holidays imported for another region don't count until
 the next import. `tarol check` refuses a day that isn't `Mon` … `Sun`, a range out of order, a day named twice, an unknown
 zone, a region that is no ISO code, a name the calendar writes that the context declares, and a task worked by roles of
 two calendars that doesn't name one.
@@ -1417,7 +1417,7 @@ single task, a name the task writes that the context declares already, and `can 
 with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
 task.
 
-Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), moving open tasks' due times when a calendar changes, an overdue
+Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), an overdue
 finding and a list of every open task.
 
 ## 17. Not yet in the language
