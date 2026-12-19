@@ -344,3 +344,47 @@ role Employee { can execute CreateRequest  can read PurchaseRequest where reques
         expect(callerRowsOnly(grant.condition!, column)).toBe(expected);
     });
 });
+
+describe('working days', () => {
+    it('counts the deputy\'s due time in working days: addWorkingDays, Tarol.Kernel\'s WorkingCalendar', async () => {
+        const { errors, model: m } = await load(model(task.replace('after 3 d', 'after 3 working days')));
+        expect(errors).toEqual([]);
+        const files = [...generateNet(m).get('Purchasing')!.files.entries()];
+        const aggregate = files.find(([p]) => p.endsWith('/ManagerReview.Aggregate.cs'))![1];
+        expect(aggregate).toContain('Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(now, 3)');
+        expect(aggregate).not.toContain('TimeSpan.FromDays(3)');
+    });
+
+    it('refuses no working day', async () => {
+        expect(await errorsOf('after 3 d', 'after 0 working days')).toContain(
+            'task ManagerReview: deputy <- deputy after 0 working days: count at least one working day');
+    });
+
+    const timed = (due: string) => `context Desk
+aggregate Ticket {
+  openedAt: DateTime
+  openedOn: Date
+  lastSeen: DateTime?
+  days: Int
+  share: Decimal
+  states Open initial
+  event Opened { openedAt: DateTime  openedOn: Date  days: Int  share: Decimal  -> Open }
+  derived due: DateTime = ${due}
+}
+command OpenTicket creates Ticket { openedOn: Date  days: Int  share: Decimal  emits Opened from input { openedAt <- now } }
+role Agent { can execute OpenTicket  can read Ticket }
+`;
+
+    it.each([
+        ['addWorkingDays(openedAt, 3)', undefined],
+        ['addWorkingDays(openedAt, days)', undefined],
+        ['addWorkingDays(openedOn, 3)', 'addWorkingDays counts from a DateTime, not Date'],
+        ['addWorkingDays(lastSeen, 3)', 'addWorkingDays: lastSeen is DateTime? and may be absent; compare it with null first'],
+        ['addWorkingDays(openedAt, share)', 'addWorkingDays adds a whole number of days (Int), not Decimal'],
+        ['addWorkingDays(openedAt)', 'addWorkingDays takes a time and a whole number of days (addWorkingDays(now, 3))']
+    ])('types %s', async (due, message) => {
+        const errors = (await load(timed(due))).errors.map(e => e.replace(/^\d+: /, ''));
+        if (message === undefined) expect(errors).toEqual([]);
+        else expect(errors.some(e => e.includes(message))).toBe(true);
+    });
+});

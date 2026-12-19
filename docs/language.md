@@ -1060,7 +1060,9 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 - **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
 - **Text:** `a + b` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
 - **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
-- **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
+- **Calls:** `min(a, b)`, `max(a, b)`, `days(n)` (n days as a duration), `addWorkingDays(t, n)` (n working days after the
+  `DateTime` t, Monday to Friday, at the same time of day: Friday 10:00 + 1 is Monday 10:00; C#
+  `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), and rules (`ridePrice(d)`).
 - **Literals:**
 
   | Literal | Example | C# |
@@ -1336,7 +1338,7 @@ role Mechanic claim "mechanic" { can work RepairWork, SafetyCheck }
 |---|---|
 | `task <Task> of <Case> in <State>` | while the case is in the state, its task is open |
 | `assignee <- <field>` | a required `User` field of the case does the work |
-| `deputy <- <field> after <duration>` | after the duration an open task goes to that field's user |
+| `deputy <- <field> after <duration>` | after the duration an open task goes to that field's user; `after 3 working days` counts Monday to Friday (`dueAt <- addWorkingDays(now, 3)`, §11) |
 | `candidates <- <field> [take by <Command>]` | instead of an assignee, a group inbox: a required `List<User>` field of the case; one of them takes the task (`Take<Task>`) and then runs the outcomes |
 | `outcome <Outcome> [{ <inputs> }] by <Command> emits <Event>` | the assignee runs the command; the task ends in the outcome's state, and the case follows with its event, which moves it out of the state |
 | `… emits <Event> when <condition>, <Event>` | several targets: the first event whose condition holds, the last one when none does. A condition reads the case's fields and the outcome's inputs (`input.underWarranty`) |
@@ -1383,7 +1385,7 @@ single task, a name the task writes that the context declares already, and `can 
 with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
 task.
 
-Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), working days (N-45), an overdue
+Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), holidays and a tenant's working week or time zone for working days (N-45), an overdue
 finding and a list of every open task.
 
 ## 17. Not yet in the language

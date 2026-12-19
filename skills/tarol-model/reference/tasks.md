@@ -6,7 +6,7 @@ generated like your own. Orchestration between systems is `reactsTo` ([commands]
 | Line | Means |
 |---|---|
 | `task T of A in S { … }` | while the case `A` is in `S`, its task `T` is open |
-| `assignee <- f` / `deputy <- g after 3 d` | a required `User` field of the case does it; after 3 days an open task goes to `g` |
+| `assignee <- f` / `deputy <- g after 3 d` | a required `User` field of the case does it; after 3 days an open task goes to `g` (`after 2 working days`: Mon–Fri) |
 | `candidates <- fs` (`take by C`) | a group inbox: one of a required `List<User>` takes it (`TakeT`, else `TTaken`) |
 | `outcome O { f: Type } by C emits E` | the assignee runs `C` (asking for `f`); the task ends `O`; the case emits `E` |
 | `… emits E when cond, F` | the first event whose condition holds (over the case, `input.f`); the last otherwise |
@@ -65,7 +65,7 @@ Test tasks with `then reactions` and `later` ([tests](tests.md)).
 
 `tarol check` names: a case or step that doesn't exist, a step no event enters, an assignee that isn't a required `User`,
 candidates that aren't a required `List<User>`, an outcome named `Waiting`/`Open`/`Cancelled` or twice, an event that stays in the step or needs an unasked field, a
-missing or misplaced `when`, a join some task of the step never joins, two joined events, a join of one task, a name the
+missing or misplaced `when`, `after 0 working days`, a join some task of the step never joins, two joined events, a join of one task, a name the
 context has, `can work` on a non-task. An expansion's diagnostic starts `task T:` at the task's line.
 
-Not yet: an inbox for a claim's group (N-44), reminders, working days (N-45), several targets after a join.
+Not yet: an inbox for a claim's group (N-44), reminders, holidays (N-45), several targets after a join.

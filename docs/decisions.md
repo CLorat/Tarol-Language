@@ -651,6 +651,12 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   side, which fixes the first slice: nobody was granted `My<Task>s`. For the owner: `candidates` and `take by` as the
   words, and whether the group should come from a claim instead (N-44's open part).
 
+  Working days are built too (2026-12-19): `deputy <- backup after 2 working days`, written as `dueAt <-
+  addWorkingDays(now, 2)`, a builtin any expression may use. The counting is Tarol-Net's (`Tarol.Kernel.WorkingCalendar`,
+  new there, N-45), not the generated code's: Monday to Friday in UTC, the local time of day kept. For the owner: the words,
+  and where holidays and a tenant's working week and zone come from (a setting the opening reads, then
+  `MondayToFriday.WithHolidays(…).InZone(…)`).
+
 - **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
   owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's
   `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due

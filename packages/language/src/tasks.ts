@@ -4,7 +4,8 @@
 //
 //   aggregate <Task>   keyed by the case: Waiting initial, Open, one state per outcome, Cancelled; frozen once done
 //   Open<Task>         reacts to each case event that enters the step, reads the case, opens (or reopens) the task
-//   Escalate<Task>     with a deputy: after the due time hands an open task of the same round to the deputy
+//   Escalate<Task>     with a deputy: after the due time hands an open task of the same round to the deputy (a due time in
+//                      working days is addWorkingDays(now, n): Monday to Friday, Tarol.Kernel's WorkingCalendar)
 //   <outcome command>  one per outcome, keyed by the case, run by the assignee (`can work <Task>` in a role)
 //   On<Task><Outcome>  the case follows the outcome with the event the outcome names, while it is still in the step; one
 //                      command per alternative (`emits A when c, B`), each skipped unless it is the first that holds
@@ -138,6 +139,7 @@ function checkTask({ task: t }: Found, kase: Case, err: (m: string) => void) {
         if (!f) err(`${what} <- ${name}: ${C} has no field ${name}`);
         else if (f.type.builtin !== 'User' || f.type.optional) err(`${what} <- ${name}: ${C}.${name} is ${cst(f.type)}; a task is assigned to a required User of its case`);
     }
+    if (t.workingDays !== undefined && Number(t.workingDays) < 1) err(`deputy <- ${t.deputy} after ${t.workingDays} working days: count at least one working day`);
     if (t.candidates) {
         const f = fields.find(x => x.name === t.candidates);
         if (!f) err(`candidates <- ${t.candidates}: ${C} has no field ${t.candidates}`);
@@ -228,7 +230,7 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
         out(`  reactsTo ${C}.${e} { ${c} <- event.stream }`);
         out(`  reads ${C} at input.${c}`);
         out(`  transitions Waiting, ${done.join(', ')} -> Open`);
-        out(`  emits Opened { ${t.candidates ? `candidates <- ${C}.${t.candidates}` : `assignee <- ${C}.${t.assignee}`}${deputy ? `  deputy <- ${C}.${t.deputy}  dueAt <- now + ${t.due}` : ''} }`);
+        out(`  emits Opened { ${t.candidates ? `candidates <- ${C}.${t.candidates}` : `assignee <- ${C}.${t.assignee}`}${deputy ? `  deputy <- ${C}.${t.deputy}  dueAt <- ${t.workingDays !== undefined ? `addWorkingDays(now, ${t.workingDays})` : `now + ${t.due}`}` : ''} }`);
         out('}');
     }
     if (deputy) {

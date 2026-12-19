@@ -285,6 +285,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 if (t.optional) return { error: `days(${exprText(e.args[0]!)}): ${typeText(t)} may be absent; compare it with null first` };
                 return baseOf(t) === 'Int' || baseOf(t) === 'Long' ? { type: b('Duration') } : { error: `days takes a whole number, not ${typeText(t)}` };
             }
+            // addWorkingDays(now, 3): 3 working days later, Monday to Friday, at the same time of day (Tarol.Kernel's WorkingCalendar, N-45)
+            if (e.fn === 'addWorkingDays') {
+                if (types.length !== 2) return { error: 'addWorkingDays takes a time and a whole number of days (addWorkingDays(now, 3))' };
+                const [at, n] = types as [ir.TypeIR, ir.TypeIR];
+                const absent = [at, n].findIndex(t => t.optional);
+                if (absent >= 0) return { error: `addWorkingDays: ${exprText(e.args[absent]!)} is ${typeText(types[absent]!)} and may be absent; compare it with null first` };
+                if (baseOf(at) !== 'DateTime') return { error: `addWorkingDays counts from a DateTime, not ${typeText(at)}` };
+                if (baseOf(n) !== 'Int') return { error: `addWorkingDays adds a whole number of days (Int), not ${typeText(n)}` };
+                return { type: b('DateTime') };
+            }
             const rule = s.context.rules.find(r => r.name === e.fn);
             if (!rule) return { error: `unknown rule ${e.fn}` };
             if (rule.params.length !== types.length) return { error: `${e.fn} takes ${rule.params.length} values` };

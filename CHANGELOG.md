@@ -7,6 +7,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- Working days for a task's deputy: `deputy <- backup after 2 working days` counts Monday to Friday and keeps the time
+  of day, and the expression `addWorkingDays(now, 2)` does the same anywhere. The generated code calls Tarol-Net's
+  `Tarol.Kernel.WorkingCalendar` (N-45), which is new in the Tarol-Net release of this version. Holidays are not yet
+  in the language.
 - A group inbox for tasks: `candidates <- handlers` offers the task to a `List<User>` of the case; one of them takes it
   (`TakeWarrantyClaim`, or the name after `take by`), the others then get `WarrantyClaimTaken`. `WarrantyClaimInbox` shows
   it to every candidate (D-65).

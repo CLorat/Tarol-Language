@@ -278,6 +278,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return `${list}.${method}(${expr(fn, inner)})`;
             }
             if (e.fn === 'days') return `TimeSpan.FromDays(${expr(e.args[0]!, c)})`;
+            if (e.fn === 'addWorkingDays') return `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(${expr(e.args[0]!, c)}, ${expr(e.args[1]!, c)})`;
             const args = e.args.map(a => expr(a, c));
             if (e.fn === 'min' || e.fn === 'max') {
                 const t = typeOf(e.args[0]!, c.scope);
