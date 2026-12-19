@@ -1118,8 +1118,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 
 ## 12. Types
 
-`String`, `Text`, `Int`, `Long`, `Decimal`, `Bool`, `Date`, `DateTime`, `Time`, `Duration`, `Guid`, `User` (the actor's subject, a string), a
-value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
+`String`, `Text`, `Int`, `Long`, `Decimal`, `Bool`, `Date`, `DateTime`, `Time`, `Duration`, `Guid`, `User` (the actor's subject, a string),
+`Photo` (a stored image, below), a value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 
 | Model | C# in state, events, inputs and views | C# in a projection row |
 |---|---|---|
@@ -1128,6 +1128,38 @@ value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 | `T? pii of child` | `T?`, `[PersonalData(Subject = nameof(Child))]`: sealed with the key of the subject `child` names | |
 | value object `V` | `V` | its base value (`string`, `decimal`) |
 | `A` (aggregate) | `Id<A>` | `Guid` |
+| `Photo?` | `FileRef?` (Tarol.Files); a command input `[File(…)] FileRef?` | none (refused as a column) |
+
+**Photos** (D-69). `Photo` is an image the server stores (Tarol.Files: checked, hashed, encrypted with the tenant's key) and
+the state keeps a reference to, Tarol.Files' `FileRef`, never the bytes. A command's input is uploaded by the client; the field
+of the aggregate and the member of its event that keep it are optional, because the file can be gone (an erased tenant):
+
+```tarol
+aggregate Rental {
+  photo: Photo?
+  event Started { bike: BikeCode  photo: Photo?  -> Active }
+}
+command StartRental creates Rental { bike: BikeCode  photo: Photo?  emits Started { bike <- input.bike  photo <- input.photo } }
+view RentalDetails of Rental { shows all }
+```
+
+- The input is `[File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP], MaxBytes = 10 * 1024 * 1024)] FileRef?`
+  (`FileRef` when required): the change takes `multipart/form-data`, Tarol-Net stores the file before the change runs and
+  refuses another type, an empty file or one above 10 MiB with 400 at the input (`File.TypeNotAllowed`, `File.Empty`,
+  `File.TooLarge`, `File.TypeMismatch`).
+- State and events: `FileRef?`, copied as it is (`photo <- input.photo`, `emits … from input`). In expressions a photo is
+  compared with `null` only.
+- A view that shows a photo leaves it out of its JSON and gets a file view below its route, `<View><Field>`
+  (`RentalDetailsPhoto`, `GET /rentals/{rental}/photo`), authorized as the view is (a restricted view's grant covers it);
+  `?link` answers a signed link an `<img>` can show. The UI manifest names it on the view's read:
+  `"photos": [{ "field": "photo", "request": "rentalDetailsPhoto" }]`, and `access` grants it as the view.
+- The host registers the files (`AddFiles()`, a key store, a blob store, `FileLinkOptions.Keys`; skills `tarol-files` and
+  `tarol-file-endpoints`) and references `Tarol.Files`.
+- `tarol check` refuses a photo in a `List<…>`, a record, an entity, a task's outcome, a value, a rule's parameter, a setting;
+  a required photo in the state or an event; `pii` or an initial value on it; a photo input of a command without an HTTP entry
+  (a reaction, a schedule, `internal`); a photo as a list's column, a key, `unique`, `searchable` or a view's `title`; and a
+  test step that gives one (a test can't give a file yet). A seed leaves an optional photo out and a command that needs one
+  out of its steps.
 
 ## 13. What the generator owns
 
@@ -1450,4 +1482,6 @@ Planned, in the order of `docs/roadmap.md`:
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
 - per-tenant time zones (`localNow`).
+- more than one photo in a field (`List<Photo>`), a photo of an entity, documents other than photos (PDF), and a photo in a
+  model test (D-69);
 - a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).

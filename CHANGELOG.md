@@ -11,6 +11,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   `note: String scan` one input. `tarol-ui.json` hints such an input as `scan` and lists its barcode formats in `scans`
   (`screens.ts` exports it and adds it to `app`). The generated C# doesn't change. Models without `scan` generate the same
   files as before.
+- `Photo` (D-69): a stored image. A command input becomes `[File(Types = [Jpeg, Png, WebP], MaxBytes = 10 MiB)] FileRef?`
+  (the change takes `multipart/form-data`), the aggregate's field and its event's member `FileRef?`; a view that shows it gets
+  a file view, `<View><Field>` at `<view route>/<field>`, which `tarol-ui.json` names on the read (`photos: [{ field, request }]`)
+  and grants as the view. The generated project needs `Tarol.Files` and the host `AddFiles()` with a key and a blob store. A
+  seed leaves an optional photo out. `Photo` is a keyword now: a type or field named `Photo` must be renamed. Models without a
+  photo generate the same files as before.
+
+### Changed
+
+- The rentals example's `StartRental` takes an optional photo of the bike, so it takes `multipart/form-data` (415 for JSON);
+  its host registers Tarol.Files in memory, with keys made at startup.
 
 ## [0.1.0]
 

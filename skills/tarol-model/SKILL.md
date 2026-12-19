@@ -13,7 +13,7 @@ work around a gap.
 ## Rules
 
 1. Every file starts with `context <Name>`. Declarations come in any order, in any file of the context.
-2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in a file of your own.
+2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in your own file.
 3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after its
    name label it in the change history.
 4. A command runs in order: frozen state, `skip when`, `transitions`, guards, `emits`.
@@ -36,21 +36,22 @@ work around a gap.
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
 | `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
 | `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
-| `reads X [at input.x] [optional]`, `loads`, `does`, `implements`, `implemented in code` | loads, hand-written parts | [commands](reference/commands.md) |
+| `reads X [at input.x] [optional]`, `loads`, `does`, `implements`, `implemented in code` | loads, code | [commands](reference/commands.md) |
 | `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
 | `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
+| `Photo?` | uploaded image, file view | [photos](reference/photos.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, count/collect/max/min rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }`, `then reactions` | pipeline, reaction, list, upcast tests | [tests](reference/tests.md) |
+| `test T { given … when … then … }`, `then reactions` | pipeline, reaction, list, upcast | [tests](reference/tests.md) |
 | `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do | [tasks](reference/tasks.md) |
-| `calendar C { week Mon..Fri … }` | working days, holidays | [calendars](reference/calendars.md) |
+| `calendar C { week Mon..Fri … }` | working days | [calendars](reference/calendars.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
 | `searchable title a, b weight C` | search | [search](reference/search.md) |
-| `screen S { … figures }`, `navigation order`, view `title` | UI manifest | [screens](reference/screens.md) |
-| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser` | conditions | [expressions](reference/expressions.md) |
-| diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
-| not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |
+| `screen S { … figures }`, `navigation order`, view `title` | UI | [screens](reference/screens.md) |
+| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today` | conditions | [expressions](reference/expressions.md) |
+| diagnostics of `tarol check` | mistakes, messages | [mistakes](reference/mistakes.md) |
+| not expressible yet | what to do | [cannot-say](reference/cannot-say.md) |
 
 ## Example
 
@@ -98,7 +99,7 @@ test ReturnInTime {
 ```bash
 npx tarol check .              # beside tarol.json: diagnostics only
 npx tarol generate .           # C#, tests, UI, skill
-npx tarol generate . --check   # in CI
+npx tarol generate . --check   # CI
 ```
 
 `@clorat/tarol` has the version of the project's `TarolVersion` (lockstep); `tarol check` refuses another.

@@ -703,3 +703,17 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   moves to a state that isn't a target, and a target twice. Whether the conditions cover every case isn't checked (exhaustive
   conditions such as `amount > 10000` and `amount <= 10000` are the natural form, and a check can't prove them). It replaces the evaluation's workaround, an intermediate state with one reaction
   per branch. For the owner: whether the order of targets means anything (proposal: no).
+
+- **D-69 A photo is a type: `Photo`, stored by Tarol.Files and kept as a `FileRef`** (proposed for the owner, 2026-12-19). The
+  owner asked for taking or picking a picture that is saved, stored in PostgreSQL in a dedicated store, online only, with the
+  store swappable for another provider later (Tarol-Net's Files family, FI-A to FI-F). `Photo` is a builtin like `User`: a
+  command input is uploaded (`[File(Types = [Jpeg, Png, WebP], MaxBytes = 10 MiB)] FileRef`, Tarol.Files' `FileRules.Photos`),
+  the aggregate's field and its event's member keep the reference, `FileRef?`: optional, because the file can be gone (an
+  erased tenant, a provider switched without migration), and a nullable reference rather than an `Option`, because Tarol-Net's
+  TWEB008 refuses a `FileRef` in an `Option` for a change and the same type everywhere lets `from input` copy it. A view that
+  shows it gets a file view per photo, `<View><Field>` at `<view route>/<field>`, read as the view is; the UI manifest names it
+  on the read (`photos`), so a detail screen shows the picture through a signed link. Refused for now: a list of photos, a
+  photo of an entity or a record, a list's column (a row holds no file), search, keys, a seed's photo (a seed gives no file)
+  and a model test's (a test can't give a file yet). For the owner: the word (`Photo`; a general `File` with types later), the
+  10 MiB limit and the three types (proposal: Tarol.Files' photo rules), and whether the example's photo belongs on
+  StartRental (proposal: yes, the bike as the rider found it).
