@@ -8,7 +8,8 @@ public static class RentalsSecurity
     public static void Map(ChangeRoles roles)
     {
         roles.Role("rider").May<StartRental>().May<ReturnBike>().May<ReportDamage>().May<TakeAccessories>().May<Read<Rental>>().MayRead<Rental, MyRentals>();
-        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>();
+        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<RequestRepair>().May<WithdrawRepair>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>().May<Read<Repair>>();
+        roles.Role("mechanic").May<FinishRepair>().May<ScrapBike>().May<Read<RepairWork>>();
     }
 
     /// <summary>Registers the row rules and the finding scopes (singletons).</summary>
@@ -18,6 +19,9 @@ public static class RentalsSecurity
         services.AddSingleton<IAuthorizationHandler, ReportDamageRule>();
         services.AddSingleton<IAuthorizationHandler, TakeAccessoriesRule>();
         services.AddSingleton<IAuthorizationHandler, ReadRentalRule>();
+        services.AddSingleton<IAuthorizationHandler, FinishRepairRule>();
+        services.AddSingleton<IAuthorizationHandler, ScrapBikeRule>();
+        services.AddSingleton<IAuthorizationHandler, ReadRepairWorkRule>();
         services.AddSingleton<IFindingScope<Rental>, RentalFindingScope>();
         return services;
     }

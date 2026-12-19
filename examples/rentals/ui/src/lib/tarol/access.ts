@@ -19,6 +19,9 @@ export const access = {
   countRide: {
     staff: "always"
   },
+  finishRepair: {
+    mechanic: "when"
+  },
   invoiceDetails: {
     staff: "always"
   },
@@ -43,9 +46,15 @@ export const access = {
     rider: "when",
     staff: "always"
   },
+  requestRepair: {
+    staff: "always"
+  },
   returnBike: {
     rider: "when",
     staff: "always"
+  },
+  scrapBike: {
+    mechanic: "when"
   },
   seeRentalNotes: {
     staff: "always"
@@ -64,6 +73,9 @@ export const access = {
   },
   tarolFindings: {
     rider: "always",
+    staff: "always"
+  },
+  withdrawRepair: {
     staff: "always"
   }
 } as const;

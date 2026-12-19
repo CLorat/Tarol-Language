@@ -624,6 +624,16 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   `reactsTo`, `after`, `skip when` and `unfreezes`, which say it already. For the owner: the words (`task`, `step … opens`,
   `outcome`, `can work`), and whether a case may have two steps open at once before `opens all` exists (proposal: no).
 
+  The first part is built (2026-12-19), with the words proposed above, a few of them settled by building it: the case gives
+  its step in the task (`task RepairWork of Repair in Open`) rather than in a `step` line of the case; the task aggregate has
+  the task's name; an outcome names its command and the case's event (`outcome Unfixable { reason: … } by ScrapBike emits
+  WrittenOff`), so the case's events and texts stay the model's own; the task is keyed by its case and reopened for the next
+  round, so opening, cancelling and the outcomes are keyed (no fan-out over rows, which a test with `then reactions` can't
+  run, N-46) and an escalation timer of an earlier round compares its due time; the task starts in `Waiting`, the state a
+  keyed stream starts in. Not yet: parallel tasks, several targets of an outcome, the overdue finding and the list of all open
+  tasks. For the owner, besides the words: whether the generated texts of the task's errors are enough, or a task carries
+  its own (`en "…" de "…"`).
+
 - **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
   owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's
   `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due

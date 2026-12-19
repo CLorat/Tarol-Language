@@ -476,6 +476,78 @@
             "additionalProperties": false
           },
           {
+            "description": "The station staff sends a bike to the workshop, to a mechanic.",
+            "type": "object",
+            "properties": {
+              "RequestRepair": {
+                "type": "object",
+                "properties": {
+                  "bike": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "mechanic": {
+                    "type": "string"
+                  },
+                  "workshopLead": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "bike",
+                  "mechanic",
+                  "workshopLead"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "RequestRepair"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The bike is fine after all.",
+            "type": "object",
+            "properties": {
+              "WithdrawRepair": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "WithdrawRepair"
+            ],
+            "additionalProperties": false
+          },
+          {
             "type": "object",
             "properties": {
               "ChangeRentalSettings": {
@@ -530,6 +602,249 @@
             },
             "required": [
               "StartRentalSettings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair entered Open: open the task, or reopen it for the next round (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "OpenRepairWork": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OpenRepairWork"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Past its due time an open task goes to the deputy; a timer of an earlier round finds another due time (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "EscalateRepairWork": {
+                "type": "object",
+                "properties": {
+                  "repairWork": {
+                    "description": "The name of a RepairWork an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dueAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "deputy": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repairWork",
+                  "dueAt",
+                  "deputy"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "EscalateRepairWork"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "FinishRepair": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "FinishRepair"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ScrapBike": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ScrapBike"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "RepairWork ended Done: Repair follows with Fixed, if it is still in Open (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "OnRepairWorkDone": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnRepairWorkDone"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "RepairWork ended Unfixable: Repair follows with WrittenOff, if it is still in Open (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "OnRepairWorkUnfixable": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnRepairWorkUnfixable"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair left Open (Withdrawn): an open task is cancelled (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "CancelRepairWork": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CancelRepairWork"
             ],
             "additionalProperties": false
           }

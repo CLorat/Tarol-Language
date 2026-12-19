@@ -40,10 +40,28 @@ public static class RentalsSeed
             { Members = ["rental", "accessories"], Required = ["rental"], Lists = ["accessories"], References = [new("rental", "Rental")] },
         new SeedCommand<LendAccessory>("LendAccessory", "AccessoryLoan", Json.GetTypeInfo<LendAccessory>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental", "accessory", "tag"], Required = ["rental", "accessory", "tag"], References = [new("rental", "Rental")] },
+        new SeedCommand<RequestRepair>("RequestRepair", "Repair", Json.GetTypeInfo<RequestRepair>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["bike", "mechanic", "workshopLead"], Required = ["bike", "mechanic", "workshopLead"] },
+        new SeedCommand<WithdrawRepair>("WithdrawRepair", "Repair", Json.GetTypeInfo<WithdrawRepair>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
         new SeedCommand<ChangeRentalSettings>("ChangeRentalSettings", "RentalSettings", Json.GetTypeInfo<ChangeRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["overdueAfter", "damageWindow"], Required = ["overdueAfter", "damageWindow"] },
         new SeedCommand<StartRentalSettings>("StartRentalSettings", "RentalSettings", Json.GetTypeInfo<StartRentalSettings>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = [] },
+        new SeedCommand<OpenRepairWork>("OpenRepairWork", "RepairWork", Json.GetTypeInfo<OpenRepairWork>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<EscalateRepairWork>("EscalateRepairWork", "RepairWork", Json.GetTypeInfo<EscalateRepairWork>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repairWork", "dueAt", "deputy"], Required = ["repairWork", "dueAt", "deputy"], References = [new("repairWork", "RepairWork")] },
+        new SeedCommand<FinishRepair>("FinishRepair", "RepairWork", Json.GetTypeInfo<FinishRepair>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<ScrapBike>("ScrapBike", "RepairWork", Json.GetTypeInfo<ScrapBike>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair", "reason"], Required = ["repair", "reason"], References = [new("repair", "Repair")] },
+        new SeedCommand<OnRepairWorkDone>("OnRepairWorkDone", "Repair", Json.GetTypeInfo<OnRepairWorkDone>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
+        new SeedCommand<OnRepairWorkUnfixable>("OnRepairWorkUnfixable", "Repair", Json.GetTypeInfo<OnRepairWorkUnfixable>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair", "reason"], Required = ["repair", "reason"], References = [new("repair", "Repair")] },
+        new SeedCommand<CancelRepairWork>("CancelRepairWork", "RepairWork", Json.GetTypeInfo<CancelRepairWork>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repair"], Required = ["repair"], References = [new("repair", "Repair")] },
     ]);
 
     /// <summary>

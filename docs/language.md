@@ -22,7 +22,9 @@ and `examples/rentals/net` shows the result.
 - [12. Types](#12-types)
 - [13. What the generator owns](#13-what-the-generator-owns)
 - [14. Findings](#14-findings)
-- [15. Not yet in the language](#15-not-yet-in-the-language)
+- [15. Search](#15-search)
+- [16. Tasks](#16-tasks)
+- [17. Not yet in the language](#17-not-yet-in-the-language)
 
 ## 1. Files
 
@@ -1308,12 +1310,64 @@ aggregate's stream type, `<stream type>.<entity>` for an entity) to the aggregat
 `{ "rental": "Rental", "rental.damage": "Rental" }`. The hit's `aggregate` is that aggregate's id; the page is the route of
 its view in `screens`, as for a reference or a finding.
 
-## 16. Not yet in the language
+## 16. Tasks
+
+Work a person does while a case is in a state (D-65): who does it, who takes over after a due time, and what may come out of
+it. The example's workshop:
+
+```tarol
+task RepairWork of Repair in Open {
+  assignee <- mechanic
+  deputy <- workshopLead after 2 d
+  outcome Done by FinishRepair emits Fixed
+  outcome Unfixable { reason: Description } by ScrapBike emits WrittenOff
+}
+
+role Mechanic claim "mechanic" { can work RepairWork }
+```
+
+| Part | Meaning |
+|---|---|
+| `task <Task> of <Case> in <State>` | while the case is in the state, its task is open |
+| `assignee <- <field>` | a required `User` field of the case does the work |
+| `deputy <- <field> after <duration>` | after the duration an open task goes to that field's user |
+| `outcome <Outcome> [{ <inputs> }] by <Command> emits <Event>` | the assignee runs the command; the task ends in the outcome's state, and the case follows with its event, which moves it out of the state |
+| `can work <Task>` | in a role: the outcome commands and reading the task, where `assignee == currentUser` (the error `NotYour<Task>`) |
+
+**What it writes.** A task is model text a person would write, parsed, checked and generated with the rest of the model;
+nothing new in Tarol-Net. The workflow evaluation's style (b) proved the shape (docs/pilots/workflow-evaluation.md), keyed by
+the case so that each step is a keyed reaction and a model test runs it with `then reactions` (§9):
+
+| Part | Written as |
+|---|---|
+| the task | `aggregate <Task>` with `key <case>`, `<case>: <Case>`, `assignee: User?` (and `deputy: User?`, `dueAt: DateTime?`); states `Waiting initial, Open`, one per outcome and `Cancelled`, frozen once done (`<Task>Closed`); events `Started`, `Opened`, `Escalated`, one per outcome (the case and the outcome's inputs), `Cancelled` |
+| opening | `Open<Task>` (`Open<Task>On<Event>` when several events enter the state): `key (input.<case>) orStart internal unfreezes`, reacting to each case event that moves to the state, reading the case for the assignee; it reopens a task of an earlier round |
+| escalation | `Escalate<Task>`: `reactsTo <Task>.Opened after dueAt`, skipped unless the task is open with that due time, so a timer of an earlier round does nothing |
+| outcomes | the outcome's command, `key (input.<case>)`: `transitions Open -> <Outcome>`, `emits <Outcome> from input` |
+| the case follows | `On<Task><Outcome>`: reacts to the outcome, skipped unless the case is still in the state (`unfreezes` when the case has frozen states), emits the outcome's event, with the outcome's inputs of the same name |
+| leaving | `Cancel<Task>` (`Cancel<Task>On<Event>` when several): reacts to each event of a case command whose `transitions` start in the state and move elsewhere, and cancels an open task. Without such an event the task has no `Cancelled` |
+| the inbox | `list My<Task>s of <Task> { columns <case> sort default, assignee, dueAt, state  forCaller assignee  filter state }` |
+
+A case event that leaves the state while no task was opened starts the task's stream in `Waiting`; no list shows it.
+The outcome commands are found by the case: `FinishRepair { repair <- repair }`.
+
+`tarol check` refuses a case that is no aggregate of the context (or is extern or partial), a state the case doesn't have or
+no event moves to, an assignee or deputy that is no required `User` field of the case, an outcome named `Waiting`, `Open` or
+`Cancelled` or named twice, an outcome event that doesn't move the case out of the state or needs a required field the
+outcome doesn't ask for, a name the task writes that the context declares already, and `can work` on anything but a task or
+with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
+task.
+
+Not in this first part of D-65: tasks in parallel (`opens all`, `opens any`), an outcome that moves the case to one of several
+states (D-67's targets), a group inbox (Tarol-Net N-44), reminders (N-10), working days (N-45), an overdue finding and a list
+of every open task.
+
+## 17. Not yet in the language
 
 Planned, in the order of `docs/roadmap.md`:
 
 - cross-context contracts beyond reactions (projections over another context's events, contracts projects; reactions are D-40, D-41);
-- sagas;
+- sagas beyond tasks (§16) and reactions;
 - notifications and effects;
 - external systems;
 - event versions with upcasts checked against the last released model;

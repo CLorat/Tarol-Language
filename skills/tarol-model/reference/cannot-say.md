@@ -20,6 +20,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | `then reactions` or `later` in a test whose commands ask a list, or whose reactions fan out over rows | test the steps with `given` and `when` | N-46 (D-66) |
+| tasks in parallel (`opens all`/`any`), a task outcome with several case targets, a group inbox, working days | one task per step; `any(signers, s => s == currentUser)` in a role; calendar days | D-65, N-44, N-45 |
 | access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
 | reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its published events | not filed |

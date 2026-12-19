@@ -262,6 +262,22 @@
         "state"
       ]
     },
+    "myRepairWorks": {
+      "kind": "list",
+      "aggregate": "RepairWork",
+      "columns": [
+        "repair",
+        "assignee",
+        "dueAt",
+        "state"
+      ],
+      "references": {
+        "repair": "Repair"
+      },
+      "users": [
+        "assignee"
+      ]
+    },
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
@@ -330,6 +346,9 @@
     "reportDamage": {
       "description": "multiline"
     },
+    "scrapBike": {
+      "reason": "multiline"
+    },
     "startRental": {
       "note": "multiline"
     }
@@ -358,6 +377,9 @@
     "countRide": {
       "staff": "always"
     },
+    "finishRepair": {
+      "mechanic": "when"
+    },
     "invoiceDetails": {
       "staff": "always"
     },
@@ -382,9 +404,15 @@
       "rider": "when",
       "staff": "always"
     },
+    "requestRepair": {
+      "staff": "always"
+    },
     "returnBike": {
       "rider": "when",
       "staff": "always"
+    },
+    "scrapBike": {
+      "mechanic": "when"
     },
     "seeRentalNotes": {
       "staff": "always"
@@ -403,6 +431,9 @@
     },
     "tarolFindings": {
       "rider": "always",
+      "staff": "always"
+    },
+    "withdrawRepair": {
       "staff": "always"
     }
   },

@@ -228,6 +228,113 @@
           "pii": true
         }
       ]
+    },
+    "Rentals/repair_work.cancelled": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair_work.done": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.escalated": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "deputy",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "dueAt",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.unfixable": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair.fixed": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair.requested": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "mechanic",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "workshopLead",
+          "type": "User",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair.withdrawn": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair.written_off": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
     }
   },
   "lists": {
@@ -361,6 +468,31 @@
         {
           "name": "state",
           "type": "RentalState",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/MyRepairWorks": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "dueAt",
+          "type": "DateTime?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "RepairWorkState",
           "pii": false
         }
       ]

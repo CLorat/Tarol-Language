@@ -691,4 +691,89 @@ public sealed class RentalsModelTests
         var page1 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.Rental), ride.Value)], Count = true })).GetValueOrThrow();
         Assert.Equal(1L, page1.Total);
     }
+
+    /// <summary>A repair opens the mechanic's task; finishing it repairs the bike (task RepairWork, D-65).</summary>
+    [Fact]
+    public async Task TheMechanicRepairsTheBike()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new RequestRepair(new BikeCode("B-4"), "mo", "lea"), Actor.User("staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given RequestRepair: {outcome1.Result}");
+        var repair = (Id<Repair>)outcome1.Result.GetValueOrThrow().StreamId;
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        var opened1 = Assert.Single(reacted1.OfType<RepairWork.Opened>());
+        Assert.Equal("mo", opened1.Assignee);
+        var myRepairWorksRows = ProjectionTest<MyRepairWorksRow>.Over(test.Store);
+        await myRepairWorksRows.CatchUp();
+        var page1 = (await myRepairWorksRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(MyRepairWorksRow.State), RepairWorkState.Open)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page1.Total);
+        var outcome2 = await test.When(new FinishRepair(repair), Actor.User("mo"));
+        Assert.True(outcome2.Result.IsSuccess, $"given FinishRepair: {outcome2.Result}");
+        var recorded2 = test.Store.Recorded.Count;
+        var attempts2 = await test.Drain();
+        Assert.All(attempts2, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted2 = test.Store.Recorded.Skip(recorded2).Select(r => r.Event.Event).ToArray();
+        var fixed2 = Assert.Single(reacted2.OfType<Repair.Fixed>());
+        Assert.Equal(RepairState.Repaired, test.Load(repair).State);
+    }
+
+    /// <summary>After two days the workshop lead takes the task over and may scrap the bike.</summary>
+    [Fact]
+    public async Task TheWorkshopLeadTakesOverAfterTwoDays()
+    {
+        var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new RequestRepair(new BikeCode("B-5"), "mo", "lea"), Actor.User("staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given RequestRepair: {outcome1.Result}");
+        var repair = (Id<Repair>)outcome1.Result.GetValueOrThrow().StreamId;
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        test.Later(TimeSpan.FromMilliseconds(172800000));
+        var recorded2 = test.Store.Recorded.Count;
+        var attempts2 = await test.Drain();
+        Assert.All(attempts2, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted2 = test.Store.Recorded.Skip(recorded2).Select(r => r.Event.Event).ToArray();
+        var escalated2 = Assert.Single(reacted2.OfType<RepairWork.Escalated>());
+        Assert.Equal("lea", escalated2.Assignee);
+        var outcome2 = await test.When(new ScrapBike(repair, new Description("Frame cracked")), Actor.User("lea"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ScrapBike: {outcome2.Result}");
+        var recorded3 = test.Store.Recorded.Count;
+        var attempts3 = await test.Drain();
+        Assert.All(attempts3, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted3 = test.Store.Recorded.Skip(recorded3).Select(r => r.Event.Event).ToArray();
+        var writtenOff3 = Assert.Single(reacted3.OfType<Repair.WrittenOff>());
+        Assert.Equal("Frame cracked", writtenOff3.Reason.Value);
+        Assert.Equal(RepairState.Scrapped, test.Load(repair).State);
+    }
+
+    /// <summary>Withdrawing the repair cancels the task: the mechanic can't finish it any more.</summary>
+    [Fact]
+    public async Task WithdrawingCancelsTheRepairWork()
+    {
+        var test = ReactionTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, Json).InTenant(Id<ITenant>.New());
+        var outcome1 = await test.When(new RequestRepair(new BikeCode("B-6"), "mo", "lea"), Actor.User("staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given RequestRepair: {outcome1.Result}");
+        var repair = (Id<Repair>)outcome1.Result.GetValueOrThrow().StreamId;
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Drain();
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        var outcome2 = await test.When(new WithdrawRepair(repair), Actor.User("staff"));
+        Assert.True(outcome2.Result.IsSuccess, $"given WithdrawRepair: {outcome2.Result}");
+        var recorded2 = test.Store.Recorded.Count;
+        var attempts2 = await test.Drain();
+        Assert.All(attempts2, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted2 = test.Store.Recorded.Skip(recorded2).Select(r => r.Event.Event).ToArray();
+        var cancelled2 = Assert.Single(reacted2.OfType<RepairWork.Cancelled>());
+        var outcome3 = await test.When(new FinishRepair(repair), Actor.User("mo"));
+        Assert.True(outcome3.Result.TryGetValue(out Violation? violation3), "expected the error RepairWorkClosed");
+        Assert.Equal(RepairWorkErrors.RepairWorkClosed, Assert.IsType<Error>(violation3).Code);
+    }
 }

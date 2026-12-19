@@ -309,6 +309,29 @@ function testValues(input: ast.TestInput | undefined) {
     }));
 }
 
+/**
+ * `can work ManagerReview` (D-65): the task's outcome commands and the task itself, where the caller is its assignee:
+ * `can execute <outcomes> where assignee != null and assignee == currentUser raises NotYour<Task>` and `can read <Task>`
+ * on the same condition.
+ */
+function workGrants(g: ast.Grant, d: Diagnostics): ir.GrantIR[] {
+    if (g.condition) d.error(g, 'can work takes no where: the task\'s assignee is the condition');
+    return g.targets.flatMap(t => {
+        const task = t.ref;
+        if (!ast.isTaskDecl(task)) { d.error(g, `can work ${t.$refText}: ${t.$refText} is no task (can work names a task, can execute its commands)`); return []; }
+        const context = AstUtils.getContainerOfType(task, ast.isFile)!.context;
+        const assignee: ir.ExprIR = { kind: 'path', head: 'assignee', segments: [] };
+        const condition: ir.ExprIR = { kind: 'binary', op: 'and',
+            left: { kind: 'binary', op: '!=', left: assignee, right: { kind: 'literal', literal: { kind: 'null' } } },
+            right: { kind: 'binary', op: '==', left: assignee, right: { kind: 'path', head: 'currentUser', segments: [] } } };
+        const error: ir.ErrorRef = { context, aggregate: task.name, name: `NotYour${task.name}` };
+        return [
+            { action: 'execute' as const, targets: task.outcomes.map(o => ({ kind: 'command' as const, name: o.command })), condition, error },
+            { action: 'read' as const, targets: [{ kind: 'aggregate' as const, name: task.name }], condition }
+        ];
+    });
+}
+
 function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isGivenStep(s) || ast.isWhenStep(s)) {
         return {
@@ -453,7 +476,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             })),
             roles: of(ast.isRoleDecl).map(r => ({
                 name: r.name, claim: r.claim ? unquote(r.claim) : kebab(r.name), labels: labels(r.labels), docs: docs(r.docs),
-                grants: r.grants.map(g => ({
+                grants: r.grants.flatMap(g => g.action === 'work' ? workGrants(g, d) : [{
                     action: g.action as 'execute' | 'read',
                     targets: g.targets.map(t => {
                         const n = t.ref;
@@ -464,7 +487,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     }),
                     condition: g.condition ? expression(g.condition) : undefined,
                     error: g.error ? errorRef(g.error, g, d) : undefined
-                }))
+                }])
             })),
             rules: of(ast.isRuleDecl).map(r => rule(r, d)),
             screens: of(ast.isScreenDecl).map(s => ({

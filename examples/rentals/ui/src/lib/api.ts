@@ -19,6 +19,8 @@ export type InvoiceId = Id<'Invoice'>;
 export type RentalId = Id<'Rental'>;
 /** The id of a RentalSettings (a UUID string). */
 export type RentalSettingsId = Id<'RentalSettings'>;
+/** The id of a Repair (a UUID string). */
+export type RepairId = Id<'Repair'>;
 
 const enc = encodeURIComponent;
 
@@ -31,6 +33,7 @@ export interface AccessoryLoansRow {
   tag: string;
   stationRentalsAccessoriesOutWhere: boolean;
   rentalState?: RentalState;
+  rentalOpenInvoices?: number;
 }
 
 export type BikeCode = string;
@@ -74,7 +77,13 @@ export type Description = string;
 
 export type Euro = number;
 
+export interface FinishRepair {
+  repair: IdOfRepair;
+}
+
 export type IdOfRental = RentalId;
+
+export type IdOfRepair = RepairId;
 
 export interface InvoiceDetails {
   id: string;
@@ -94,6 +103,7 @@ export interface InvoicesRow {
   stationRentalsOpenInvoicesWhere: boolean;
   stationRentalsLargestOpenInvoiceWhere: boolean;
   stationRentalsJourneyLargestOpenInvoiceWhere: boolean;
+  accessoryLoansRentalOpenInvoicesWhere: boolean;
   clearSeenRentalNotesSettledWhere: boolean;
   rentalBike?: string;
 }
@@ -117,6 +127,14 @@ export interface MyRentalsRow {
   amountDue: number | null;
   overdueFee: number;
   state: RentalState;
+}
+
+export interface MyRepairWorksRow {
+  id: string;
+  repair: string;
+  assignee: string | null;
+  dueAt: string | null;
+  state: RepairWorkState;
 }
 
 export interface RentalDetails {
@@ -149,12 +167,25 @@ export interface RentalSettingsView {
 
 export type RentalState = "Active" | "Overdue" | "Returned";
 
+export type RepairWorkState = "Waiting" | "Open" | "Done" | "Unfixable" | "Cancelled";
+
 export interface ReportDamage {
   kind: DamageKind;
   description: Description | null;
 }
 
+export interface RequestRepair {
+  bike: BikeCode;
+  mechanic: string;
+  workshopLead: string;
+}
+
 export type ReturnBike = object;
+
+export interface ScrapBike {
+  repair: IdOfRepair;
+  reason: Description;
+}
 
 export type SeeRentalNotes = object;
 
@@ -188,6 +219,8 @@ export interface TakeAccessories {
   accessories: Accessory[];
 }
 
+export type WithdrawRepair = object;
+
 /** The codes AccessoryLoans answers with, as the backend declares them (x-tarol-errors). */
 export type AccessoryLoansCode = "Auth.Forbidden" | "Projection.Building";
 
@@ -197,6 +230,8 @@ export type AccessoryLoansQuery = {
   readonly rental?: string | undefined;
   /** Equal to the row's rental_state; absent: any */
   readonly rentalState?: "Active" | "Overdue" | "Returned" | undefined;
+  /** Equal to the row's rental_open_invoices; absent: any */
+  readonly rentalOpenInvoices?: number | undefined;
   /** The order (default Tag); the id breaks ties */
   readonly sort?: "Tag" | undefined;
   /** The cursor of the previous page (its next) */
@@ -205,6 +240,26 @@ export type AccessoryLoansQuery = {
   readonly limit?: number | undefined;
   /** Also count every row of the filters (total) */
   readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly ("rental" | "rentalState")[] | undefined;
+};
+
+/** The facet counts of AccessoryLoans (`facets: [...]`): per facet the values held, the most frequent first. */
+export type AccessoryLoansFacets = {
+  /** The values of rental held by the rows of the filters, the most frequent first (an array column: per element) */
+  rental?: ({
+  /** A value of rental (null: the rows without one) */
+  value: string | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+  /** The values of rentalState held by the rows of the filters, the most frequent first (an array column: per element) */
+  rentalState?: ({
+  /** A value of rentalState (null: the rows without one) */
+  value: "Active" | "Overdue" | "Returned" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
 };
 
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
@@ -234,6 +289,12 @@ export type CountRideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Ide
 /** The input of CountRide. */
 export type CountRideInput = CountRide;
 
+/** The codes FinishRepair answers with, as the backend declares them (x-tarol-errors). */
+export type FinishRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "RepairWork.NotFound" | "RepairWork.NotYourRepairWork" | "RepairWork.RepairWorkClosed" | "RepairWorkState.NotAllowed" | "Stream.VersionConflict";
+
+/** The input of FinishRepair. */
+export type FinishRepairInput = FinishRepair;
+
 /** The codes InvoiceDetails answers with, as the backend declares them (x-tarol-errors). */
 export type InvoiceDetailsCode = "Auth.Forbidden" | "Invoice.NotFound";
 
@@ -256,6 +317,26 @@ export type InvoicesQuery = {
   readonly limit?: number | undefined;
   /** Also count every row of the filters (total) */
   readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly ("state" | "rental")[] | undefined;
+};
+
+/** The facet counts of Invoices (`facets: [...]`): per facet the values held, the most frequent first. */
+export type InvoicesFacets = {
+  /** The values of state held by the rows of the filters, the most frequent first (an array column: per element) */
+  state?: ({
+  /** A value of state (null: the rows without one) */
+  value: "Open" | "Paid" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+  /** The values of rental held by the rows of the filters, the most frequent first (an array column: per element) */
+  rental?: ({
+  /** A value of rental (null: the rows without one) */
+  value: string | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
 };
 
 /** The codes IssueInvoice answers with, as the backend declares them (x-tarol-errors). */
@@ -279,6 +360,49 @@ export type MyRentalsQuery = {
   readonly limit?: number | undefined;
   /** Also count every row of the filters (total) */
   readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly "state"[] | undefined;
+};
+
+/** The facet counts of MyRentals (`facets: [...]`): per facet the values held, the most frequent first. */
+export type MyRentalsFacets = {
+  /** The values of state held by the rows of the filters, the most frequent first (an array column: per element) */
+  state?: ({
+  /** A value of state (null: the rows without one) */
+  value: "Active" | "Overdue" | "Returned" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+};
+
+/** The codes MyRepairWorks answers with, as the backend declares them (x-tarol-errors). */
+export type MyRepairWorksCode = "Auth.Forbidden" | "Projection.Building";
+
+/** The query-string parameters of MyRepairWorks. */
+export type MyRepairWorksQuery = {
+  /** Equal to the row's state; absent: any */
+  readonly state?: "Waiting" | "Open" | "Done" | "Unfixable" | "Cancelled" | undefined;
+  /** The order (default Repair); the id breaks ties */
+  readonly sort?: "Repair" | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (default and maximum: the endpoint options) */
+  readonly limit?: number | undefined;
+  /** Also count every row of the filters (total) */
+  readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly "state"[] | undefined;
+};
+
+/** The facet counts of MyRepairWorks (`facets: [...]`): per facet the values held, the most frequent first. */
+export type MyRepairWorksFacets = {
+  /** The values of state held by the rows of the filters, the most frequent first (an array column: per element) */
+  state?: ({
+  /** A value of state (null: the rows without one) */
+  value: "Waiting" | "Open" | "Done" | "Unfixable" | "Cancelled" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
 };
 
 /** The codes RentalDetails answers with, as the backend declares them (x-tarol-errors). */
@@ -293,11 +417,23 @@ export type ReportDamageCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "
 /** The input of ReportDamage. */
 export type ReportDamageInput = { readonly rental: RentalId } & ReportDamage;
 
+/** The codes RequestRepair answers with, as the backend declares them (x-tarol-errors). */
+export type RequestRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of RequestRepair. */
+export type RequestRepairInput = RequestRepair;
+
 /** The codes ReturnBike answers with, as the backend declares them (x-tarol-errors). */
 export type ReturnBikeCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Rental.NotYourRental" | "Rental.ReturnTooEarly" | "RentalState.NotAllowed" | "Stream.VersionConflict";
 
 /** The input of ReturnBike. */
 export type ReturnBikeInput = { readonly rental: RentalId } & ReturnBike;
+
+/** The codes ScrapBike answers with, as the backend declares them (x-tarol-errors). */
+export type ScrapBikeCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "RepairWork.NotFound" | "RepairWork.NotYourRepairWork" | "RepairWork.RepairWorkClosed" | "RepairWorkState.NotAllowed" | "Stream.VersionConflict";
+
+/** The input of ScrapBike. */
+export type ScrapBikeInput = ScrapBike;
 
 /** The codes SeeRentalNotes answers with, as the backend declares them (x-tarol-errors). */
 export type SeeRentalNotesCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Stream.VersionConflict";
@@ -348,6 +484,33 @@ export type StationRentalsQuery = {
   readonly limit?: number | undefined;
   /** Also count every row of the filters (total) */
   readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly ("state" | "invoices" | "lowestInvoiceState")[] | undefined;
+};
+
+/** The facet counts of StationRentals (`facets: [...]`): per facet the values held, the most frequent first. */
+export type StationRentalsFacets = {
+  /** The values of state held by the rows of the filters, the most frequent first (an array column: per element) */
+  state?: ({
+  /** A value of state (null: the rows without one) */
+  value: "Active" | "Overdue" | "Returned" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+  /** The values of invoices held by the rows of the filters, the most frequent first (an array column: per element) */
+  invoices?: ({
+  /** A value of invoices (null: the rows without one) */
+  value: string | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+  /** The values of lowestInvoiceState held by the rows of the filters, the most frequent first (an array column: per element) */
+  lowestInvoiceState?: ({
+  /** A value of lowestInvoiceState (null: the rows without one) */
+  value: "Open" | "Paid" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
 };
 
 /** The codes TakeAccessories answers with, as the backend declares them (x-tarol-errors). */
@@ -414,6 +577,12 @@ export type TarolSearchQuery = {
   readonly lang?: string | undefined;
 };
 
+/** The codes WithdrawRepair answers with, as the backend declares them (x-tarol-errors). */
+export type WithdrawRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Repair.NotFound" | "RepairState.NotAllowed" | "Stream.VersionConflict";
+
+/** The input of WithdrawRepair. */
+export type WithdrawRepairInput = { readonly repair: RepairId } & WithdrawRepair;
+
 /**
  * The shapes of the inputs and reads as data, for default screens and forms (`ScreenApp`, `CommandForm` of
  * `@clorat/tarol-components`): per change its path values and body fields, per view, row and list its fields, a list's
@@ -424,6 +593,7 @@ export const shapes = {
     DamageKind: ["Flat", "Brakes", "Other"],
     InvoiceState: ["Open", "Paid"],
     RentalState: ["Active", "Overdue", "Returned"],
+    RepairWorkState: ["Waiting", "Open", "Done", "Unfixable", "Cancelled"],
   },
   changes: {
     changeRentalSettings: {
@@ -489,6 +659,16 @@ export const shapes = {
         },
       },
     },
+    finishRepair: {
+      kind: "change",
+      params: {},
+      fields: {
+        repair: {
+          type: "id",
+          id: "Repair",
+        },
+      },
+    },
     issueInvoice: {
       kind: "creation",
       params: {},
@@ -521,6 +701,21 @@ export const shapes = {
         },
       },
     },
+    requestRepair: {
+      kind: "creation",
+      params: {},
+      fields: {
+        bike: {
+          type: "text",
+        },
+        mechanic: {
+          type: "text",
+        },
+        workshopLead: {
+          type: "text",
+        },
+      },
+    },
     returnBike: {
       kind: "change",
       params: {
@@ -530,6 +725,19 @@ export const shapes = {
         },
       },
       fields: {},
+    },
+    scrapBike: {
+      kind: "change",
+      params: {},
+      fields: {
+        repair: {
+          type: "id",
+          id: "Repair",
+        },
+        reason: {
+          type: "text",
+        },
+      },
     },
     seeRentalNotes: {
       kind: "change",
@@ -581,6 +789,16 @@ export const shapes = {
         },
       },
     },
+    withdrawRepair: {
+      kind: "change",
+      params: {
+        repair: {
+          type: "id",
+          id: "Repair",
+        },
+      },
+      fields: {},
+    },
   },
   reads: {
     accessoryLoans: {
@@ -607,6 +825,10 @@ export const shapes = {
           enum: "RentalState",
           optional: true,
         },
+        rentalOpenInvoices: {
+          type: "integer",
+          optional: true,
+        },
       },
       filters: {
         rental: {
@@ -618,8 +840,13 @@ export const shapes = {
           values: ["Active", "Overdue", "Returned"],
           optional: true,
         },
+        rentalOpenInvoices: {
+          type: "integer",
+          optional: true,
+        },
       },
       sort: ["Tag"],
+      facets: ["rental", "rentalState"],
     },
     bikeDayView: {
       kind: "view",
@@ -714,6 +941,9 @@ export const shapes = {
         stationRentalsJourneyLargestOpenInvoiceWhere: {
           type: "boolean",
         },
+        accessoryLoansRentalOpenInvoicesWhere: {
+          type: "boolean",
+        },
         clearSeenRentalNotesSettledWhere: {
           type: "boolean",
         },
@@ -738,6 +968,7 @@ export const shapes = {
         },
       },
       sort: ["RentalBike"],
+      facets: ["state", "rental"],
     },
     myRentals: {
       kind: "list",
@@ -779,6 +1010,40 @@ export const shapes = {
         },
       },
       sort: ["StartedAt"],
+      facets: ["state"],
+    },
+    myRepairWorks: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        repair: {
+          type: "uuid",
+        },
+        assignee: {
+          type: "text",
+          nullable: true,
+        },
+        dueAt: {
+          type: "datetime",
+          nullable: true,
+        },
+        state: {
+          type: "enum",
+          enum: "RepairWorkState",
+        },
+      },
+      filters: {
+        state: {
+          type: "enum",
+          values: ["Waiting", "Open", "Done", "Unfixable", "Cancelled"],
+          optional: true,
+        },
+      },
+      sort: ["Repair"],
+      facets: ["state"],
     },
     rentalDetails: {
       kind: "view",
@@ -1025,6 +1290,7 @@ export const shapes = {
         },
       },
       sort: ["StartedAt", "OpenInvoices"],
+      facets: ["state", "invoices", "lowestInvoiceState"],
     },
     tarolFindings: {
       kind: "list",
@@ -1098,6 +1364,8 @@ export const requests = {
   continueRental: ({ rental, ...body }: ContinueRentalInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/continue-rental`, body }),
   /** POST /bike-days/count-ride */
   countRide: (body: CountRideInput): ChangeRequest<Created<BikeDayId> | undefined> => ({ method: 'POST', path: `/bike-days/count-ride`, body }),
+  /** POST /repair-works/finish-repair */
+  finishRepair: (body: FinishRepairInput): ChangeRequest => ({ method: 'POST', path: `/repair-works/finish-repair`, body }),
   /** GET /invoices/{invoice} */
   invoiceDetails: ({ invoice }: { readonly invoice: InvoiceId }): ReadRequest => ({ path: `/invoices/${enc(invoice)}`, subject: invoice, stream: "Invoice" }),
   /** GET /invoices */
@@ -1106,14 +1374,20 @@ export const requests = {
   issueInvoice: (body: IssueInvoiceInput): ChangeRequest<Created<InvoiceId>> => ({ method: 'POST', path: `/invoices`, body }),
   /** GET /my/rentals */
   myRentals: (query: MyRentalsQuery = {}): ReadRequest => ({ path: `/my/rentals`, query }),
+  /** GET /my-repair-works */
+  myRepairWorks: (query: MyRepairWorksQuery = {}): ReadRequest => ({ path: `/my-repair-works`, query }),
   /** GET /rentals/{rental} */
   rentalDetails: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}`, subject: rental, stream: "Rental" }),
   /** GET /settings/rentals */
   rentalSettingsView: (): ReadRequest => ({ path: `/settings/rentals` }),
   /** POST /rentals/{rental}/report-damage */
   reportDamage: ({ rental, ...body }: ReportDamageInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/report-damage`, body }),
+  /** POST /repairs */
+  requestRepair: (body: RequestRepairInput): ChangeRequest<Created<RepairId>> => ({ method: 'POST', path: `/repairs`, body }),
   /** POST /rentals/{rental}/return-bike */
   returnBike: ({ rental, ...body }: ReturnBikeInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/return-bike`, body }),
+  /** POST /repair-works/scrap-bike */
+  scrapBike: (body: ScrapBikeInput): ChangeRequest => ({ method: 'POST', path: `/repair-works/scrap-bike`, body }),
   /** POST /rentals/{rental}/see-rental-notes */
   seeRentalNotes: ({ rental, ...body }: SeeRentalNotesInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/see-rental-notes`, body }),
   /** POST /invoices/{invoice}/settle-invoice */
@@ -1128,6 +1402,8 @@ export const requests = {
   tarolFindings: (query: TarolFindingsQuery = {}): ReadRequest => ({ path: `/findings`, query }),
   /** GET /search */
   tarolSearch: (query: TarolSearchQuery): ReadRequest => ({ path: `/search`, query }),
+  /** POST /repairs/{repair}/withdraw-repair */
+  withdrawRepair: ({ repair, ...body }: WithdrawRepairInput): ChangeRequest => ({ method: 'POST', path: `/repairs/${enc(repair)}/withdraw-repair`, body }),
 };
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
@@ -1142,6 +1418,9 @@ export const rules = {
     "at.station": [{"rule":"Required","code":"Required"}],
     "at.dock": [{"rule":"Required","code":"Required"}],
   },
+  finishRepair: {
+    "repair": [{"rule":"Required","code":"Required"}],
+  },
   issueInvoice: {
     "rental": [{"rule":"Required","code":"Required"}],
     "amount": [{"rule":"Required","code":"Required"}, {"rule":"Range","code":"Range","min":0}, {"rule":"Scale","code":"Scale","step":0.01}],
@@ -1150,12 +1429,30 @@ export const rules = {
     "kind": [{"rule":"Required","code":"Required"}],
     "description": [{"rule":"Length","code":"Length","min":1,"max":2000}],
   },
+  requestRepair: {
+    "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
+    "mechanic": [{"rule":"Required","code":"Required"}],
+    "workshopLead": [{"rule":"Required","code":"Required"}],
+  },
+  scrapBike: {
+    "repair": [{"rule":"Required","code":"Required"}],
+    "reason": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":2000}],
+  },
   startRental: {
     "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
   },
   takeAccessories: {
     "accessories": [{"rule":"Required","code":"Required"}],
   },
+} as const;
+
+/** The bounds of each read's query values (minItems, maxItems, minimum, maximum), e.g. `changeHistory(…, { limits: limits.tarolAudit })`. */
+export const limits = {
+  accessoryLoans: { facets: { maxItems: 8 } },
+  invoices: { facets: { maxItems: 8 } },
+  myRentals: { facets: { maxItems: 8 } },
+  myRepairWorks: { facets: { maxItems: 8 } },
+  stationRentals: { facets: { maxItems: 8 } },
 } as const;
 
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
@@ -1166,14 +1463,18 @@ export const errors = {
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
   continueRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
+  finishRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairWork.NotFound", "RepairWork.NotYourRepairWork", "RepairWork.RepairWorkClosed", "RepairWorkState.NotAllowed", "Stream.VersionConflict"],
   invoiceDetails: ["Auth.Forbidden", "Invoice.NotFound"],
   invoices: ["Auth.Forbidden", "Projection.Building"],
   issueInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.RentalNotReturned", "Rental.NotFound", "Stream.VersionConflict"],
   myRentals: ["Auth.Forbidden", "Projection.Building"],
+  myRepairWorks: ["Auth.Forbidden", "Projection.Building"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
   reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.DamageAfterReturn", "Rental.NotFound", "Rental.NotYourRental", "Rental.UnspecificDamage", "Stream.VersionConflict"],
+  requestRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   returnBike: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Rental.ReturnTooEarly", "RentalState.NotAllowed", "Stream.VersionConflict"],
+  scrapBike: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairWork.NotFound", "RepairWork.NotYourRepairWork", "RepairWork.RepairWorkClosed", "RepairWorkState.NotAllowed", "Stream.VersionConflict"],
   seeRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   settleInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.NotFound", "InvoiceState.NotAllowed", "Stream.VersionConflict"],
   startRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Stream.VersionConflict"],
@@ -1181,6 +1482,7 @@ export const errors = {
   takeAccessories: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
   tarolFindings: ["Projection.Building", "Findings.TooMany", "Auth.Forbidden", "Tenant.NotFound"],
   tarolSearch: ["Search.Building", "Auth.Forbidden", "Tenant.NotFound"],
+  withdrawRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Repair.NotFound", "RepairState.NotAllowed", "Stream.VersionConflict"],
 } as const;
 
 /** Typed calls over a client: `const api = tarol(client); await api.changes.createAuction({ reserve: 100 })`. */
@@ -1199,15 +1501,24 @@ export function tarol(client: TarolClient) {
       /** POST /bike-days/count-ride */
       countRide: (input: CountRideInput, options?: ChangeOptions): Promise<Result<Created<BikeDayId> | undefined, CountRideCode>> =>
         client.change<Created<BikeDayId> | undefined>(requests.countRide(input), options) as Promise<Result<Created<BikeDayId> | undefined, CountRideCode>>,
+      /** POST /repair-works/finish-repair */
+      finishRepair: (input: FinishRepairInput, options?: ChangeOptions): Promise<Result<undefined, FinishRepairCode>> =>
+        client.change(requests.finishRepair(input), options) as Promise<Result<undefined, FinishRepairCode>>,
       /** POST /invoices */
       issueInvoice: (input: IssueInvoiceInput, options?: ChangeOptions): Promise<Result<Created<InvoiceId>, IssueInvoiceCode>> =>
         client.change<Created<InvoiceId>>(requests.issueInvoice(input), options) as Promise<Result<Created<InvoiceId>, IssueInvoiceCode>>,
       /** POST /rentals/{rental}/report-damage */
       reportDamage: (input: ReportDamageInput, options?: ChangeOptions): Promise<Result<undefined, ReportDamageCode>> =>
         client.change(requests.reportDamage(input), options) as Promise<Result<undefined, ReportDamageCode>>,
+      /** POST /repairs */
+      requestRepair: (input: RequestRepairInput, options?: ChangeOptions): Promise<Result<Created<RepairId>, RequestRepairCode>> =>
+        client.change<Created<RepairId>>(requests.requestRepair(input), options) as Promise<Result<Created<RepairId>, RequestRepairCode>>,
       /** POST /rentals/{rental}/return-bike */
       returnBike: (input: ReturnBikeInput, options?: ChangeOptions): Promise<Result<undefined, ReturnBikeCode>> =>
         client.change(requests.returnBike(input), options) as Promise<Result<undefined, ReturnBikeCode>>,
+      /** POST /repair-works/scrap-bike */
+      scrapBike: (input: ScrapBikeInput, options?: ChangeOptions): Promise<Result<undefined, ScrapBikeCode>> =>
+        client.change(requests.scrapBike(input), options) as Promise<Result<undefined, ScrapBikeCode>>,
       /** POST /rentals/{rental}/see-rental-notes */
       seeRentalNotes: (input: SeeRentalNotesInput, options?: ChangeOptions): Promise<Result<undefined, SeeRentalNotesCode>> =>
         client.change(requests.seeRentalNotes(input), options) as Promise<Result<undefined, SeeRentalNotesCode>>,
@@ -1220,12 +1531,15 @@ export function tarol(client: TarolClient) {
       /** POST /rentals/{rental}/take-accessories */
       takeAccessories: (input: TakeAccessoriesInput, options?: ChangeOptions): Promise<Result<undefined, TakeAccessoriesCode>> =>
         client.change(requests.takeAccessories(input), options) as Promise<Result<undefined, TakeAccessoriesCode>>,
+      /** POST /repairs/{repair}/withdraw-repair */
+      withdrawRepair: (input: WithdrawRepairInput, options?: ChangeOptions): Promise<Result<undefined, WithdrawRepairCode>> =>
+        client.change(requests.withdrawRepair(input), options) as Promise<Result<undefined, WithdrawRepairCode>>,
     },
     queries: {
       /** GET /accessory-loans */
-      accessoryLoans: (query?: AccessoryLoansQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<AccessoryLoansRow>, AccessoryLoansCode>> => {
+      accessoryLoans: (query?: AccessoryLoansQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<AccessoryLoansRow, AccessoryLoansFacets>, AccessoryLoansCode>> => {
         const r = requests.accessoryLoans(query);
-        return client.read<Page<AccessoryLoansRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<AccessoryLoansRow>, AccessoryLoansCode>>;
+        return client.read<Page<AccessoryLoansRow, AccessoryLoansFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<AccessoryLoansRow, AccessoryLoansFacets>, AccessoryLoansCode>>;
       },
       /** GET /bike-days/{bikeDay} */
       bikeDayView: (p: { readonly bikeDay: BikeDayId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<BikeDayView, BikeDayViewCode>> => {
@@ -1238,14 +1552,19 @@ export function tarol(client: TarolClient) {
         return client.read<InvoiceDetails>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<InvoiceDetails, InvoiceDetailsCode>>;
       },
       /** GET /invoices */
-      invoices: (query?: InvoicesQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<InvoicesRow>, InvoicesCode>> => {
+      invoices: (query?: InvoicesQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<InvoicesRow, InvoicesFacets>, InvoicesCode>> => {
         const r = requests.invoices(query);
-        return client.read<Page<InvoicesRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<InvoicesRow>, InvoicesCode>>;
+        return client.read<Page<InvoicesRow, InvoicesFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<InvoicesRow, InvoicesFacets>, InvoicesCode>>;
       },
       /** GET /my/rentals */
-      myRentals: (query?: MyRentalsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<MyRentalsRow>, MyRentalsCode>> => {
+      myRentals: (query?: MyRentalsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<MyRentalsRow, MyRentalsFacets>, MyRentalsCode>> => {
         const r = requests.myRentals(query);
-        return client.read<Page<MyRentalsRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<MyRentalsRow>, MyRentalsCode>>;
+        return client.read<Page<MyRentalsRow, MyRentalsFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<MyRentalsRow, MyRentalsFacets>, MyRentalsCode>>;
+      },
+      /** GET /my-repair-works */
+      myRepairWorks: (query?: MyRepairWorksQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<MyRepairWorksRow, MyRepairWorksFacets>, MyRepairWorksCode>> => {
+        const r = requests.myRepairWorks(query);
+        return client.read<Page<MyRepairWorksRow, MyRepairWorksFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<MyRepairWorksRow, MyRepairWorksFacets>, MyRepairWorksCode>>;
       },
       /** GET /rentals/{rental} */
       rentalDetails: (p: { readonly rental: RentalId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<RentalDetails, RentalDetailsCode>> => {
@@ -1258,9 +1577,9 @@ export function tarol(client: TarolClient) {
         return client.read<RentalSettingsView>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<RentalSettingsView, RentalSettingsViewCode>>;
       },
       /** GET /station-rentals */
-      stationRentals: (query?: StationRentalsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<StationRentalsRow>, StationRentalsCode>> => {
+      stationRentals: (query?: StationRentalsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<StationRentalsRow, StationRentalsFacets>, StationRentalsCode>> => {
         const r = requests.stationRentals(query);
-        return client.read<Page<StationRentalsRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<StationRentalsRow>, StationRentalsCode>>;
+        return client.read<Page<StationRentalsRow, StationRentalsFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<StationRentalsRow, StationRentalsFacets>, StationRentalsCode>>;
       },
       /** GET /findings */
       tarolFindings: (query?: TarolFindingsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<TarolFindingsRow>, TarolFindingsCode>> => {

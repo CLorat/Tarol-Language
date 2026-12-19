@@ -29,6 +29,8 @@
 | a reference input to an aggregate with two lists, none `picker` (warning) | `X.y: A and B list Y; say which one a form's picker searches (picker in that list), …` |
 | a figure `by` a text, number or date filter | `S: figure x: f is String; a figure counts by an enum, Bool or reference filter` |
 | `picker` on two lists of one aggregate | `A and B of Y both say picker; keep it on the list a form searches` |
+| a task's outcome event that stays in the step or needs an unasked field | `task T: outcome O emits E, which needs f: ask for it (outcome O { f: … } by …)` |
+| `can work` on a command or aggregate | `can work X: X is no task (can work names a task, can execute its commands)` |
 
 Generated files carry their hashes in `tarol.generated.json`; `tarol generate` refuses to overwrite one edited by hand.
 Change the model, or write the hole in a file of your own (`*.Code.cs`).

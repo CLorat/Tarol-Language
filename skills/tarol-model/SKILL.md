@@ -7,8 +7,8 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, then the construct's reference file. `reference/cannot-say.md` lists what the language can't
-say yet; read it before you search for syntax or work around a gap.
+Read this page, then the construct's reference file. Read `reference/cannot-say.md` before you search for syntax or
+work around a gap.
 
 ## Rules
 
@@ -31,22 +31,23 @@ say yet; read it before you search for syntax or work around a gap.
 | `unique (a, b) ignoring case raises E released in S` | a key claimed in the commit | [aggregates](reference/aggregates.md) |
 | `frozen in S raises E` / `command … unfreezes` | refuse S first, with exceptions | [aggregates](reference/aggregates.md) |
 | `apply`, `add`/`update`/`remove` lists, `version n` + `upcast` | list changes, stored versions | [aggregates](reference/aggregates.md) |
-| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, invariants, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
+| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
 | `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm` | codes and HTTP status | [aggregates](reference/aggregates.md) |
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
 | `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
 | `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
-| `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
+| `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loads, hand-written parts | [commands](reference/commands.md) |
 | `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
-| `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
+| `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, count/collect/max/min rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }` | pipeline, list and upcast tests | [tests](reference/tests.md) |
+| `test T { given … when … then … }`, `then reactions` | pipeline, reaction, list and upcast tests | [tests](reference/tests.md) |
+| `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do: inbox, deputy, outcomes | [tasks](reference/tasks.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
 | `searchable title a, b weight C, c exact` | search | [search](reference/search.md) |
-| `screen S { … figures }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
-| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
+| `screen S { … figures }`, `navigation order`, view `title` | UI manifest | [screens](reference/screens.md) |
+| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser` | what conditions say | [expressions](reference/expressions.md) |
 | diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |
 
@@ -65,7 +66,7 @@ aggregate Loan {
   frozen in Returned raises LoanReturned
   event Lent { reader: User  title: Title  dueAt: DateTime  -> Lent }
   event Returned { -> Returned }
-  error TooLate conflict en "The loan is overdue; see the desk." de "Die Ausleihe ist überfällig; bitte an die Theke."
+  error TooLate conflict en "The loan is overdue; see the desk."
   error LoanReturned conflict en "The book is back."
 }
 
@@ -95,7 +96,7 @@ test ReturnInTime {
 
 ```bash
 npx tarol check .              # beside tarol.json: diagnostics only
-npx tarol generate .           # C#, tests, UI, skill; never overwrites hand edits
+npx tarol generate .           # C#, tests, UI, skill; keeps hand edits
 npx tarol generate . --check   # in CI
 ```
 

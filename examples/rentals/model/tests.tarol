@@ -272,3 +272,38 @@ test ReturningIssuesTheInvoice {
   then emits Issued { rental <- ride }
   then list Invoices where rental == ride count 1
 }
+
+/// A repair opens the mechanic's task; finishing it repairs the bike (task RepairWork, D-65).
+test TheMechanicRepairsTheBike {
+  given RequestRepair { bike <- "B-4"  mechanic <- "mo"  workshopLead <- "lea" } by staff at 2026-11-02T10:00 -> repair
+  then reactions
+  then emits Opened { assignee <- "mo" }
+  then list MyRepairWorks where state == Open count 1
+  given FinishRepair { repair <- repair } by mo
+  then reactions
+  then emits Fixed
+  then state Repaired of repair
+}
+
+/// After two days the workshop lead takes the task over and may scrap the bike.
+test TheWorkshopLeadTakesOverAfterTwoDays {
+  given RequestRepair { bike <- "B-5"  mechanic <- "mo"  workshopLead <- "lea" } by staff at 2026-11-02T10:00 -> repair
+  then reactions
+  later 2 d
+  then emits Escalated { assignee <- "lea" }
+  given ScrapBike { repair <- repair  reason <- "Frame cracked" } by lea
+  then reactions
+  then emits WrittenOff { reason <- "Frame cracked" }
+  then state Scrapped of repair
+}
+
+/// Withdrawing the repair cancels the task: the mechanic can't finish it any more.
+test WithdrawingCancelsTheRepairWork {
+  given RequestRepair { bike <- "B-6"  mechanic <- "mo"  workshopLead <- "lea" } by staff -> repair
+  then reactions
+  given WithdrawRepair on repair by staff
+  then reactions
+  then emits Cancelled
+  when FinishRepair { repair <- repair } by mo
+  then error RepairWorkClosed
+}

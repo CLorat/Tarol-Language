@@ -27,7 +27,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -364,10 +364,25 @@ RoleDecl:
     docs+=DOC* 'role' name=ID ('claim' claim=STRING)? labels=Labels? '{' (grants+=Grant)* '}';
 
 Grant:
-    'can' action=('execute' | 'read') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
+    'can' action=('execute' | 'read' | 'work') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
     ('where' condition=Expression ('raises' error=[ErrorDecl:QualifiedName])?)?;
 
-type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl;
+type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl;
+
+// ---- tasks (D-65) ------------------------------------------------------------------------------------------
+
+// task ManagerReview of PurchaseRequest in ManagerApproval { assignee <- manager  deputy <- deputy after 3 d  outcome … }:
+// work a person does while the case is in a state. It expands into the aggregate, commands and list a person would write
+// (load.ts, tasks.ts): a task keyed by its case, opened when the case enters the state, cancelled when it leaves it.
+TaskDecl:
+    docs+=DOC* 'task' name=ID 'of' case=ID 'in' step=ID labels=Labels? '{'
+    'assignee' '<-' assignee=Name ('deputy' '<-' deputy=Name 'after' due=DURATION)?
+    outcomes+=TaskOutcome+ '}';
+
+// outcome SentBack { reason: Reason } by SendBackRequest emits ReviewSentBack: the task's state and event, the command the
+// assignee runs, and the case's event that follows it
+TaskOutcome:
+    docs+=DOC* 'outcome' name=ID ('{' fields+=Field* '}')? 'by' command=ID labels=Labels? 'emits' event=ID;
 
 // ---- rules ------------------------------------------------------------------------------------------------
 
@@ -577,7 +592,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work';
 
 QualifiedName returns string:
     ID ('.' ID)*;

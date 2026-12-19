@@ -7,6 +7,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- Tasks: `task RepairWork of Repair in Open { assignee <- mechanic  deputy <- workshopLead after 2 d  outcome Done by
+  FinishRepair emits Fixed }` and `can work RepairWork` in a role. A task is work a person does while a case is in a state;
+  it expands into a task aggregate keyed by the case, the reactions that open, escalate and cancel it, the outcome commands,
+  the case's follow-ups and the caller's list `MyRepairWorks`, all checked and generated as model text (D-65, first part).
 - Model tests run reactions and move the clock: `then reactions` runs the due reactions, `later 1 d` moves the clock first, so
   a timed reaction comes due; `then emits` then reads what the reactions emitted. Such a test runs on Tarol-Net's
   `ReactionTest`, and a reaction that fails fails it (D-66).

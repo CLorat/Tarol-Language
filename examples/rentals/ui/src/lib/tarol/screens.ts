@@ -283,6 +283,22 @@ export const reads = {
       "state"
     ]
   },
+  myRepairWorks: {
+    kind: "list",
+    aggregate: "RepairWork",
+    columns: [
+      "repair",
+      "assignee",
+      "dueAt",
+      "state"
+    ],
+    references: {
+      repair: "Repair"
+    },
+    users: [
+      "assignee"
+    ]
+  },
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
@@ -354,6 +370,9 @@ export const pickers = {
 export const hints = {
   reportDamage: {
     description: "multiline"
+  },
+  scrapBike: {
+    reason: "multiline"
   },
   startRental: {
     note: "multiline"
