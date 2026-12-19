@@ -593,3 +593,53 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   built: the value of the nearest row above that has one (Atlas: a technical system part nothing needs is covered by its
   whole), which is no max; N-43. With it, a copy (`system.name`) that finds the column in several lists of the aggregate reads
   the one marked `picker` instead of being refused: Atlas keeps rollups in lists no screen shows, beside its main lists.
+
+## Workflows (Dec 19, 2026)
+
+The evaluation [pilots/workflow-evaluation.md](pilots/workflow-evaluation.md) modelled a purchase request in two styles. Both
+check, build and pass their tests, but only with workarounds, and the workarounds are about work done by people (who, until
+when, what may come out of it), not about orchestration, which Tarol-Net's saga model already covers (a saga is an aggregate
+whose steps are reactions, Tarol-Net sagas.md S-4). The owner asked for the proposal and to start (2026-12-19). Two fixes need
+no decision and come first: the timed reaction that didn't compile (gap G1) and the checks that let broken models through
+(G2). The three decisions below build on them, in this order.
+
+- **D-65 Work done by people is a `task`, generated as aggregates and reactions; there is no `saga` construct** (proposed for
+  the owner, 2026-12-19). A `task` declares a kind of work: its assignee, an optional deputy, a due time with escalation, and
+  its outcomes (each with inputs). A case aggregate opens it in a state (`step S opens T { assignee <- … }`), and the
+  outcomes move the case (`on approve when amount > 10000 -> FinanceApproval`). It generates what the evaluation's style (b)
+  wrote by hand, as a person would write it:
+  - the task aggregate `<Case><Task>` (`Open initial` and one state per outcome, plus `Cancelled`, frozen once done), its
+    `Opened`, `Escalated` and outcome events, `Cancelled`;
+  - one command per outcome, whose row rule is the task's (`can work T where assignee == currentUser`), and the opening
+    reaction to the case's event that enters the step;
+  - the timer (`after dueAt`, `unfreezes`, `skip when state != Open`) that hands the task to the deputy, and the reactions of
+    the case to each outcome, with D-67's targets;
+  - closing on leaving the step: a reaction of the task to each case event that leaves the step's state;
+  - the lists `My<Task>s` (`forCaller assignee`) and `Open<Task>s`, and the finding `<task>-overdue`.
+
+  Nothing new in Tarol-Net: aggregates, reactions, scheduled reactions, lists and findings exist. Hand-written `reactsTo`
+  stays for system reactions; a `task` is for people. Not in this decision, but sketched for later decisions: tasks in
+  parallel (`opens all (A, B)`, `opens any (A, B)`), a group inbox (needs Tarol-Net to bind the caller to an array column,
+  N-44), reminders (N-10), working days (N-45), and a visual editor. A generic `saga` keyword is not planned: it would rename
+  `reactsTo`, `after`, `skip when` and `unfreezes`, which say it already. For the owner: the words (`task`, `step … opens`,
+  `outcome`, `can work`), and whether a case may have two steps open at once before `opens all` exists (proposal: no).
+
+- **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
+  owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's
+  `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due
+  reactions (`Drain()`), and `later 3 d` moves the clock and drains (`Later(…)`, then `Drain()`). The `then` lines after it
+  read the aggregates as they are then (`then state S of x`, `then list …`), and `then emits E` reads the events the drain
+  committed. A reaction that fails is a failing test with its error, not a dead letter to look up. `tarol check` refuses
+  `later` with a duration that isn't positive, and both lines in a test whose commands ask a list (a guard or a fan-out over a
+  list's rows), because `ReactionTest`'s pipeline has no services to read a list with yet (the test says so; a Tarol-Net
+  change to add them is N-46). For the owner: the words (`then reactions`; `later 3 d` or `after 3 d`; proposal: `later`,
+  since `after` already times a reaction).
+
+- **D-67 A command may move to one of several states: `transitions A -> B, C`** (proposed for the owner, 2026-12-19). Its
+  events decide which, with `emits … when`; the lifecycle gets an edge from each from-state to each target (Tarol-Net's
+  `[To(…)]` takes several already). The generated behaviour checks that a target is allowed from the current state
+  (`RequireTransitionTo` when there is one target; with several, a from-state check before the guards, as when a command
+  allows fewer from-states than the lifecycle). `tarol check` refuses a target no event of the command moves to, an event that
+  moves to a state that isn't a target, and a command whose events can end in no target (every event that moves is
+  conditional, and none is unconditional). It replaces the evaluation's workaround, an intermediate state with one reaction
+  per branch. For the owner: whether the order of targets means anything (proposal: no).
