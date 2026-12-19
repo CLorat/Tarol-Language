@@ -58,4 +58,15 @@ public partial class Rental
 
     public sealed record Continued(Option<Id<Rental>> Follows) : Event;
     private void On(Continued e) => Follows = e.Follows;
+
+    /// <summary>The rider's note and photo, changed while the bike is out (D-70: a photo left out keeps the stored one).</summary>
+    public sealed record NoteChanged([property: PersonalData] string? Note, FileRef? Photo) : Event;
+    private void On(NoteChanged e)
+    {
+        Note = e.Note;
+        Photo = e.Photo;
+    }
+
+    public sealed record PhotoRemoved(FileRef? Photo) : Event;
+    private void On(PhotoRemoved e) => Photo = e.Photo;
 }

@@ -80,6 +80,14 @@ aggregate Rental {
   event Continued en "Continued" de "Fortgesetzt" {
     follows: Rental?
   }
+  /// The rider's note and photo, changed while the bike is out (D-70: a photo left out keeps the stored one).
+  event NoteChanged en "Note changed" de "Notiz geändert" {
+    note: Text? pii
+    photo: Photo?
+  }
+  event PhotoRemoved en "Photo removed" de "Foto entfernt" {
+    photo: Photo?
+  }
 
   /// Damages reported with a description.
   derived describedDamages: Int = count(damages, d => d.description != null)
@@ -94,6 +102,7 @@ aggregate Rental {
   error InconsistentRental conflict en "The rental is inconsistent." de "Die Ausleihe ist widersprüchlich."
   error NotYetOverdue conflict en "The rental is not overdue yet." de "Die Ausleihe ist noch nicht überfällig."
   error ReturnTooEarly conflict en "A bike can't be returned in the minute it was taken." de "Ein Rad kann nicht in der Minute der Ausleihe zurückgegeben werden."
+  error NoteAfterReturn conflict en "The note can only be changed while the bike is out." de "Die Notiz kann nur während der Ausleihe geändert werden."
   error DamageAfterReturn conflict en "Damage can only be reported while the bike is out." de "Schäden können nur während der Ausleihe gemeldet werden."
   error UnspecificDamage confirm en "None of the listed kinds fits?" de "Passt keine der genannten Arten?"
   error BikeOut conflict en "The bike is out." de "Das Rad ist ausgeliehen."
@@ -146,6 +155,21 @@ command ReportDamage on Rental {
     description <- input.description
     reportedAt <- now
   }
+}
+
+/// The rider changes the note and may add or replace the photo; an edit form sent without a new photo keeps the stored one
+/// (D-70).
+command ChangeRentalNote on Rental {
+  note: Text?
+  /// A new photo of the bike replaces the stored one; left out, the stored one stays.
+  photo: Photo?
+  guard bikeIsOut: state in (Active, Overdue) raises NoteAfterReturn
+  emits NoteChanged from input
+}
+
+/// The rider removes the photo (`photo <- null`: leaving a photo out keeps it).
+command RemoveRentalPhoto on Rental {
+  emits PhotoRemoved { photo <- null }
 }
 
 /// The overdue check marks a rental overdue a day after its start (a timed reaction); a rental returned by then stays as it

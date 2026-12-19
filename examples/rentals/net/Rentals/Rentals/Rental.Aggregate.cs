@@ -61,6 +61,22 @@ public partial class Rental : AggregateRoot<Rental>
     }
 
     /// <summary>
+    /// The rider changes the note and may add or replace the photo; an edit form sent without a new photo keeps the stored one
+    /// (D-70).
+    /// </summary>
+    public Result ChangeRentalNote(string? note, FileRef? photo)
+    {
+        if (State is not (RentalState.Active or RentalState.Overdue)) return Error.Conflict(RentalErrors.NoteAfterReturn);
+        return Raise(new NoteChanged(note, photo ?? Photo));
+    }
+
+    /// <summary>The rider removes the photo (`photo &lt;- null`: leaving a photo out keeps it).</summary>
+    public Result RemoveRentalPhoto()
+    {
+        return Raise(new PhotoRemoved(null));
+    }
+
+    /// <summary>
     /// The overdue check marks a rental overdue a day after its start (a timed reaction); a rental returned by then stays as it
     /// is.
     /// </summary>

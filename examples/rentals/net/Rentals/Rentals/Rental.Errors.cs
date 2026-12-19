@@ -13,6 +13,9 @@ public static class RentalErrors
     /// <summary>A bike can't be returned in the minute it was taken.</summary>
     public const string ReturnTooEarly = "Rental.ReturnTooEarly";
 
+    /// <summary>The note can only be changed while the bike is out.</summary>
+    public const string NoteAfterReturn = "Rental.NoteAfterReturn";
+
     /// <summary>Damage can only be reported while the bike is out.</summary>
     public const string DamageAfterReturn = "Rental.DamageAfterReturn";
 

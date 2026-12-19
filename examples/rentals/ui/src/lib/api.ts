@@ -49,6 +49,10 @@ export interface BikeDayView {
   summary: string;
 }
 
+export interface ChangeRentalNote {
+  note: string | null;
+}
+
 export interface ChangeRentalSettings {
   overdueAfter: string;
   damageWindow: string;
@@ -173,6 +177,8 @@ export interface MyWarrantyClaimsRow {
 export interface PassSafetyCheck {
   repair: IdOfRepair;
 }
+
+export type RemoveRentalPhoto = object;
 
 export interface RentalDetails {
   id: string;
@@ -322,6 +328,12 @@ export type AccessoryLoansFacets = {
 
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
 export type BikeDayViewCode = "Auth.Forbidden" | "BikeDay.NotFound";
+
+/** The codes ChangeRentalNote answers with, as the backend declares them (x-tarol-errors). */
+export type ChangeRentalNoteCode = "Auth.Forbidden" | "File.Empty" | "File.TenantErased" | "File.TooLarge" | "File.TypeMismatch" | "File.TypeNotAllowed" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Rental.NotYourRental" | "Rental.NoteAfterReturn" | "Stream.VersionConflict";
+
+/** The input of ChangeRentalNote. */
+export type ChangeRentalNoteInput = { readonly rental: RentalId } & ChangeRentalNote & { readonly photo?: Blob | null | undefined };
 
 /** The codes ChangeRentalSettings answers with, as the backend declares them (x-tarol-errors). */
 export type ChangeRentalSettingsCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict" | "Tenant.Required";
@@ -546,6 +558,12 @@ export type PassSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" 
 
 /** The input of PassSafetyCheck. */
 export type PassSafetyCheckInput = PassSafetyCheck;
+
+/** The codes RemoveRentalPhoto answers with, as the backend declares them (x-tarol-errors). */
+export type RemoveRentalPhotoCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Rental.NotYourRental" | "Stream.VersionConflict";
+
+/** The input of RemoveRentalPhoto. */
+export type RemoveRentalPhotoInput = { readonly rental: RentalId } & RemoveRentalPhoto;
 
 /** The codes RentalDetails answers with, as the backend declares them (x-tarol-errors). */
 export type RentalDetailsCode = "Auth.Forbidden" | "Rental.NotFound" | "Rental.NotYourRental";
@@ -785,6 +803,28 @@ export const shapes = {
     WarrantyClaimState: ["Waiting", "Open", "Filed", "Dropped"],
   },
   changes: {
+    changeRentalNote: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {
+        note: {
+          type: "text",
+          nullable: true,
+        },
+      },
+      files: {
+        photo: {
+          types: ["image/jpeg", "image/png", "image/webp"],
+          maxBytes: 10485760,
+          optional: true,
+        },
+      },
+    },
     changeRentalSettings: {
       kind: "change",
       params: {},
@@ -919,6 +959,16 @@ export const shapes = {
           id: "Repair",
         },
       },
+    },
+    removeRentalPhoto: {
+      kind: "change",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {},
     },
     reportDamage: {
       kind: "change",
@@ -1728,6 +1778,8 @@ export const requests = {
   accessoryLoans: (query: AccessoryLoansQuery = {}): ReadRequest => ({ path: `/accessory-loans`, query }),
   /** GET /bike-days/{bikeDay} */
   bikeDayView: ({ bikeDay }: { readonly bikeDay: BikeDayId }): ReadRequest => ({ path: `/bike-days/${enc(bikeDay)}`, subject: bikeDay, stream: "BikeDay" }),
+  /** POST /rentals/{rental}/change-rental-note */
+  changeRentalNote: ({ rental, photo, ...body }: ChangeRentalNoteInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/change-rental-note`, body, files: { photo } }),
   /** PUT /settings/rentals */
   changeRentalSettings: (body: ChangeRentalSettingsInput): ChangeRequest<Created<RentalSettingsId> | undefined> => ({ method: 'PUT', path: `/settings/rentals`, body }),
   /** POST /rentals/{rental}/clear-seen-rental-notes */
@@ -1760,6 +1812,8 @@ export const requests = {
   myWarrantyClaims: (query: MyWarrantyClaimsQuery = {}): ReadRequest => ({ path: `/my-warranty-claims`, query }),
   /** POST /safety-checks/pass-safety-check */
   passSafetyCheck: (body: PassSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/pass-safety-check`, body }),
+  /** POST /rentals/{rental}/remove-rental-photo */
+  removeRentalPhoto: ({ rental, ...body }: RemoveRentalPhotoInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/remove-rental-photo`, body }),
   /** GET /rentals/{rental} */
   rentalDetails: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}`, subject: rental, stream: "Rental" }),
   /** GET /rentals/{rental}/photo */
@@ -1800,6 +1854,9 @@ export const requests = {
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
 export const rules = {
+  changeRentalNote: {
+    "photo": [{"rule":"FileSize","code":"File.Empty","min":1}, {"rule":"FileSize","code":"File.TooLarge","max":10485760}, {"rule":"FileType","code":"File.TypeNotAllowed","types":["image/jpeg","image/png","image/webp"]}],
+  },
   changeRentalSettings: {
     "overdueAfter": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$"}],
     "damageWindow": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$"}],
@@ -1877,6 +1934,7 @@ export const limits = {
 export const errors = {
   accessoryLoans: ["Auth.Forbidden", "Projection.Building"],
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
+  changeRentalNote: ["Auth.Forbidden", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Rental.NoteAfterReturn", "Stream.VersionConflict"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
   continueRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
@@ -1893,6 +1951,7 @@ export const errors = {
   mySafetyChecks: ["Auth.Forbidden", "Projection.Building"],
   myWarrantyClaims: ["Auth.Forbidden", "Projection.Building"],
   passSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
+  removeRentalPhoto: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalDetailsPhoto: ["Auth.Forbidden", "File.NotFound", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
@@ -1917,6 +1976,9 @@ export const errors = {
 export function tarol(client: TarolClient) {
   return {
     changes: {
+      /** POST /rentals/{rental}/change-rental-note */
+      changeRentalNote: (input: ChangeRentalNoteInput, options?: ChangeOptions): Promise<Result<undefined, ChangeRentalNoteCode>> =>
+        client.change(requests.changeRentalNote(input), options) as Promise<Result<undefined, ChangeRentalNoteCode>>,
       /** PUT /settings/rentals */
       changeRentalSettings: (input: ChangeRentalSettingsInput, options?: ChangeOptions): Promise<Result<Created<RentalSettingsId> | undefined, ChangeRentalSettingsCode>> =>
         client.change<Created<RentalSettingsId> | undefined>(requests.changeRentalSettings(input), options) as Promise<Result<Created<RentalSettingsId> | undefined, ChangeRentalSettingsCode>>,
@@ -1947,6 +2009,9 @@ export function tarol(client: TarolClient) {
       /** POST /safety-checks/pass-safety-check */
       passSafetyCheck: (input: PassSafetyCheckInput, options?: ChangeOptions): Promise<Result<undefined, PassSafetyCheckCode>> =>
         client.change(requests.passSafetyCheck(input), options) as Promise<Result<undefined, PassSafetyCheckCode>>,
+      /** POST /rentals/{rental}/remove-rental-photo */
+      removeRentalPhoto: (input: RemoveRentalPhotoInput, options?: ChangeOptions): Promise<Result<undefined, RemoveRentalPhotoCode>> =>
+        client.change(requests.removeRentalPhoto(input), options) as Promise<Result<undefined, RemoveRentalPhotoCode>>,
       /** POST /rentals/{rental}/report-damage */
       reportDamage: (input: ReportDamageInput, options?: ChangeOptions): Promise<Result<undefined, ReportDamageCode>> =>
         client.change(requests.reportDamage(input), options) as Promise<Result<undefined, ReportDamageCode>>,

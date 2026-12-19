@@ -28,6 +28,10 @@ public static class RentalsSeed
             { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
         new SeedCommand<ReportDamage>("ReportDamage", "Rental", Json.GetTypeInfo<ReportDamage>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental", "kind", "description"], Required = ["rental", "kind"], References = [new("rental", "Rental")] },
+        new SeedCommand<ChangeRentalNote>("ChangeRentalNote", "Rental", Json.GetTypeInfo<ChangeRentalNote>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental", "note"], Required = ["rental"], References = [new("rental", "Rental")] },
+        new SeedCommand<RemoveRentalPhoto>("RemoveRentalPhoto", "Rental", Json.GetTypeInfo<RemoveRentalPhoto>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
         new SeedCommand<MarkRentalOverdue>("MarkRentalOverdue", "Rental", Json.GetTypeInfo<MarkRentalOverdue>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental"], Required = ["rental"], References = [new("rental", "Rental")] },
         new SeedCommand<SeeRentalNotes>("SeeRentalNotes", "Rental", Json.GetTypeInfo<SeeRentalNotes>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))

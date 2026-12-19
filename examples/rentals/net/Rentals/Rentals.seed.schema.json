@@ -258,6 +258,76 @@
             "additionalProperties": false
           },
           {
+            "description": "The rider changes the note and may add or replace the photo; an edit form sent without a new photo keeps the stored one (D-70).",
+            "type": "object",
+            "properties": {
+              "ChangeRentalNote": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ChangeRentalNote"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The rider removes the photo (`photo <- null`: leaving a photo out keeps it).",
+            "type": "object",
+            "properties": {
+              "RemoveRentalPhoto": {
+                "type": "object",
+                "properties": {
+                  "rental": {
+                    "description": "The name of a Rental an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rental"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Rental, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "RemoveRentalPhoto"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "The overdue check marks a rental overdue a day after its start (a timed reaction); a rental returned by then stays as it is.",
             "type": "object",
             "properties": {
