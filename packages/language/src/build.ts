@@ -4,6 +4,7 @@ import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
 import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
 import { takeName } from './tasks.js';
+import { calendarAggregate, weekOf } from './calendars.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -258,7 +259,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         reads: c.members.filter(ast.isReadDecl).map(r => ({
             aggregate: r.aggregate.ref?.name ?? r.aggregate.$refText,
             context: r.aggregate.ref ? contextOf(r.aggregate.ref) : contextOf(r),
-            at: expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression), optional: r.optional
+            at: r.path ? expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression) : undefined, optional: r.optional
         })),
         key: c.key.length > 0 ? c.key.map(expression) : undefined,
         implements: c.members.filter(ast.isImplementsDecl).flatMap(x => x.names),
@@ -421,6 +422,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             seed: body.filter(ast.isSeedStmt).map(n => ({ docs: docs(n.docs) }))[0],
             docs: docs(bodies[0]?.docs),
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
+            calendars: of(ast.isCalendarDecl).map(c => ({ name: c.name, aggregate: calendarAggregate(c.name), week: weekOf(c) ?? [], zone: unquote(c.zone), region: unquote(c.region), docs: docs(c.docs) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
             values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern })),
             records: of(ast.isRecordDecl).map(r => ({
@@ -1024,6 +1026,12 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         for (const r of cmd.reads) {
             // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)
+            // without at: the tenant's one perTenant aggregate (Tarol-Net's [Reads<X>])
+            const read = c.aggregates.find(x => x.name === r.aggregate);
+            if (!r.at) {
+                if (read && !read.perTenant) d.error(at, `${cmd.name} reads ${r.aggregate} without at; only a perTenant aggregate is the tenant's one (reads ${r.aggregate} at input.${lowerFirst(r.aggregate)})`);
+                continue;
+            }
             const t = typeOf(r.at, scope0);
             if (!('error' in t) && t.type.optional) r.maybe = true;
             const same = cmd.reads.filter(x => x.aggregate === r.aggregate);

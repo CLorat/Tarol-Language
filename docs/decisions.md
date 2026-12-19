@@ -657,6 +657,17 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   and where holidays and a tenant's working week and zone come from (a setting the opening reads, then
   `MondayToFriday.WithHolidays(…).InZone(…)`).
 
+  Calendars are built too (owner, 2026-12-19: "build it with the region per calendar"): a working week can be every day,
+  roles work different weeks (the office Monday to Friday, the workshop Monday to Sunday), and a tenant configures its own
+  days off. `calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }` gives the defaults and writes a
+  perTenant settings aggregate (week, region, days off, public holidays worked); `role Mechanic { calendar Workshop … }`
+  says where a role's tasks count, and a task names one (`in Office`) when its roles disagree. Public holidays depend on the
+  country and region, so they come from a host-registered `IHolidayProvider` (Tarol-Net), asked by a generated nightly job
+  per tenant whose answer is recorded as an event of the calendar: a due time is then reproducible, testable without the
+  provider, and computed when the provider is down. The region is per calendar, not per case (the owner's choice); holidays
+  imported for another region don't count. Due times are fixed when a task opens. For the owner: the words (`calendar`,
+  `week`, `region`), and whether a later calendar change should move the due times of open tasks.
+
 - **D-66 A model test may run the reactions and move the clock: `then reactions` and `later <duration>`** (proposed for the
   owner, 2026-12-19). A test with either line is generated on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's
   `GeneratedReactions.Set`, instead of `ChangeTest`: `given`/`when` run the change only, `then reactions` drains the due

@@ -6,6 +6,7 @@ import { createTarolServices } from './module.js';
 import { buildModel, Diagnostics, type Diagnostic } from './build.js';
 import type { ModelIR } from './ir.js';
 import { expandTasks, inExpansion, tasksOf } from './tasks.js';
+import { calendarsOf, expandCalendars, inCalendarExpansion } from './calendars.js';
 
 export interface LoadedModel { model: ModelIR, diagnostics: Diagnostic[], files: string[] }
 
@@ -27,18 +28,22 @@ export async function loadTexts(texts: { path: string, text: string }[]): Promis
     const files = texts.map(t => t.path);
     const first = await parse(texts);
     const found = tasksOf(first.documents, d => first.pathOf.get(d.uri.toString())!);
-    if (found.length === 0) return { ...build(first), files };
-    // a name only a task's expansion declares can't resolve before it is written: the parse errors alone
+    const calendars = calendarsOf(first.documents, d => first.pathOf.get(d.uri.toString())!);
+    if (found.length === 0 && calendars.length === 0) return { ...build(first), files };
+    // a name only an expansion declares can't resolve before it is written: the parse errors alone
     if (first.parseErrors.length > 0) return { model: { contexts: [] }, diagnostics: first.parseErrors, files };
-    // tasks (D-65): their expansion is model text, parsed, checked and generated with the rest; its diagnostics name the task
-    const { expansions, errors } = expandTasks(first.documents, found);
-    // without a task's expansion its case can't be checked (nothing follows the outcomes): the task's errors alone
-    if (errors.length > 0) return { model: { contexts: [] }, diagnostics: errors, files };
+    // calendars (N-45) and tasks (D-65): their expansion is model text, parsed, checked and generated with the rest; its
+    // diagnostics name the calendar or task
+    const c = expandCalendars(first.documents, calendars);
+    const t = expandTasks(first.documents, found);
+    const expansions = [...c.expansions, ...t.expansions];
+    // without an expansion what it serves can't be checked (nothing follows a task's outcomes): its errors alone
+    if (c.errors.length + t.errors.length > 0) return { model: { contexts: [] }, diagnostics: [...c.errors, ...t.errors], files };
     const second = await parse([...texts, ...expansions.map(e => ({ path: e.path, text: e.text }))]);
     const loaded = build(second);
     const diagnostics = loaded.diagnostics.map(d => {
-        const e = inExpansion(d.file) ? expansions.find(x => x.path === d.file) : undefined;
-        return e ? { ...d, file: e.file, line: e.line, message: `task ${e.task}: ${d.message}` } : d;
+        const e = inExpansion(d.file) || inCalendarExpansion(d.file) ? expansions.find(x => x.path === d.file) : undefined;
+        return e ? { ...d, file: e.file, line: e.line, message: `${e.kind ?? 'task'} ${e.task}: ${d.message}` } : d;
     });
     return { model: loaded.model, diagnostics, files };
 }

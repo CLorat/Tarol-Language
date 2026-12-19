@@ -27,8 +27,10 @@
 import type { LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type { Diagnostic } from './build.js';
+import { calendarAggregate } from './calendars.js';
 
-export interface TaskExpansion { path: string, text: string, file: string, line: number, task: string }
+/** A part of the model the language writes: `task` names the task or calendar it comes from (kind), for its diagnostics. */
+export interface TaskExpansion { path: string, text: string, file: string, line: number, task: string, kind?: 'calendar' }
 
 const camel = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const cst = (n: { $cstNode?: { text: string } } | undefined) => n?.$cstNode?.text ?? '';
@@ -84,6 +86,9 @@ export function expandTasks(documents: LangiumDocument[], found: Found[]): { exp
         }
         const kase: Case = { decl, events, frozen: decl.members.some(ast.isFrozenDecl), entering: events.filter(e => e.to === step).map(e => e.name), leaving };
         for (const f of tasks) checkTask(f, kase, errorOf(f));
+        // working days count in the calendar the task names, else in the one of the roles that work it (N-45)
+        const calendarOf = new Map<Found, string | undefined>();
+        for (const f of tasks) calendarOf.set(f, taskCalendar(f, decls, errorOf(f)));
         // a join waits for every task of the step, and follows with one event
         const joining = tasks.filter(f => f.task.outcomes.some(o => o.joins));
         const joined = [...new Set(joining.flatMap(f => f.task.outcomes.filter(o => o.joins).map(o => o.joined!)))];
@@ -118,7 +123,7 @@ export function expandTasks(documents: LangiumDocument[], found: Found[]): { exp
         }
         if (errors.length > before) continue;
         for (const f of tasks)
-            expansions.push({ path: `${f.file}~task-${f.task.name}.tarol`, text: taskText(f, kase, cancelling(f, tasks, kase), joining.includes(f) ? { name: join, tasks: joining.map(x => x.task) } : undefined), file: f.file, line: lineOf(f.task), task: f.task.name });
+            expansions.push({ path: `${f.file}~task-${f.task.name}.tarol`, text: taskText(f, kase, cancelling(f, tasks, kase), joining.includes(f) ? { name: join, tasks: joining.map(x => x.task) } : undefined, calendarOf.get(f)), file: f.file, line: lineOf(f.task), task: f.task.name });
         if (joining.length > 0) {
             const f = joining[0]!;
             expansions.push({ path: `${f.file}~task-${join}.tarol`, text: joinText(join, context, caseName, step, joining.map(x => x.task), joined[0]!, kase), file: f.file, line: lineOf(f.task), task: f.task.name });
@@ -192,7 +197,21 @@ function cancelling(f: Found, tasks: Found[], kase: Case): string[] {
     return [...new Set([...kase.leaving.filter(e => !own.has(e)), ...siblings])];
 }
 
-function taskText({ task: t, context }: Found, kase: Case, leaving: string[], join: { name: string, tasks: ast.TaskDecl[] } | undefined): string {
+/**
+ * The calendar a task's `after n working days` counts in: the one it names (`in Workshop`), else the one of the roles that
+ * work it (`calendar Workshop` in a role); undefined: Monday to Friday (addWorkingDays without a calendar).
+ */
+function taskCalendar({ task: t }: Found, decls: ast.Declaration[], err: (m: string) => void): string | undefined {
+    if (t.workingDays === undefined) return undefined;
+    if (t.calendar) return t.calendar.ref?.name ?? t.calendar.$refText;
+    const roles = decls.filter(ast.isRoleDecl).filter(r => r.grants.some(g => g.action === 'work' && g.targets.some(x => x.$refText === t.name)));
+    const named = [...new Set(roles.flatMap(r => r.calendar ? [r.calendar.ref?.name ?? r.calendar.$refText] : []))];
+    if (named.length > 1)
+        err(`after ${t.workingDays} working days: the roles that work it count in ${named.join(' and ')}; name the calendar (after ${t.workingDays} working days in ${named[0]})`);
+    return named[0];
+}
+
+function taskText({ task: t, context }: Found, kase: Case, leaving: string[], join: { name: string, tasks: ast.TaskDecl[] } | undefined, calendar: string | undefined): string {
     const C = t.case, c = camel(t.case), T = t.name, t_ = camel(t.name), S = t.step;
     const outcomes = t.outcomes.map(o => o.name);
     // without an event that cancels nothing does, and Tarol-Net refuses a state nothing reaches (TPRM017)
@@ -229,8 +248,10 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
         out(`  ${c}: ${C}`);
         out(`  reactsTo ${C}.${e} { ${c} <- event.stream }`);
         out(`  reads ${C} at input.${c}`);
+        // the tenant's calendar, if it has one yet; else the model's defaults count
+        if (calendar) out(`  reads ${calendarAggregate(calendar)} optional`);
         out(`  transitions Waiting, ${done.join(', ')} -> Open`);
-        out(`  emits Opened { ${t.candidates ? `candidates <- ${C}.${t.candidates}` : `assignee <- ${C}.${t.assignee}`}${deputy ? `  deputy <- ${C}.${t.deputy}  dueAt <- ${t.workingDays !== undefined ? `addWorkingDays(now, ${t.workingDays})` : `now + ${t.due}`}` : ''} }`);
+        out(`  emits Opened { ${t.candidates ? `candidates <- ${C}.${t.candidates}` : `assignee <- ${C}.${t.assignee}`}${deputy ? `  deputy <- ${C}.${t.deputy}  dueAt <- ${t.workingDays !== undefined ? `addWorkingDays(now, ${t.workingDays}${calendar ? ', ' + calendarAggregate(calendar) : ''})` : `now + ${t.due}`}` : ''} }`);
         out('}');
     }
     if (deputy) {

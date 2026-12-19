@@ -181,7 +181,11 @@ export interface ForEachIR { item: string, list: ExprIR, where?: ExprIR, times?:
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
 /** `optional`: the aggregate may be missing; `maybe`: the id input is optional, none reads nothing (Tarol-Net N-21). */
-export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean, maybe?: boolean }
+/** A read of another aggregate: `at` an input, or without one the tenant's perTenant aggregate ([Reads<X>]). */
+/** A working calendar: the model's week (Mon … Sun), zone and region; the tenant's settings live in `aggregate`. */
+export interface CalendarIR { name: string, aggregate: string, week: string[], zone: string, region: string, docs: string[] }
+
+export interface ReadIR { aggregate: string, context: string, at?: ExprIR, optional: boolean, maybe?: boolean }
 
 export interface CommandIR {
     name: string;
@@ -488,6 +492,8 @@ export interface ContextIR {
     views: ViewIR[];
     lists: ListIR[];
     roles: RoleIR[];
+    /** The tenant's working calendars (N-45): each is the perTenant aggregate `aggregate`, written by its expansion. */
+    calendars: CalendarIR[];
     rules: RuleIR[];
     screens: ScreenIR[];
     /** `navigation order "A", "B"`: the order of the navigation groups across the model; one context of the model says it. */

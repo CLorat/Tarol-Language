@@ -511,6 +511,7 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 | Member | Generates |
 |---|---|
 | `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
+| `reads Settings [optional]` | `[Reads<Settings>]` (`(Optional = true)`): the tenant's perTenant aggregate, without an input; optional: the tenant may not have one yet, the behaviour gets `Settings?`. `tarol check` refuses it for an aggregate that isn't perTenant |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
 | `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
@@ -1062,7 +1063,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 - **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
 - **Calls:** `min(a, b)`, `max(a, b)`, `days(n)` (n days as a duration), `addWorkingDays(t, n)` (n working days after the
   `DateTime` t, Monday to Friday, at the same time of day: Friday 10:00 + 1 is Monday 10:00; C#
-  `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), and rules (`ridePrice(d)`).
+  `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), `addWorkingDays(t, n, OfficeCalendar)` (in
+  a calendar the command reads with `reads OfficeCalendar optional`, §16), and rules (`ridePrice(d)`).
 - **Literals:**
 
   | Literal | Example | C# |
@@ -1367,6 +1369,36 @@ of them"): when one task of the state has an outcome that joins, every task of t
 event, which carries no required field (each task's inputs stay with its outcome). A task may have both: the safety check above
 joins when it passes and decides alone when it fails.
 
+**Working days in a calendar.** `after 2 working days` counts in a calendar when the task names one (`after 2 working days
+in Workshop`) or the roles that work it do (`role Mechanic { calendar Workshop  can work RepairWork }`); roles of two
+calendars working one task need the `in`. Without either it counts Monday to Friday. A calendar is the tenant's (N-45):
+
+```tarol
+/// The workshop works every day.
+calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }
+```
+
+| Part | Meaning |
+|---|---|
+| `week Mon..Fri` or `week Mon, Wed, Fri` | the model's working days (`Mon` … `Sun`) |
+| `zone "Europe/Vienna"` | the zone whose calendar days count; a due time keeps the local time of day |
+| `region "AT"` | the model's region (ISO 3166: a country `"AT"` or a subdivision `"DE-BY"`), whose public holidays count |
+
+| Part | Written as |
+|---|---|
+| the settings | `aggregate <Name>Calendar perTenant` with `week: List<Weekday>?`, `region: String?`, `daysOff: List<Date>?`, `workedHolidays: List<Date>?`, `holidayRegion: String?`, `holidays: List<Date>?`; events `Changed`, `HolidaysImported`; the error `NoWorkingDay`. All optional: a tenant without settings counts in the model's week, without holidays |
+| changing them | `Change<Name>Calendar on … orStart`, `PUT /settings/calendars/<name>`: the week (at least one day), the region, the tenant's days off and the public holidays it works. A role must be granted it |
+| importing holidays | `Import<Name>CalendarHolidays` (internal), run by the generated `Import<Name>CalendarHolidaysJob`: per tenant each night at 01:17 in the zone, it asks the host's `IHolidayProvider` (Tarol.Kernel) for the region's holidays of this year and next and records them. The host adds `AddJobs(j => j.Add<Context>Calendars())` and registers a provider (`HolidayRules` from its own rules, a library or a service) |
+| reading them | `view <Name>CalendarView`, `GET /settings/calendars/<name>`; `enum Weekday` once per context |
+| counting | `<Name>Calendar.Working`: a Tarol.Kernel `WorkingCalendar` of the tenant's week, its days off and the imported holidays of its current region but the worked ones; `WorkingCalendarOf(calendar)` falls back to the model's. A task's opening `reads <Name>Calendar optional` and writes `dueAt <- addWorkingDays(now, 2, <Name>Calendar)`; a command of your own may do the same |
+
+The provider is asked in the job, never while a task opens: the holidays are events of the calendar, so a due time is
+reproducible, testable (`given Import…Holidays { holidayRegion <- "AT"  holidays <- [2026-12-24] }`) and still computed
+when the provider is down. A due time is fixed when the task opens. Holidays imported for another region don't count until
+the next import. `tarol check` refuses a day that isn't `Mon` … `Sun`, a range out of order, a day named twice, an unknown
+zone, a region that is no ISO code, a name the calendar writes that the context declares, and a task worked by roles of
+two calendars that doesn't name one.
+
 **A group inbox.** With `candidates <- controllers` the task is offered to every user in the case's list: they all find it in
 `<Task>Inbox`, one takes it, and from then on it is that user's like an assigned task (`My<Task>s`, the outcomes). Taking a
 task someone else holds is `<Task>Taken`; taking it again changes nothing. A new round starts untaken. The rentals example's
@@ -1385,7 +1417,7 @@ single task, a name the task writes that the context declares already, and `can 
 with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
 task.
 
-Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), holidays and a tenant's working week or time zone for working days (N-45), an overdue
+Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), moving open tasks' due times when a calendar changes, an overdue
 finding and a list of every open task.
 
 ## 17. Not yet in the language

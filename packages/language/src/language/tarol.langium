@@ -27,7 +27,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl | CalendarDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -241,8 +241,9 @@ RouteDecl:
     'route' verb=('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') path=STRING;
 
 // reads Child at input.child: another aggregate, read-only, for the decision ([Read] Id<Child>).
+// reads Settings [optional]: the tenant's perTenant aggregate, no input ([Reads<Settings>]); optional: it may not exist yet
 ReadDecl:
-    'reads' aggregate=[AggregateDecl:QualifiedName] 'at' path=Path (optional?='optional')?;
+    'reads' aggregate=[AggregateDecl:QualifiedName] ('at' path=Path)? (optional?='optional')?;
 
 // transitions Active, Overdue -> Returned (the command's from-states, checked before its guards); with several targets
 // (-> Ordered, FinanceApproval) the command's events decide which (emits … when, D-67)
@@ -360,8 +361,9 @@ ForCallerDecl:
 // ---- access -----------------------------------------------------------------------------------------------
 
 // role Rider { claim "rider"; can execute A, B where condition; can read Rental where condition }
+// calendar Workshop: the role's working days; a task it works counts `after n working days` in that calendar
 RoleDecl:
-    docs+=DOC* 'role' name=ID ('claim' claim=STRING)? labels=Labels? '{' (grants+=Grant)* '}';
+    docs+=DOC* 'role' name=ID ('claim' claim=STRING)? labels=Labels? '{' ('calendar' calendar=[CalendarDecl:QualifiedName])? (grants+=Grant)* '}';
 
 Grant:
     'can' action=('execute' | 'read' | 'work') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
@@ -379,7 +381,7 @@ type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl;
 TaskDecl:
     docs+=DOC* 'task' name=ID 'of' case=ID 'in' step=ID labels=Labels? '{'
     ('assignee' '<-' assignee=Name | 'candidates' '<-' candidates=Name ('take' 'by' take=ID)?)
-    ('deputy' '<-' deputy=Name 'after' (due=DURATION | workingDays=INT 'working' 'days'))?
+    ('deputy' '<-' deputy=Name 'after' (due=DURATION | workingDays=INT 'working' 'days' ('in' calendar=[CalendarDecl:QualifiedName])?))?
     outcomes+=TaskOutcome+ '}';
 
 // outcome SentBack { reason: Reason } by SendBackRequest emits ReviewSentBack: the task's state and event, the command the
@@ -392,6 +394,15 @@ TaskOutcome:
 
 OutcomeTarget:
     event=ID ('when' condition=Expression)?;
+
+// ---- calendars (N-45) --------------------------------------------------------------------------------------
+
+// calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }: a tenant's working calendar. The model gives its
+// defaults; the tenant changes the week and the region, adds its own days off and the public holidays it works, and a
+// nightly job imports the region's public holidays from the host's IHolidayProvider (calendars.ts).
+CalendarDecl:
+    docs+=DOC* 'calendar' name=ID labels=Labels? '{' 'week' days+=ID (range?='..' days+=ID | (',' days+=ID)*)
+    'zone' zone=STRING 'region' region=STRING '}';
 
 // ---- rules ------------------------------------------------------------------------------------------------
 
@@ -601,7 +612,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region';
 
 QualifiedName returns string:
     ID ('.' ID)*;

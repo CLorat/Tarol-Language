@@ -402,7 +402,7 @@ function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, 
     bound: Map<string, string>, c: ContextIR, test: string): string[] {
     const args: string[] = [];
     if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) args.push(local(target!));
-    const readNames = cmd.reads.map(r => (r.at as { segments: string[] }).segments[0]);
+    const readNames = cmd.reads.map(r => (r.at as { segments: string[] } | undefined)?.segments[0]);
     const arg = (f: FieldIR) => {
         const v = values.find(x => x.field === f.name);
         if (!v) {

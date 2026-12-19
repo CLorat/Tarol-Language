@@ -7,6 +7,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- Calendars: `calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }` is a tenant's working calendar.
+  Each tenant changes the week and the region and adds its own days off and the public holidays it works
+  (`PUT /settings/calendars/workshop`); a nightly job imports the region's public holidays from the host's
+  `IHolidayProvider` (Tarol-Net). A role names its calendar (`role Mechanic { calendar Workshop … }`), and a task it works
+  counts `after 1 working days` in it, or in the one it names (`… in Office`). `addWorkingDays(now, 2, WorkshopCalendar)`
+  counts in a calendar a command reads (N-45).
+- `reads Settings [optional]` without `at` reads the tenant's perTenant aggregate (Tarol-Net's `[Reads<T>]`).
 - Working days for a task's deputy: `deputy <- backup after 2 working days` counts Monday to Friday and keeps the time
   of day, and the expression `addWorkingDays(now, 2)` does the same anywhere. The generated code calls Tarol-Net's
   `Tarol.Kernel.WorkingCalendar` (N-45), which is new in the Tarol-Net release of this version. Holidays are not yet
