@@ -624,4 +624,21 @@ public sealed class RentalsModelTests
         Assert.NotNull(row3);
         Assert.Equal(0, row3.RentalOpenInvoices);
     }
+
+    /// <summary>The overdue check of a rental returned in time does nothing.</summary>
+    [Fact]
+    public async Task ReturnedBeforeTheOverdueCheck()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(rental), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new MarkRentalOverdue(rental), Actor.User("system"));
+        Assert.Empty(outcome3.Events);
+    }
 }

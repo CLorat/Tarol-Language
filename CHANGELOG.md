@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Fixed
+
+- A timed reaction (`reactsTo A.E after field`) on a change of the aggregate that raised the event compiles. The generated
+  `nameof(A.E.Field)` was hidden by the change's id member, which has the aggregate's name (CS1061); it now names the type
+  in full (`nameof(global::<Namespace>.A.E.Field)`). Every workflow timer has this shape (docs/pilots/workflow-evaluation.md,
+  gap G1). The rentals example's overdue check is now such a reaction, so `eng/verify-net.sh` builds one.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

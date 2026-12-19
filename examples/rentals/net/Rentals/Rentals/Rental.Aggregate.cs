@@ -31,6 +31,7 @@ public partial class Rental : AggregateRoot<Rental>
     {
         var rental = new Rental(Id<Rental>.New(now));
         rental.Raise(new Started(actor, bike, now, note));
+        rental.Raise(new OverdueCheckDue(now + TimeSpan.FromDays(1)));
         return rental;
     }
 
@@ -57,9 +58,13 @@ public partial class Rental : AggregateRoot<Rental>
         return Result.Success();
     }
 
-    /// <summary>The overdue check marks a rental overdue a day after its start.</summary>
+    /// <summary>
+    /// The overdue check marks a rental overdue a day after its start (a timed reaction); a rental returned by then stays as it
+    /// is.
+    /// </summary>
     public Result MarkRentalOverdue(DateTimeOffset now)
     {
+        if (State != RentalState.Active) return Result.Success();
         if (State.RequireTransitionTo(RentalState.Overdue).TryGetValue(out Violation? notAllowed)) return notAllowed;
         if (now < StartedAt + TimeSpan.FromDays(1)) return Error.Conflict(RentalErrors.NotYetOverdue);
         return Raise(new MarkedOverdue(50, now));

@@ -871,7 +871,8 @@ export class NetGenerator {
             return this.convert(m, field, ctx, pre, cmd, true);
         });
         if (pre.length > 0) throw new Error(`${cmd.name}: a reaction maps values only; make ${cmd.name}'s inputs the event's types`);
-        const due = r.due ? `(DueAt = nameof(${eventType}.${pascal(r.due)}))` : '';
+        // the type in full: a member of the change named like the aggregate (its id) would hide it in nameof
+        const due = r.due ? `(DueAt = nameof(${other ? eventType : `global::${this.ns}.${eventType}`}.${pascal(r.due)}))` : '';
         w.line(`[OnEvent<${eventType}>${due}]`);
         if (!r.forEach) {
             w.line(`public static ${cmd.name} From(${eventType} e, RecordedEvent recorded) => new(${args.join(', ')});`);

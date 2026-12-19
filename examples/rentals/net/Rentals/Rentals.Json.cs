@@ -13,6 +13,7 @@ namespace Rentals;
 [JsonSerializable(typeof(Rental.MarkedOverdue), TypeInfoPropertyName = "RentalMarkedOverdue")]
 [JsonSerializable(typeof(Rental.Returned), TypeInfoPropertyName = "RentalReturned")]
 [JsonSerializable(typeof(Rental.RodeLong), TypeInfoPropertyName = "RentalRodeLong")]
+[JsonSerializable(typeof(Rental.OverdueCheckDue), TypeInfoPropertyName = "RentalOverdueCheckDue")]
 [JsonSerializable(typeof(Rental.NotesSeen), TypeInfoPropertyName = "RentalNotesSeen")]
 [JsonSerializable(typeof(Rental.SeenNotesCleared), TypeInfoPropertyName = "RentalSeenNotesCleared")]
 [JsonSerializable(typeof(Rental.AccessoriesTaken), TypeInfoPropertyName = "RentalAccessoriesTaken")]

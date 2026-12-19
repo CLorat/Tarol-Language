@@ -159,6 +159,16 @@
         }
       ]
     },
+    "Rentals/rental.overdue_check_due": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.returned": {
       "version": 1,
       "fields": [
