@@ -1149,6 +1149,19 @@ view RentalDetails of Rental { shows all }
   `File.TooLarge`, `File.TypeMismatch`).
 - State and events: `FileRef?`, copied as it is (`photo <- input.photo`, `emits … from input`). In expressions a photo is
   compared with `null` only.
+- An edit keeps the stored photo it leaves out (D-70). Tarol-Net reads an absent file part as null. So on a command that
+  changes an aggregate (`on`, `orStart`), an optional photo input copied into an event member whose apply writes a stored
+  photo field (the same name, or `apply f <- event.m`) is written `photo ?? Photo`. A new photo replaces the stored one, and
+  `photo <- null` removes it:
+
+  ```tarol
+  command ChangeRentalNote on Rental { note: Text?  photo: Photo?  emits NoteChanged from input }
+  command RemoveRentalPhoto on Rental { emits PhotoRemoved { photo <- null } }
+  ```
+
+  A creation copies as it is (nothing is stored yet), and so does a required photo input (it is always sent). An edit form
+  opened on a detail fills its inputs from the view by name. Tarol-Svelte shows the stored photo for a photo input named like
+  one of the read's `photos[].field`, so name the input as the aggregate's field.
 - A view that shows a photo leaves it out of its JSON and gets a file view below its route, `<View><Field>`
   (`RentalDetailsPhoto`, `GET /rentals/{rental}/photo`), authorized as the view is (a restricted view's grant covers it);
   `?link` answers a signed link an `<img>` can show. The UI manifest names it on the view's read:

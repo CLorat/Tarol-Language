@@ -5,6 +5,19 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Changed
+
+- An edit keeps the stored photo it leaves out (D-70). An optional photo input of a command that changes an aggregate
+  (`on`, `orStart`), copied into a member whose apply writes a stored photo field, is generated as `photo ?? Photo`.
+  Tarol-Net reads an absent file part as null, and `0.1.0-preview.35` copied that null, so an edit form sent without a new
+  photo cleared the stored one. Remove a photo with `photo <- null` (written `null`). A creation and a required photo copy
+  as before.
+
+### Added
+
+- The rentals example's `ChangeRentalNote` (the note and the photo, while the bike is out) and `RemoveRentalPhoto`, with
+  hand-written tests.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
