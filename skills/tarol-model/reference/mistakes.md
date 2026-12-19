@@ -10,6 +10,9 @@
 | reading state in a creating command | `title: a creating command has no state yet; use input.title` |
 | `note == "x"` on an optional field | `compare an optional value with null` |
 | a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
+| an event moves to a state no command's `transitions` name | `A: no command's transitions lead to S (E moves there); …` |
+| `after dueAt` with `dueAt: DateTime?` | `… a timed reaction waits for a required DateTime …` |
+| a reaction into a frozen aggregate without `unfreezes` (warning) | `… be retried and end as a dead letter; write unfreezes and skip when state in (…)` |
 | leaving a frozen state without `unfreezes` | `X transitions from Retired, where A is frozen; …` |
 | `implemented in code` on a frozen aggregate without `unfreezes` | `… write unfreezes and check the state in your code` |
 | `frozen … raises E` with E not a conflict | `… a frozen stream is a conflict (error E conflict)` |

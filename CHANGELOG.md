@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- `tarol check` refuses what Tarol-Net would refuse at build time: a state that no command's `transitions` reach (TPRM017),
+  and a timed reaction (`after f`) whose `f` is no required `DateTime` of the event (TCHG008). It warns of a reaction into an
+  aggregate with `frozen` states that doesn't say `unfreezes`: when the aggregate is frozen by then, the reaction is retried
+  and ends as a dead letter (workflow evaluation, gap G2).
+
 ### Fixed
 
 - A timed reaction (`reactsTo A.E after field`) on a change of the aggregate that raised the event compiles. The generated

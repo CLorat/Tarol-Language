@@ -522,6 +522,18 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 
 Idempotency is Tarol-Net's protocol (`Idempotency-Key`). A command needs no request-id field.
 
+**Timed reactions.** `reactsTo A.E after dueAt { … }` runs the change when the event's `dueAt` is reached (Tarol-Net's
+scheduled reaction, `[OnEvent<A.E>(DueAt = nameof(global::<Namespace>.A.E.DueAt))]`). `dueAt` is a required `DateTime`
+field of the event: an optional state field gets it through `apply dueAt <- event.escalateAt`. The rentals example's overdue
+check runs a day after the start this way. By the time a timer, or any reaction, runs, the aggregate may have moved on: a
+reaction should then succeed without an event (`skip when state != Active`), since a refusal is retried and ends as a dead
+letter. `tarol check` warns of a reaction into an aggregate with `frozen` states that doesn't say `unfreezes` (the frozen
+check comes first, so it would refuse before its `skip when`).
+
+**Every state is reachable.** The lifecycle's edges are the commands' `transitions`. A state that no `transitions` leads to
+from an initial or entry state is refused (Tarol-Net's TPRM017 would refuse the build), also when an event of a command
+without that transition moves there.
+
 **Fan-out.** A reaction runs its change once for each element of a list the event carries:
 
 ```tarol

@@ -39,3 +39,29 @@ describe('timed reactions', () => {
         expect(change).toContain('[OnEvent<Ticket.Opened>(DueAt = nameof(global::Desk.Ticket.Opened.EscalateAt))]');
     });
 });
+
+describe('checks for workflows (docs/pilots/workflow-evaluation.md, G2)', () => {
+    it('refuses a timer on a field that is no required DateTime (Tarol-Net refuses the build, TCHG008)', async () => {
+        expect((await load(model('escalateAt: DateTime?'))).errors).toContain(
+            'EscalateTicket: after escalateAt: Ticket.Opened.escalateAt is DateTime?; a timed reaction waits for a required DateTime (give the event one, e.g. escalateAt: DateTime, and apply it to an optional state field)');
+        expect((await load(model().replace('after escalateAt', 'after missing'))).errors).toContain(
+            'EscalateTicket: after missing: Ticket.Opened has no field missing; a timed reaction waits for a date-time the event carries');
+    });
+
+    it('refuses a state the lifecycle can\'t reach (Tarol-Net refuses the build, TPRM017)', async () => {
+        const unreached = model().replace('command CloseTicket on Ticket { transitions Open -> Closed  emits Closed }', 'command CloseTicket on Ticket { emits Closed }');
+        expect((await load(unreached)).errors).toEqual([
+            'Ticket: no command\'s transitions lead to Closed (Closed moves there); the lifecycle can\'t reach it: name it in the transitions of the command that emits Closed']);
+        const unused = model().replace('states Open initial, Closed', 'states Open initial, Closed, Archived');
+        expect((await load(unused)).errors).toEqual([
+            'Ticket: no command\'s transitions lead to Archived; the lifecycle can\'t reach it: name it in the transitions of the command that emits its event']);
+    });
+
+    it('warns of a reaction that may find its target frozen: it would be retried and end as a dead letter', async () => {
+        const r = await loadTexts([{ path: 'desk.tarol', text: model().replace('internal unfreezes {', 'internal {') }]);
+        expect(r.diagnostics.filter(d => d.severity === 'warning').map(d => d.message)).toEqual([
+            'EscalateTicket reacts to Ticket.Opened, but Ticket may be frozen (Closed) by then: the reaction would answer TicketClosed, be retried and end as a dead letter; write unfreezes and skip when state in (Closed)']);
+        const fine = await loadTexts([{ path: 'desk.tarol', text: model() }]);
+        expect(fine.diagnostics).toEqual([]);
+    });
+});

@@ -22,28 +22,29 @@ aggregate Space {
   type: SpaceType
   site: Site
   parent: Space?
-  states Active initial, Retired
+  states Active initial
   event Added { name: String  type: SpaceType  site: Site  parent: Space?  -> Active }
 }
 aggregate SpaceTypeNeed {
   process: Process
   spaceType: SpaceType
   protection: ProtectionLevel
-  states Active initial, Dropped
+  states Active initial
   event Recorded { process: Process  spaceType: SpaceType  protection: ProtectionLevel  -> Active }
 }
 aggregate TechSystem { name: String  parent: TechSystem?  states InUse initial  event Added { name: String  parent: TechSystem?  -> InUse } }
 aggregate SystemNeed { system: TechSystem  level: ProtectionLevel  states Active initial  event Added { system: TechSystem  level: ProtectionLevel  -> Active } }
-aggregate Host { name: String  runsOn: Host?  states InUse initial, Retired  event Added { name: String  runsOn: Host?  -> InUse } }
+aggregate Host { name: String  runsOn: Host?  states InUse initial  event Added { name: String  runsOn: Host?  -> InUse } }
 aggregate Application {
   name: String
   system: TechSystem
   hosts: List<Host>
-  states InUse initial, Retired
+  states InUse initial
   event Added { name: String  system: TechSystem  hosts: List<Host>  -> InUse }
 }
 command OpenSite creates Site { name: String  emits Opened from input }
 command DefineProcess creates Process { name: String  sites: List<Site>  emits Defined from input }
+command RetireProcess on Process internal { transitions Active -> Retired  emits Retired }
 command DefineSpaceType creates SpaceType { name: String  emits Defined from input }
 command AddSpace creates Space { name: String  type: SpaceType  site: Site  parent: Space?  emits Added from input }
 command RecordSpaceTypeNeed creates SpaceTypeNeed { process: Process  spaceType: SpaceType  protection: ProtectionLevel  emits Recorded from input }

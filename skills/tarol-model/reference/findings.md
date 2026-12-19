@@ -51,9 +51,11 @@ command LendBook creates Loan {
   title: String
   emits Lent from input { dueAt <- now + 28 d }
 }
+command RemindReader on Loan { transitions Lent -> Reminded  emits Reminded }
 command ReturnBook on Loan { transitions Lent, Reminded -> Returned  emits Returned }
 
 role Reader { can execute LendBook, ReturnBook  can read Loan }
+role Desk { can execute RemindReader  can read Loan }
 
 /// A book not back on time: a warning, an error once the reader was reminded.
 finding loan-overdue about Loan l

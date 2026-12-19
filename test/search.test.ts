@@ -27,7 +27,7 @@ aggregate Ticket {
   derived summary: String = reason
   derived subjectTexts: List<String> = map(subjects, x => "" + x)
   ${search}
-  states Open initial, Closed
+  states Open initial
   entity Call in calls {
     caller: String? pii
     topic: String

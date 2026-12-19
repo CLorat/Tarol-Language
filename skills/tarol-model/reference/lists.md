@@ -48,9 +48,8 @@ aggregate Ride {
   rider: User
   station: Station
   tags: List<String>
-  states Active initial, Done
+  states Active initial
   event Started { rider: User  station: Station  tags: List<String>  -> Active }
-  event Ended { -> Done }
 }
 command OpenStation creates Station { name: String  emits Opened from input }
 command RenameStation on Station { name: String  emits Renamed from input }

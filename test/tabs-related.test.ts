@@ -12,7 +12,7 @@ aggregate Sensor {
   assets: List<Asset>
   primary: Asset?
   channel: Int
-  states Active initial, Retired
+  states Active initial
   openLink: Bool
   kinds: List<Kind>
   event Registered { kind: Kind  assets: List<Asset>  channel: Int  openLink: Bool  kinds: List<Kind>  -> Active }

@@ -8,7 +8,7 @@ import { generateNet } from '@tarol/generator-net';
 const component = `context Map
 aggregate Part {
   owner: Unit
-  states Active initial, Gone
+  states Active initial
   error Retired conflict
   event Added { owner: Unit }
 }
@@ -26,7 +26,9 @@ aggregate Unit {
   error Retired conflict
   event Opened { name: String }
   event Renamed { name: String }
+  event Closed { -> Closed }
 }
+command CloseUnit on Unit internal { transitions Open -> Closed  emits Closed }
 command OpenUnit creates Unit { name: String  emits Opened { name <- input.name } }
 command RenameUnit on Unit {
   name: String

@@ -675,6 +675,26 @@ function checkScreenIcons(files: ast.File[], d: Diagnostics) {
     }
 }
 
+/**
+ * Every state is reached from an initial or entry state through the commands' transitions, which are the lifecycle's edges
+ * (Tarol-Net's TPRM017 refuses the build otherwise): an event that moves to a state no command's transitions name leaves it
+ * unreachable.
+ */
+function checkLifecycles(c: ir.ContextIR, at: (aggregate: string) => AstNode, d: Diagnostics) {
+    for (const a of c.aggregates.filter(x => !x.extern && !x.partial && x.states.length > 0)) {
+        const next = new Map<string, string[]>(a.states.map(s => [s.name, []]));
+        for (const cmd of c.commands.filter(x => x.aggregate === a.name && x.transitions))
+            for (const from of cmd.transitions!.from) next.get(from)?.push(cmd.transitions!.to);
+        const reached = new Set(a.states.filter(s => s.initial || s.entry).map(s => s.name));
+        const todo = [...reached];
+        while (todo.length > 0) for (const to of next.get(todo.pop()!) ?? []) if (!reached.has(to)) { reached.add(to); todo.push(to); }
+        for (const s of a.states.filter(x => !reached.has(x.name))) {
+            const movers = a.events.filter(e => e.to === s.name).map(e => e.name);
+            d.error(at(a.name), `${a.name}: no command's transitions lead to ${s.name}${movers.length > 0 ? ` (${movers.join(', ')} ${movers.length > 1 ? 'move' : 'moves'} there)` : ''}; the lifecycle can't reach it: name it in the transitions of the command that emits ${movers.length > 0 ? movers.join(' or ') : 'its event'}`);
+        }
+    }
+}
+
 function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     for (const c of contexts) for (const cmd of c.commands) {
         const r = cmd.reactsTo;
@@ -685,6 +705,13 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
         if (!ev) continue;
         const base: Scope = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
         if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
+        if (r.due) {
+            // Tarol-Net's [OnEvent(DueAt = …)] reads a DateTimeOffset of the event (TCHG008 otherwise)
+            const due = ev.fields.find(f => f.name === r.due);
+            if (!due) d.error(at, `${cmd.name}: after ${r.due}: ${r.aggregate}.${r.event} has no field ${r.due}; a timed reaction waits for a date-time the event carries`);
+            else if (!(due.type.kind === 'builtin' && due.type.name === 'DateTime' && !due.type.optional))
+                d.error(at, `${cmd.name}: after ${r.due}: ${r.aggregate}.${r.event}.${r.due} is ${typeText(due.type)}; a timed reaction waits for a required DateTime (give the event one, e.g. escalateAt: DateTime, and apply it to an optional state field)`);
+        }
         const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
         if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
         if (r.forEach && fan.scope.rowItem) checkRowsFanOut(c, cmd, base, r.forEach, at, d);
@@ -943,10 +970,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
         for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) subjects(`${a.name}.${e.name}`, e.fields);
     }
+    checkLifecycles(c, name => node(ast.isAggregateDecl, name), d);
     for (const cmd of c.commands) {
         const at = node(ast.isCommandDecl, cmd.name);
         const a = agg(cmd.aggregate);
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
+        // a reaction that finds its target frozen answers a conflict, which the reaction worker retries and then buries
+        // (Tarol-Net sagas.md S-7, S-13); a stale message should succeed without an event instead (S-4)
+        if (cmd.reactsTo && a.frozen && !cmd.unfreezes && cmd.kind !== 'create')
+            d.warning(at, `${cmd.name} reacts to ${cmd.reactsTo.aggregate}.${cmd.reactsTo.event}, but ${a.name} may be frozen (${a.frozen.states.join(', ')}) by then: the reaction would answer ${a.frozen.error.name}, be retried and end as a dead letter; write unfreezes and skip when state in (${a.frozen.states.join(', ')})`);
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
         if (cmd.unfreezes && !a.frozen) d.error(at, `${cmd.name} unfreezes, but ${a.name} is frozen in no state (frozen in S raises E)`);
         else if (cmd.unfreezes && cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}; a new stream is in no frozen state, drop unfreezes`);

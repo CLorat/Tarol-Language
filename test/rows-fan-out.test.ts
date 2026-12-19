@@ -32,6 +32,7 @@ aggregate Asset {
   event Retired { -> Retired }
 }
 list Assets of Asset { columns type, name sort default, kind, owner, holder, notes, tags, wait, state  filter type }
+command RetireAsset on Asset internal { transitions Active -> Retired  emits Retired }
 role Keeper { can read Asset }
 `;
 
