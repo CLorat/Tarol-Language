@@ -313,7 +313,7 @@ export class NetGenerator {
         for (const cmd of this.c.commands.filter(x => x.aggregate === a.name && x.transitions)) {
             for (const from of cmd.transitions!.from) {
                 const list = edges.get(from)!;
-                if (!list.includes(cmd.transitions!.to)) list.push(cmd.transitions!.to);
+                for (const to of cmd.transitions!.to) if (!list.includes(to)) list.push(to);
             }
         }
         for (const list of edges.values()) list.sort((x, y) => a.states.findIndex(s => s.name === x) - a.states.findIndex(s => s.name === y));
@@ -552,9 +552,9 @@ export class NetGenerator {
         }
         for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx)}) return Result.Success();`);
         if (cmd.transitions) {
-            const into = cmd.transitions.to;
+            const into = cmd.transitions.to.join(', ');
             const predecessors = [...this.edges(a)].filter(([, to]) => to.includes(into)).map(([from]) => from);
-            if (predecessors.length === cmd.transitions.from.length) {
+            if (cmd.transitions.to.length === 1 && predecessors.length === cmd.transitions.from.length) {
                 w.line(`if (State.RequireTransitionTo(${a.name}State.${into}).TryGetValue(out Violation? notAllowed)) return notAllowed;`);
             } else {
                 const from = cmd.transitions.from.map(s => `${a.name}State.${s}`);

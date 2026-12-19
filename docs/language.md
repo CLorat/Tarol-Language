@@ -397,6 +397,11 @@ command StartRental creates Rental {
 **The behaviour** is generated in this order:
 
 1. The from-state check of `transitions`: `RequireTransitionTo`, or an explicit check when the command allows fewer from-states than the lifecycle.
+   A command may move to one of several states (D-67): `transitions ManagerApproval -> Ordered, FinanceApproval`, and its
+   events choose with `emits … when` (`emits SentToFinance when amount > 10000 { … }`, `emits OrderPlaced when amount <= 10000
+   { … }`). The lifecycle gets an edge to each target, and the behaviour checks the from-state (`State.NotAllowed`, naming the
+   targets). `tarol check` refuses a target no event of the command moves to, and an event that moves to a state that is no
+   target. That the conditions cover every case is the model's to say: when none holds, the command stays where it was.
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
    `emits E when <condition>` raises `E` only when the condition holds; it reads the state the events before it left (an

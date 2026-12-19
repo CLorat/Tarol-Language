@@ -7,6 +7,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Added
 
+- A command may move to one of several states, chosen by its events: `transitions ManagerApproval -> Ordered, FinanceApproval`
+  with `emits SentToFinance when amount > 10000 { … }` (D-67). The lifecycle gets an edge to each target. `tarol check`
+  refuses an event that moves to a state the command's `transitions` don't name, which would leave the lifecycle behind
+  (a model with one target that did this now gets the error).
+
 - `tarol check` refuses what Tarol-Net would refuse at build time: a state that no command's `transitions` reach (TPRM017),
   and a timed reaction (`after f`) whose `f` is no required `DateTime` of the event (TCHG008). It warns of a reaction into an
   aggregate with `frozen` states that doesn't say `unfreezes`: when the aggregate is frozen by then, the reaction is retried

@@ -684,7 +684,7 @@ function checkLifecycles(c: ir.ContextIR, at: (aggregate: string) => AstNode, d:
     for (const a of c.aggregates.filter(x => !x.extern && !x.partial && x.states.length > 0)) {
         const next = new Map<string, string[]>(a.states.map(s => [s.name, []]));
         for (const cmd of c.commands.filter(x => x.aggregate === a.name && x.transitions))
-            for (const from of cmd.transitions!.from) next.get(from)?.push(cmd.transitions!.to);
+            for (const from of cmd.transitions!.from) next.get(from)?.push(...cmd.transitions!.to);
         const reached = new Set(a.states.filter(s => s.initial || s.entry).map(s => s.name));
         const todo = [...reached];
         while (todo.length > 0) for (const to of next.get(todo.pop()!) ?? []) if (!reached.has(to)) { reached.add(to); todo.push(to); }
@@ -1033,11 +1033,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.inCode) continue;
         if (cmd.emits.length === 0) d.error(at, `${cmd.name} emits no event: say what changed, or write the behaviour in code (implemented in code)`);
         if (cmd.transitions) {
-            for (const s of [...cmd.transitions.from, cmd.transitions.to]) {
+            const targets = cmd.transitions.to;
+            for (const s of [...cmd.transitions.from, ...targets]) {
                 if (!a.states.some(x => x.name === s)) d.error(at, `${cmd.name}: ${s} is no state of ${a.name}`);
             }
-            const moving = cmd.emits.filter(e => !e.entity).map(e => a.events.find(x => x.name === e.event)?.to).filter(x => x);
-            if (!moving.includes(cmd.transitions.to)) d.error(at, `${cmd.name} transitions to ${cmd.transitions.to}, but none of its events moves there`);
+            const moves = cmd.emits.filter(e => !e.entity).map(e => ({ emit: e, to: a.events.find(x => x.name === e.event)?.to })).filter(x => x.to);
+            for (const t of targets) if (!moves.some(m => m.to === t)) d.error(at, `${cmd.name} transitions to ${t}, but none of its events moves there`);
+            if (new Set(targets).size !== targets.length) d.error(at, `${cmd.name}: transitions names a target twice`);
+            // an event that moves elsewhere would leave the lifecycle's edges (the commands' transitions) behind
+            for (const m of moves) if (!targets.includes(m.to!)) d.error(at, `${cmd.name}: ${m.emit.event} moves to ${m.to}, which isn't a target of its transitions (-> ${targets.join(', ')}); add it: transitions … -> ${[...targets, m.to].join(', ')}`);
         }
         if (cmd.kind === 'create') {
             const first = cmd.emits[0];

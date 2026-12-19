@@ -244,9 +244,10 @@ RouteDecl:
 ReadDecl:
     'reads' aggregate=[AggregateDecl:QualifiedName] 'at' path=Path (optional?='optional')?;
 
-// transitions Active, Overdue -> Returned (the command's from-states, checked before its guards)
+// transitions Active, Overdue -> Returned (the command's from-states, checked before its guards); with several targets
+// (-> Ordered, FinanceApproval) the command's events decide which (emits … when, D-67)
 TransitionsDecl:
-    'transitions' from+=ID (',' from+=ID)* '->' to=ID;
+    'transitions' from+=ID (',' from+=ID)* '->' to+=ID (',' to+=ID)*;
 
 // guard name: condition raises Error, or: guard name implemented in code raises Error
 GuardDecl:

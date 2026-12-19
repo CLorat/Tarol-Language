@@ -209,7 +209,8 @@ export interface CommandIR {
     count?: { name: string, guard: string, rollup: RollupIR };
     /** The behaviour is an extern aggregate's method. */
     does?: { behaviour: string, args: ExprIR[] };
-    transitions?: { from: string[], to: string };
+    /** The from-states and the states the command may move to (one, or several its events choose between, D-67). */
+    transitions?: { from: string[], to: string[] };
     guards: GuardIR[];
     /** Conditions under which the command succeeds without an event. */
     skips: ExprIR[];

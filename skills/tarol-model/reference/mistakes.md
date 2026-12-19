@@ -11,6 +11,7 @@
 | `note == "x"` on an optional field | `compare an optional value with null` |
 | a command no role may run | `… has an HTTP entry but no role may run it: grant it … or make it internal` |
 | an event moves to a state no command's `transitions` name | `A: no command's transitions lead to S (E moves there); …` |
+| `transitions A -> B` with an event that moves to C | `X: E moves to C, which isn't a target of its transitions (-> B); …` |
 | `after dueAt` with `dueAt: DateTime?` | `… a timed reaction waits for a required DateTime …` |
 | a reaction into a frozen aggregate without `unfreezes` (warning) | `… be retried and end as a dead letter; write unfreezes and skip when state in (…)` |
 | leaving a frozen state without `unfreezes` | `X transitions from Retired, where A is frozen; …` |

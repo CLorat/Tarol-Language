@@ -640,6 +640,6 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   `[To(…)]` takes several already). The generated behaviour checks that a target is allowed from the current state
   (`RequireTransitionTo` when there is one target; with several, a from-state check before the guards, as when a command
   allows fewer from-states than the lifecycle). `tarol check` refuses a target no event of the command moves to, an event that
-  moves to a state that isn't a target, and a command whose events can end in no target (every event that moves is
-  conditional, and none is unconditional). It replaces the evaluation's workaround, an intermediate state with one reaction
+  moves to a state that isn't a target, and a target twice. Whether the conditions cover every case isn't checked (exhaustive
+  conditions such as `amount > 10000` and `amount <= 10000` are the natural form, and a check can't prove them). It replaces the evaluation's workaround, an intermediate state with one reaction
   per branch. For the owner: whether the order of targets means anything (proposal: no).
