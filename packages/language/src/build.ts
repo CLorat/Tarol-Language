@@ -2,7 +2,9 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, typeText } from './ir.js';
+import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
+import { takeName } from './tasks.js';
+import { calendarAggregate, weekOf } from './calendars.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -258,7 +260,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         reads: c.members.filter(ast.isReadDecl).map(r => ({
             aggregate: r.aggregate.ref?.name ?? r.aggregate.$refText,
             context: r.aggregate.ref ? contextOf(r.aggregate.ref) : contextOf(r),
-            at: expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression), optional: r.optional
+            at: r.path ? expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression) : undefined, optional: r.optional
         })),
         key: c.key.length > 0 ? c.key.map(expression) : undefined,
         implements: c.members.filter(ast.isImplementsDecl).flatMap(x => x.names),
@@ -310,6 +312,37 @@ function testValues(input: ast.TestInput | undefined) {
     }));
 }
 
+/**
+ * `can work ManagerReview` (D-65): the task's outcome commands and the task itself, where the caller is its assignee:
+ * `can execute <outcomes> where assignee != null and assignee == currentUser raises NotYour<Task>` and `can read <Task>`
+ * on the same condition.
+ */
+function workGrants(g: ast.Grant, d: Diagnostics): ir.GrantIR[] {
+    if (g.condition) d.error(g, 'can work takes no where: the task\'s assignee is the condition');
+    return g.targets.flatMap((t): ir.GrantIR[] => {
+        const task = t.ref;
+        if (!ast.isTaskDecl(task)) { d.error(g, `can work ${t.$refText}: ${t.$refText} is no task (can work names a task, can execute its commands)`); return []; }
+        const context = AstUtils.getContainerOfType(task, ast.isFile)!.context;
+        const assignee: ir.ExprIR = { kind: 'path', head: 'assignee', segments: [] };
+        const condition: ir.ExprIR = { kind: 'binary', op: 'and',
+            left: { kind: 'binary', op: '!=', left: assignee, right: { kind: 'literal', literal: { kind: 'null' } } },
+            right: { kind: 'binary', op: '==', left: assignee, right: { kind: 'path', head: 'currentUser', segments: [] } } };
+        const error: ir.ErrorRef = { context, aggregate: task.name, name: `NotYour${task.name}` };
+        if (!task.candidates) return [
+            { action: 'execute' as const, targets: task.outcomes.map(o => ({ kind: 'command' as const, name: o.command })), condition, error },
+            { action: 'read' as const, targets: [{ kind: 'aggregate' as const, name: task.name }], condition }
+        ];
+        // a group inbox: the candidates take it and read it; the one who took it runs the outcomes
+        const offered: ir.ExprIR = { kind: 'call', fn: 'any', args: [{ kind: 'path', head: 'candidates', segments: [] },
+            { kind: 'lambda', param: 'c', body: { kind: 'binary', op: '==', left: { kind: 'path', head: 'c', segments: [] }, right: { kind: 'path', head: 'currentUser', segments: [] } } }] };
+        return [
+            { action: 'execute' as const, targets: task.outcomes.map(o => ({ kind: 'command' as const, name: o.command })), condition, error },
+            { action: 'execute' as const, targets: [{ kind: 'command' as const, name: takeName(task) }], condition: offered, error },
+            { action: 'read' as const, targets: [{ kind: 'aggregate' as const, name: task.name }], condition: { kind: 'binary', op: 'or', left: condition, right: offered } }
+        ];
+    });
+}
+
 function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isGivenStep(s) || ast.isWhenStep(s)) {
         return {
@@ -323,6 +356,8 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     }
     if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
     if (ast.isThenNothing(s)) return { kind: 'nothing' };
+    if (ast.isThenReactions(s)) return { kind: 'reactions' };
+    if (ast.isLaterStep(s)) return { kind: 'later', ms: durationMs(s.duration), text: s.duration };
     if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
     if (ast.isThenFinding(s)) return { kind: 'finding', code: s.code, no: s.no, target: s.target, time: s.time };
     if (ast.isWhenUpcast(s)) {
@@ -388,6 +423,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             seed: body.filter(ast.isSeedStmt).map(n => ({ docs: docs(n.docs) }))[0],
             docs: docs(bodies[0]?.docs),
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
+            calendars: of(ast.isCalendarDecl).map(c => ({ name: c.name, aggregate: calendarAggregate(c.name), week: weekOf(c) ?? [], zone: unquote(c.zone), region: unquote(c.region), docs: docs(c.docs) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
             values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern, scan: v.scan ? v.scan.formats.map(unquote) : undefined })),
             records: of(ast.isRecordDecl).map(r => ({
@@ -452,7 +488,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             })),
             roles: of(ast.isRoleDecl).map(r => ({
                 name: r.name, claim: r.claim ? unquote(r.claim) : kebab(r.name), labels: labels(r.labels), docs: docs(r.docs),
-                grants: r.grants.map(g => ({
+                grants: r.grants.flatMap(g => g.action === 'work' ? workGrants(g, d) : [{
                     action: g.action as 'execute' | 'read',
                     targets: g.targets.map(t => {
                         const n = t.ref;
@@ -463,7 +499,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     }),
                     condition: g.condition ? expression(g.condition) : undefined,
                     error: g.error ? errorRef(g.error, g, d) : undefined
-                }))
+                }])
             })),
             rules: of(ast.isRuleDecl).map(r => rule(r, d)),
             screens: of(ast.isScreenDecl).map(s => ({
@@ -678,7 +714,7 @@ function checkScreenIcons(files: ast.File[], d: Diagnostics) {
 }
 
 /**
- * `scan` (D-65) says how an input is typed, so it belongs to a command's input, or to a value every such input of it takes. A
+ * `scan` (D-68) says how an input is typed, so it belongs to a command's input, or to a value every such input of it takes. A
  * barcode is text (an `Int` would drop an EAN's leading zeros), read one at a time (no list), in a format the camera knows.
  */
 function checkScans(files: ast.File[], d: Diagnostics) {
@@ -713,6 +749,26 @@ function checkScans(files: ast.File[], d: Diagnostics) {
     }
 }
 
+/**
+ * Every state is reached from an initial or entry state through the commands' transitions, which are the lifecycle's edges
+ * (Tarol-Net's TPRM017 refuses the build otherwise): an event that moves to a state no command's transitions name leaves it
+ * unreachable.
+ */
+function checkLifecycles(c: ir.ContextIR, at: (aggregate: string) => AstNode, d: Diagnostics) {
+    for (const a of c.aggregates.filter(x => !x.extern && !x.partial && x.states.length > 0)) {
+        const next = new Map<string, string[]>(a.states.map(s => [s.name, []]));
+        for (const cmd of c.commands.filter(x => x.aggregate === a.name && x.transitions))
+            for (const from of cmd.transitions!.from) next.get(from)?.push(...cmd.transitions!.to);
+        const reached = new Set(a.states.filter(s => s.initial || s.entry).map(s => s.name));
+        const todo = [...reached];
+        while (todo.length > 0) for (const to of next.get(todo.pop()!) ?? []) if (!reached.has(to)) { reached.add(to); todo.push(to); }
+        for (const s of a.states.filter(x => !reached.has(x.name))) {
+            const movers = a.events.filter(e => e.to === s.name).map(e => e.name);
+            d.error(at(a.name), `${a.name}: no command's transitions lead to ${s.name}${movers.length > 0 ? ` (${movers.join(', ')} ${movers.length > 1 ? 'move' : 'moves'} there)` : ''}; the lifecycle can't reach it: name it in the transitions of the command that emits ${movers.length > 0 ? movers.join(' or ') : 'its event'}`);
+        }
+    }
+}
+
 function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     for (const c of contexts) for (const cmd of c.commands) {
         const r = cmd.reactsTo;
@@ -723,6 +779,13 @@ function checkReactionMappings(contexts: ir.ContextIR[], files: ast.File[], d: D
         if (!ev) continue;
         const base: Scope = { context: c, inputs: cmd.inputs, creating: true, event: ev, others: contexts };
         if (r.forEach && r.due) d.error(at, `${cmd.name}: a fan-out (for each) can't be timed with after; time the change each element starts`);
+        if (r.due) {
+            // Tarol-Net's [OnEvent(DueAt = …)] reads a DateTimeOffset of the event (TCHG008 otherwise)
+            const due = ev.fields.find(f => f.name === r.due);
+            if (!due) d.error(at, `${cmd.name}: after ${r.due}: ${r.aggregate}.${r.event} has no field ${r.due}; a timed reaction waits for a date-time the event carries`);
+            else if (!(due.type.kind === 'builtin' && due.type.name === 'DateTime' && !due.type.optional))
+                d.error(at, `${cmd.name}: after ${r.due}: ${r.aggregate}.${r.event}.${r.due} is ${typeText(due.type)}; a timed reaction waits for a required DateTime (give the event one, e.g. escalateAt: DateTime, and apply it to an optional state field)`);
+        }
         const fan = r.forEach ? fanOutScope(base, r.forEach) : { scope: base };
         if ('error' in fan) { d.error(at, `${cmd.name}: ${fan.error}`); continue; }
         if (r.forEach && fan.scope.rowItem) checkRowsFanOut(c, cmd, base, r.forEach, at, d);
@@ -981,10 +1044,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
         for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) subjects(`${a.name}.${e.name}`, e.fields);
     }
+    checkLifecycles(c, name => node(ast.isAggregateDecl, name), d);
     for (const cmd of c.commands) {
         const at = node(ast.isCommandDecl, cmd.name);
         const a = agg(cmd.aggregate);
         if (!a) { d.error(at, `${cmd.name}: unknown aggregate ${cmd.aggregate}`); continue; }
+        // a reaction that finds its target frozen answers a conflict, which the reaction worker retries and then buries
+        // (Tarol-Net sagas.md S-7, S-13); a stale message should succeed without an event instead (S-4)
+        if (cmd.reactsTo && a.frozen && !cmd.unfreezes && cmd.kind !== 'create')
+            d.warning(at, `${cmd.name} reacts to ${cmd.reactsTo.aggregate}.${cmd.reactsTo.event}, but ${a.name} may be frozen (${a.frozen.states.join(', ')}) by then: the reaction would answer ${a.frozen.error.name}, be retried and end as a dead letter; write unfreezes and skip when state in (${a.frozen.states.join(', ')})`);
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
         if (cmd.unfreezes && !a.frozen) d.error(at, `${cmd.name} unfreezes, but ${a.name} is frozen in no state (frozen in S raises E)`);
         else if (cmd.unfreezes && cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}; a new stream is in no frozen state, drop unfreezes`);
@@ -996,6 +1064,12 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         for (const r of cmd.reads) {
             // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)
+            // without at: the tenant's one perTenant aggregate (Tarol-Net's [Reads<X>])
+            const read = c.aggregates.find(x => x.name === r.aggregate);
+            if (!r.at) {
+                if (read && !read.perTenant) d.error(at, `${cmd.name} reads ${r.aggregate} without at; only a perTenant aggregate is the tenant's one (reads ${r.aggregate} at input.${lowerFirst(r.aggregate)})`);
+                continue;
+            }
             const t = typeOf(r.at, scope0);
             if (!('error' in t) && t.type.optional) r.maybe = true;
             const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
@@ -1039,11 +1113,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.inCode) continue;
         if (cmd.emits.length === 0) d.error(at, `${cmd.name} emits no event: say what changed, or write the behaviour in code (implemented in code)`);
         if (cmd.transitions) {
-            for (const s of [...cmd.transitions.from, cmd.transitions.to]) {
+            const targets = cmd.transitions.to;
+            for (const s of [...cmd.transitions.from, ...targets]) {
                 if (!a.states.some(x => x.name === s)) d.error(at, `${cmd.name}: ${s} is no state of ${a.name}`);
             }
-            const moving = cmd.emits.filter(e => !e.entity).map(e => a.events.find(x => x.name === e.event)?.to).filter(x => x);
-            if (!moving.includes(cmd.transitions.to)) d.error(at, `${cmd.name} transitions to ${cmd.transitions.to}, but none of its events moves there`);
+            const moves = cmd.emits.filter(e => !e.entity).map(e => ({ emit: e, to: a.events.find(x => x.name === e.event)?.to })).filter(x => x.to);
+            for (const t of targets) if (!moves.some(m => m.to === t)) d.error(at, `${cmd.name} transitions to ${t}, but none of its events moves there`);
+            if (new Set(targets).size !== targets.length) d.error(at, `${cmd.name}: transitions names a target twice`);
+            // an event that moves elsewhere would leave the lifecycle's edges (the commands' transitions) behind
+            for (const m of moves) if (!targets.includes(m.to!)) d.error(at, `${cmd.name}: ${m.emit.event} moves to ${m.to}, which isn't a target of its transitions (-> ${targets.join(', ')}); add it: transitions … -> ${[...targets, m.to].join(', ')}`);
         }
         if (cmd.kind === 'create') {
             const first = cmd.emits[0];
@@ -1235,13 +1313,62 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
         }
     }
-    // then emits names an event of the aggregate the command before it acts on (two aggregates may share an event's name)
+    // reactions in a test (D-66): ReactionTest's pipeline has no services to read a list with yet (N-46)
+    const readingReaction = c.commands.find(x => {
+        const r = x.reactsTo;
+        const ev = r?.forEach && !r.context ? c.aggregates.find(y => y.name === r.aggregate)?.events.find(e => e.name === r.event) : undefined;
+        const rows = ev ? rowsSource({ context: c, inputs: x.inputs, creating: true, event: ev }, r!.forEach!) : undefined;
+        return !!rows && !('error' in rows);
+    });
+    for (const t of c.tests) {
+        const at = node(ast.isTestDecl, t.name);
+        let started = false;
+        let drained = false;
+        for (const s of t.steps) {
+            if (s.kind === 'given' || s.kind === 'when') { started = true; drained = false; continue; }
+            if (s.kind !== 'reactions' && s.kind !== 'later') {
+                if (drained && s.kind === 'error') d.error(at, `${t.name}: then error after the reactions ran: a reaction that fails fails the test already; test the refusal with its command (when …)`);
+                continue;
+            }
+            if (!started) d.error(at, `${t.name}: ${s.kind === 'later' ? 'later' : 'then reactions'} before any given or when: there is nothing to react to`);
+            if (s.kind === 'later' && s.ms <= 0) d.error(at, `${t.name}: later ${s.text}: the clock moves forward only`);
+            drained = true;
+        }
+        if (t.steps.some(s => s.kind === 'reactions' || s.kind === 'later')) {
+            const asks = t.steps.find(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
+            if (asks && (asks.kind === 'given' || asks.kind === 'when')) d.error(at, `${t.name}: ${asks.command} asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without then reactions or later`);
+            if (readingReaction) d.error(at, `${t.name}: ${readingReaction.name} fans out over a list's rows, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); run its steps with given and when`);
+        }
+    }
+    // then emits names an event of the aggregate the command before it acts on (two aggregates may share an event's name);
+    // after the reactions ran, an event of any aggregate (Aggregate.Event where two have it)
     for (const t of c.tests) {
         let current: string | undefined;
+        let drained = false;
         for (const s of t.steps) {
+            if (s.kind === 'reactions' || s.kind === 'later') { drained = true; continue; }
+            if (s.kind === 'emits' && drained) {
+                const found = drainedEvent(c, s.event, s.entity);
+                if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }
+                for (const v of s.values) {
+                    const f = found.event.fields.find(x => x.name === v.field);
+                    if (!f) d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.event} has no field ${v.field}`);
+                    else { const bad = testValueFits(c, v, f.type); if (bad) d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${s.event} { ${v.field} … }: ${bad}`); }
+                }
+                continue;
+            }
             if (s.kind === 'given' || s.kind === 'when') {
+                drained = false;
                 const cmd = c.commands.find(x => x.name === s.command);
                 current = cmd?.aggregate;
+                // the generated test passes the step's values as the change's inputs: each must be one, and each required one given
+                if (cmd) {
+                    const on = cmd.kind !== 'create' && !cmd.key && !c.aggregates.find(x => x.name === cmd.aggregate)?.perTenant;
+                    for (const v of s.values) if (!cmd.inputs.some(f => f.name === v.field))
+                        d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} has no input ${v.field}${on ? ` (name the ${cmd.aggregate} it changes with on <binding>: given ${s.command} on ${v.binding ?? v.field})` : ''}`);
+                    for (const f of cmd.inputs) if (!f.type.optional && !s.values.some(v => v.field === f.name))
+                        d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} needs ${f.name}`);
+                }
                 // -> x names the stream a step creates, or the one a keyed command found or started
                 if (cmd && s.bind && cmd.kind !== 'create' && !cmd.key)
                     d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} -> ${s.bind}: ${s.command} acts on a ${cmd.aggregate} it is given (on <binding>); only a creating or keyed command names a new one`);
@@ -1801,7 +1928,11 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
     if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
     if (l.forCaller) {
         const f = a.fields.find(x => x.name === l.forCaller);
-        if (f && !(f.type.kind === 'builtin' && f.type.name === 'User')) d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field`);
+        // a list of users (D-65's group inbox): the rows whose column holds the caller, as an IListScope over the array column
+        const isUser = (t: ir.TypeIR) => t.kind === 'builtin' && t.name === 'User';
+        if (f && !isUser(f.type) && !(f.type.kind === 'list' && isUser(f.type.element) && !f.type.element.optional && !f.type.optional))
+            d.error(at, `${l.name}: forCaller ${l.forCaller} must be a User field, or a List<User> of whom each sees the row`);
+        else if (f?.pii) d.error(at, `${l.name}: forCaller ${l.forCaller} is personal data; a list compares the caller with a stored column`);
     }
 }
 

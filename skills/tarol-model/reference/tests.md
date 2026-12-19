@@ -15,12 +15,15 @@ in-memory store, and the stored state goes through the generated JSON.
 | `then finding code [on binding] at 2026-01-09T10:00`, `then no finding code …` | the finding's rows, read at that time ([findings](findings.md)) |
 | `then list L row binding { col <- v }`, `then list L row where col == v { … }` | the list's row (projected from the test's store) holds these values |
 | `then list L [where col >= v and …] count n` | the list's filters (`==`, `>=`, `<=`, `>`, `<`) find n rows |
+| `then reactions`, `later 3 d` | run the due reactions (the clock moved first); then `then emits` reads what they emitted, of any aggregate |
 | `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through the upcasters |
 
 Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker, Support]`, `tags <- []`). Times are UTC.
-`tarol check` refuses a misspelt enum member or a value of another type. A stored payload holds literals only: an enum member
+`tarol check` refuses a misspelt enum member, a value of another type, a value that is no input (the aggregate changed is
+`on binding`) and a missing required input. A stored payload holds literals only: an enum member
 as the string it was stored as. A row's absent value is `null`. When two aggregates declare an error of the same name, write
-`then error SoftwareSystem.Retired`. Access isn't checked: the pipeline runs without a principal. Sorting isn't said in a test.
+`then error SoftwareSystem.Retired`. Access isn't checked: the pipeline runs without a principal. A reaction that fails fails the test; such a test can't ask a
+list yet (N-46). Sorting isn't said in a test.
 
 ```tarol
 context Rentals

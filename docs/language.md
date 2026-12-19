@@ -22,7 +22,9 @@ and `examples/rentals/net` shows the result.
 - [12. Types](#12-types)
 - [13. What the generator owns](#13-what-the-generator-owns)
 - [14. Findings](#14-findings)
-- [15. Not yet in the language](#15-not-yet-in-the-language)
+- [15. Search](#15-search)
+- [16. Tasks](#16-tasks)
+- [17. Not yet in the language](#17-not-yet-in-the-language)
 
 ## 1. Files
 
@@ -112,7 +114,7 @@ A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] strin
 
 An `enum` becomes a C# enum written as its names (`JsonStringEnumConverter`). The texts after a member are its labels (§10).
 
-**Scanned inputs** (D-65). `scan` after a `String` value's constraints makes every command input of that value a field that is
+**Scanned inputs** (D-68). `scan` after a `String` value's constraints makes every command input of that value a field that is
 typed or scanned; on one command input it covers that input alone:
 
 ```tarol
@@ -413,6 +415,11 @@ command StartRental creates Rental {
 **The behaviour** is generated in this order:
 
 1. The from-state check of `transitions`: `RequireTransitionTo`, or an explicit check when the command allows fewer from-states than the lifecycle.
+   A command may move to one of several states (D-67): `transitions ManagerApproval -> Ordered, FinanceApproval`, and its
+   events choose with `emits … when` (`emits SentToFinance when amount > 10000 { … }`, `emits OrderPlaced when amount <= 10000
+   { … }`). The lifecycle gets an edge to each target, and the behaviour checks the from-state (`State.NotAllowed`, naming the
+   targets). `tarol check` refuses a target no event of the command moves to, and an event that moves to a state that is no
+   target. That the conditions cover every case is the model's to say: when none holds, the command stays where it was.
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
    `emits E when <condition>` raises `E` only when the condition holds; it reads the state the events before it left (an
@@ -520,6 +527,7 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 | Member | Generates |
 |---|---|
 | `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
+| `reads Settings [optional]` | `[Reads<Settings>]` (`(Optional = true)`): the tenant's perTenant aggregate, without an input; optional: the tenant may not have one yet, the behaviour gets `Settings?`. `tarol check` refuses it for an aggregate that isn't perTenant |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |
 | `reactsTo A.E for each x in event.list [where c] [times n] [numbered i] { … }` | a fan-out (N-8): a factory that returns `IEnumerable<C>`, one change per element (below) |
@@ -537,6 +545,18 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 | change of a `perTenant` aggregate | `POST /<aggregates>/<command>` |
 
 Idempotency is Tarol-Net's protocol (`Idempotency-Key`). A command needs no request-id field.
+
+**Timed reactions.** `reactsTo A.E after dueAt { … }` runs the change when the event's `dueAt` is reached (Tarol-Net's
+scheduled reaction, `[OnEvent<A.E>(DueAt = nameof(global::<Namespace>.A.E.DueAt))]`). `dueAt` is a required `DateTime`
+field of the event: an optional state field gets it through `apply dueAt <- event.escalateAt`. The rentals example's overdue
+check runs a day after the start this way. By the time a timer, or any reaction, runs, the aggregate may have moved on: a
+reaction should then succeed without an event (`skip when state != Active`), since a refusal is retried and ends as a dead
+letter. `tarol check` warns of a reaction into an aggregate with `frozen` states that doesn't say `unfreezes` (the frozen
+check comes first, so it would refuse before its `skip when`).
+
+**Every state is reachable.** The lifecycle's edges are the commands' `transitions`. A state that no `transitions` leads to
+from an initial or entry state is refused (Tarol-Net's TPRM017 would refuse the build), also when an event of a command
+without that transition moves there.
 
 **Fan-out.** A reaction runs its change once for each element of a list the event carries:
 
@@ -609,7 +629,7 @@ view RentalDetails of Rental { shows all }          // or: shows rider, bike, st
 list MyRentals of Rental {
   route GET "/my/rentals"
   columns bike, startedAt sort descending default, returnedAt, state
-  forCaller rider            // [FromClaim("sub")]: the caller's own rows
+  forCaller rider            // [FromClaim("sub")]: the caller's own rows; over a List<User>, the rows that list the caller (IListScope)
   filter state
 }
 list Invoices of Invoice {
@@ -741,7 +761,7 @@ Columns in a row:
   until one says `picker`, and two lists that both say it are an error. The picker names a row by the list's first text
   column (a warning if it has none). It changes no C#. Without a picker a form asks for the id as text.
 
-**Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`).
+**Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`, `any(handlers, h => h == currentUser)` for `forCaller handlers`; also as a side of an `or`, or with `rider != null and …`).
 
 ## 7. Access
 
@@ -780,7 +800,7 @@ test ReturnPricesTheRide {
 }
 ```
 
-A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It runs Tarol-Net's real change pipeline on an in-memory store (`ChangeTest`), and the stored state goes through the generated JSON.
+A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It runs Tarol-Net's real change pipeline on an in-memory store (`ChangeTest`, or `ReactionTest` when it runs reactions), and the stored state goes through the generated JSON.
 
 **Given and when.** `given` must succeed. `when` is checked by the `then` lines that follow it.
 
@@ -808,7 +828,8 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then list <List> [where <column> <op> <value> [and …]] count <n>` | the filters find n rows; `op` is `==`, or `>=`, `<=`, `>`, `<` on a column with an order (a range) |
 
 `tarol check` refuses a value that doesn't fit its field or column: a misspelt enum member, a literal for an enum, `null` for
-a required value, a literal of another type.
+a required value, a literal of another type. It also refuses a value the command has no input for (the aggregate a command
+changes is named with `on <binding>`, not as a value: `given ShipParcel on parcel`) and a step that leaves out a required input.
 
 **Lists (D-61).** A `then list` step projects the list from the test's store with Tarol-Net's `ProjectionTest<<List>Row>`
 (its copies and rollups too), catches it up with the commands before it, and searches it as the API does: `==` is a
@@ -846,6 +867,30 @@ so an upcast that writes a misspelt member as a string (`protection <- "Internl"
 in production. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
 the event's upcasts don't lead from, a name in a stored payload, `then reads` without a `when upcast` before it, and other
 steps in such a test.
+
+**Reactions and the clock (D-66).** `given` and `when` run the change alone; the reactions it causes wait. `then reactions`
+runs every reaction that is due, and the ones their changes cause, until none is left. `later <duration>` moves the clock
+forward, then runs them the same way, so a timed reaction (`reactsTo … after field`) comes due:
+
+```tarol
+test OverdueByItselfAfterADay {
+  given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00 -> ride
+  then reactions
+  then state Active of ride
+  later 1 d
+  then emits MarkedOverdue { fee <- 50 }
+  then state Overdue of ride
+}
+```
+
+Such a test runs on Tarol-Net's `ReactionTest` (`Tarol.Sagas`) with the assembly's `GeneratedReactions.Set` (`Drain()`,
+`Later(…)`). Every reaction must answer done: one that answers an error fails the test with its reaction and reason, rather
+than being retried and ending as a dead letter. After either line, `then emits` reads the events the reactions committed, of
+any aggregate (`Aggregate.Event` when two have an event of that name), and `then emits nothing` says they committed none;
+`then state` and `then list` read the store as it is then. `tarol check` refuses either line before any `given` or `when`,
+`later` with a duration that isn't positive, `then error` after them (a failing reaction fails the test already), and a test
+that runs reactions where a command asks a list or a reaction fans out over a list's rows: `ReactionTest`'s pipeline has no
+services to read a list with yet (Tarol-Net N-46).
 
 The tests don't check access yet: the pipeline runs without a principal.
 
@@ -1034,7 +1079,10 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 - **Operators:** `or`, `and`, `not`, `== != < <= > >=`, `+ -`, `* /`, and `state in (A, B)`.
 - **Text:** `a + b` joins text with text or a number (`event.name + " · " + n`); a value object joins as its value.
 - **Conditional:** `if c then a else b` becomes `c ? a : b`. `c` is a condition; `a` and `b` have one type (either may be optional).
-- **Calls:** `min(a, b)`, `max(a, b)`, and rules (`ridePrice(d)`).
+- **Calls:** `min(a, b)`, `max(a, b)`, `days(n)` (n days as a duration), `addWorkingDays(t, n)` (n working days after the
+  `DateTime` t, Monday to Friday, at the same time of day: Friday 10:00 + 1 is Monday 10:00; C#
+  `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), `addWorkingDays(t, n, OfficeCalendar)` (in
+  a calendar the command reads with `reads OfficeCalendar optional`, §16), and rules (`ridePrice(d)`).
 - **Literals:**
 
   | Literal | Example | C# |
@@ -1284,16 +1332,122 @@ aggregate's stream type, `<stream type>.<entity>` for an entity) to the aggregat
 `{ "rental": "Rental", "rental.damage": "Rental" }`. The hit's `aggregate` is that aggregate's id; the page is the route of
 its view in `screens`, as for a reference or a finding.
 
-## 16. Not yet in the language
+## 16. Tasks
+
+Work a person does while a case is in a state (D-65): who does it, who takes over after a due time, and what may come out of
+it. The example's workshop:
+
+```tarol
+task RepairWork of Repair in Open {
+  assignee <- mechanic
+  deputy <- workshopLead after 2 d
+  outcome Done by FinishRepair joins Fixed
+  outcome Unfixable { reason: Description } by ScrapBike emits WrittenOff
+}
+
+task SafetyCheck of Repair in Open {
+  assignee <- workshopLead
+  outcome Passed by PassSafetyCheck joins Fixed
+  outcome Failed { underWarranty: Bool  reason: Description } by FailSafetyCheck emits SentToMaker when input.underWarranty, WrittenOff
+}
+
+role Mechanic claim "mechanic" { can work RepairWork, SafetyCheck }
+```
+
+| Part | Meaning |
+|---|---|
+| `task <Task> of <Case> in <State>` | while the case is in the state, its task is open |
+| `assignee <- <field>` | a required `User` field of the case does the work |
+| `deputy <- <field> after <duration>` | after the duration an open task goes to that field's user; `after 3 working days` counts Monday to Friday (`dueAt <- addWorkingDays(now, 3)`, §11) |
+| `candidates <- <field> [take by <Command>]` | instead of an assignee, a group inbox: a required `List<User>` field of the case; one of them takes the task (`Take<Task>`) and then runs the outcomes |
+| `outcome <Outcome> [{ <inputs> }] by <Command> emits <Event>` | the assignee runs the command; the task ends in the outcome's state, and the case follows with its event, which moves it out of the state |
+| `… emits <Event> when <condition>, <Event>` | several targets: the first event whose condition holds, the last one when none does. A condition reads the case's fields and the outcome's inputs (`input.underWarranty`) |
+| `… joins <Event>` | the outcome counts toward the step's join: the case follows with the event once every task of the step has joined |
+| `can work <Task>` | in a role: the outcome commands and reading the task, where `assignee == currentUser` (the error `NotYour<Task>`); with candidates also `Take<Task>` and reading the task where `any(candidates, c => c == currentUser)` |
+
+**What it writes.** A task is model text a person would write, parsed, checked and generated with the rest of the model;
+nothing new in Tarol-Net. The workflow evaluation's style (b) proved the shape (docs/pilots/workflow-evaluation.md), keyed by
+the case so that each step is a keyed reaction and a model test runs it with `then reactions` (§9):
+
+| Part | Written as |
+|---|---|
+| the task | `aggregate <Task>` with `key <case>`, `<case>: <Case>`, `assignee: User?` (and `deputy: User?`, `dueAt: DateTime?`); states `Waiting initial, Open`, one per outcome and `Cancelled`, frozen once done (`<Task>Closed`); events `Started`, `Opened`, `Escalated`, one per outcome (the case and the outcome's inputs), `Cancelled` |
+| opening | `Open<Task>` (`Open<Task>On<Event>` when several events enter the state): `key (input.<case>) orStart internal unfreezes`, reacting to each case event that moves to the state, reading the case for the assignee; it reopens a task of an earlier round |
+| escalation | `Escalate<Task>`: `reactsTo <Task>.Opened after dueAt`, skipped unless the task is open with that due time, so a timer of an earlier round does nothing |
+| outcomes | the outcome's command, `key (input.<case>)`: `transitions Open -> <Outcome>`, `emits <Outcome> from input` |
+| the case follows | `On<Task><Outcome>`: reacts to the outcome with its inputs, skipped unless the case is still in the state (`unfreezes` when the case has frozen states), emits the outcome's event from the inputs of the same name. With several targets, one command per event (`On<Task><Outcome><Event>`), each also skipped unless its condition is the first that holds: `skip when (state != Open) or (c1) or not (c2)` |
+| leaving | `Cancel<Task>` (`Cancel<Task>On<Event>` when several): reacts to each event of a case command whose `transitions` start in the state and move elsewhere, and to each event a sibling task's outcome emits, and cancels an open task. Without such an event the task has no `Cancelled` |
+| the join | with an outcome that joins: `aggregate <Case><State>Join`, keyed by the case, with a `Bool` per task (`repairWorkDone`); `Reset<Case><State>Join` clears them when the case enters the state; `Join<Task><Outcome>` sets the task's and, when every one is set, raises `AllJoined` (`emits AllJoined when repairWorkDone and safetyCheckDone`); `On<Case><State>Join` makes the case follow with the joined event |
+| the inbox | `list My<Task>s of <Task> { columns <case> sort default, assignee, dueAt, state  forCaller assignee  filter state }` |
+| a group inbox | with `candidates`: the task also stores `candidates: List<User>` (`Opened` sets them and clears `assignee` each round); `Take<Task>` (`key (input.<case>)`, `skip when assignee != null and assignee == currentUser`, guards `open` and `free`, the error `<Task>Taken`) emits `Taken { assignee <- currentUser }`; `list <Task>Inbox of <Task> { … forCaller candidates }` |
+
+**Tasks in parallel.** The tasks of one case in one state are open together. An outcome that emits decides for the step
+alone: the case moves, and the other tasks are cancelled ("any one of them"). An outcome that joins waits for the others ("all
+of them"): when one task of the state has an outcome that joins, every task of the state needs one, and they all join the same
+event, which carries no required field (each task's inputs stay with its outcome). A task may have both: the safety check above
+joins when it passes and decides alone when it fails.
+
+**Working days in a calendar.** `after 2 working days` counts in a calendar when the task names one (`after 2 working days
+in Workshop`) or the roles that work it do (`role Mechanic { calendar Workshop  can work RepairWork }`); roles of two
+calendars working one task need the `in`. Without either it counts Monday to Friday. A calendar is the tenant's (N-45):
+
+```tarol
+/// The workshop works every day.
+calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }
+```
+
+| Part | Meaning |
+|---|---|
+| `week Mon..Fri` or `week Mon, Wed, Fri` | the model's working days (`Mon` … `Sun`) |
+| `zone "Europe/Vienna"` | the zone whose calendar days count; a due time keeps the local time of day |
+| `region "AT"` | the model's region (ISO 3166: a country `"AT"` or a subdivision `"DE-BY"`), whose public holidays count |
+
+| Part | Written as |
+|---|---|
+| the settings | `aggregate <Name>Calendar perTenant` with `week: List<Weekday>?`, `region: String?`, `daysOff: List<Date>?`, `workedHolidays: List<Date>?`, `holidayRegion: String?`, `holidays: List<Date>?`; events `Changed`, `HolidaysImported`; the error `NoWorkingDay`. All optional: a tenant without settings counts in the model's week, without holidays |
+| changing them | `Change<Name>Calendar on … orStart`, `PUT /settings/calendars/<name>`: the week (at least one day), the region, the tenant's days off and the public holidays it works. A role must be granted it |
+| importing holidays | `Import<Name>CalendarHolidays` (internal), run by the generated `Import<Name>CalendarHolidaysJob`: per tenant each night at 01:17 in the zone, it asks the host's `IHolidayProvider` (Tarol.Kernel) for the region's holidays of this year and next and records them. The host adds `AddJobs(j => j.Add<Context>Calendars())` and registers a provider (`HolidayRules` from its own rules, a library or a service) |
+| reading them | `view <Name>CalendarView`, `GET /settings/calendars/<name>`; `enum Weekday` once per context |
+| counting | `<Name>Calendar.Working`: a Tarol.Kernel `WorkingCalendar` of the tenant's week, its days off and the imported holidays of its current region but the worked ones; `WorkingCalendarOf(calendar)` falls back to the model's. A task's opening `reads <Name>Calendar optional` and writes `dueAt <- addWorkingDays(now, 2, <Name>Calendar)`; a command of your own may do the same |
+
+The provider is asked in the job, never while a task opens: the holidays are events of the calendar, so a due time is
+reproducible, testable (`given Import…Holidays { holidayRegion <- "AT"  holidays <- [2026-12-24] }`) and still computed
+when the provider is down. A due time is fixed when the task opens, and a later calendar change doesn't move it (owner, 2026-12-19). Holidays imported for another region don't count until
+the next import. `tarol check` refuses a day that isn't `Mon` … `Sun`, a range out of order, a day named twice, an unknown
+zone, a region that is no ISO code, a name the calendar writes that the context declares, and a task worked by roles of
+two calendars that doesn't name one.
+
+**A group inbox.** With `candidates <- controllers` the task is offered to every user in the case's list: they all find it in
+`<Task>Inbox`, one takes it, and from then on it is that user's like an assigned task (`My<Task>s`, the outcomes). Taking a
+task someone else holds is `<Task>Taken`; taking it again changes nothing. A new round starts untaken. The rentals example's
+`WarrantyClaim` is offered to a warranty case's handlers.
+
+A case event that leaves the state while no task was opened starts the task's stream in `Waiting`; no list shows it.
+The outcome commands are found by the case: `FinishRepair { repair <- repair }`.
+
+`tarol check` refuses a case that is no aggregate of the context (or is extern or partial), a state the case doesn't have or
+no event moves to, an assignee or deputy that is no required `User` field of the case, candidates that are no required
+`List<User>` field, an outcome named `Waiting`, `Open` or
+`Cancelled` or named twice, an outcome event that doesn't move the case out of the state or needs a required field the
+outcome doesn't ask for, several targets where an event but the last has no condition, the last has one, or an event comes
+twice, a join that a task of the state never joins, joins of two events, a joined event with a required field, a join of a
+single task, a name the task writes that the context declares already, and `can work` on anything but a task or
+with a `where`. The rest of the checks run on the expansion; their diagnostics begin with `task <Task>:` and point at the
+task.
+
+Not yet: several targets after a join, an inbox for a group the caller belongs to by a claim (N-44), reminders (N-10), an overdue
+finding and a list of every open task.
+
+## 17. Not yet in the language
 
 Planned, in the order of `docs/roadmap.md`:
 
 - cross-context contracts beyond reactions (projections over another context's events, contracts projects; reactions are D-40, D-41);
-- sagas;
+- sagas beyond tasks (§16) and reactions;
 - notifications and effects;
 - external systems;
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
 - per-tenant time zones (`localNow`).
-- a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-65).
+- a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).

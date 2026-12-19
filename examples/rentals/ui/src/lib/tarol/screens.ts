@@ -283,6 +283,52 @@ export const reads = {
       "state"
     ]
   },
+  myRepairWorks: {
+    kind: "list",
+    aggregate: "RepairWork",
+    columns: [
+      "repair",
+      "assignee",
+      "dueAt",
+      "state"
+    ],
+    references: {
+      repair: "Repair"
+    },
+    users: [
+      "assignee"
+    ]
+  },
+  mySafetyChecks: {
+    kind: "list",
+    aggregate: "SafetyCheck",
+    columns: [
+      "repair",
+      "assignee",
+      "state"
+    ],
+    references: {
+      repair: "Repair"
+    },
+    users: [
+      "assignee"
+    ]
+  },
+  myWarrantyClaims: {
+    kind: "list",
+    aggregate: "WarrantyClaim",
+    columns: [
+      "warrantyCase",
+      "assignee",
+      "state"
+    ],
+    references: {
+      warrantyCase: "WarrantyCase"
+    },
+    users: [
+      "assignee"
+    ]
+  },
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
@@ -330,6 +376,21 @@ export const reads = {
     users: [
       "rider"
     ]
+  },
+  warrantyClaimInbox: {
+    kind: "list",
+    aggregate: "WarrantyClaim",
+    columns: [
+      "warrantyCase",
+      "assignee",
+      "state"
+    ],
+    references: {
+      warrantyCase: "WarrantyCase"
+    },
+    users: [
+      "assignee"
+    ]
   }
 } as const;
 
@@ -355,12 +416,27 @@ export const hints = {
   countRide: {
     bike: "scan"
   },
+  dropClaim: {
+    reason: "multiline"
+  },
+  failSafetyCheck: {
+    reason: "multiline"
+  },
   reportDamage: {
     description: "multiline"
+  },
+  requestRepair: {
+    bike: "scan"
+  },
+  scrapBike: {
+    reason: "multiline"
   },
   startRental: {
     bike: "scan",
     note: "multiline"
+  },
+  startWarrantyCase: {
+    bike: "scan"
   }
 } as const;
 
@@ -374,7 +450,23 @@ export const scans = {
       ]
     }
   },
+  requestRepair: {
+    bike: {
+      formats: [
+        "code_128",
+        "qr_code"
+      ]
+    }
+  },
   startRental: {
+    bike: {
+      formats: [
+        "code_128",
+        "qr_code"
+      ]
+    }
+  },
+  startWarrantyCase: {
     bike: {
       formats: [
         "code_128",

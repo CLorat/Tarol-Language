@@ -159,6 +159,16 @@
         }
       ]
     },
+    "Rentals/rental.overdue_check_due": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.returned": {
       "version": 1,
       "fields": [
@@ -216,6 +226,315 @@
           "name": "note",
           "type": "Text?",
           "pii": true
+        }
+      ]
+    },
+    "Rentals/repair_open_join.all_joined": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.repair_work_joined": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repairWorkDone",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.reset": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repairWorkDone",
+          "type": "Bool",
+          "pii": false
+        },
+        {
+          "name": "safetyCheckDone",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.safety_check_joined": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "safetyCheckDone",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_open_join.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.cancelled": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair_work.done": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.escalated": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "deputy",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "dueAt",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_work.unfixable": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair.fixed": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair.requested": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "mechanic",
+          "type": "User",
+          "pii": false
+        },
+        {
+          "name": "workshopLead",
+          "type": "User",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair.sent_to_maker": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair.withdrawn": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/repair.written_off": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.cancelled": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/safety_check.failed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "underWarranty",
+          "type": "Bool",
+          "pii": false
+        },
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.passed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/safety_check.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_case.dropped": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_case.filed": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/warranty_case.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "bike",
+          "type": "BikeCode",
+          "pii": false
+        },
+        {
+          "name": "handlers",
+          "type": "List<User>",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.dropped": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        },
+        {
+          "name": "reason",
+          "type": "Description",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.filed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "candidates",
+          "type": "List<User>",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.started": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/warranty_claim.taken": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "assignee",
+          "type": "User",
+          "pii": false
         }
       ]
     }
@@ -355,6 +674,71 @@
         }
       ]
     },
+    "Rentals/MyRepairWorks": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "dueAt",
+          "type": "DateTime?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "RepairWorkState",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/MySafetyChecks": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "repair",
+          "type": "Repair",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "SafetyCheckState",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/MyWarrantyClaims": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "WarrantyClaimState",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/StationRentals": {
       "version": 5,
       "columns": [
@@ -443,6 +827,32 @@
           "type": "Bool",
           "pii": false,
           "derived": "state == Returned"
+        }
+      ]
+    },
+    "Rentals/WarrantyClaimInbox": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "candidates",
+          "type": "List<User>",
+          "pii": false,
+          "column": "text[]"
+        },
+        {
+          "name": "warrantyCase",
+          "type": "WarrantyCase",
+          "pii": false
+        },
+        {
+          "name": "assignee",
+          "type": "User?",
+          "pii": false
+        },
+        {
+          "name": "state",
+          "type": "WarrantyClaimState",
+          "pii": false
         }
       ]
     }

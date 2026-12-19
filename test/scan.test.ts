@@ -1,4 +1,4 @@
-// `scan` (D-65): an input typed or scanned (a scanner's keystrokes, the camera where the browser reads barcodes). On a value it
+// `scan` (D-68): an input typed or scanned (a scanner's keystrokes, the camera where the browser reads barcodes). On a value it
 // covers every command input of that value; on an input, that input. Only the UI manifest changes: the server checks the value.
 import { describe, expect, it } from 'vitest';
 import { loadTexts } from '@tarol/language';

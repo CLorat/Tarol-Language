@@ -39,6 +39,13 @@ public partial class Rental
         // changes no state: the event is the record of what happened
     }
 
+    /// <summary>When the overdue check runs: a day after the start.</summary>
+    public sealed record OverdueCheckDue(DateTimeOffset At) : Event;
+    private void On(OverdueCheckDue e)
+    {
+        // changes no state: the event is the record of what happened
+    }
+
     public sealed record NotesSeen(DateTimeOffset At) : Event;
     private void On(NotesSeen e) => History = [.. History.Select(n => !n.Seen ? n with { Seen = true } : n)];
 

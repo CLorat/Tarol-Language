@@ -245,3 +245,114 @@ test AccessoryLoansCountTheirRidesOpenInvoices {
   given SettleInvoice on invoice by staff at 2026-11-02T12:20
   then list AccessoryLoans row loan { rentalOpenInvoices <- 0 }
 }
+
+/// The overdue check of a rental returned in time does nothing.
+test ReturnedBeforeTheOverdueCheck {
+  given StartRental { bike <- "B-2" } by rita at 2026-11-02T10:00
+  given ReturnBike by rita at 2026-11-02T12:00
+  when MarkRentalOverdue by system at 2026-11-03T10:00
+  then emits nothing
+}
+
+/// A day after the start, the timed overdue check marks the rental overdue by itself (D-66).
+test OverdueByItselfAfterADay {
+  given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00 -> ride
+  then reactions
+  then state Active of ride
+  later 1 d
+  then emits MarkedOverdue { fee <- 50 }
+  then state Overdue of ride
+}
+
+/// Returning the bike issues its invoice through a reaction.
+test ReturningIssuesTheInvoice {
+  given StartRental { bike <- "B-4" } by rita at 2026-11-02T10:00 -> ride
+  given ReturnBike on ride by rita at 2026-11-02T10:30
+  then reactions
+  then emits Issued { rental <- ride }
+  then list Invoices where rental == ride count 1
+}
+
+/// A repair opens the mechanic's task and the safety check; the bike is repaired once both are done (tasks in parallel, D-65).
+test TheMechanicRepairsTheBike {
+  given RequestRepair { bike <- "B-4"  mechanic <- "mo"  workshopLead <- "lea" } by staff at 2026-11-02T10:00 -> repair
+  then reactions
+  then emits RepairWork.Opened { assignee <- "mo" }
+  then list MyRepairWorks where state == Open count 1
+  then list MySafetyChecks where state == Open count 1
+  given FinishRepair { repair <- repair } by mo
+  then reactions
+  then state Open of repair
+  given PassSafetyCheck { repair <- repair } by lea
+  then reactions
+  then emits Fixed
+  then state Repaired of repair
+}
+
+/// A failed safety check under warranty sends the bike to its maker and cancels the mechanic's work (several targets).
+test AFailedCheckUnderWarrantyGoesToTheMaker {
+  given RequestRepair { bike <- "B-7"  mechanic <- "mo"  workshopLead <- "lea" } by staff -> repair
+  then reactions
+  given FailSafetyCheck { repair <- repair  underWarranty <- true  reason <- "Frame cracked" } by lea
+  then reactions
+  then state AtMaker of repair
+  when FinishRepair { repair <- repair } by mo
+  then error RepairWorkClosed
+}
+
+/// Without warranty the failed check writes the bike off.
+test AFailedCheckWithoutWarrantyWritesTheBikeOff {
+  given RequestRepair { bike <- "B-8"  mechanic <- "mo"  workshopLead <- "lea" } by staff -> repair
+  then reactions
+  given FailSafetyCheck { repair <- repair  underWarranty <- false  reason <- "Frame cracked" } by lea
+  then reactions
+  then emits WrittenOff { reason <- "Frame cracked" }
+  then state Scrapped of repair
+}
+
+/// After two days the workshop lead takes the task over and may scrap the bike, which cancels the safety check.
+test TheWorkshopLeadTakesOverAfterTwoDays {
+  given RequestRepair { bike <- "B-5"  mechanic <- "mo"  workshopLead <- "lea" } by staff at 2026-11-02T10:00 -> repair
+  then reactions
+  later 2 d
+  then emits Escalated { assignee <- "lea" }
+  given ScrapBike { repair <- repair  reason <- "Frame cracked" } by lea
+  then reactions
+  then emits WrittenOff { reason <- "Frame cracked" }
+  then emits SafetyCheck.Cancelled
+  then state Scrapped of repair
+}
+
+/// Withdrawing the repair cancels the task: the mechanic can't finish it any more.
+test WithdrawingCancelsTheRepairWork {
+  given RequestRepair { bike <- "B-6"  mechanic <- "mo"  workshopLead <- "lea" } by staff -> repair
+  then reactions
+  given WithdrawRepair on repair by staff
+  then reactions
+  then emits RepairWork.Cancelled
+  when FinishRepair { repair <- repair } by mo
+  then error RepairWorkClosed
+}
+
+/// A warranty claim waits in its handlers' inbox; one takes it, the other can't any more, and the one who took it files it.
+test AHandlerTakesTheWarrantyClaim {
+  given StartWarrantyCase { bike <- "B-9"  handlers <- ["sam", "sue"] } by staff -> wc
+  then reactions
+  then list WarrantyClaimInbox where state == Open count 1
+  given TakeWarrantyClaim { warrantyCase <- wc } by sue
+  then emits Taken { assignee <- "sue" }
+  when TakeWarrantyClaim { warrantyCase <- wc } by sam
+  then error WarrantyClaimTaken
+  given FileClaim { warrantyCase <- wc } by sue
+  then reactions
+  then state Filed of wc
+}
+
+/// Taking a claim one holds already changes nothing.
+test TakingTheClaimTwiceChangesNothing {
+  given StartWarrantyCase { bike <- "B-10"  handlers <- ["sam", "sue"] } by staff -> wc
+  then reactions
+  given TakeWarrantyClaim { warrantyCase <- wc } by sam
+  when TakeWarrantyClaim { warrantyCase <- wc } by sam
+  then emits nothing
+}

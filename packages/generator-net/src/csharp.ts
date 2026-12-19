@@ -122,6 +122,8 @@ export interface ExprContext {
     stream?: string;
     /** A field of a [Read] aggregate: context.Read<X>().Field. */
     read?: (aggregate: string, field: string) => string;
+    /** The variable of an aggregate the command reads (a calendar for addWorkingDays). */
+    readAggregate?: (aggregate: string) => string;
     /** The loaded data (ILoads<T, TData>). */
     data?: string;
     /** A finding's item (`r.dueOn`, `r.station.name`): the member of its row the path reads, from the path's members. */
@@ -278,6 +280,12 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return `${list}.${method}(${expr(fn, inner)})`;
             }
             if (e.fn === 'days') return `TimeSpan.FromDays(${expr(e.args[0]!, c)})`;
+            if (e.fn === 'addWorkingDays') {
+                // in a calendar the command reads (the tenant's, or the model's defaults when it has none yet), else Monday to Friday
+                const cal = e.args[2] as { head: string } | undefined;
+                const calendar = cal ? `${cal.head}.WorkingCalendarOf(${c.readAggregate ? c.readAggregate(cal.head) : local(cal.head)})` : 'Tarol.Kernel.WorkingCalendar.MondayToFriday';
+                return `${calendar}.AddWorkingDays(${expr(e.args[0]!, c)}, ${expr(e.args[1]!, c)})`;
+            }
             const args = e.args.map(a => expr(a, c));
             if (e.fn === 'min' || e.fn === 'max') {
                 const t = typeOf(e.args[0]!, c.scope);

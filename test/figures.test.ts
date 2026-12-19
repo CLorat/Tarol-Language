@@ -31,6 +31,7 @@ screen OverviewScreen {
     ${figures}
   }
 }
+command CloseSite on Site internal { transitions Open -> Closed  emits Closed }
 role Reader { can read Site  can read Team }
 role Clerk { can read Team }`;
 

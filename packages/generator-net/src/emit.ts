@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -152,8 +152,98 @@ export class NetGenerator {
         if (searchable(this.c).length > 0) this.search();
         if (!this.c.partial) this.security();
         this.jsonContext();
+        if (this.c.calendars.length > 0) this.calendars();
         if (this.c.seed) this.seed();
         return { files: this.files, tests: generateTests(this.c), holes: this.holes };
+    }
+
+    // ---- calendars (N-45) ----
+
+    /**
+     * A calendar's C#, beside the aggregate its expansion writes: the model's defaults, the WorkingCalendar the tenant's
+     * settings make, the job that imports the region's public holidays from the host's IHolidayProvider, and its registration.
+     */
+    private calendars() {
+        const day: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+        for (const cal of this.c.calendars) {
+            const A = cal.aggregate;
+            this.add(`${this.folder(A)}/${A}.Calendar.cs`, this.file(w => {
+                w.line(`/// <summary>${xml(`The working calendar ${cal.name}: the model's defaults (${cal.week.join(', ')} in ${cal.zone}, the public holidays of ${cal.region}) and the tenant's settings.`)}</summary>`);
+                w.open(`public partial class ${A}`);
+                w.line("/// <summary>The model's working days of the week.</summary>");
+                w.line(`public static IReadOnlyList<Weekday> DefaultWeek { get; } = [${cal.week.map(d => `Weekday.${d}`).join(', ')}];`);
+                w.line();
+                w.line("/// <summary>The model's region, whose public holidays count until the tenant changes it.</summary>");
+                w.line(`public const string DefaultRegion = ${JSON.stringify(cal.region)};`);
+                w.line();
+                w.line('/// <summary>The zone whose calendar days count.</summary>');
+                w.line(`public static TimeZoneInfo Zone { get; } = Tarol.Kernel.TimeZones.Find(${JSON.stringify(cal.zone)});`);
+                w.line();
+                w.line("/// <summary>The model's calendar, for a tenant that has none yet: its week, no holidays.</summary>");
+                w.line(`public static Tarol.Kernel.WorkingCalendar Default { get; } = new(DefaultWeek.Select(DayOf), [], Zone);`);
+                w.line();
+                w.line('/// <summary>The region whose public holidays count: the tenant\'s, else the model\'s.</summary>');
+                w.line('public string CurrentRegion => Region.GetValueOrDefault(DefaultRegion);');
+                w.line();
+                w.line('/// <summary>');
+                w.line("/// The tenant's working calendar: its week, its own days off, and the imported public holidays of its region but those it");
+                w.line('/// works. Holidays imported for another region don\'t count (the next import brings the region\'s).');
+                w.line('/// </summary>');
+                w.open('public Tarol.Kernel.WorkingCalendar Working');
+                w.open('get');
+                w.line('var worked = WorkedHolidays.GetValueOrDefault([]);');
+                w.line('IReadOnlyList<DateOnly> holidays = HolidayRegion.GetValueOrDefault("") == CurrentRegion ? Holidays.GetValueOrDefault([]) : [];');
+                w.line('return new(Week.GetValueOrDefault(DefaultWeek).Select(DayOf), holidays.Where(d => !worked.Contains(d)).Concat(DaysOff.GetValueOrDefault([])), Zone);');
+                w.close();
+                w.close();
+                w.line();
+                w.line("/// <summary>The calendar to count in: the tenant's, or the model's when the tenant has none yet.</summary>");
+                w.line(`public static Tarol.Kernel.WorkingCalendar WorkingCalendarOf(${A}? calendar) => calendar?.Working ?? Default;`);
+                w.line();
+                w.line('private static DayOfWeek DayOf(Weekday day) => day switch');
+                w.line('{');
+                for (const d of Object.keys(day)) w.line(`    Weekday.${d} => DayOfWeek.${day[d]},`);
+                w.line('    _ => throw new ArgumentOutOfRangeException(nameof(day), day, null),');
+                w.line('};');
+                w.close();
+                w.line();
+                w.line('/// <summary>');
+                w.line(`/// ${xml(`Imports the public holidays of the calendar ${cal.name}'s region, this year's and next year's, from the host's`)}`);
+                w.line(`/// ${xml(`IHolidayProvider: a job per tenant, each night (${this.c.name}Calendars.Add${this.c.name}Calendars).`)}`);
+                w.line('/// </summary>');
+                w.open(`public sealed class Import${A}HolidaysJob(IAggregateReader reader, Tarol.Kernel.IHolidayProvider provider) : Tarol.Jobs.IJob`);
+                w.line('/// <inheritdoc />');
+                w.open('public async ValueTask<Result> Run(Tarol.Jobs.JobRun run, CancellationToken cancellationToken)');
+                w.line(`var region = ${A}.DefaultRegion;`);
+                w.line(`if (run.Context.Tenant.TryGetValue(out Id<Tarol.Kernel.ITenant> tenant) && (await reader.Load(Id<${A}>.From(tenant.Value), run.Context, cancellationToken)).TryGetValue(out ${A}? calendar))`);
+                w.line('    region = calendar.CurrentRegion;');
+                w.line('var year = run.Occurrence.Local.Year;');
+                w.line('var holidays = new List<DateOnly>();');
+                w.line('foreach (var y in (int[])[year, year + 1])');
+                w.line('    holidays.AddRange((await provider.Holidays(region, y, cancellationToken)).Select(h => h.Date));');
+                w.line(`var outcome = await run.Change(new Import${A}Holidays(region, holidays), cancellationToken);`);
+                w.line('return outcome.TryGetValue(out Violation? violation) ? violation : Result.Success();');
+                w.close();
+                w.close();
+            }));
+        }
+        this.add(`${this.c.name}.Calendars.cs`, this.file(w => {
+            w.line(`/// <summary>${xml(`The jobs of ${this.c.name}'s working calendars.`)}</summary>`);
+            w.open(`public static class ${this.c.name}Calendars`);
+            w.line('/// <summary>');
+            w.line(`/// ${xml("Adds the job of each calendar that imports its region's public holidays, per tenant at 01:17 in the calendar's zone")}`);
+            w.line(`/// ${xml("(Tarol:Jobs:<name>:Cron overrides it). Register an IHolidayProvider too: HolidayRules, a library or a service.")}`);
+            w.line('/// </summary>');
+            w.line('/// <param name="jobs">The jobs.</param>');
+            w.line('/// <returns>The jobs.</returns>');
+            w.open(`public static Tarol.Jobs.JobsBuilder Add${this.c.name}Calendars(this Tarol.Jobs.JobsBuilder jobs)`);
+            w.line('ArgumentNullException.ThrowIfNull(jobs);');
+            for (const cal of this.c.calendars)
+                w.line(`jobs.Add<Import${cal.aggregate}HolidaysJob>("17 1 * * *", o => { o.Name = "Import${cal.aggregate}Holidays"; o.TimeZone = ${JSON.stringify(cal.zone)}; o.PerTenant = true; });`);
+            w.line('return jobs;');
+            w.close();
+            w.close();
+        }));
     }
 
     // ---- the context ----
@@ -313,7 +403,7 @@ export class NetGenerator {
         for (const cmd of this.c.commands.filter(x => x.aggregate === a.name && x.transitions)) {
             for (const from of cmd.transitions!.from) {
                 const list = edges.get(from)!;
-                if (!list.includes(cmd.transitions!.to)) list.push(cmd.transitions!.to);
+                for (const to of cmd.transitions!.to) if (!list.includes(to)) list.push(to);
             }
         }
         for (const list of edges.values()) list.sort((x, y) => a.states.findIndex(s => s.name === x) - a.states.findIndex(s => s.name === y));
@@ -514,7 +604,7 @@ export class NetGenerator {
         for (const f of n.inputs) params.push({ decl: `${csType(f.type, 'input', false)} ${local(f.name)}`, call: pascal(f.name) });
         for (const r of n.reads) {
             // two reads of one type are told apart by their member; a name an input has gets the suffix Aggregate
-            const member = pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate);
+            const member = pascal((r.at as { segments: string[] } | undefined)?.segments[0] ?? r.aggregate);
             const several = cmd.reads.filter(x => x.aggregate === r.aggregate).length > 1;
             const name = n.inputs.some(f => local(f.name) === local(r.aggregate)) || (cmd.kind === 'create' && r.aggregate === a.name) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
             // one that may be missing or absent is passed as X? (hand-written code only: a guard can't read its fields)
@@ -535,7 +625,7 @@ export class NetGenerator {
         const counted = cmd.count ? { name: cmd.count.name, type: { kind: 'builtin', name: 'Long', optional: false } as TypeIR } : undefined;
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads ?? counted };
         const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) || (cmd.kind === 'create' && agg === a.name) ? `${local(agg)}Aggregate` : local(agg);
-        const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined });
+        const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined });
         w.docs(cmd.docs);
         if (cmd.inCode) {
             const signature = cmd.kind === 'create' ? `public static partial Result<${a.name}> ${cmd.name}(${params});` : `public partial Result ${cmd.name}(${params});`;
@@ -552,9 +642,9 @@ export class NetGenerator {
         }
         for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx)}) return Result.Success();`);
         if (cmd.transitions) {
-            const into = cmd.transitions.to;
+            const into = cmd.transitions.to.join(', ');
             const predecessors = [...this.edges(a)].filter(([, to]) => to.includes(into)).map(([from]) => from);
-            if (predecessors.length === cmd.transitions.from.length) {
+            if (cmd.transitions.to.length === 1 && predecessors.length === cmd.transitions.from.length) {
                 w.line(`if (State.RequireTransitionTo(${a.name}State.${into}).TryGetValue(out Violation? notAllowed)) return notAllowed;`);
             } else {
                 const from = cmd.transitions.from.map(s => `${a.name}State.${s}`);
@@ -775,9 +865,9 @@ export class NetGenerator {
         const members: string[] = [];
         if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) members.push(`Id<${a.name}> ${a.name}`);
         // a read at an optional input: Option<Id<X>>, none reads nothing (Tarol-Net N-21)
-        for (const r of cmd.reads) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] ${r.maybe ? `Option<Id<${r.aggregate}>>` : `Id<${r.aggregate}>`} ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
+        for (const r of cmd.reads.filter(x => x.at)) members.push(`[Read${r.optional ? '(Optional = true)' : ''}] ${r.maybe ? `Option<Id<${r.aggregate}>>` : `Id<${r.aggregate}>`} ${pascal((r.at as { segments: string[] }).segments[0] ?? r.aggregate)}`);
         for (const f of cmd.inputs) {
-            if (cmd.reads.some(r => (r.at as { segments: string[] }).segments[0] === f.name)) continue;
+            if (cmd.reads.some(r => (r.at as { segments: string[] } | undefined)?.segments[0] === f.name)) continue;
             const attrs = constraintAttributes(f);
             members.push(`${attrs.length > 0 ? `[${attrs.join(', ')}] ` : ''}${csType(f.type, 'input', false)} ${pascal(f.name)}`);
         }
@@ -799,6 +889,8 @@ export class NetGenerator {
             w.docs(cmd.docs);
             if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
             else if (cmd.route) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
+            // a read without at: the tenant's perTenant aggregate, loaded by the pipeline without an input (Tarol-Net TN-40)
+            for (const r of cmd.reads.filter(x => !x.at)) w.line(`[Reads<${r.aggregate}>${r.optional ? '(Optional = true)' : ''}]`);
             w.open(`public sealed partial record ${cmd.name}(${members.join(', ')}) : ${interfaces.join(', ')}`);
             if (cmd.reactsTo) this.reaction(w, cmd);
             if (cmd.schedule) {
@@ -856,8 +948,8 @@ export class NetGenerator {
         const pre: string[] = [];
         // a command that finds its aggregate by key has no target member: the key's inputs find it
         // in the change's member order: the target, then the inputs a [Read] reads, then the others
-        const readInput = (f: FieldIR) => cmd.reads.some(x => (x.at as { segments: string[] }).segments[0] === f.name);
-        const ordered = [...cmd.reads.flatMap(x => cmd.inputs.filter(f => f.name === (x.at as { segments: string[] }).segments[0])), ...cmd.inputs.filter(f => !readInput(f))];
+        const readInput = (f: FieldIR) => cmd.reads.some(x => (x.at as { segments: string[] } | undefined)?.segments[0] === f.name);
+        const ordered = [...cmd.reads.flatMap(x => cmd.inputs.filter(f => f.name === (x.at as { segments: string[] } | undefined)?.segments[0])), ...cmd.inputs.filter(f => !readInput(f))];
         const args = [...(cmd.kind !== 'create' && !cmd.key && !this.agg(cmd.aggregate).perTenant ? [{ name: cmd.aggregate, value: undefined as unknown }] : []), ...ordered].map(f => {
             if (!('type' in (f as object))) {
                 // the aggregate to change: the event's own stream, or the one a mapping to its name picks (asset <- event.asset)
@@ -871,7 +963,8 @@ export class NetGenerator {
             return this.convert(m, field, ctx, pre, cmd, true);
         });
         if (pre.length > 0) throw new Error(`${cmd.name}: a reaction maps values only; make ${cmd.name}'s inputs the event's types`);
-        const due = r.due ? `(DueAt = nameof(${eventType}.${pascal(r.due)}))` : '';
+        // the type in full: a member of the change named like the aggregate (its id) would hide it in nameof
+        const due = r.due ? `(DueAt = nameof(${other ? eventType : `global::${this.ns}.${eventType}`}.${pascal(r.due)}))` : '';
         w.line(`[OnEvent<${eventType}>${due}]`);
         if (!r.forEach) {
             w.line(`public static ${cmd.name} From(${eventType} e, RecordedEvent recorded) => new(${args.join(', ')});`);
@@ -1100,8 +1193,10 @@ export class NetGenerator {
         const sorts = [...columns, ...l.columns.filter(c => c.copy), ...l.columns.filter(c => c.rollup)].filter(c => c.sort);
         const defaultSort = sorts.find(c => c.defaultSort) ?? sorts[0];
         const restricted = this.restrictedLists(a.name);
+        // forCaller over a List<User> (D-65's group inbox): [FromClaim] binds one value, so a scope restricts the array column
+        const scoped = this.callerScoped(l);
         const queryMembers = [
-            ...(l.forCaller ? [`[FromClaim("sub")] string ${pascal(l.forCaller)}`] : []),
+            ...(l.forCaller && !scoped ? [`[FromClaim("sub")] string ${pascal(l.forCaller)}`] : []),
             ...l.filters.filter(f => f !== l.forCaller).map(f => {
                 const { type } = typeOfColumn(f);
                 const t = csType({ ...type, optional: true }, 'row', false);
@@ -1110,7 +1205,7 @@ export class NetGenerator {
             ...(defaultSort ? [`${l.name}Sort Sort = ${l.name}Sort.${pascal(defaultSort.name)}`] : [])
         ];
         const route = l.route ? `${l.route.verb} ${l.route.path}` : `GET ${this.c.routePrefix ?? ''}/${kebab(l.name)}`;
-        const options = restricted ? ', Restricted = true' : '';
+        const options = `${restricted ? ', Restricted = true' : ''}${scoped ? ', RequiresScope = true' : ''}`;
         this.add(finding ? `${dir}/${findingName(finding.f)}.Finding.cs` : `${dir}/${row}.Projection.cs`, this.file(w => {
             w.docs(finding ? [`The row of the finding ${finding.f.code}: what its condition, severity and values read (FD-1).`] : l.docs);
             w.line(`[Projection("${projectionName(finding ? finding.f.code + '-finding' : kebab(l.name))}", Version = ${l.version})]`);
@@ -1137,6 +1232,15 @@ export class NetGenerator {
             w.docs(l.docs);
             w.line(`[Endpoint("${route}"${options})]`);
             w.line(`public sealed record ${l.name}(${queryMembers.join(', ')}) : IQuery<${row}>;`);
+            if (scoped) {
+                w.line();
+                w.line(`/// <summary>The rows of ${xml(l.name)} whose ${xml(l.forCaller!)} hold the caller.</summary>`);
+                w.open(`public sealed class ${l.name}Scope : IListScope<${l.name}>`);
+                w.line('/// <inheritdoc />');
+                w.line('public ValueTask<ListScope> Scope(ChangeContext context, System.Security.Claims.ClaimsPrincipal principal, CancellationToken cancellationToken)');
+                w.line(`    => ValueTask.FromResult(principal.FindFirst("sub")?.Value is { } sub ? ListScope.In("${snake(l.forCaller!)}", [sub]) : ListScope.None);`);
+                w.close();
+            }
         }));
         this.json.push({ type: row });
     }
@@ -1189,10 +1293,11 @@ export class NetGenerator {
             for (const l of lines) w.line(l);
             w.close();
             w.line();
-            w.line(`/// <summary>Registers the row rules${this.findingScopes().length > 0 ? ' and the finding scopes' : ''} (singletons).</summary>`);
+            w.line(`/// <summary>Registers the row rules${this.findingScopes().length > 0 ? ' and the finding scopes' : ''}${c.lists.some(x => this.callerScoped(x)) ? ' and the list scopes' : ''} (singletons).</summary>`);
             w.open(`public static IServiceCollection Add${c.name}Rules(this IServiceCollection services)`);
             for (const r of conditional) w.line(`services.AddSingleton<IAuthorizationHandler, ${this.ruleName(r.change)}>();`);
             for (const a of this.findingScopes()) w.line(`services.AddSingleton<IFindingScope<${a.name}>, ${a.name}FindingScope>();`);
+            for (const l of c.lists.filter(x => this.callerScoped(x))) w.line(`services.AddSingleton<IListScope<${l.name}>, ${l.name}Scope>();`);
             w.line('return services;');
             w.close();
             w.close();
@@ -1219,13 +1324,16 @@ export class NetGenerator {
         }
     }
 
+    /** Whether a list's forCaller is a List<User>: its rows are restricted by a generated IListScope, not a [FromClaim]. */
+    private callerScoped(l: ListIR): boolean {
+        return !!l.forCaller && this.agg(l.aggregate).fields.find(x => x.name === l.forCaller)?.type.kind === 'list';
+    }
+
     private ruleName(change: string) { return change.startsWith('Read<') ? `Read${change.slice(5, -1)}Rule` : `${change}Rule`; }
 
     /** Whether a read condition says no more than the list's own rows (rider == currentUser for forCaller rider). */
     private ownRowsOnly(condition: import('@tarol/language').ExprIR, l: ListIR): boolean {
-        if (!l.forCaller || condition.kind !== 'binary' || condition.op !== '==') return false;
-        const names = [condition.left, condition.right].map(x => x.kind === 'path' ? x.head : '');
-        return names.includes(l.forCaller) && names.includes('currentUser');
+        return !!l.forCaller && callerRowsOnly(condition, l.forCaller);
     }
 
     // ---- findings (D-39, FD-1) ----

@@ -7,15 +7,15 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, then the construct's reference file. `reference/cannot-say.md` lists what the language can't
-say yet; read it before you search for syntax or work around a gap.
+Read this page, then the construct's reference file. Read `reference/cannot-say.md` before you search for syntax or
+work around a gap.
 
 ## Rules
 
 1. Every file starts with `context <Name>`. Declarations come in any order, in any file of the context.
 2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in a file of your own.
 3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after its
-   name (`event Lent en "Lent" { … }`) label it in the change history.
+   name label it in the change history.
 4. A command runs in order: frozen state, `skip when`, `transitions`, guards, `emits`.
 5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
 6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses the rest).
@@ -31,22 +31,24 @@ say yet; read it before you search for syntax or work around a gap.
 | `unique (a, b) ignoring case raises E released in S` | a key claimed in the commit | [aggregates](reference/aggregates.md) |
 | `frozen in S raises E` / `command … unfreezes` | refuse S first, with exceptions | [aggregates](reference/aggregates.md) |
 | `apply`, `add`/`update`/`remove` lists, `version n` + `upcast` | list changes, stored versions | [aggregates](reference/aggregates.md) |
-| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, invariants, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
+| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
 | `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm` | codes and HTTP status | [aggregates](reference/aggregates.md) |
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
 | `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
 | `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
-| `reads X at input.x [optional]`, `loads`, `does`, `implements`, `implemented in code` | loaded aggregates, hand-written parts | [commands](reference/commands.md) |
+| `reads X [at input.x] [optional]`, `loads`, `does`, `implements`, `implemented in code` | loads, hand-written parts | [commands](reference/commands.md) |
 | `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
-| `view V of A { shows … }` | a GET by id | [lists](reference/lists.md) |
+| `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, count/collect/max/min rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }` | pipeline, list and upcast tests | [tests](reference/tests.md) |
+| `test T { given … when … then … }`, `then reactions` | pipeline, reaction, list, upcast tests | [tests](reference/tests.md) |
+| `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do | [tasks](reference/tasks.md) |
+| `calendar C { week Mon..Fri … }` | working days, holidays | [calendars](reference/calendars.md) |
 | `finding c about A x when …` | reported states | [findings](reference/findings.md) |
-| `searchable title a, b weight C, c exact` | search | [search](reference/search.md) |
-| `screen S { … figures }`, `navigation order`, view `title` | UI manifest, menu order | [screens](reference/screens.md) |
-| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser`, durations | what conditions may say | [expressions](reference/expressions.md) |
+| `searchable title a, b weight C` | search | [search](reference/search.md) |
+| `screen S { … figures }`, `navigation order`, view `title` | UI manifest | [screens](reference/screens.md) |
+| expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today`, `currentUser` | conditions | [expressions](reference/expressions.md) |
 | diagnostics of `tarol check` | mistakes and their messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do instead | [cannot-say](reference/cannot-say.md) |
 
@@ -65,7 +67,7 @@ aggregate Loan {
   frozen in Returned raises LoanReturned
   event Lent { reader: User  title: Title  dueAt: DateTime  -> Lent }
   event Returned { -> Returned }
-  error TooLate conflict en "The loan is overdue; see the desk." de "Die Ausleihe ist überfällig; bitte an die Theke."
+  error TooLate conflict en "The loan is overdue."
   error LoanReturned conflict en "The book is back."
 }
 
@@ -95,7 +97,7 @@ test ReturnInTime {
 
 ```bash
 npx tarol check .              # beside tarol.json: diagnostics only
-npx tarol generate .           # C#, tests, UI, skill; never overwrites hand edits
+npx tarol generate .           # C#, tests, UI, skill
 npx tarol generate . --check   # in CI
 ```
 

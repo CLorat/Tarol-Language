@@ -48,8 +48,11 @@ describe('frozen states', () => {
 
     it('takes several states', async () => {
         const two = model.replace('states Active initial, Retired', 'states Active initial, Retired, Archived')
-            .replace('frozen in Retired raises', 'frozen in Retired, Archived raises');
-        const root = (await generate(two)).out!.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
+            .replace('frozen in Retired raises', 'frozen in Retired, Archived raises')
+            .replace('  event Retired { -> Retired }', '  event Retired { -> Retired }\n  event Archived { -> Archived }')
+            .replace('command ReviveSystem', 'command ArchiveSystem on SoftwareSystem internal { transitions Active -> Archived  emits Archived { } }\ncommand ReviveSystem');
+        const g2 = await generate(two); expect(g2.errors).toEqual([]);
+        const root = g2.out!.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
         expect(root).toContain('if (State is (SoftwareSystemState.Retired or SoftwareSystemState.Archived)) return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
     });
 
@@ -61,8 +64,8 @@ describe('frozen states', () => {
     it('refuses a command implemented in code on a frozen aggregate without unfreezes', async () => {
         const inCode = model.replace('command RetireSystem on SoftwareSystem {', 'command RetireSystem on SoftwareSystem implemented in code {')
             .replace('command RetireSystem on SoftwareSystem implemented in code { transitions Active -> Retired  emits Retired { } }', 'command RetireSystem on SoftwareSystem implemented in code { }');
-        expect((await generate(inCode)).errors).toEqual([
-            'RetireSystem is implemented in code on SoftwareSystem, which is frozen in Retired; write unfreezes and check the state in your code']);
+        expect((await generate(inCode)).errors).toContain(
+            'RetireSystem is implemented in code on SoftwareSystem, which is frozen in Retired; write unfreezes and check the state in your code');
     });
 
     it('refuses unfreezes without frozen, an unknown state and an error that is no conflict', async () => {

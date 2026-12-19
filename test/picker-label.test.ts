@@ -15,7 +15,7 @@ aggregate Incident {
   goods: Goods
   start: DateTime
   note: String?
-  states Open initial, Closed
+  states Open initial
   event Opened { goods: Goods  start: DateTime  -> Open }
 }
 view IncidentDetails of Incident { shows all  ${view} }
