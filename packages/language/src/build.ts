@@ -543,6 +543,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkNavigationGroups(contexts, files, d);
     checkScreenIcons(files, d);
     checkScans(files, d);
+    checkPhotos(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
@@ -746,6 +747,59 @@ function checkScans(files: ast.File[], d: Diagnostics) {
         if (t.list || !text) d.error(f.scan, `${owner}: scan reads one barcode as text; the input is a String or a value of String, not ${t.$cstNode?.text ?? '?'}`);
         else if (ast.isValueDecl(target) && target.scan) d.error(f.scan, `${owner}: ${target.name} says scan already; drop scan here, or move it to the inputs that need it`);
         formats(owner, f.scan);
+    }
+}
+
+/**
+ * A photo (D-69): a file the server stores, encrypted, and the state keeps a reference to (Tarol.Files' `FileRef`). It is a
+ * field of an aggregate or a member of one of its events, optional there (the file can be gone: an erased tenant), or a
+ * command's input that a client uploads: one file each, never in a list, a record, an entity or anything the server reads
+ * from JSON (a list's row, a key, search, a seed's required input), nor in a test step, which can't give a file yet.
+ */
+function checkPhotos(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const isPhoto = (t: ir.TypeIR) => t.kind === 'builtin' && t.name === 'Photo';
+    for (const t of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isTypeRef).toArray())) {
+        if (t.builtin !== 'Photo') continue;
+        if (ast.isTypeRef(t.$container)) { d.error(t, 'a photo is one file: List<Photo> is not stored yet (one Photo? field per photo)'); continue; }
+        const f = t.$container;
+        const owner = f.$container;
+        if (!ast.isField(f) || !owner) { d.error(t, 'a photo is a field of an aggregate, a member of its event or a command\'s input'); continue; }
+        if (f.pii) d.error(f, `${f.name}: a photo is encrypted with its tenant's key already; drop pii`);
+        if (f.initial !== undefined || f.initialName !== undefined) d.error(f, `${f.name}: a photo has no initial value`);
+        if (ast.isCommandDecl(owner)) {
+            if (owner.members.some(m => ast.isReactsToDecl(m) || ast.isScheduleDecl(m)) || owner.internal)
+                d.error(f, `${owner.name}.${f.name}: a photo is uploaded by a client; ${owner.name} has no HTTP entry (a reaction, a schedule or internal)`);
+            continue;
+        }
+        const aggregate = ast.isAggregateDecl(owner) ? owner : ast.isEventDecl(owner) && ast.isAggregateDecl(owner.$container) ? owner.$container : undefined;
+        if (!aggregate) {
+            const where = ast.isRecordDecl(owner) ? `record ${owner.name}` : ast.isEntityDecl(owner) || ast.isEntityDecl(owner.$container) ? 'an entity' : 'a task\'s outcome';
+            d.error(f, `${f.name}: a photo is a field of an aggregate, a member of its event or a command's input, not of ${where}`);
+            continue;
+        }
+        if (aggregate.extern || aggregate.partial) { d.error(f, `${f.name}: a photo is a field of an aggregate the model writes, not of ${aggregate.extern ? 'an extern' : 'a partial'} aggregate`); continue; }
+        if (!t.optional) d.error(f, `${f.name}: a stored photo is optional (${f.name}: Photo?): its file can be gone (an erased tenant)`);
+    }
+    const node = (is: (n: unknown) => boolean, name: string) => files.flatMap(x => x.declarations).find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
+    for (const c of contexts) {
+        for (const a of c.aggregates) {
+            const photo = (n: string) => a.fields.some(f => f.name === n && isPhoto(f.type));
+            const at = node(ast.isAggregateDecl, a.name);
+            // a key and unique refuse it already: a key is no Photo, a unique field is required and a stored photo optional
+            for (const m of (a.search ?? []).filter(x => photo(x.name))) d.error(at, `${a.name}: searchable ${m.name} is a photo; search reads text`);
+        }
+        for (const l of c.lists) for (const col of l.columns) {
+            const t = columnType(c, l, col.name)?.type;
+            if (t && isPhoto(t)) d.error(node(ast.isListDecl, l.name), `${l.name}: column ${col.name} is a photo; a list's row holds no file (its view shows it)`);
+        }
+        for (const v of c.views) if (v.title && c.aggregates.find(a => a.name === v.aggregate)?.fields.some(f => f.name === v.title && isPhoto(f.type)))
+            d.error(node(ast.isViewDecl, v.name), `${v.name}: title ${v.title} is a photo; a title is text`);
+        for (const t of c.tests) for (const s of t.steps) {
+            const step = s.kind === 'given' || s.kind === 'when' ? { name: s.command, fields: c.commands.find(x => x.name === s.command)?.inputs, values: s.values }
+                : s.kind === 'emits' ? { name: s.event, fields: c.aggregates.flatMap(a => a.events).find(e => e.name === s.event)?.fields, values: s.values } : undefined;
+            for (const v of step?.values ?? []) if (step?.fields?.some(i => i.name === v.field && isPhoto(i.type)))
+                d.error(node(ast.isTestDecl, t.name), `${t.name}: ${step.name}.${v.field} is a photo; a test can't give a file yet (leave the optional photo out)`);
+        }
     }
 }
 

@@ -345,6 +345,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 case 'and': case 'or':
                     return x === 'Bool' && y === 'Bool' ? { type: b('Bool') } : { error: `${e.op} needs two conditions` };
                 case '==': case '!=':
+                    // a photo is there or not (D-69): two references to stored files say nothing about the pictures
+                    if (x === 'Photo' && y !== 'Null' || y === 'Photo' && x !== 'Null') return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: a photo is compared with null only` };
                     if (x !== 'Null' && y !== 'Null' && optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: compare an optional value with null` };
                     if (x === y || x === 'Null' || y === 'Null' || (isNumeric(x) && isNumeric(y)) || (texts(x) && texts(y))
                         || ((x === 'User' || x === 'String') && (y === 'User' || y === 'String'))) return { type: b('Bool') };

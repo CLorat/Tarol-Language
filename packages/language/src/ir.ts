@@ -2,7 +2,7 @@
 // Langium, so a generator never walks the syntax tree.
 
 export type Builtin = 'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 'Date' | 'DateTime' | 'Time' | 'Duration'
-    | 'Guid' | 'User';
+    | 'Guid' | 'User' | 'Photo';
 
 export type TypeIR =
     | { kind: 'builtin', name: Builtin, optional: boolean }

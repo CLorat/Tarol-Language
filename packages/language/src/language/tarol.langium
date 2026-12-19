@@ -156,11 +156,12 @@ Field:
     ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? scan=Scan? labels=Labels?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
+// Photo: an image the server stores, kept as a reference (Tarol.Files' FileRef, D-69); a command's input, or optional in state.
 TypeRef:
     (builtin=BuiltinTypeOrUser | ref=[Typeable:QualifiedName] | list?='List' '<' element=TypeRef '>') (optional?='?')?;
 
 BuiltinTypeOrUser returns string:
-    BuiltinType | 'User';
+    BuiltinType | 'User' | 'Photo';
 
 // event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
