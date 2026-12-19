@@ -709,9 +709,29 @@ export class NetGenerator {
         const args = ev.fields.map(f => {
             const m = e.mappings.find(x => x.field === f.name);
             if (!m) return nullable(f) ? 'null' : 'Option.None';
-            return this.convert(m, f, ctx, pre, cmd);
+            const text = this.convert(m, f, ctx, pre, cmd);
+            const kept = cmd.kind !== 'create' && !e.entity ? this.keptPhoto(a, ev, f, m, ctx) : undefined;
+            return kept ? `${text} ?? ${kept}` : text;
         });
         return { pre, args };
+    }
+
+    /**
+     * The stored photo an edit keeps when its optional photo input is left out (D-70): the event member copies the input
+     * (`photo <- input.photo`, `from input`) and its apply writes a photo field of the aggregate (the same name, or
+     * `apply f <- event.photo`). Tarol-Net reads an absent file part as null, so without this an edit form sent without a
+     * new photo would clear the stored one; removing it is said with `photo <- null`.
+     */
+    private keptPhoto(a: AggregateIR, ev: EventIR, f: FieldIR, m: MappingIR, ctx: ExprContext): string | undefined {
+        if (!isPhoto(f.type) || m.value.kind !== 'path' || m.value.head !== 'input' || m.value.segments.length !== 1) return undefined;
+        const name = m.value.segments[0];
+        const input = ctx.scope.inputs.find(x => x.name === name);
+        if (!input || !isPhoto(input.type) || !input.type.optional) return undefined;
+        const stored = (n: string) => a.fields.find(x => x.name === n && !x.extern && isPhoto(x.type));
+        const applied = ev.statements.find(st => st.kind === 'apply' && st.value.kind === 'path' && st.value.head === 'event'
+            && st.value.segments.length === 1 && st.value.segments[0] === f.name);
+        const field = applied && applied.kind === 'apply' ? stored(applied.field) : stored(f.name);
+        return field ? pascal(field.name) : undefined;
     }
 
     /** A mapped value in the target field's C# type. */
@@ -721,7 +741,7 @@ export class NetGenerator {
         const from = t.type;
         let text = expr(m.value, ctx);
         // a photo is FileRef or FileRef? wherever it stands (D-69): copied as it is
-        if (isPhoto(target.type)) return text;
+        if (isPhoto(target.type)) return m.value.kind === 'literal' && m.value.literal.kind === 'null' ? 'null' : text;
         const sourcePii = m.value.kind === 'path' && /pii/.test('') ;
         void sourcePii;
         // a reaction's factory only maps: the value object is made as is, and the pipeline validates the change it returns

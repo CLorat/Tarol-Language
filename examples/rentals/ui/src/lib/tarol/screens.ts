@@ -45,6 +45,20 @@ export const screens = [
         label: "command.ReportDamage",
         aggregate: "Rental",
         kind: "change"
+      },
+      {
+        operation: "ChangeRentalNote",
+        request: "changeRentalNote",
+        label: "command.ChangeRentalNote",
+        aggregate: "Rental",
+        kind: "change"
+      },
+      {
+        operation: "RemoveRentalPhoto",
+        request: "removeRentalPhoto",
+        label: "command.RemoveRentalPhoto",
+        aggregate: "Rental",
+        kind: "change"
       }
     ],
     roles: [
@@ -419,6 +433,9 @@ export const pickers = {
 
 /** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text; `scan`: typed or scanned). */
 export const hints = {
+  changeRentalNote: {
+    note: "multiline"
+  },
   countRide: {
     bike: "scan"
   },

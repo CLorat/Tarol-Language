@@ -34,6 +34,9 @@ The project references `Tarol.Files`; the host registers `AddFiles()`, a key sto
 
 - A stored photo is optional (`Photo?`): its file can be gone (an erased tenant). A command input may require one (`Photo`).
 - In expressions a photo is compared with `null` only (`guard hasPhoto: photo != null raises NoPhoto`).
+- An edit (`on`) keeps the stored photo when its optional photo is left out (`photo ?? Photo`, D-70); a new one replaces it.
+  Remove it with `emits PhotoRemoved { photo <- null }`. Name the input as the field: the detail's edit form shows the stored
+  photo by that name.
 - A seed leaves an optional photo out; a command that needs one is no seed step.
 
 ## Mistakes

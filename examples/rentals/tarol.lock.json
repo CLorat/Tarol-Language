@@ -149,6 +149,21 @@
         }
       ]
     },
+    "Rentals/rental.note_changed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "note",
+          "type": "Text?",
+          "pii": true
+        },
+        {
+          "name": "photo",
+          "type": "Photo?",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.notes_seen": {
       "version": 1,
       "fields": [
@@ -165,6 +180,16 @@
         {
           "name": "at",
           "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/rental.photo_removed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "photo",
+          "type": "Photo?",
           "pii": false
         }
       ]

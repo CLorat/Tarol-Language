@@ -43,6 +43,20 @@
           "label": "command.ReportDamage",
           "aggregate": "Rental",
           "kind": "change"
+        },
+        {
+          "operation": "ChangeRentalNote",
+          "request": "changeRentalNote",
+          "label": "command.ChangeRentalNote",
+          "aggregate": "Rental",
+          "kind": "change"
+        },
+        {
+          "operation": "RemoveRentalPhoto",
+          "request": "removeRentalPhoto",
+          "label": "command.RemoveRentalPhoto",
+          "aggregate": "Rental",
+          "kind": "change"
         }
       ],
       "roles": [
@@ -394,6 +408,9 @@
     }
   },
   "hints": {
+    "changeRentalNote": {
+      "note": "multiline"
+    },
     "countRide": {
       "bike": "scan"
     },
@@ -466,6 +483,9 @@
     "bikeDayView": {
       "staff": "always"
     },
+    "changeRentalNote": {
+      "rider": "when"
+    },
     "changeRentalSettings": {
       "staff": "always"
     },
@@ -514,6 +534,9 @@
     },
     "passSafetyCheck": {
       "mechanic": "when"
+    },
+    "removeRentalPhoto": {
+      "rider": "when"
     },
     "rentalDetails": {
       "rider": "when",

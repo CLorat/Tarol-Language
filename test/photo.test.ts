@@ -131,6 +131,50 @@ describe('Photo', () => {
         expect(await errors(model({ test: test.replace('  photo <- null', '') }))).toEqual([]);
     });
 
+    // D-70: Tarol-Net reads an absent file part as null; an edit form sent without a new photo must not clear the stored one
+    const edits = ({ retake = 'emits Retaken from input', remove = 'emits PhotoRemoved { photo <- null }', input = 'Photo?' } = {}) => `context Garage { }
+aggregate Car {
+  plate: String
+  note: String?
+  photo: Photo?
+  /// A second photo, written through apply.
+  damage: Photo?
+  states Parked initial
+  event Arrived { plate: String  photo: Photo?  -> Parked }
+  event Retaken { note: String?  photo: Photo? }
+  event DamageShot { shot: Photo?  apply damage <- event.shot }
+  event PhotoRemoved { photo: Photo? }
+}
+command ParkCar creates Car { plate: String  photo: Photo?  emits Arrived from input }
+command RetakeCar on Car { note: String?  photo: ${input}  ${retake} }
+command ShootDamage on Car { shot: Photo?  emits DamageShot { shot <- input.shot } }
+command RemoveCarPhoto on Car { ${remove} }
+role Attendant { can execute ParkCar, RetakeCar, ShootDamage, RemoveCarPhoto  can read Car }`;
+
+    it('keeps the stored photo when an edit leaves its optional photo out (D-70)', async () => {
+        expect(await errors(edits())).toEqual([]);
+        const car = (await net(edits())).get('Cars/Car.Aggregate.cs')!;
+        expect(car).toContain('return Raise(new Retaken(note.ToOption(), photo ?? Photo));');
+        // through `apply damage <- event.shot`: the field the apply writes
+        expect(car).toContain('return Raise(new DamageShot(shot ?? Damage));');
+        // a creation has nothing stored: copied as it is
+        expect(car).toContain('car.Raise(new Arrived(plate, photo));');
+    });
+
+    it('copies a required photo of an edit as it is: it is always sent', async () => {
+        expect(await errors(edits({ input: 'Photo' }))).toEqual([]);
+        expect((await net(edits({ input: 'Photo' }))).get('Cars/Car.Aggregate.cs')).toContain('return Raise(new Retaken(note.ToOption(), photo));');
+    });
+
+    it('removes a photo only when the model says photo <- null', async () => {
+        const car = (await net(edits())).get('Cars/Car.Aggregate.cs')!;
+        expect(car).toContain('return Raise(new PhotoRemoved(null));');
+        // a photo member the emits leaves unmapped is null, as before
+        const other = edits({ retake: 'emits Retaken { note <- input.note }' });
+        expect(await errors(other)).toEqual([]);
+        expect((await net(other)).get('Cars/Car.Aggregate.cs')).toContain('return Raise(new Retaken(note.ToOption(), null));');
+    });
+
     it('writes the same C# and manifest as before for a model without a photo', async () => {
         const plain = model({ input: 'String?', field: 'String?', event: 'String?' });
         expect(await errors(plain)).toEqual([]);

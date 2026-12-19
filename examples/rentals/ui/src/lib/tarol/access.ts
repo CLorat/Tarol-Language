@@ -7,6 +7,9 @@ export const access = {
   bikeDayView: {
     staff: "always"
   },
+  changeRentalNote: {
+    rider: "when"
+  },
   changeRentalSettings: {
     staff: "always"
   },
@@ -55,6 +58,9 @@ export const access = {
   },
   passSafetyCheck: {
     mechanic: "when"
+  },
+  removeRentalPhoto: {
+    rider: "when"
   },
   rentalDetails: {
     rider: "when",
