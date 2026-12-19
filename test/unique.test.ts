@@ -24,7 +24,8 @@ aggregate Other {
 }
 command OpenUnit creates Unit { name: String  code: String  owner: String?  emits Opened { name <- input.name  code <- input.code  owner <- input.owner } }
 command MakeOther creates Other { name: String  emits Made { name <- input.name } }
-role Editor claim "editor" { can execute OpenUnit, MakeOther }
+command CloseUnit on Unit { transitions Open -> Closed  emits Closed }
+role Editor claim "editor" { can execute OpenUnit, MakeOther, CloseUnit }
 ${extra}`;
 
 async function load(unique: string, extra = '') {

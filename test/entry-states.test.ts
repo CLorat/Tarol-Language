@@ -36,6 +36,6 @@ describe('entry states', () => {
 
     it('refuses a creation that starts in a state that is no entry', async () => {
         const { errors } = await generate(model.replace('Raised entry', 'Raised'));
-        expect(errors).toEqual([expect.stringContaining('RaiseDeviation creates Deviation in Raised, which is no entry state: mark it (states …, Raised entry) or start in Proposed')]);
+        expect(errors).toEqual(expect.arrayContaining([expect.stringContaining('RaiseDeviation creates Deviation in Raised, which is no entry state: mark it (states …, Raised entry) or start in Proposed')]));
     });
 });

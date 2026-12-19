@@ -27,7 +27,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl | CalendarDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -241,12 +241,14 @@ RouteDecl:
     'route' verb=('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') path=STRING;
 
 // reads Child at input.child: another aggregate, read-only, for the decision ([Read] Id<Child>).
+// reads Settings [optional]: the tenant's perTenant aggregate, no input ([Reads<Settings>]); optional: it may not exist yet
 ReadDecl:
-    'reads' aggregate=[AggregateDecl:QualifiedName] 'at' path=Path (optional?='optional')?;
+    'reads' aggregate=[AggregateDecl:QualifiedName] ('at' path=Path)? (optional?='optional')?;
 
-// transitions Active, Overdue -> Returned (the command's from-states, checked before its guards)
+// transitions Active, Overdue -> Returned (the command's from-states, checked before its guards); with several targets
+// (-> Ordered, FinanceApproval) the command's events decide which (emits … when, D-67)
 TransitionsDecl:
-    'transitions' from+=ID (',' from+=ID)* '->' to=ID;
+    'transitions' from+=ID (',' from+=ID)* '->' to+=ID (',' to+=ID)*;
 
 // guard name: condition raises Error, or: guard name implemented in code raises Error
 GuardDecl:
@@ -359,14 +361,48 @@ ForCallerDecl:
 // ---- access -----------------------------------------------------------------------------------------------
 
 // role Rider { claim "rider"; can execute A, B where condition; can read Rental where condition }
+// calendar Workshop: the role's working days; a task it works counts `after n working days` in that calendar
 RoleDecl:
-    docs+=DOC* 'role' name=ID ('claim' claim=STRING)? labels=Labels? '{' (grants+=Grant)* '}';
+    docs+=DOC* 'role' name=ID ('claim' claim=STRING)? labels=Labels? '{' ('calendar' calendar=[CalendarDecl:QualifiedName])? (grants+=Grant)* '}';
 
 Grant:
-    'can' action=('execute' | 'read') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
+    'can' action=('execute' | 'read' | 'work') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
     ('where' condition=Expression ('raises' error=[ErrorDecl:QualifiedName])?)?;
 
-type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl;
+type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl;
+
+// ---- tasks (D-65) ------------------------------------------------------------------------------------------
+
+// task ManagerReview of PurchaseRequest in ManagerApproval { assignee <- manager  deputy <- deputy after 3 d  outcome … }:
+// candidates <- controllers take by TakeFinanceReview: a group inbox, the task waits for one of a List<User> to take it
+// after 3 working days: Monday to Friday (Tarol.Kernel's WorkingCalendar, N-45), keeping the time of day
+// work a person does while the case is in a state. It expands into the aggregate, commands and list a person would write
+// (load.ts, tasks.ts): a task keyed by its case, opened when the case enters the state, cancelled when it leaves it.
+TaskDecl:
+    docs+=DOC* 'task' name=ID 'of' case=ID 'in' step=ID labels=Labels? '{'
+    ('assignee' '<-' assignee=Name | 'candidates' '<-' candidates=Name ('take' 'by' take=ID)?)
+    ('deputy' '<-' deputy=Name 'after' (due=DURATION | workingDays=INT 'working' 'days' ('in' calendar=[CalendarDecl:QualifiedName])?))?
+    outcomes+=TaskOutcome+ '}';
+
+// outcome SentBack { reason: Reason } by SendBackRequest emits ReviewSentBack: the task's state and event, the command the
+// assignee runs, and the case's event that follows it. emits SentToFinance when amount > 10000, ReviewApproved: the first
+// alternative whose condition holds, the last one otherwise. joins Ready: the case follows once every task of the step has
+// ended in an outcome that joins (tasks in one step run in parallel; an outcome that emits decides alone)
+TaskOutcome:
+    docs+=DOC* 'outcome' name=ID ('{' fields+=Field* '}')? 'by' command=ID labels=Labels?
+    ('emits' targets+=OutcomeTarget (',' targets+=OutcomeTarget)* | joins?='joins' joined=ID);
+
+OutcomeTarget:
+    event=ID ('when' condition=Expression)?;
+
+// ---- calendars (N-45) --------------------------------------------------------------------------------------
+
+// calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }: a tenant's working calendar. The model gives its
+// defaults; the tenant changes the week and the region, adds its own days off and the public holidays it works, and a
+// nightly job imports the region's public holidays from the host's IHolidayProvider (calendars.ts).
+CalendarDecl:
+    docs+=DOC* 'calendar' name=ID labels=Labels? '{' 'week' days+=ID (range?='..' days+=ID | (',' days+=ID)*)
+    'zone' zone=STRING 'region' region=STRING '}';
 
 // ---- rules ------------------------------------------------------------------------------------------------
 
@@ -464,6 +500,9 @@ TestStep:
     | {infer ThenError} 'then' 'error' (error=[ErrorDecl:QualifiedName] | code=STRING)
     | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
     | {infer ThenOk} 'then' 'ok'
+    // then reactions: the reactions due now run, and the ones their changes cause (D-66); later 3 d: the clock moves on, then they run
+    | {infer ThenReactions} 'then' 'reactions'
+    | {infer LaterStep} 'later' duration=DURATION
     // then finding rental-overdue on ride at 2026-11-20: the finding holds for the item (today: the step's time, or the last)
     | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?
     // when upcast Rental.MarkedOverdue from 1 { }: a payload as version 1 stored it, read through the upcasters; then reads { fee <- 0 }
@@ -573,7 +612,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region';
 
 QualifiedName returns string:
     ID ('.' ID)*;

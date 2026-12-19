@@ -61,6 +61,8 @@ aggregate Rental {
   }
   /// A long ride is noted for the station staff (emits … when: only for a long one).
   event RodeLong { at: DateTime }
+  /// When the overdue check runs: a day after the start.
+  event OverdueCheckDue { at: DateTime }
   event NotesSeen {
     at: DateTime
     update history where n => not n.seen { seen <- true }
@@ -108,6 +110,7 @@ command StartRental creates Rental {
     startedAt <- now
     note <- input.note
   }
+  emits OverdueCheckDue { at <- now + 1 d }
 }
 
 /// The rider docks the bike; the ride is priced.
@@ -139,8 +142,11 @@ command ReportDamage on Rental {
   }
 }
 
-/// The overdue check marks a rental overdue a day after its start.
+/// The overdue check marks a rental overdue a day after its start (a timed reaction); a rental returned by then stays as it
+/// is.
 command MarkRentalOverdue on Rental internal {
+  reactsTo Rental.OverdueCheckDue after at { rental <- event.stream }
+  skip when state != Active
   transitions Active -> Overdue
   guard dayPassed: now >= startedAt + 1 d raises NotYetOverdue
   emits MarkedOverdue {

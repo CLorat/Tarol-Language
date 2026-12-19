@@ -32,6 +32,7 @@ aggregate Asset {
   event Retired { -> Retired }
 }
 list Assets of Asset { columns type, name sort default, kind, owner, holder, notes, tags, wait, state  filter type }
+command RetireAsset on Asset internal { transitions Active -> Retired  emits Retired }
 role Keeper { can read Asset }
 `;
 
@@ -112,6 +113,15 @@ command NoteVisit on Visit key (input.asset) orStart internal {
     ])('refuses a fan-out over rows without %s', async (_, reacts, message) => {
         const r = await load(apply(`reactsTo AssetType.PolicyAdded ${reacts}`));
         expect(r.errors.join('\n')).toContain(message);
+    });
+
+    it('refuses a test that runs reactions while the fan-out reads rows: ReactionTest has no services yet (N-46)', async () => {
+        const fan = apply('reactsTo AssetType.PolicyAdded for each a in Assets where type == event.stream { asset <- a.id  policy <- event.policy }');
+        const define = '\ncommand DefineType creates AssetType internal { name: Name  emits Defined from input }\n';
+        const test = (step: string) => `test Defines {\n  given DefineType { name <- "Reefer" } -> t\n${step}  then state Defined of t\n}\n`;
+        expect((await load(fan + define + test(''))).errors).toEqual([]);
+        expect((await load(fan + define + test('  then reactions\n'))).errors).toEqual([
+            'Defines: ApplyPolicy fans out over a list\'s rows, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); run its steps with given and when']);
     });
 
     it('refuses a creation (Tarol-Net\'s TCHG006: a factory that reads can\'t create)', async () => {

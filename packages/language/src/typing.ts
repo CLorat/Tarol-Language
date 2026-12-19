@@ -267,6 +267,15 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
         case 'call': {
             if (['any', 'all', 'count', 'sum', 'map', 'filter'].includes(e.fn)) return collectionCall(e, s);
             if (e.args.some(a => a.kind === 'lambda')) return { error: `${e.fn} takes no condition (x => …); any, all, count, sum and map do` };
+            // addWorkingDays(now, 2, WorkshopCalendar): in a calendar the command reads (reads WorkshopCalendar optional, N-45)
+            if (e.fn === 'addWorkingDays' && e.args.length === 3) {
+                const cal = e.args[2]!;
+                const name = cal.kind === 'path' && cal.segments.length === 0 ? cal.head : undefined;
+                const calendar = s.context.calendars?.find(c => c.aggregate === name);
+                if (!calendar) return { error: `addWorkingDays: ${exprText(cal)} is no calendar's aggregate (${(s.context.calendars ?? []).map(c => c.aggregate).join(', ') || 'calendar Workshop { … } writes WorkshopCalendar'})` };
+                if (!s.reads?.some(r => r.aggregate === calendar.aggregate && !r.at)) return { error: `addWorkingDays: the command must read the calendar (reads ${calendar.aggregate} optional)` };
+                return typeOf({ ...e, args: e.args.slice(0, 2) }, s);
+            }
             const args = e.args.map(a => typeOf(a, s));
             const bad = args.find(a => 'error' in a);
             if (bad) return bad;
@@ -284,6 +293,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 const t = types[0]!;
                 if (t.optional) return { error: `days(${exprText(e.args[0]!)}): ${typeText(t)} may be absent; compare it with null first` };
                 return baseOf(t) === 'Int' || baseOf(t) === 'Long' ? { type: b('Duration') } : { error: `days takes a whole number, not ${typeText(t)}` };
+            }
+            // addWorkingDays(now, 3): 3 working days later, Monday to Friday, at the same time of day (Tarol.Kernel's WorkingCalendar, N-45)
+            if (e.fn === 'addWorkingDays') {
+                if (types.length !== 2) return { error: 'addWorkingDays takes a time and a whole number of days (addWorkingDays(now, 3))' };
+                const [at, n] = types as [ir.TypeIR, ir.TypeIR];
+                const absent = [at, n].findIndex(t => t.optional);
+                if (absent >= 0) return { error: `addWorkingDays: ${exprText(e.args[absent]!)} is ${typeText(types[absent]!)} and may be absent; compare it with null first` };
+                if (baseOf(at) !== 'DateTime') return { error: `addWorkingDays counts from a DateTime, not ${typeText(at)}` };
+                if (baseOf(n) !== 'Int') return { error: `addWorkingDays adds a whole number of days (Int), not ${typeText(n)}` };
+                return { type: b('DateTime') };
             }
             const rule = s.context.rules.find(r => r.name === e.fn);
             if (!rule) return { error: `unknown rule ${e.fn}` };

@@ -35,6 +35,7 @@ aggregate Link {
   event Removed { -> Removed }
 }
 command AddSystem creates SoftwareSystem { name: String  supportBy: List<Vendor>  emits Added from input }
+command RetireSystem on SoftwareSystem internal { transitions Active -> Retired  emits Retired { } }
 command ListVendor creates Vendor { name: String  emits Listed from input }
 command AddComponent creates Component {
   name: String  system: SoftwareSystem  frameworks: List<String>  kind: Kind  note: String?  secret: String? pii

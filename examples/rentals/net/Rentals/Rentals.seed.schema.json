@@ -258,7 +258,7 @@
             "additionalProperties": false
           },
           {
-            "description": "The overdue check marks a rental overdue a day after its start.",
+            "description": "The overdue check marks a rental overdue a day after its start (a timed reaction); a rental returned by then stays as it is.",
             "type": "object",
             "properties": {
               "MarkRentalOverdue": {
@@ -476,6 +476,116 @@
             "additionalProperties": false
           },
           {
+            "description": "The station staff sends a bike to the workshop, to a mechanic.",
+            "type": "object",
+            "properties": {
+              "RequestRepair": {
+                "type": "object",
+                "properties": {
+                  "bike": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "mechanic": {
+                    "type": "string"
+                  },
+                  "workshopLead": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "bike",
+                  "mechanic",
+                  "workshopLead"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "RequestRepair"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The bike is fine after all.",
+            "type": "object",
+            "properties": {
+              "WithdrawRepair": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "WithdrawRepair"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The station staff opens a warranty case and names who may handle it.",
+            "type": "object",
+            "properties": {
+              "StartWarrantyCase": {
+                "type": "object",
+                "properties": {
+                  "bike": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "handlers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "bike"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyCase, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "StartWarrantyCase"
+            ],
+            "additionalProperties": false
+          },
+          {
             "type": "object",
             "properties": {
               "ChangeRentalSettings": {
@@ -530,6 +640,863 @@
             },
             "required": [
               "StartRentalSettings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair entered Open: open the task, or reopen it for the next round (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "OpenRepairWork": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OpenRepairWork"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Past its due time an open task goes to the deputy; a timer of an earlier round finds another due time (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "EscalateRepairWork": {
+                "type": "object",
+                "properties": {
+                  "repairWork": {
+                    "description": "The name of a RepairWork an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dueAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "deputy": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repairWork",
+                  "dueAt",
+                  "deputy"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "EscalateRepairWork"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "FinishRepair": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "FinishRepair"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ScrapBike": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ScrapBike"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "RepairWork ended Unfixable: Repair follows with WrittenOff, if it is still in Open (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "OnRepairWorkUnfixable": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnRepairWorkUnfixable"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair left Open (Withdrawn): an open task is cancelled (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "CancelRepairWorkOnWithdrawn": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CancelRepairWorkOnWithdrawn"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair left Open (SentToMaker): an open task is cancelled (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "CancelRepairWorkOnSentToMaker": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CancelRepairWorkOnSentToMaker"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair left Open (WrittenOff): an open task is cancelled (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "CancelRepairWorkOnWrittenOff": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairWork, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CancelRepairWorkOnWrittenOff"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "RepairWork ended Done: it has joined; the last task to join completes the step (task RepairWork)",
+            "type": "object",
+            "properties": {
+              "JoinRepairWorkDone": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairOpenJoin, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "JoinRepairWorkDone"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair entered Open: open the task, or reopen it for the next round (task SafetyCheck)",
+            "type": "object",
+            "properties": {
+              "OpenSafetyCheck": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the SafetyCheck, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OpenSafetyCheck"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "PassSafetyCheck": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the SafetyCheck, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "PassSafetyCheck"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "FailSafetyCheck": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  },
+                  "underWarranty": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "underWarranty",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the SafetyCheck, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "FailSafetyCheck"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "SafetyCheck ended Failed: Repair follows with SentToMaker when input.underWarranty, if it is still in Open (task SafetyCheck)",
+            "type": "object",
+            "properties": {
+              "OnSafetyCheckFailedSentToMaker": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "underWarranty": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "underWarranty",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnSafetyCheckFailedSentToMaker"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "SafetyCheck ended Failed: Repair follows with WrittenOff otherwise, if it is still in Open (task SafetyCheck)",
+            "type": "object",
+            "properties": {
+              "OnSafetyCheckFailedWrittenOff": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "underWarranty": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair",
+                  "underWarranty",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnSafetyCheckFailedWrittenOff"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair left Open (Withdrawn): an open task is cancelled (task SafetyCheck)",
+            "type": "object",
+            "properties": {
+              "CancelSafetyCheckOnWithdrawn": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the SafetyCheck, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CancelSafetyCheckOnWithdrawn"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair left Open (WrittenOff): an open task is cancelled (task SafetyCheck)",
+            "type": "object",
+            "properties": {
+              "CancelSafetyCheckOnWrittenOff": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the SafetyCheck, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "CancelSafetyCheckOnWrittenOff"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "SafetyCheck ended Passed: it has joined; the last task to join completes the step (task SafetyCheck)",
+            "type": "object",
+            "properties": {
+              "JoinSafetyCheckPassed": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairOpenJoin, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "JoinSafetyCheckPassed"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Repair entered Open: no task has joined in this round",
+            "type": "object",
+            "properties": {
+              "ResetRepairOpenJoin": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Repair an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairOpenJoin, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ResetRepairOpenJoin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Every task of Repair in Open has joined: Repair follows with Fixed, if it is still in Open",
+            "type": "object",
+            "properties": {
+              "OnRepairOpenJoin": {
+                "type": "object",
+                "properties": {
+                  "repair": {
+                    "description": "The name of a Repair an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repair"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Repair, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnRepairOpenJoin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "WarrantyCase entered Open: open the task, or reopen it for the next round (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "OpenWarrantyClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OpenWarrantyClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "One of the candidates takes the open task; it is then theirs (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "TakeWarrantyClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "TakeWarrantyClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "FileClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "FileClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "DropClaim": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a WarrantyCase an earlier step created."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyClaim, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "DropClaim"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "WarrantyClaim ended Filed: WarrantyCase follows with Filed, if it is still in Open (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "OnWarrantyClaimFiled": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "description": "The name of a WarrantyCase an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyCase, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnWarrantyClaimFiled"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "WarrantyClaim ended Dropped: WarrantyCase follows with Dropped, if it is still in Open (task WarrantyClaim)",
+            "type": "object",
+            "properties": {
+              "OnWarrantyClaimDropped": {
+                "type": "object",
+                "properties": {
+                  "warrantyCase": {
+                    "description": "The name of a WarrantyCase an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "warrantyCase",
+                  "reason"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the WarrantyCase, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OnWarrantyClaimDropped"
             ],
             "additionalProperties": false
           }

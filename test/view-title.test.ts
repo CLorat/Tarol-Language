@@ -14,7 +14,7 @@ aggregate Ticket {
   steps: List<Step>
   derived heading: String = reason + " · " + number
   derived hint: String = reason hidden
-  states Open initial, Closed
+  states Open initial
   event Opened { number: Int  reason: String  steps: List<Step>  -> Open }
 }
 view TicketDetails of Ticket { ${view} }

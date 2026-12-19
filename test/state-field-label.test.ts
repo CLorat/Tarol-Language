@@ -13,6 +13,7 @@ aggregate Ticket {
 }
 aggregate Note { text: String  event Written { text: String } }
 list Tickets of Ticket { columns title, state }
+command CloseTicket on Ticket internal { transitions Open -> Closed  emits Closed }
 role Clerk { can read Ticket }`;
 
 const catalogue = (file: string, lang: string): Record<string, string> | undefined => {

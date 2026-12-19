@@ -262,6 +262,52 @@
         "state"
       ]
     },
+    "myRepairWorks": {
+      "kind": "list",
+      "aggregate": "RepairWork",
+      "columns": [
+        "repair",
+        "assignee",
+        "dueAt",
+        "state"
+      ],
+      "references": {
+        "repair": "Repair"
+      },
+      "users": [
+        "assignee"
+      ]
+    },
+    "mySafetyChecks": {
+      "kind": "list",
+      "aggregate": "SafetyCheck",
+      "columns": [
+        "repair",
+        "assignee",
+        "state"
+      ],
+      "references": {
+        "repair": "Repair"
+      },
+      "users": [
+        "assignee"
+      ]
+    },
+    "myWarrantyClaims": {
+      "kind": "list",
+      "aggregate": "WarrantyClaim",
+      "columns": [
+        "warrantyCase",
+        "assignee",
+        "state"
+      ],
+      "references": {
+        "warrantyCase": "WarrantyCase"
+      },
+      "users": [
+        "assignee"
+      ]
+    },
     "rentalDetails": {
       "kind": "view",
       "aggregate": "Rental",
@@ -309,6 +355,21 @@
       "users": [
         "rider"
       ]
+    },
+    "warrantyClaimInbox": {
+      "kind": "list",
+      "aggregate": "WarrantyClaim",
+      "columns": [
+        "warrantyCase",
+        "assignee",
+        "state"
+      ],
+      "references": {
+        "warrantyCase": "WarrantyCase"
+      },
+      "users": [
+        "assignee"
+      ]
     }
   },
   "pickers": {
@@ -327,8 +388,17 @@
     }
   },
   "hints": {
+    "dropClaim": {
+      "reason": "multiline"
+    },
+    "failSafetyCheck": {
+      "reason": "multiline"
+    },
     "reportDamage": {
       "description": "multiline"
+    },
+    "scrapBike": {
+      "reason": "multiline"
     },
     "startRental": {
       "note": "multiline"
@@ -358,6 +428,18 @@
     "countRide": {
       "staff": "always"
     },
+    "dropClaim": {
+      "staff": "when"
+    },
+    "failSafetyCheck": {
+      "mechanic": "when"
+    },
+    "fileClaim": {
+      "staff": "when"
+    },
+    "finishRepair": {
+      "mechanic": "when"
+    },
     "invoiceDetails": {
       "staff": "always"
     },
@@ -371,6 +453,18 @@
       "rider": "always",
       "staff": "always"
     },
+    "myRepairWorks": {
+      "mechanic": "always"
+    },
+    "mySafetyChecks": {
+      "mechanic": "always"
+    },
+    "myWarrantyClaims": {
+      "staff": "always"
+    },
+    "passSafetyCheck": {
+      "mechanic": "when"
+    },
     "rentalDetails": {
       "rider": "when",
       "staff": "always"
@@ -382,9 +476,15 @@
       "rider": "when",
       "staff": "always"
     },
+    "requestRepair": {
+      "staff": "always"
+    },
     "returnBike": {
       "rider": "when",
       "staff": "always"
+    },
+    "scrapBike": {
+      "mechanic": "when"
     },
     "seeRentalNotes": {
       "staff": "always"
@@ -395,14 +495,26 @@
     "startRental": {
       "rider": "always"
     },
+    "startWarrantyCase": {
+      "staff": "always"
+    },
     "stationRentals": {
       "staff": "always"
     },
     "takeAccessories": {
       "rider": "when"
     },
+    "takeWarrantyClaim": {
+      "staff": "when"
+    },
     "tarolFindings": {
       "rider": "always",
+      "staff": "always"
+    },
+    "warrantyClaimInbox": {
+      "staff": "always"
+    },
+    "withdrawRepair": {
       "staff": "always"
     }
   },

@@ -5,6 +5,54 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- Calendars: `calendar Workshop { week Mon..Sun  zone "Europe/Vienna"  region "AT" }` is a tenant's working calendar.
+  Each tenant changes the week and the region and adds its own days off and the public holidays it works
+  (`PUT /settings/calendars/workshop`); a nightly job imports the region's public holidays from the host's
+  `IHolidayProvider` (Tarol-Net). A role names its calendar (`role Mechanic { calendar Workshop … }`), and a task it works
+  counts `after 1 working days` in it, or in the one it names (`… in Office`). `addWorkingDays(now, 2, WorkshopCalendar)`
+  counts in a calendar a command reads (N-45).
+- `reads Settings [optional]` without `at` reads the tenant's perTenant aggregate (Tarol-Net's `[Reads<T>]`).
+- Working days for a task's deputy: `deputy <- backup after 2 working days` counts Monday to Friday and keeps the time
+  of day, and the expression `addWorkingDays(now, 2)` does the same anywhere. The generated code calls Tarol-Net's
+  `Tarol.Kernel.WorkingCalendar` (N-45), which is new in the Tarol-Net release of this version. Holidays are not yet
+  in the language.
+- A group inbox for tasks: `candidates <- handlers` offers the task to a `List<User>` of the case; one of them takes it
+  (`TakeWarrantyClaim`, or the name after `take by`), the others then get `WarrantyClaimTaken`. `WarrantyClaimInbox` shows
+  it to every candidate (D-65).
+- `forCaller` takes a `List<User>` column: the list shows the rows that list the caller, generated as Tarol-Net's
+  `IListScope` (N-44 for a list of users).
+- Tasks in parallel and outcomes with several targets: the tasks of one step are open together; an outcome that `emits`
+  decides alone and cancels the others, one that `joins Fixed` waits for every task of the step. `emits SentToMaker when
+  input.underWarranty, WrittenOff` follows with the first event whose condition holds (D-65).
+- Tasks: `task RepairWork of Repair in Open { assignee <- mechanic  deputy <- workshopLead after 2 d  outcome Done by
+  FinishRepair emits Fixed }` and `can work RepairWork` in a role. A task is work a person does while a case is in a state;
+  it expands into a task aggregate keyed by the case, the reactions that open, escalate and cancel it, the outcome commands,
+  the case's follow-ups and the caller's list `MyRepairWorks`, all checked and generated as model text (D-65, first part).
+- Model tests run reactions and move the clock: `then reactions` runs the due reactions, `later 1 d` moves the clock first, so
+  a timed reaction comes due; `then emits` then reads what the reactions emitted. Such a test runs on Tarol-Net's
+  `ReactionTest`, and a reaction that fails fails it (D-66).
+- A command may move to one of several states, chosen by its events: `transitions ManagerApproval -> Ordered, FinanceApproval`
+  with `emits SentToFinance when amount > 10000 { … }` (D-67). The lifecycle gets an edge to each target. `tarol check`
+  refuses an event that moves to a state the command's `transitions` don't name, which would leave the lifecycle behind
+  (a model with one target that did this now gets the error).
+
+- `tarol check` refuses what Tarol-Net would refuse at build time: a state that no command's `transitions` reach (TPRM017),
+  and a timed reaction (`after f`) whose `f` is no required `DateTime` of the event (TCHG008). It warns of a reaction into an
+  aggregate with `frozen` states that doesn't say `unfreezes`: when the aggregate is frozen by then, the reaction is retried
+  and ends as a dead letter (workflow evaluation, gap G2).
+
+### Fixed
+
+- `My<Task>s` lists of tasks could be read by nobody: the role that works the task reads it `where assignee != null and
+  assignee == currentUser`, which wasn't recognised as "the caller's rows", so the list stayed restricted. Such a condition,
+  `any(fs, u => u == currentUser)` and an `or` with one of them as a side now grant the `forCaller` list.
+- A timed reaction (`reactsTo A.E after field`) on a change of the aggregate that raised the event compiles. The generated
+  `nameof(A.E.Field)` was hidden by the change's id member, which has the aggregate's name (CS1061); it now names the type
+  in full (`nameof(global::<Namespace>.A.E.Field)`). Every workflow timer has this shape (docs/pilots/workflow-evaluation.md,
+  gap G1). The rentals example's overdue check is now such a reaction, so `eng/verify-net.sh` builds one.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

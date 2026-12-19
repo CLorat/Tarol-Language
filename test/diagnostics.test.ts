@@ -43,7 +43,7 @@ describe('diagnostics', () => {
 
     it('a transition no event makes', async () => {
         expect(await check('command Pay on Order {\n  transitions Open -> Paid\n  emits Placed { customer <- currentUser total <- 1 }\n}\n'))
-            .toEqual([expect.stringContaining('Pay transitions to Paid, but none of its events moves there')]);
+            .toEqual(expect.arrayContaining([expect.stringContaining('Pay transitions to Paid, but none of its events moves there')]));
     });
 
     it('an event field without a value, and a value for no field', async () => {

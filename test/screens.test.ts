@@ -20,6 +20,7 @@ aggregate SoftwareSystem {
   states Planned initial en "Planned" de "Geplant", Live en "Live" de "Live"
   event Planned { name: Name  vendor: Vendor?  supportBy: List<Vendor> }
   event Described { }
+  event Launched { -> Live }
   error NameTaken conflict en "The name is taken." de "Der Name ist vergeben."
 }
 aggregate Settings perTenant {
@@ -41,6 +42,7 @@ command PlanSystem creates SoftwareSystem {
   emits Planned { name <- input.name  vendor <- input.vendor  supportBy <- input.supportBy }
 }
 command DescribeSystem on SoftwareSystem { description: Description  emits Described { } }
+command LaunchSystem on SoftwareSystem internal { transitions Planned -> Live  emits Launched }
 command ChangeSettings on Settings orStart { days: Int  emits Changed { days <- input.days } }
 command CountDay on DayCount key (input.day) orStart { day: Date  emits Counted { count <- count + 1 } }
 view SystemDetails of SoftwareSystem { shows all }

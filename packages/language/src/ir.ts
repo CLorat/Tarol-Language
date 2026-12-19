@@ -181,7 +181,11 @@ export interface ForEachIR { item: string, list: ExprIR, where?: ExprIR, times?:
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
 /** `optional`: the aggregate may be missing; `maybe`: the id input is optional, none reads nothing (Tarol-Net N-21). */
-export interface ReadIR { aggregate: string, context: string, at: ExprIR, optional: boolean, maybe?: boolean }
+/** A read of another aggregate: `at` an input, or without one the tenant's perTenant aggregate ([Reads<X>]). */
+/** A working calendar: the model's week (Mon … Sun), zone and region; the tenant's settings live in `aggregate`. */
+export interface CalendarIR { name: string, aggregate: string, week: string[], zone: string, region: string, docs: string[] }
+
+export interface ReadIR { aggregate: string, context: string, at?: ExprIR, optional: boolean, maybe?: boolean }
 
 export interface CommandIR {
     name: string;
@@ -209,7 +213,8 @@ export interface CommandIR {
     count?: { name: string, guard: string, rollup: RollupIR };
     /** The behaviour is an extern aggregate's method. */
     does?: { behaviour: string, args: ExprIR[] };
-    transitions?: { from: string[], to: string };
+    /** The from-states and the states the command may move to (one, or several its events choose between, D-67). */
+    transitions?: { from: string[], to: string[] };
     guards: GuardIR[];
     /** Conditions under which the command succeeds without an event. */
     skips: ExprIR[];
@@ -440,6 +445,10 @@ export type TestStepIR =
     | { kind: 'state', state: string, target?: string }
     | { kind: 'ok' }
     | { kind: 'nothing' }
+    /** then reactions: runs the due reactions until none is due (D-66); every one must succeed. */
+    | { kind: 'reactions' }
+    /** later <duration>: moves the clock on, then runs the due reactions as `then reactions` does (D-66). */
+    | { kind: 'later', ms: number, text: string }
     /** then [no] finding <code> [on <binding>] [at <time>]: evaluated at `time`, or the time of the last step. */
     | { kind: 'finding', code: string, no: boolean, target?: string, time?: string }
     /** when upcast <Aggregate>[.<Entity>].<Event> from <n> { … }: a payload as version n stored it (literals), read through the upcasters. */
@@ -483,6 +492,8 @@ export interface ContextIR {
     views: ViewIR[];
     lists: ListIR[];
     roles: RoleIR[];
+    /** The tenant's working calendars (N-45): each is the perTenant aggregate `aggregate`, written by its expansion. */
+    calendars: CalendarIR[];
     rules: RuleIR[];
     screens: ScreenIR[];
     /** `navigation order "A", "B"`: the order of the navigation groups across the model; one context of the model says it. */
@@ -569,6 +580,27 @@ export type ExprIR =
     /** any(Links where target == c): a reverse question over another aggregate's list (Tarol-Net's rollup columns, N-23); refused until the generator writes them. */
     | { kind: 'across', fn: string, list: string, where: ExprIR };
 
+/**
+ * Whether a read condition allows every row a `forCaller` list shows: the rows whose column holds the caller. True for
+ * `f == currentUser`, for `any(f, x => x == currentUser)` over a list column, for an `or` with such a side, and for an `and`
+ * with such a side whose other side is such or `f != null` (D-65's `assignee != null and assignee == currentUser`).
+ */
+export function callerRowsOnly(condition: ExprIR, column: string): boolean {
+    const isPath = (x: ExprIR, head: string) => x.kind === 'path' && x.head === head && x.segments.length === 0;
+    const own = (x: ExprIR): boolean => {
+        if (x.kind === 'binary' && x.op === '==') return (isPath(x.left, column) && isPath(x.right, 'currentUser')) || (isPath(x.right, column) && isPath(x.left, 'currentUser'));
+        if (x.kind === 'call' && x.fn === 'any' && x.args.length === 2 && isPath(x.args[0]!, column) && x.args[1]!.kind === 'lambda') {
+            const { param, body } = x.args[1]!;
+            return body.kind === 'binary' && body.op === '==' && [body.left, body.right].some(y => isPath(y, param)) && [body.left, body.right].some(y => isPath(y, 'currentUser'));
+        }
+        if (x.kind === 'binary' && x.op === 'or') return own(x.left) || own(x.right);
+        if (x.kind === 'binary' && x.op === 'and') return (own(x.left) && implied(x.right)) || (implied(x.left) && own(x.right));
+        return false;
+    };
+    const implied = (x: ExprIR): boolean => own(x) || (x.kind === 'binary' && x.op === '!=' && isPath(x.left, column) && x.right.kind === 'literal' && x.right.literal.kind === 'null');
+    return own(condition);
+}
+
 export const isOptional = (t: TypeIR) => t.optional;
 export const required = <T extends TypeIR>(t: T): T => ({ ...t, optional: false });
 export const typeText = (t: TypeIR): string => {
@@ -595,6 +627,22 @@ export function testEvent(c: ContextIR, aggregate: string, event: string, qualif
     const ev = a.events.find(e => e.name === event);
     if (ev) return { aggregate: a, event: ev };
     return { error: `${event} is no event of ${a.name} (the command before acts on ${a.name})` };
+}
+
+/**
+ * An event a test's `then emits` reads after `then reactions` or `later` (D-66): the reactions may have changed any aggregate,
+ * so the event is found by its name in every aggregate (`Escalated`), or named with its aggregate (`Ticket.Escalated`) when
+ * two have it.
+ */
+export function drainedEvent(c: ContextIR, event: string, qualifier?: string):
+    { aggregate: AggregateIR, entity?: EntityIR, event: EventIR } | { error: string } {
+    if (qualifier && c.aggregates.some(a => a.name === qualifier)) return testEvent(c, qualifier, event);
+    const found = c.aggregates.flatMap(a => qualifier
+        ? a.entities.filter(e => e.name === qualifier).flatMap(e => e.events.filter(x => x.name === event).map(x => ({ aggregate: a, entity: e as EntityIR | undefined, event: x })))
+        : a.events.filter(x => x.name === event).map(x => ({ aggregate: a, entity: undefined as EntityIR | undefined, event: x })));
+    if (found.length === 1) return found[0]!;
+    if (found.length === 0) return { error: `${qualifier ? qualifier + '.' : ''}${event} is no event of ${c.name}` };
+    return { error: `${event}: ${found.map(x => x.aggregate.name).join(' and ')} have an event ${event}; name it with its aggregate (${found[0]!.aggregate.name}.${event})` };
 }
 
 /**
