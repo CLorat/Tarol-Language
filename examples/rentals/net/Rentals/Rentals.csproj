@@ -4,6 +4,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <!-- the rental's photo (Photo in the model): FileRef, [File] and IFileView -->
+    <PackageReference Include="Tarol.Files" Version="$(TarolVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
   </ItemGroup>
 </Project>

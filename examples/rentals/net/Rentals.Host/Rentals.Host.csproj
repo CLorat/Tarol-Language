@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <PackageReference Include="Tarol.Files" Version="$(TarolVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <ProjectReference Include="../Rentals/Rentals.csproj" />
   </ItemGroup>

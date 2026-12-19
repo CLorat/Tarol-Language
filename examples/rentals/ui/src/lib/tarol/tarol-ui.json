@@ -323,6 +323,12 @@
           "column": "rental",
           "label": "related.RentalDetails.Invoices"
         }
+      ],
+      "photos": [
+        {
+          "field": "photo",
+          "request": "rentalDetailsPhoto"
+        }
       ]
     },
     "rentalSettingsView": {
@@ -510,6 +516,10 @@
       "mechanic": "when"
     },
     "rentalDetails": {
+      "rider": "when",
+      "staff": "always"
+    },
+    "rentalDetailsPhoto": {
       "rider": "when",
       "staff": "always"
     },

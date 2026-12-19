@@ -12,12 +12,22 @@ const sorted = <T>(o: Record<string, T>): Record<string, T> => Object.fromEntrie
 
 type Grant = 'always' | 'when';
 
+/** A view's photos (D-69): each is read through its file view, `<View><Field>`, authorized as the view is. */
+const photosOf = (c: ContextIR, view: string): { field: string, op: string }[] => {
+    const v = c.views.find(x => x.name === view);
+    const a = c.aggregates.find(x => x.name === v?.aggregate);
+    return (v?.fields ?? []).filter(f => a?.fields.some(x => x.name === f && x.type.kind === 'builtin' && x.type.name === 'Photo'))
+        .map(f => ({ field: f, op: v!.name + f[0]!.toUpperCase() + f.slice(1) }));
+};
+
 /** Who may run each operation: `always`, or `when` a condition holds that the server checks on the record. */
 export function accessOf(c: ContextIR): Record<string, Record<string, Grant>> {
     const out: Record<string, Record<string, Grant>> = {};
     const grant = (op: string, role: RoleIR, g: Grant) => {
-        const roles = (out[op] ??= {});
-        if (roles[role.claim] !== 'always') roles[role.claim] = g;
+        for (const name of [op, ...photosOf(c, op).map(p => p.op)]) {
+            const roles = (out[name] ??= {});
+            if (roles[role.claim] !== 'always') roles[role.claim] = g;
+        }
     };
     const restrictedLists = (aggregate: string) => c.roles.some(r => r.grants.some(g => g.action === 'read' && g.condition
         && g.targets.some(t => t.kind === 'aggregate' && t.name === aggregate)));
@@ -215,6 +225,11 @@ export interface ReadManifest {
     title?: string;
     /** The columns or view fields holding a user id (`User`, `User?`, `List<User>`, S-15): shown by the person's name. */
     users?: string[];
+    /**
+     * A view's photos (D-69): the field, which the view's JSON leaves out, and the request of its file view
+     * (`rentalDetailsPhoto`: `GET <view route>/photo`, `?link` for a signed link an `<img>` can show).
+     */
+    photos?: { field: string, request: string }[];
 }
 
 /** A command on each row of a view's records: where the Bool member `when` holds, inputs filled from or chosen among members. */
@@ -359,9 +374,11 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
         }));
         const related = v.related.map(r => ({ request: camel(r.list), column: r.column, label: relatedLabel(v, r) }));
         const users = v.fields.filter(f => { const t = members.find(x => x.name === f)?.type; return !!t && isUser(t); });
+        const photos = photosOf(c, v.name).map(p => ({ field: p.field, request: camel(p.op) }));
         out[camel(v.name)] = {
             kind: 'view', aggregate: v.aggregate, ...(v.title ? { title: v.title } : {}), ...(Object.keys(references).length ? { references } : {}),
-            ...(users.length ? { users } : {}), ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {})
+            ...(users.length ? { users } : {}), ...(rowActions.length ? { rowActions } : {}), ...(related.length ? { related } : {}),
+            ...(photos.length ? { photos } : {})
         };
     }
     for (const l of c.lists) {

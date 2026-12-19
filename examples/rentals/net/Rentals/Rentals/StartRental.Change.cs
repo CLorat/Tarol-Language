@@ -3,7 +3,7 @@ namespace Rentals;
 
 /// <summary>A rider takes a bike.</summary>
 [Endpoint("POST /rentals")]
-public sealed partial record StartRental(BikeCode Bike, string? Note) : ICreation<Rental>, IValidatable
+public sealed partial record StartRental(BikeCode Bike, string? Note, [File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP], MaxBytes = 10 * 1024 * 1024)] FileRef? Photo) : ICreation<Rental>, IValidatable
 {
-    public Result<Rental> Execute(ChangeContext context) => Rental.StartRental(Bike, Note, context.Operation.Actor.Id, context.Now);
+    public Result<Rental> Execute(ChangeContext context) => Rental.StartRental(Bike, Note, Photo, context.Operation.Actor.Id, context.Now);
 }

@@ -344,6 +344,12 @@ export const reads = {
         column: "rental",
         label: "related.RentalDetails.Invoices"
       }
+    ],
+    photos: [
+      {
+        field: "photo",
+        request: "rentalDetailsPhoto"
+      }
     ]
   },
   rentalSettingsView: {

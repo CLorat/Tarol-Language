@@ -2950,9 +2950,27 @@
         ],
         "requestBody": {
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/StartRental"
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/StartRental"
+                  },
+                  "photo": {
+                    "type": "string",
+                    "description": "image/jpeg, image/png, image/webp; at most 10485760 bytes; the type is checked against the content",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "input": {
+                  "contentType": "application/json"
+                },
+                "photo": {
+                  "contentType": "image/jpeg, image/png, image/webp"
+                }
               }
             }
           },
@@ -3106,7 +3124,7 @@
             }
           },
           "415": {
-            "description": "The body is not application/json",
+            "description": "The body is not multipart/form-data, or its input part is not application/json",
             "headers": {
               "Tarol-Request-Id": {
                 "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
@@ -3140,15 +3158,43 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "The input part is larger than the endpoint options allow",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "x-tarol-kind": "creation",
         "x-tarol-errors": [
           "Auth.Forbidden",
+          "File.Empty",
+          "File.TenantErased",
+          "File.TooLarge",
+          "File.TypeMismatch",
+          "File.TypeNotAllowed",
           "Idempotency.DuplicateKey",
           "Idempotency.KeyReused",
           "Rental.BikeOut",
           "Stream.VersionConflict"
+        ],
+        "x-tarol-files": [
+          {
+            "name": "photo",
+            "types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ],
+            "maxBytes": 10485760,
+            "optional": true
+          }
         ]
       }
     },
@@ -3707,6 +3753,178 @@
           "Rental.NotFound",
           "Stream.VersionConflict"
         ]
+      }
+    },
+    "/rentals/{rental}/photo": {
+      "get": {
+        "tags": [
+          "GeneratedEndpoints"
+        ],
+        "operationId": "RentalDetailsPhoto",
+        "parameters": [
+          {
+            "name": "rental",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-tarol-id": "Rental"
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "description": "Present: answer a signed link to the content (application/json) instead of the content",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, in the type it was stored with (inline for images, else an attachment)",
+            "headers": {
+              "ETag": {
+                "description": "The content\u0027s SHA-256, for If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "description": "inline for images, attachment otherwise",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "url",
+                    "expiresAt"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "description": "With ?link: a signed link to the content, valid without a token until expiresAt"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: problem details with errors keyed by JSON paths",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The scheme\u0027s challenge",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused by the endpoint policy or the change\u0027s authorization (problem details with code)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also another tenant\u0027s)",
+            "headers": {
+              "Tarol-Request-Id": {
+                "description": "The request\u0027s id (the problem\u0027s traceId): quote it when reporting an error",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarolProblem"
+                }
+              }
+            }
+          }
+        },
+        "x-tarol-kind": "file",
+        "x-tarol-errors": [
+          "Auth.Forbidden",
+          "File.NotFound",
+          "Rental.NotFound",
+          "Rental.NotYourRental"
+        ],
+        "x-tarol-file-link": {
+          "parameter": "link"
+        }
       }
     },
     "/rentals/{rental}/report-damage": {

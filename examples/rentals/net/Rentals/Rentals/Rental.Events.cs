@@ -3,13 +3,14 @@ namespace Rentals;
 
 public partial class Rental
 {
-    public sealed record Started(string Rider, BikeCode Bike, DateTimeOffset StartedAt, [property: PersonalData] string? Note) : Event;
+    public sealed record Started(string Rider, BikeCode Bike, DateTimeOffset StartedAt, [property: PersonalData] string? Note, FileRef? Photo) : Event;
     private void On(Started e)
     {
         Rider = e.Rider;
         Bike = e.Bike;
         StartedAt = e.StartedAt;
         Note = e.Note;
+        Photo = e.Photo;
         State = RentalState.Active;
     }
 

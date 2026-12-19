@@ -38,7 +38,7 @@ public sealed class FindingTests
     {
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(Start, Json).InTenant(tenant);
-        var started = await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"));
+        var started = await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"));
         var ride = (Id<Rental>)started.Result.GetValueOrThrow().StreamId;
         var rows = ProjectionTest<RentalOutLongFindingRow>.Over(test.Store);
 
@@ -58,8 +58,8 @@ public sealed class FindingTests
     {
         var tenant = Id<ITenant>.New();
         var test = ChangeTest.At(Start, Json).InTenant(tenant);
-        Assert.True((await test.When(new StartRental(new BikeCode("B-1"), null), Actor.User("rita"))).Result.IsSuccess);
-        Assert.True((await test.When(new StartRental(new BikeCode("B-2"), null), Actor.User("rolf"))).Result.IsSuccess);
+        Assert.True((await test.When(new StartRental(new BikeCode("B-1"), null, null), Actor.User("rita"))).Result.IsSuccess);
+        Assert.True((await test.When(new StartRental(new BikeCode("B-2"), null, null), Actor.User("rolf"))).Result.IsSuccess);
         var rows = ProjectionTest<RentalOutLongFindingRow>.Over(test.Store);
         var late = Start.AddDays(10);
 

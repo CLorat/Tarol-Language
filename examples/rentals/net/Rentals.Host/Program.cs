@@ -1,15 +1,24 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Rentals;
 using Tarol.Changes;
 using Tarol.Changes.AspNetCore;
+using Tarol.Files;
+using Tarol.Persistence;
 using Tarol.Queries;
 using Tarol.Search;
 using Tarol.Security;
 
 var builder = WebApplication.CreateSlimBuilder(args);
+// The rental's photo (Photo in the model): every file is encrypted with its tenant's key. In memory, keys made at startup: the
+// files and links of this host live as long as the process. In production: UseNpgsqlKeyStore() with the master key from a
+// secret store, UseNpgsqlBlobStore() (Tarol.Files.Npgsql), and Tarol:Files:Links:Keys from configuration, the same on every instance.
+builder.Services.AddSingleton<IKeyStore>(p => new InMemoryKeyStore(
+    new ConfiguredKeyEncryptionKey("dev", RandomNumberGenerator.GetBytes(32)), p.GetRequiredService<TimeProvider>()));
+builder.Services.Configure<FileLinkOptions>(o => o.Keys.Add(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
 var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new SecurityModule(RentalsSecurity.Map)))
     .UseInMemoryStore()
     .UseInMemoryReadModels()
@@ -18,7 +27,9 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .AddFindings(f => f.Add(RentalsFindings.Rules))
     // global search over the model's searchable aggregates (RentalsSearch); in memory here, UseNpgsqlSearch() in production
     .AddSearch(s => s.AddRentals())
-    .UseInMemorySearch();
+    .UseInMemorySearch()
+    .AddFiles()
+    .UseInMemoryBlobStore();
 // the lists of the model, projected in this process (one host for writes and reads)
 tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();

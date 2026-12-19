@@ -14,6 +14,8 @@ public partial class Rental : AggregateRoot<Rental>
     public Option<Euro> AmountDue { get; private set; }
     /// <summary>What the rider noted at the start, sealed with the rental as subject.</summary>
     [PersonalData, Searchable(Exact = true)] public string? Note { get; private set; }
+    /// <summary>The bike as the rider found it: a photo taken at the start, stored as a file (D-69).</summary>
+    public FileRef? Photo { get; private set; }
     /// <summary>What happened to the rental, for the station staff.</summary>
     public IReadOnlyList<RentalNote> History { get; private set; } = [];
     /// <summary>What the rider took along with the bike (a helmet, a lock).</summary>
@@ -27,10 +29,10 @@ public partial class Rental : AggregateRoot<Rental>
     [SearchAudience] public IReadOnlyList<string> SearchAudience => [Rider, "staff"];
 
     /// <summary>A rider takes a bike.</summary>
-    public static Result<Rental> StartRental(BikeCode bike, string? note, string actor, DateTimeOffset now)
+    public static Result<Rental> StartRental(BikeCode bike, string? note, FileRef? photo, string actor, DateTimeOffset now)
     {
         var rental = new Rental(Id<Rental>.New(now));
-        rental.Raise(new Started(actor, bike, now, note));
+        rental.Raise(new Started(actor, bike, now, note, photo));
         rental.Raise(new OverdueCheckDue(now + TimeSpan.FromDays(1)));
         return rental;
     }

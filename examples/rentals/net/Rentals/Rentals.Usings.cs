@@ -4,6 +4,7 @@ global using Microsoft.AspNetCore.Authorization;
 global using Microsoft.Extensions.DependencyInjection;
 global using Tarol.Changes;
 global using Tarol.Changes.AspNetCore;
+global using Tarol.Files;
 global using Tarol.Options;
 global using Tarol.Persistence;
 global using Tarol.Primitives;
