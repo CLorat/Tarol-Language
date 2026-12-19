@@ -327,11 +327,33 @@
     }
   },
   "hints": {
+    "countRide": {
+      "bike": "scan"
+    },
     "reportDamage": {
       "description": "multiline"
     },
     "startRental": {
+      "bike": "scan",
       "note": "multiline"
+    }
+  },
+  "scans": {
+    "countRide": {
+      "bike": {
+        "formats": [
+          "code_128",
+          "qr_code"
+        ]
+      }
+    },
+    "startRental": {
+      "bike": {
+        "formats": [
+          "code_128",
+          "qr_code"
+        ]
+      }
     }
   },
   "errorFields": {

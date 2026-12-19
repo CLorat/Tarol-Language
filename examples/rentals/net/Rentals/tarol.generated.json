@@ -58,7 +58,7 @@
     "Rentals/TakeAccessories.Change.cs": "9de1d16a3aa13d22f187d0690792996ae6c88dd0d7dc6b7cdc3e2c5981b7f710",
     "Rentals/TakeAccessoriesRule.Rules.cs": "f61efa576d845a73d0c3f09a01037c0b2aba1c66358656ab7c1f89017286f6d5",
     "Shared/Accessory.Value.cs": "dc1fe14503655e115c77cb2eab7608b59a38ee699e0b57df0498f814b349716c",
-    "Shared/BikeCode.Value.cs": "660b4713a7d2b1267ee854e501725dfe0a894e5e3b7a6d909769a358bc972bf7",
+    "Shared/BikeCode.Value.cs": "a38135bf9343d3a80cd25e409c819cfec9e1509359f1bfa2da5cc64a8bb1dc89",
     "Shared/Description.Value.cs": "43e89e5d9b9bec54e67352e157a451fa542f88166d942c725d25b91d2360a4d1",
     "Shared/Euro.Value.cs": "dd55f19a83da3c42ba18b1860cd4b1b39fdf524e9a5e761433b0bf8bc784b931",
     "Shared/Rentals.Errors.cs": "3a3e087d5f7d42852f24b484d5ab731c9f773db7d0b45c3ec2f71f93f4fc8ac2",

@@ -350,13 +350,37 @@ export const pickers = {
   }
 } as const;
 
-/** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text). */
+/** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text; `scan`: typed or scanned). */
 export const hints = {
+  countRide: {
+    bike: "scan"
+  },
   reportDamage: {
     description: "multiline"
   },
   startRental: {
+    bike: "scan",
     note: "multiline"
+  }
+} as const;
+
+/** Per command and scanned input: the barcode formats the camera looks for, [] for every format (the input is typed too). */
+export const scans = {
+  countRide: {
+    bike: {
+      formats: [
+        "code_128",
+        "qr_code"
+      ]
+    }
+  },
+  startRental: {
+    bike: {
+      formats: [
+        "code_128",
+        "qr_code"
+      ]
+    }
   }
 } as const;
 
@@ -368,7 +392,7 @@ export const errorFields = {
 } as const;
 
 /** Everything a default screen app needs from the model: `<ScreenApp app={app} …>` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, errorFields, navigation, actions, may: allows };
+export const app = { screens, reads, pickers, hints, scans, errorFields, navigation, actions, may: allows };
 
 /** Per search document type (a hit's `type` from GET /search): the aggregate whose detail opens it, at the route of its view in `screens`. */
 export const search: Readonly<Record<string, string>> = {

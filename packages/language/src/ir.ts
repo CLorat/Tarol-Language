@@ -38,9 +38,15 @@ export interface FieldIR {
     docs: string[];
     /** The value a state field starts with (a literal, or an enum member's name). */
     initial?: LiteralIR | { kind: 'name', name: string };
+    /** `scan`: a command input that is typed or scanned; the barcode formats the camera reads, [] for every one (D-65). */
+    scan?: string[];
 }
 
-export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[], extern: boolean }
+/** `scan`: every command input of the value is typed or scanned; the barcode formats, [] for every one (D-65). */
+export interface ValueIR { name: string, base: Builtin, constraints: ConstraintIR[], labels: Labels, docs: string[], extern: boolean, scan?: string[] }
+
+/** The barcode formats a `scan` may name: the Barcode Detection API's (D-65). */
+export const barcodeFormats = ['aztec', 'codabar', 'code_128', 'code_39', 'code_93', 'data_matrix', 'ean_13', 'ean_8', 'itf', 'pdf417', 'qr_code', 'upc_a', 'upc_e'] as const;
 export interface DerivedIR { name: string, type: TypeIR, value: ExprIR, hidden: boolean, docs: string[] }
 export interface CheckIR { condition: ExprIR, error: ErrorRef, field: string, docs: string[] }
 export interface RecordIR { name: string, fields: FieldIR[], derived: DerivedIR[], checks: CheckIR[], docs: string[], extern: boolean }

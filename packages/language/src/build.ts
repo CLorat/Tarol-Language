@@ -2,7 +2,7 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, typeText } from './ir.js';
+import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, typeText } from './ir.js';
 import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -92,7 +92,8 @@ function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
         name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
-        initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined
+        initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined,
+        scan: f.scan ? f.scan.formats.map(unquote) : undefined
     };
 }
 
@@ -388,7 +389,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             docs: docs(bodies[0]?.docs),
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
-            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern })),
+            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern, scan: v.scan ? v.scan.formats.map(unquote) : undefined })),
             records: of(ast.isRecordDecl).map(r => ({
                 name: r.name, fields: r.fields.map(f => field(f, d)), docs: docs(r.docs), extern: r.extern,
                 derived: r.derived.map(x => derived(x, d)),
@@ -505,6 +506,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkReactionMappings(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
     checkScreenIcons(files, d);
+    checkScans(files, d);
     checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
@@ -672,6 +674,42 @@ function checkScreenIcons(files: ast.File[], d: Diagnostics) {
         const icon = icons[0];
         if (icon && !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(unquote(icon.icon)))
             d.error(icon, `${s.name}: the icon "${unquote(icon.icon)}" is a kebab-case name the app maps to a picture (\`server\`, \`data-store\`)`);
+    }
+}
+
+/**
+ * `scan` (D-65) says how an input is typed, so it belongs to a command's input, or to a value every such input of it takes. A
+ * barcode is text (an `Int` would drop an EAN's leading zeros), read one at a time (no list), in a format the camera knows.
+ */
+function checkScans(files: ast.File[], d: Diagnostics) {
+    const formats = (owner: string, s: ast.Scan) => {
+        const seen = new Set<string>();
+        for (const f of s.formats.map(unquote)) {
+            if (!(barcodeFormats as readonly string[]).includes(f))
+                d.error(s, `${owner}: scan "${f}" is no barcode format; one of ${barcodeFormats.join(', ')}, or none for every format`);
+            else if (seen.has(f)) d.error(s, `${owner}: scan "${f}" is named twice`);
+            seen.add(f);
+        }
+    };
+    for (const v of files.flatMap(f => f.declarations).filter(ast.isValueDecl)) {
+        if (!v.scan) continue;
+        if (v.base !== 'String') d.error(v.scan, `${v.name}: scan reads a barcode as text; the value's type is String, not ${v.base}`);
+        formats(v.name, v.scan);
+    }
+    for (const f of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isField).toArray())) {
+        if (!f.scan) continue;
+        const cmd = f.$container;
+        if (!ast.isCommandDecl(cmd)) {
+            d.error(f.scan, `${f.name}: scan belongs to a command's input (or to its value: value Code: String scan); a form never asks for this field`);
+            continue;
+        }
+        const owner = `${cmd.name}.${f.name}`;
+        const t = f.type;
+        const target = t.ref?.ref;
+        const text = t.builtin === 'String' || (ast.isValueDecl(target) && target.base === 'String');
+        if (t.list || !text) d.error(f.scan, `${owner}: scan reads one barcode as text; the input is a String or a value of String, not ${t.$cstNode?.text ?? '?'}`);
+        else if (ast.isValueDecl(target) && target.scan) d.error(f.scan, `${owner}: ${target.name} says scan already; drop scan here, or move it to the inputs that need it`);
+        formats(owner, f.scan);
     }
 }
 

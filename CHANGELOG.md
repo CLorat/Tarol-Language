@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- `scan` (D-65): `value Sku: String (…) scan "ean_13", "code_128"` makes every command input of the value typed or scanned,
+  `note: String scan` one input. `tarol-ui.json` hints such an input as `scan` and lists its barcode formats in `scans`
+  (`screens.ts` exports it and adds it to `app`). The generated C# doesn't change. Models without `scan` generate the same
+  files as before.
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus

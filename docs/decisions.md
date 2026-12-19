@@ -593,3 +593,16 @@ commands and grows with every model step. **Not yet confirmed by the owner.**
   built: the value of the nearest row above that has one (Atlas: a technical system part nothing needs is covered by its
   whole), which is no max; N-43. With it, a copy (`system.name`) that finds the column in several lists of the aggregate reads
   the one marked `picker` instead of being refused: Atlas keeps rollups in lists no screen shows, beside its main lists.
+
+- **D-65 An input may be typed or scanned: `scan` on a `String` value or a command input, with optional barcode formats**
+  (owner, 2026-12-19: "both, values first, scan by later"). Asked for scanning on Android (the camera) and Zebra devices
+  (DataWedge in keyboard mode) in a PWA. `value Sku: String (…) scan "ean_13", "code_128"` makes every command input of the
+  value a scan field; `note: String scan "qr_code"` one input. The formats are the Barcode Detection API's; none means every
+  format. Only the UI manifest changes: `hints` says `scan`, a new `scans` holds the formats per command and input (absent, and
+  `screens.ts` unchanged, when the model scans nothing); the generated C# is the same and the server checks the value as
+  before. `tarol check` refuses a scan on a type that is no `String` (an `Int` would drop an EAN's leading zeros), on a list,
+  on a field no form asks for, on an input whose value says it already, and an unknown or repeated format. The component is
+  Tarol-Svelte's (S-21); until it ships, a scan field is a text field, which a scanner in keyboard mode already fills. For the
+  owner: the word (`scan`; `barcode` was the other candidate). Not built, in this order: a reference found by a scanned key
+  (`to: Bin scan by code`, through a one-column `unique` key of the target and a list filtering it exactly), and a screen that
+  opens the record a scan names (`scan opens PalletDetails by code`).

@@ -51,9 +51,15 @@ type Typeable = ValueDecl | EnumDecl | RecordDecl | AggregateDecl | EntityDecl;
 // ---- values and enums -------------------------------------------------------------------------------------
 
 // value Title: String (length 3..80)  -> readonly partial record struct Title([Length(3, 80)] string Value)
+// value Sku: String (length 8..14) scan "ean_13", "code_128": every command input of the value is a scan field (D-65)
 ValueDecl:
     docs+=DOC* (extern?='extern')? 'value' name=ID ':' base=BuiltinType ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
-    labels=Labels?;
+    scan=Scan? labels=Labels?;
+
+// scan "ean_13", "code_128": the input is typed or scanned (a scanner's keystrokes, or the camera where the browser reads
+// barcodes); the formats are the camera's, none: every format it reads. Only the UI changes: the server checks the value.
+Scan:
+    {infer Scan} 'scan' (formats+=STRING (',' formats+=STRING)*)?;
 
 // enum DamageKind: Flat, Brake, Other
 // extern enum Mode: A, B: an enum the project already has in C#; the model uses it, the generator doesn't write it
@@ -147,7 +153,7 @@ EntityMember:
 // extern blocks: List<Block>: in a partial aggregate, a field the hand-written part has
 Field:
     docs+=DOC* (extern?='extern')? name=Name ':' type=TypeRef ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
-    ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? labels=Labels?;
+    ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? scan=Scan? labels=Labels?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
 TypeRef:
@@ -573,7 +579,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'scan';
 
 QualifiedName returns string:
     ID ('.' ID)*;

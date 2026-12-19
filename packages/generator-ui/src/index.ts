@@ -417,16 +417,43 @@ export function errorFieldsOf(c: ContextIR): Record<string, Record<string, strin
     return sorted(out);
 }
 
-/** Widget hints per command input the OpenAPI document can't say: `multiline` for a Text (long text, a text area). */
-export function hintsOf(c: ContextIR): Record<string, Record<string, 'multiline'>> {
-    const out: Record<string, Record<string, 'multiline'>> = {};
+/**
+ * Widget hints per command input the OpenAPI document can't say: `multiline` for a Text (long text, a text area), `scan` for an
+ * input typed or scanned (D-65; its formats in {@link scansOf}).
+ */
+export function hintsOf(c: ContextIR): Record<string, Record<string, Hint>> {
+    const out: Record<string, Record<string, Hint>> = {};
     for (const cmd of c.commands.filter(hasEndpoint)) {
-        const fields: Record<string, 'multiline'> = {};
+        const fields: Record<string, Hint> = {};
         for (const f of cmd.inputs) {
             const base = f.type.kind === 'builtin' ? f.type.name : f.type.kind === 'value' ? f.type.base : undefined;
             if (base === 'Text') fields[f.name] = 'multiline';
+            else if (scanOf(c, f)) fields[f.name] = 'scan';
         }
         if (Object.keys(fields).length) out[camel(cmd.name)] = fields;
+    }
+    return sorted(out);
+}
+
+export type Hint = 'multiline' | 'scan';
+
+/** The barcode formats of a scanned input: its own `scan`, else its value's (D-65); [] for every format. */
+function scanOf(c: ContextIR, f: FieldIR): string[] | undefined {
+    if (f.scan) return f.scan;
+    const t = f.type;
+    return t.kind === 'value' ? c.values.find(v => v.name === t.name)?.scan : undefined;
+}
+
+/** Per command and scanned input: the barcode formats the camera looks for, sorted; [] for every format it reads (D-65). */
+export function scansOf(c: ContextIR): Record<string, Record<string, { formats: string[] }>> {
+    const out: Record<string, Record<string, { formats: string[] }>> = {};
+    for (const cmd of c.commands.filter(hasEndpoint)) {
+        const fields: Record<string, { formats: string[] }> = {};
+        for (const f of cmd.inputs) {
+            const formats = f.type.kind !== 'list' ? scanOf(c, f) : undefined;
+            if (formats) fields[f.name] = { formats: [...formats].sort() };
+        }
+        if (Object.keys(fields).length) out[camel(cmd.name)] = sorted(fields);
     }
     return sorted(out);
 }
@@ -463,7 +490,8 @@ export function generateUi(model: ModelIR): Map<string, string> {
     const messages = new Map<string, Record<string, string>>();
     let reads: Record<string, ReadManifest> = {};
     let pickers: Record<string, PickerManifest> = {};
-    let hints: Record<string, Record<string, 'multiline'>> = {};
+    let hints: Record<string, Record<string, Hint>> = {};
+    let scans: Record<string, Record<string, { formats: string[] }>> = {};
     let errorFields: Record<string, Record<string, string>> = {};
     let search: Record<string, string> = {};
     const findings: FindingManifest[] = [];
@@ -482,12 +510,13 @@ export function generateUi(model: ModelIR): Map<string, string> {
         reads = sorted({ ...reads, ...readsOf(c) });
         pickers = sorted({ ...pickers, ...pickersOf(c) });
         hints = sorted({ ...hints, ...hintsOf(c) });
+        scans = sorted({ ...scans, ...scansOf(c) });
         errorFields = sorted({ ...errorFields, ...errorFieldsOf(c) });
         search = sorted({ ...search, ...searchOf(c) });
         for (const [lang, m] of messagesOf(c, modelLangs)) messages.set(lang, { ...(messages.get(lang) ?? {}), ...m });
     }
     if (order) inNavigationOrder(screens, order);
-    files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, errorFields, access, ...(findings.length > 0 ? { findings } : {}), ...(Object.keys(search).length > 0 ? { search } : {}) }, null, 2) + '\n');
+    files.set('tarol-ui.json', JSON.stringify({ generator: 'tarol', screens, reads, pickers, hints, ...(Object.keys(scans).length > 0 ? { scans } : {}), errorFields, access, ...(findings.length > 0 ? { findings } : {}), ...(Object.keys(search).length > 0 ? { search } : {}) }, null, 2) + '\n');
     if (findings.length > 0) files.set('findings.ts', `${HEADER}
 /** The model's findings (GET /findings, \`requests.tarolFindings\`): per code its aggregate, its possible severities, its message id (messages.ts) and the values its {placeholders} read. */
 export const findings = ${ts(Object.fromEntries(findings.map(({ code, ...rest }) => [code, rest])))} as const;
@@ -549,14 +578,17 @@ export const reads = ${ts(reads)} as const;
 /** Per aggregate: the list a form's reference picker searches, the column that names its rows, and (\`labelRef\`) the aggregate that column refers to. */
 export const pickers = ${ts(pickers)} as const;
 
-/** Widget hints per command input that the OpenAPI document can't say (\`multiline\`: a long text). */
+/** Widget hints per command input that the OpenAPI document can't say (\`multiline\`: a long text; \`scan\`: typed or scanned). */
 export const hints = ${ts(hints)} as const;
-
+${Object.keys(scans).length > 0 ? `
+/** Per command and scanned input: the barcode formats the camera looks for, [] for every format (the input is typed too). */
+export const scans = ${ts(scans)} as const;
+` : ''}
 /** The input a coded refusal belongs to (a 409 of a \`unique\` field the command sets): a form shows the code at that input. */
 export const errorFields = ${ts(errorFields)} as const;
 
 /** Everything a default screen app needs from the model: \`<ScreenApp app={app} …>\` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, errorFields, navigation, actions, may: allows };
+export const app = { screens, reads, pickers, hints, ${Object.keys(scans).length > 0 ? 'scans, ' : ''}errorFields, navigation, actions, may: allows };
 ${Object.keys(search).length > 0 ? `
 /** Per search document type (a hit's \`type\` from GET /search): the aggregate whose detail opens it, at the route of its view in \`screens\`. */
 export const search: Readonly<Record<string, string>> = ${ts(search)};
