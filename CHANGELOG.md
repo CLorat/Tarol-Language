@@ -45,6 +45,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Fixed
 
+- `tarol check` names a test step's value the command has no input for and a required input the step leaves out;
+  `tarol generate` stopped on them with a stack trace.
 - `My<Task>s` lists of tasks could be read by nobody: the role that works the task reads it `where assignee != null and
   assignee == currentUser`, which wasn't recognised as "the caller's rows", so the list stayed restricted. Such a condition,
   `any(fs, u => u == currentUser)` and an `or` with one of them as a side now grant the `forCaller` list.

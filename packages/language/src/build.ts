@@ -1323,6 +1323,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 drained = false;
                 const cmd = c.commands.find(x => x.name === s.command);
                 current = cmd?.aggregate;
+                // the generated test passes the step's values as the change's inputs: each must be one, and each required one given
+                if (cmd) {
+                    const on = cmd.kind !== 'create' && !cmd.key && !c.aggregates.find(x => x.name === cmd.aggregate)?.perTenant;
+                    for (const v of s.values) if (!cmd.inputs.some(f => f.name === v.field))
+                        d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} has no input ${v.field}${on ? ` (name the ${cmd.aggregate} it changes with on <binding>: given ${s.command} on ${v.binding ?? v.field})` : ''}`);
+                    for (const f of cmd.inputs) if (!f.type.optional && !s.values.some(v => v.field === f.name))
+                        d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} needs ${f.name}`);
+                }
                 // -> x names the stream a step creates, or the one a keyed command found or started
                 if (cmd && s.bind && cmd.kind !== 'create' && !cmd.key)
                     d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} -> ${s.bind}: ${s.command} acts on a ${cmd.aggregate} it is given (on <binding>); only a creating or keyed command names a new one`);

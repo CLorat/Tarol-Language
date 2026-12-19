@@ -812,7 +812,8 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then list <List> [where <column> <op> <value> [and …]] count <n>` | the filters find n rows; `op` is `==`, or `>=`, `<=`, `>`, `<` on a column with an order (a range) |
 
 `tarol check` refuses a value that doesn't fit its field or column: a misspelt enum member, a literal for an enum, `null` for
-a required value, a literal of another type.
+a required value, a literal of another type. It also refuses a value the command has no input for (the aggregate a command
+changes is named with `on <binding>`, not as a value: `given ShipParcel on parcel`) and a step that leaves out a required input.
 
 **Lists (D-61).** A `then list` step projects the list from the test's store with Tarol-Net's `ProjectionTest<<List>Row>`
 (its copies and rollups too), catches it up with the commands before it, and searches it as the API does: `==` is a
