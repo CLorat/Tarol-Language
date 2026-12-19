@@ -19,7 +19,8 @@ in-memory store, and the stored state goes through the generated JSON.
 | `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through the upcasters |
 
 Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker, Support]`, `tags <- []`). Times are UTC.
-`tarol check` refuses a misspelt enum member or a value of another type. A stored payload holds literals only: an enum member
+`tarol check` refuses a misspelt enum member, a value of another type, a value that is no input (the aggregate changed is
+`on binding`) and a missing required input. A stored payload holds literals only: an enum member
 as the string it was stored as. A row's absent value is `null`. When two aggregates declare an error of the same name, write
 `then error SoftwareSystem.Retired`. Access isn't checked: the pipeline runs without a principal. A reaction that fails fails the test; such a test can't ask a
 list yet (N-46). Sorting isn't said in a test.
