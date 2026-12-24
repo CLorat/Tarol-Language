@@ -131,6 +131,7 @@ export const en: Readonly<Record<string, string>> = {
   "event.Rental.PhotoRemoved": "Photo removed",
   "event.Rental.Returned": "Returned",
   "event.Rental.RodeLong": "Rode long",
+  "event.Rental.RodeShort": "Rode short",
   "event.Rental.SeenNotesCleared": "Seen notes cleared",
   "event.Rental.Started": "Rented",
   "event.RentalSettings.Changed": "Changed",

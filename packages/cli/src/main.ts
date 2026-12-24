@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
-import { generateNet, shareProject, type NetOutput } from '@tarol/generator-net';
+import { generateNet, hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 import { writeGenerated } from './files.js';
 
@@ -122,6 +122,7 @@ async function main(args: string[]): Promise<number> {
                 problems += t.problems.length;
             }
             for (const h of out.holes) console.log(`  hole: ${h.signature}  (${h.why}; ${h.file})`);
+            for (const [name] of group) for (const step of hostSteps(loaded.model.contexts.find(c => c.name === name)!)) console.log(`  host: ${step}`);
         }
     }
     if (config.ui !== undefined) {

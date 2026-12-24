@@ -277,7 +277,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
             return {
                 event: second ?? first!, entity: second ? first : undefined,
                 at: e.at ? expression({ $type: 'PathExpression', path: e.at } as ast.PathExpression) : undefined,
-                fromInput: e.fromInput, when: e.when ? expression(e.when) : undefined,
+                fromInput: e.fromInput, when: e.when ? expression(e.when) : undefined, ...(e.otherwise ? { otherwise: true as const } : {}),
                 mappings: e.mappings.map(m => ({ field: m.field, value: expression(m.value) }))
             };
         }),
@@ -1202,7 +1202,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if ('error' in t) d.error(at, `${cmd.name}: skip when: ${t.error}`);
             else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}: skip when needs a condition`);
         }
-        for (const e of cmd.emits) {
+        for (const [i, e] of cmd.emits.entries()) {
+            // else emits E: the other branch of the condition right before it (D-71)
+            if (e.otherwise && e.when) d.error(at, `${cmd.name}: else emits ${e.event} has a condition; else happens when the one before didn't hold, drop when`);
+            if (e.otherwise && !cmd.emits[i - 1]?.when) d.error(at, `${cmd.name}: else emits ${e.event} needs an emits … when right before it`);
             const entity = e.entity ? a.entities.find(x => x.name === e.entity) : undefined;
             if (e.entity && !entity) { d.error(at, `${cmd.name}: ${a.name} has no entity ${e.entity}`); continue; }
             const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
@@ -1212,7 +1215,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if ('error' in w) d.error(at, `${cmd.name}: emits ${ev.name} when: ${w.error}`);
                 else if (w.type.kind !== 'builtin' || w.type.name !== 'Bool' || w.type.optional) d.error(at, `${cmd.name}: emits ${ev.name} when needs a condition, not ${typeText(w.type)}`);
                 if (cmd.kind === 'create' && e === cmd.emits[0] && !e.entity) d.error(at, `${cmd.name}: a creating command always emits its first event; move the condition to a guard or skip when`);
-                if (cmd.emits.every(x => x.when)) d.error(at, `${cmd.name}: every emits has a condition; say when nothing happens with skip when, and emit one event without when`);
+                if (cmd.emits.every(x => x.when)) d.error(at, `${cmd.name}: every emits has a condition; say when nothing happens with skip when, and emit one event without when, or write else emits … after a condition`);
             }
             if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
             if (e.fromInput) {
@@ -1251,6 +1254,17 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     for (const cmd of c.partial ? [] : c.commands) {
         const entry = !cmd.internal && !cmd.reactsTo && !cmd.schedule;
         if (entry && !granted(cmd.name)) d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name} has an HTTP entry but no role may run it: grant it (can execute ${cmd.name}) or make it internal (run by jobs, reactions, sagas)`);
+    }
+    // a route is written in full: one outside the context's routePrefix is a prefix forgotten more often than meant (D-72)
+    if (c.routePrefix) {
+        const inside = (path: string) => path === c.routePrefix || path.startsWith(c.routePrefix!.replace(/\/$/, '') + '/');
+        const routed: [string, { verb: string, path: string } | undefined, AstNode][] = [
+            ...c.commands.map(x => [x.name, x.route, node(ast.isCommandDecl, x.name)] as [string, typeof x.route, AstNode]),
+            ...c.views.map(x => [x.name, x.route, node(ast.isViewDecl, x.name)] as [string, typeof x.route, AstNode]),
+            ...c.lists.map(x => [x.name, x.route, node(ast.isListDecl, x.name)] as [string, typeof x.route, AstNode])
+        ];
+        for (const [name, route, where] of routed) if (route && !inside(route.path))
+            d.warning(where, `${name}: route ${route.verb} "${route.path}" is outside the context's routePrefix "${c.routePrefix}", which a written route doesn't get; write "${c.routePrefix.replace(/\/$/, '')}${route.path}"`);
     }
     for (const r of c.partial ? [] : [...c.views, ...c.lists]) {
         if (!granted(r.name, r.aggregate)) d.error(node((n): n is AstNode => ast.isViewDecl(n) || ast.isListDecl(n), r.name), `${r.name}: no role may read it (can read ${r.aggregate}, or can read ${r.name})`);

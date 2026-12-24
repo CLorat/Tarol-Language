@@ -51,6 +51,34 @@ describe('several targets (D-67)', () => {
         expect(root).toContain('if (Amount <= 10000) Raise(new Ordered());');
     });
 
+    it('takes a step that stays in its state: no edge, which Tarol-Net refuses, but a from-state check (D-73)', async () => {
+        const stay = (from: string, more = '') => `context Lists
+aggregate Checklist {
+  text: String
+  states Draft initial, Published, Retired
+  event Drafted { text: String  -> Draft }
+  event Published { text: String  -> Published }
+  event Retired { -> Retired }
+}
+command Draft creates Checklist { text: String  emits Drafted from input }
+command Publish on Checklist { text: String  transitions ${from} -> Published  emits Published from input }
+${more}
+command Retire on Checklist { transitions Published -> Retired  emits Retired }
+role Admin { can execute Draft, Publish, Retire${more ? ', Release' : ''}  can read Checklist }
+`;
+        const both = await load(stay('Draft, Published'));
+        expect(both.errors).toEqual([]);
+        const files = [...generateNet(both.model).values()][0]!.files;
+        const lifecycle = files.get('Checklists/ChecklistState.Lifecycle.cs')!;
+        expect(lifecycle).toContain('[To(Published)] Draft,');
+        expect(lifecycle).toContain('[To(Retired)] Published,');
+        expect(files.get('Checklists/Checklist.Aggregate.cs')).toContain('if (State is not (ChecklistState.Draft or ChecklistState.Published)) return Error.Conflict(');
+        // only the step that stays, beside another command's edge: RequireTransitionTo would refuse it, and allow Draft
+        const only = await load(stay('Published', 'command Release on Checklist { text: String  transitions Draft -> Published  emits Published from input }'));
+        expect(only.errors).toEqual([]);
+        expect([...generateNet(only.model).values()][0]!.files.get('Checklists/Checklist.Aggregate.cs')).toContain('if (State is not ChecklistState.Published) return Error.Conflict(');
+    });
+
     it('refuses a target no event moves to, an event that moves to no target, and a target twice', async () => {
         expect((await load(model(`transitions Waiting -> Ordered, Finance\n  emits Ordered { }`))).errors).toEqual([
             'ApproveRequest transitions to Finance, but none of its events moves there']);

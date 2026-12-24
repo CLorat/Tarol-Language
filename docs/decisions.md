@@ -728,3 +728,22 @@ no decision and come first: the timed reaction that didn't compile (gap G1) and 
   `emits PhotoRemoved { photo <- null }`. No new manifest entry and no new check: the name rule is what forms already use.
   The rentals example has `ChangeRentalNote` (the note and the photo) and `RemoveRentalPhoto`. Decided: an edit keeps by default
   (clearing by default with a word to keep was the other option), the safe default for a form that shows the photo.
+
+The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS-19), which the owner asked for on 2026-12-24
+("do the full recommended set upstream"); the forms below are proposals until the owner merges them.
+
+- **D-71 `else emits F`: the other branch of an `emits E when c`** (2026-12-24). Raised when the condition of the `emits` right
+  before it didn't hold, generated as `if (c) … else …`. Workbook's answer is either a deviation or an ordinary answer; until
+  now every command needed an event without a condition, so it raised both. Two opposite `when`s are no substitute: the
+  second is read after the first event was applied, so both or neither could hold. Refused: `else` without a conditional
+  `emits` right before it, and with a `when` of its own. No model's output changes.
+- **D-72 A written `route` stays absolute; outside the `routePrefix` it is a warning** (2026-12-24). Applying the prefix to
+  written routes would move the URLs of existing models, or double the prefix where it is written already.
+- **D-73 `transitions A -> A` is allowed** (2026-12-24): publishing a published checklist again. It passed `tarol check` and
+  then failed the build (Tarol-Net's TPRM018, a lifecycle has no edge from a state to itself). The generator writes no edge
+  and checks the from-states in the behaviour. Not chosen: refusing it in `tarol check`, since the step is a real one that
+  models would then say with a guard.
+- **D-74 `tarol generate` prints what the host must add** (2026-12-24): `host: .AddReactionWorker() …` for a model with
+  reactions, beside the holes. Not generated, since the host is the project's own and the worker may run in another process.
+  The hole of a command in code says that an event that moves the state needs the command's `transitions` (WS-7); whether
+  the code raises such an event can't be checked from the model.

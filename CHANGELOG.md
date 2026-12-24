@@ -5,6 +5,23 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+Tarol Workbook's suggestions. A model that uses none of it generates what it did.
+
+### Added
+
+- `else emits F { … }` right after `emits E when c { … }`: raised when `c` didn't hold, so exactly one of the two is (D-71).
+- `tarol generate` prints `host:` lines beside the holes: `.AddReactionWorker()` for a model with `reactsTo` (D-74).
+- The hole of a command `implemented in code` says that an event that moves the state needs the command's `transitions`.
+
+### Changed
+
+- `tarol check` warns about a written `route` outside the context's `routePrefix`, which it doesn't get (D-72). No URL changes.
+
+### Fixed
+
+- `transitions Published -> Published` generated a lifecycle edge that Tarol-Net refuses (TPRM018); it now generates a
+  from-state check and no edge (D-73).
+
 ## [0.1.0]
 
 The first release of `@clorat/tarol` on GitHub Packages (D-37), licensed like Tarol-Net and Tarol-Svelte (AGPL-3.0-only plus
