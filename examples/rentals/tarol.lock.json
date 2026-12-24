@@ -1029,5 +1029,23 @@
         }
       ]
     }
+  },
+  "search": {
+    "Rentals": {
+      "version": 1,
+      "types": {
+        "Rental": [
+          "title bike: BikeCode weight A",
+          "noteTexts: List<String> weight C",
+          "accessories: List<Accessory> weight D",
+          "note: Text? exact",
+          "audience rider, \"staff\""
+        ],
+        "Rental.Damage": [
+          "kind: DamageKind weight C",
+          "description: Description? exact"
+        ]
+      }
+    }
   }
 }

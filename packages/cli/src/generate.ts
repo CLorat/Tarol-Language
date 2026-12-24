@@ -25,13 +25,16 @@ export function trace(e: unknown): string {
     return cause instanceof Error ? cause.stack ?? cause.message : String(cause);
 }
 
-/** Runs the generators the project uses; one that stops gives a diagnostic and no output. */
-export function generate(model: ModelIR, use: { net: boolean, ui: boolean }, onError: (e: unknown) => void = () => {}): Generated {
+/**
+ * Runs the generators the project uses; one that stops gives a diagnostic and no output. `searchVersions` are the contexts'
+ * search index versions, counted in tarol.lock.json (D-78).
+ */
+export function generate(model: ModelIR, use: { net: boolean, ui: boolean }, onError: (e: unknown) => void = () => {}, searchVersions: Record<string, number> = {}): Generated {
     const out: Generated = { diagnostics: [] };
     const run = <T>(what: string, write: () => T): T | undefined => {
         try { return refusingAt(undefined, write); } catch (e) { onError(e); out.diagnostics.push(refusal(e, what)); return undefined; }
     };
-    if (use.net) out.net = run('the .NET generator', () => generateNet(model));
+    if (use.net) out.net = run('the .NET generator', () => generateNet(model, searchVersions));
     if (use.ui) out.ui = run('the UI generator', () => generateUi(model));
     return out;
 }

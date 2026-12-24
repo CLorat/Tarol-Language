@@ -116,7 +116,8 @@ export class NetGenerator {
     private readonly ns: string;
     private readonly json: { type: string, name?: string }[] = [];
 
-    constructor(private readonly c: ContextIR, private readonly model?: ModelIR) {
+    /** `searchVersion`: the context's search index version, counted in tarol.lock.json (D-78); 1 without a lock. */
+    constructor(private readonly c: ContextIR, private readonly model?: ModelIR, private readonly searchVersion = 1) {
         this.ns = c.namespace;
     }
 
@@ -1617,14 +1618,27 @@ export class NetGenerator {
         }));
     }
 
-    /** The context's searchable aggregates, for the host's one AddSearch: <c>AddSearch(s => s.Add<Context>())</c>. */
+    /**
+     * The context's searchable aggregates, for the host's one AddSearch: <c>AddSearch(s => s.Add<Context>())</c>. It raises the
+     * index version by what the lock counted for this context (D-78), so a changed searchable set is a new index without a
+     * number in the host; each context adds its own steps, and so may the host for what it marks by hand.
+     */
     private search() {
         const c = this.c;
         this.add(`${c.name}.Search.cs`, this.file(w => {
             w.line(`/// <summary>The searchable aggregates of ${c.name}: <c>AddSearch(s => s.Add${c.name}())</c> and an index, served by <c>MapTarolSearch()</c>.</summary>`);
             w.open(`public static class ${c.name}Search`);
-            w.line(`/// <summary>Adds ${searchable(c).map(a => xml(a.name)).join(', ')} to global search. Raise <c>Version</c> when a searchable member changes.</summary>`);
-            w.line(`public static SearchRegistry Add${c.name}(this SearchRegistry search) => search${searchable(c).map(a => `.Add<${a.name}>()`).join('')};`);
+            w.line(`/// <summary>The search index version the searchable members of ${c.name} ask for, counted in <c>tarol.lock.json</c>: it goes up when one changes.</summary>`);
+            w.line(`public const int Version = ${this.searchVersion};`);
+            w.line();
+            w.line('/// <summary>');
+            w.line(`/// Adds ${searchable(c).map(a => xml(a.name)).join(', ')} to global search and raises the index's <c>Version</c> by this part's steps past 1,`);
+            w.line('/// so a change of the searchable members builds a new index. Set <c>Version</c> in the host only for what it marks by hand.');
+            w.line('/// </summary>');
+            w.open(`public static SearchRegistry Add${c.name}(this SearchRegistry search)`);
+            w.line('search.Version += Version - 1;');
+            w.line(`return search${searchable(c).map(a => `.Add<${a.name}>()`).join('')};`);
+            w.close();
             w.close();
         }));
     }
@@ -1686,9 +1700,9 @@ export function isoDuration(ms: number): string {
     return `${d > 0 ? d + '.' : ''}${pad(h)}:${pad(m)}:${pad(sec)}${f > 0 ? '.' + pad(f * 10_000, 7) : ''}`;
 }
 
-export function generateNet(model: ModelIR): Map<string, NetOutput> {
+export function generateNet(model: ModelIR, searchVersions: Record<string, number> = {}): Map<string, NetOutput> {
     const out = new Map<string, NetOutput>();
-    for (const c of model.contexts) out.set(c.name, new NetGenerator(c, model).generate());
+    for (const c of model.contexts) out.set(c.name, new NetGenerator(c, model, searchVersions[c.name]).generate());
     return out;
 }
 

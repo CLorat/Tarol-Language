@@ -4,6 +4,16 @@ namespace Rentals;
 /// <summary>The searchable aggregates of Rentals: <c>AddSearch(s => s.AddRentals())</c> and an index, served by <c>MapTarolSearch()</c>.</summary>
 public static class RentalsSearch
 {
-    /// <summary>Adds Rental to global search. Raise <c>Version</c> when a searchable member changes.</summary>
-    public static SearchRegistry AddRentals(this SearchRegistry search) => search.Add<Rental>();
+    /// <summary>The search index version the searchable members of Rentals ask for, counted in <c>tarol.lock.json</c>: it goes up when one changes.</summary>
+    public const int Version = 1;
+
+    /// <summary>
+    /// Adds Rental to global search and raises the index's <c>Version</c> by this part's steps past 1,
+    /// so a change of the searchable members builds a new index. Set <c>Version</c> in the host only for what it marks by hand.
+    /// </summary>
+    public static SearchRegistry AddRentals(this SearchRegistry search)
+    {
+        search.Version += Version - 1;
+        return search.Add<Rental>();
+    }
 }
