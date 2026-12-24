@@ -117,9 +117,13 @@ public partial class Rental : AggregateRoot<Rental>
         return Raise(new Continued(follows));
     }
 
-    /// <summary>The rider takes accessories along; the list replaces the one before.</summary>
+    /// <summary>
+    /// The rider takes accessories along; the list replaces the one before. The same list again changes nothing: two lists are
+    /// equal when they hold equal elements in the same order.
+    /// </summary>
     public Result TakeAccessories(IReadOnlyList<Accessory> accessories)
     {
+        if (Accessories.SequenceEqual(accessories)) return Result.Success();
         return Raise(new AccessoriesTaken(accessories));
     }
 

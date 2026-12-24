@@ -251,9 +251,11 @@ command ContinueRental on Rental {
   emits Continued { follows <- input.follows }
 }
 
-/// The rider takes accessories along; the list replaces the one before.
+/// The rider takes accessories along; the list replaces the one before. The same list again changes nothing: two lists are
+/// equal when they hold equal elements in the same order.
 command TakeAccessories on Rental {
   accessories: List<Accessory>
+  skip when accessories == input.accessories
   emits AccessoriesTaken { accessories <- input.accessories }
 }
 

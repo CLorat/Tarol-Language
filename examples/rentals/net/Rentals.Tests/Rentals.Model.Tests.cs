@@ -235,6 +235,27 @@ public sealed class RentalsModelTests
         Assert.Empty(outcome3.Events);
     }
 
+    /// <summary>The same accessories taken again are no change: the lists are compared by what they hold, not as objects.</summary>
+    [Fact]
+    public async Task SameAccessoriesTwice()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json).InTenant(Id<ITenant>.New());
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-8"), null, null), Actor.User("rita"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var rental = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 1, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new TakeAccessories(rental, new Accessory[] { new Accessory("helmet"), new Accessory("lock") }), Actor.User("rita"));
+        Assert.True(outcome2.Result.IsSuccess, $"given TakeAccessories: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 2, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new TakeAccessories(rental, new Accessory[] { new Accessory("helmet"), new Accessory("lock") }), Actor.User("rita"));
+        Assert.True(outcome3.Result.IsSuccess, $"{outcome3.Result}");
+        Assert.Empty(outcome3.Events);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 3, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new TakeAccessories(rental, new Accessory[] { new Accessory("lock"), new Accessory("helmet") }), Actor.User("rita"));
+        var accessoriesTaken4 = Assert.Single(outcome4.Events.OfType<Rental.AccessoriesTaken>());
+    }
+
     /// <summary>Returning writes a note; seeing the notes marks them; clearing removes the seen ones.</summary>
     [Fact]
     public async Task NotesOfARental()

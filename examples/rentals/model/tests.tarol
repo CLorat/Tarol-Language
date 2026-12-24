@@ -105,6 +105,17 @@ test SameDamageTwice {
   then emits nothing
 }
 
+/// The same accessories taken again are no change: the lists are compared by what they hold, not as objects.
+test SameAccessoriesTwice {
+  given StartRental { bike <- "B-8" } by rita at 2026-11-02T10:00
+  given TakeAccessories { accessories <- ["helmet", "lock"] } by rita at 2026-11-02T10:01
+  when TakeAccessories { accessories <- ["helmet", "lock"] } by rita at 2026-11-02T10:02
+  then ok
+  then emits nothing
+  when TakeAccessories { accessories <- ["lock", "helmet"] } by rita at 2026-11-02T10:03
+  then emits AccessoriesTaken
+}
+
 /// Returning writes a note; seeing the notes marks them; clearing removes the seen ones.
 test NotesOfARental {
   given StartRental { bike <- "B-3" } by rita at 2026-11-02T10:00
