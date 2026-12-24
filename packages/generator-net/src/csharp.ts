@@ -335,7 +335,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 const lt = typeOf(e.left, c.scope), rt = typeOf(e.right, c.scope);
                 if (!('error' in lt) && !('error' in rt) && lt.type.kind === 'list' && rt.type.kind === 'list') {
                     const same = `${expr(e.left, c, 7)}.SequenceEqual(${expr(e.right, c)})`;
-                    return e.op === "==" ? same : wrap(`!${same}`, 6);
+                    return e.op === '==' ? same : wrap(`!${same}`, 6);
                 }
             }
             let left = expr(e.left, c, p);
