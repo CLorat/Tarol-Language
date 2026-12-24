@@ -59,7 +59,7 @@ describe('tarol.lock.json', () => {
 
     it('refuses a skipped version and a removed event', async () => {
         const old = await lock(model(v1));
-        expect(compareLock(old, await lock(model('event Placed version 3 { total: Int  upcast from 2 { } }'))))
+        expect(compareLock(old, await lock(model('event Placed version 3 { total: Int  upcast from 1 { }  upcast from 2 { } }'))))
             .toEqual([expect.stringContaining('the next is 2, not 3')]);
         const gone = { ...old, events: { ...old.events, 'Shop/order.cancelled': { version: 1, fields: [] } } };
         expect(compareLock(gone, old)).toEqual([expect.stringContaining('Shop/order.cancelled is stored and gone from the model')]);
@@ -74,6 +74,44 @@ describe('tarol.lock.json', () => {
     it('an upcast must come from the version before', async () => {
         const r = await loadTexts([{ path: 'shop.tarol', text: model('event Placed version 2 { total: Int }') }]);
         expect(r.diagnostics.map(d => d.message)).toEqual([expect.stringContaining('say how version 1 reads (upcast from 1')]);
+    });
+
+    // what is stored is forever: a version 3 event still reads what versions 1 and 2 stored, one upcaster after the other
+    describe('an event of version 3', () => {
+        const emit = 'total <- input.total  code <- "x"';
+        const v3 = (upcasts: string) => model(`event Placed version 3 { total: Int  code: String  ${upcasts} }`, 'columns total', emit);
+        const errors = async (upcasts: string) => (await loadTexts([{ path: 'shop.tarol', text: v3(upcasts) }])).diagnostics.filter(d => d.severity === 'error').map(d => d.message);
+
+        it('keeps the upcast of every older version and generates the chain, by version', async () => {
+            // the block from 1 writes version 2's field (label), which version 3 renamed: it stays as it was written
+            const text = v3('upcast from 2 { rename label to code }  upcast from 1 { label <- "none" }');
+            const r = await loadTexts([{ path: 'shop.tarol', text }]);
+            expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+            const cs = generateNet(r.model).get('Shop')!.files.get('Orders/Order.Upcasters.cs')!;
+            const first = cs.indexOf('public sealed class OrderPlacedV1ToV2 : IEventUpcaster'), second = cs.indexOf('public sealed class OrderPlacedV2ToV3 : IEventUpcaster');
+            expect(first).toBeGreaterThan(-1);
+            expect(second).toBeGreaterThan(first);
+            expect(cs).toContain('public EventType From => new("order.placed", 1);\n    public EventType Into => new("order.placed", 2);');
+            expect(cs).toContain('public EventType From => new("order.placed", 2);\n    public EventType Into => new("order.placed", 3);');
+            expect(cs.slice(first, second)).toContain('payload["label"] = System.Text.Json.Nodes.JsonValue.Create("none");');
+            expect(cs.slice(second)).toContain('payload["code"] = payload["label"]?.DeepClone();');
+        });
+
+        it('refuses a version left without its upcast: version 1 payloads would not read', async () => {
+            expect(await errors('upcast from 2 { code <- "none" }'))
+                .toEqual(['Order.Placed is version 3: version 1 is stored too; keep how it reads as version 2 (upcast from 1 { … })']);
+            expect(await errors('upcast from 1 { code <- "none" }'))
+                .toEqual(['Order.Placed is version 3: say how version 2 reads (upcast from 2 { … })']);
+        });
+
+        it('refuses two upcasts from one version and one from a version it does not read', async () => {
+            expect(await errors('upcast from 1 { }  upcast from 2 { }  upcast from 2 { code <- "none" }')).toEqual(['Order.Placed: two upcasts from 2']);
+            expect(await errors('upcast from 1 { }  upcast from 2 { }  upcast from 3 { }')).toEqual(['Order.Placed: upcast from 3: version 3 reads versions 1 to 2']);
+        });
+
+        it('checks the newest upcast against the fields of the event', async () => {
+            expect(await errors('upcast from 1 { label <- "none" }  upcast from 2 { label <- "none" }')).toEqual(['Order.Placed: upcast label: no field of the event']);
+        });
     });
 
     it('compares with the last release, not the last generated model (gap 54)', async () => {

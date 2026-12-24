@@ -141,7 +141,7 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
             steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) }
                 : ast.isUpcastEmpty(st) ? { kind: 'empty' as const, field: st.field }
                 : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
-        }))
+        })).sort((x, y) => x.from - y.from)
     };
 }
 
@@ -1153,8 +1153,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                     }
                 }
             }
+            // every version before this one was stored and is forever: each reads as the next through its own block, so a
+            // version 1 payload of a version 3 event goes through `upcast from 1`, then `upcast from 2` (Tarol-Net's codec chains)
             for (const u of e.upcasts) {
-                if (u.from !== e.version - 1) d.error(at, `${a.name}.${e.name}: version ${e.version} upcasts from ${e.version - 1}, not ${u.from}`);
+                if (u.from < 1 || u.from >= e.version) { d.error(at, `${a.name}.${e.name}: upcast from ${u.from}: version ${e.version} reads ${e.version === 1 ? 'no older version' : e.version === 2 ? 'version 1' : `versions 1 to ${e.version - 1}`}`); continue; }
+                if (e.upcasts.find(x => x.from === u.from) !== u) { d.error(at, `${a.name}.${e.name}: two upcasts from ${u.from}`); continue; }
+                // the newest block writes this version's fields. An older one writes the version after its own, whose fields a
+                // later version may have renamed or dropped: it stays as it was written, and a model test reads it (when upcast)
+                if (u.from !== e.version - 1) continue;
                 for (const st of u.steps) {
                     const name = st.kind === 'rename' ? st.to : st.field;
                     const f = e.fields.find(x => x.name === name);
@@ -1162,7 +1168,11 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                     else if (st.kind === 'empty' && f.type.kind !== 'list') d.error(at, `${a.name}.${e.name}: upcast ${name} <- []: ${name} is no list`);
                 }
             }
-            if (e.version > 1 && !e.upcasts.some(u => u.from === e.version - 1)) d.error(at, `${a.name}.${e.name} is version ${e.version}: say how version ${e.version - 1} reads (upcast from ${e.version - 1} { … })`);
+            for (let n = 1; n < e.version; n++) {
+                if (e.upcasts.some(u => u.from === n)) continue;
+                d.error(at, n === e.version - 1 ? `${a.name}.${e.name} is version ${e.version}: say how version ${n} reads (upcast from ${n} { … })`
+                    : `${a.name}.${e.name} is version ${e.version}: version ${n} is stored too; keep how it reads as version ${n + 1} (upcast from ${n} { … })`);
+            }
             if (e.to && !a.states.some(s => s.name === e.to)) d.error(at, `${a.name}.${e.name} moves to ${e.to}, which is no state of ${a.name}`);
             if (e.to && e.entity) d.error(at, `${a.name}.${e.entity}.${e.name}: only the aggregate's own events move its state`);
         }

@@ -21,6 +21,7 @@ aggregate Space {
     level: Level?
     head: Space?
     tags: List<String>
+    upcast from 1 { rename title to name  tags <- [] }
     upcast from 2 { level <- "Internal" }
     -> Planned
   }
@@ -72,6 +73,17 @@ test SpaceStoredWithoutALevel {
         expect(cs).not.toContain('ChangeTest');
     });
 
+    it('reads a version 1 payload of a version 3 event: every version in between has its upcast', async () => {
+        const cs = await generated(`
+test SpaceStoredWithATitle {
+  when upcast Space.Added from 1 { title <- "Server room" }
+  then reads { name <- "Server room"  level <- Internal  tags <- [] }
+}`);
+        expect(cs).toContain('codec.Decode(Space.StreamType, new EventType("space.added", 1), """{"title":"Server room"}"""u8)');
+        expect(cs).toContain('Assert.Equal("Server room", added1.Name.Value);');
+        expect(cs).toContain('Assert.Equal(Level.Internal, added1.Level);');
+    });
+
     it('refuses an enum member the enum does not have, and the member as a string', async () => {
         const { errors } = await load(`
 test Misspelt {
@@ -84,14 +96,17 @@ test Misspelt {
     });
 
     it('refuses a version the upcasters do not read, a field the event lacks and a name in a stored payload', async () => {
-        const { errors } = await load(`
+        // without the block from 1, a version 1 payload stops at version 1: the event and the test that reads it are refused
+        const r = await loadTexts([{ path: 'sites.tarol', text: base.replace('    upcast from 1 { rename title to name  tags <- [] }\n', '') + `
 test Versions {
   when upcast Space.Added from 3 { }
   when upcast Space.Added from 1 { }
   when upcast Space.Gone from 1 { }
   when upcast Space.Added from 2 { level <- Internal }
   then reads { size <- 1  name <- null }
-}`);
+}` }]);
+        const errors = r.diagnostics.filter(d => d.severity === 'error').map(d => d.message);
+        expect(errors).toContain('Space.Added is version 3: version 1 is stored too; keep how it reads as version 2 (upcast from 1 { … })');
         expect(errors).toContain('Versions: when upcast Space.Added from 3: Space.Added is version 3; a stored payload is of version 1 to 2');
         expect(errors).toContain('Versions: when upcast Space.Added from 1: no upcast from 1 reads version 1 as 2');
         expect(errors).toContain('Versions: when upcast Space.Gone: Gone is no event of Space');
