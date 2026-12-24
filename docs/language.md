@@ -1495,13 +1495,19 @@ app.MapTarolSearch();                                         // GET /search?q=â
 
 **The index version** (D-78). Tarol.Search stores its documents per index version and refuses a version that was built for
 other searchable members, so a change of them needs the next version. The model has no number for it: `tarol.lock.json`
-records what each document type is found by (the members with their types, weights and `exact`, and who finds a hit) and
-the context's version, and `tarol generate` writes the next one when that differs from the lock file, now or at its last
-release. `Add<Context>()` raises the registry's `Version` by the context's steps past 1, so several contexts add up and the
+records what each document type is found by (the members with their types, weights and `exact`, who finds a hit, and the
+aggregate's entities, which Tarol.Search's fingerprint names whether they are searchable or not) and the context's version,
+and `tarol generate` writes the next one when that differs from the lock file, now or at its last release. `Add<Context>()` raises the registry's `Version` by the context's steps past 1, so several contexts add up and the
 host writes no number; the new index builds beside the old one. `tarol generate --check` says `tarol.lock.json: stale` for a
 changed `searchable` line that wasn't generated. Commit the lock file with the generated files.
 
-- A context that is no longer searchable keeps its entry, so its count never starts again.
+- A host has one index for all its contexts, so a context that becomes searchable beside others the lock already counts
+  starts at version 2: the index gets its types.
+- A context that is no longer searchable keeps its entry, so its count never starts again, and it keeps
+  `<Context>.Search.cs` with an `Add<Context>()` that only raises the version; keep the call in the host (and the project's
+  reference to Tarol.Search), or the host's version falls back to one that was built with the context's types.
+- Not counted: a whole context taken out of the model, or out of a host's `AddSearch`. Its steps go with it; add the
+  version of its entry in the lock file by hand (`s.Version += n`).
 - The host sets `s.Version` itself only for what the lock can't see: an aggregate it marks `[Searchable]` by hand, or an
   index built before this version of `tarol` with other members (its first entry is version 1 whatever the database holds).
   Set it before or after `Add<Context>()`, as `s.Version += 1`, never `s.Version = n` after it: that would drop the context's steps.

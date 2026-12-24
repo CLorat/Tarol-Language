@@ -9,8 +9,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - The search index version is counted by `tarol generate`, not raised by hand in the host (D-78, review DATA-2).
   `tarol.lock.json` gets `search`: per context what each document type is found by (members with type, weight and `exact`,
-  the audience) and a version, which goes up when a `searchable` line, a searchable member's type or the read condition
-  behind `[SearchAudience]` changes. `<Context>.Search.cs` gets `public const int Version` and `Add<Context>()` now raises
+  the audience, the aggregate's entities) and a version, which goes up when a `searchable` line, a searchable member's type,
+  the read condition behind `[SearchAudience]` or an entity of a searchable aggregate changes. A context that becomes
+  searchable beside others starts at 2, and one whose last searchable member went keeps an `Add<Context>()` that only raises
+  the version (keep the call); a context removed from the model takes its steps along (add its entry's version by hand). `<Context>.Search.cs` gets `public const int Version` and `Add<Context>()` now raises
   `SearchRegistry.Version` by `Version - 1` before it adds the aggregates, so the changed set builds a new index;
   `tarol generate --check` reports a changed set that wasn't generated as a stale lock. After upgrading, `tarol generate`
   rewrites `<Context>.Search.cs` and adds `search` at version 1 to the lock; commit both. A host that sets the version
