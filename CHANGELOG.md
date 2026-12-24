@@ -5,7 +5,20 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Changed
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.2: the ecosystem review (upcasts of every version, a counted search index version)
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.2`. To upgrade from `0.8.0-beta.1`: change the version of all
+three and run `tarol check` and `tarol generate`. An event of version 3 or more needs the upcast blocks of its older versions
+again, `tarol.lock.json` gets `search` (commit it with `<Context>.Search.cs`), and a host that raised the search index
+version by hand reads the first entry below.
+
+#### Changed
 
 - The search index version is counted by `tarol generate`, not raised by hand in the host (D-78, review DATA-2).
   `tarol.lock.json` gets `search`: per context what each document type is found by (members with type, weight and `exact`,
@@ -41,7 +54,7 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   without `-> name`, a `perTenant` aggregate), `of` or `on` a name the test didn't bind, `then finding` without an aggregate of
   the finding, a changing step without an aggregate to change, and a `then` line before any `given` or `when`.
 
-### Fixed
+#### Fixed
 
 - `==` and `!=` on two lists compare what they hold, in order: the generated C# is `Tags.SequenceEqual(tags)`, where it was
   `Tags == tags`, which asks whether the two are the same object and never held for a list bound from a request. A
@@ -51,15 +64,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - A model test of a command that `reads` the tenant's `perTenant` aggregate (no `at`) stopped the generator; the read is no
   input, and the test is written.
 
-## [0.8.0]
+### In 0.8.0-beta.1: the beta, with Tarol Workbook's suggestions
 
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; it generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.1`. To upgrade from
-`0.1.0-preview.36`: change the version of all three, run `tarol generate`, and give one of two entries that share a route its own.
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.1`. To upgrade from `0.1.0-preview.36`: change the version of all
+three, run `tarol generate`, and give one of two entries that share a route its own. A model that uses none of the below
+generates what it did, unless two of its entries share a route.
 
-Tarol Workbook's suggestions. A model that uses none of it generates what it did, unless two of its entries share a route.
-
-### Added
+#### Added
 
 - `else emits F { … }` right after `emits E when c { … }`: raised when `c` didn't hold, so exactly one of the two is (D-71).
 - `let x = <expression>` in a command: a value computed once, before the guards, which guards, `emits … when`, mappings and
@@ -73,13 +84,13 @@ Tarol Workbook's suggestions. A model that uses none of it generates what it did
 - `tarol generate` prints `host:` lines beside the holes: `.AddReactionWorker()` for a model with `reactsTo` (D-74).
 - The hole of a command `implemented in code` says that an event that moves the state needs the command's `transitions`.
 
-### Changed
+#### Changed
 
 - `tarol check` refuses two entries on one route, which the server can't tell apart: two creating commands of one aggregate have
   the same default route, so one of them needs a `route` (D-75).
 - `tarol check` warns about a written `route` outside the context's `routePrefix`, which it doesn't get (D-72). No URL changes.
 
-### Fixed
+#### Fixed
 
 - A member of an optional record read after a check (`last != null and last.items > 0`) is unwrapped in C#; it didn't compile.
 - `transitions Published -> Published` generated a lifecycle edge that Tarol-Net refuses (TPRM018); it now generates a
