@@ -64,6 +64,8 @@ aggregate Rental {
   }
   /// A long ride is noted for the station staff (emits … when: only for a long one).
   event RodeLong { at: DateTime }
+  /// Every other ride is noted as an ordinary one (else emits, D-71).
+  event RodeShort { at: DateTime }
   /// When the overdue check runs: a day after the start.
   event OverdueCheckDue { at: DateTime }
   event NotesSeen {
@@ -138,6 +140,7 @@ command ReturnBike on Rental {
     amountDue <- ridePrice(now - startedAt)
   }
   emits RodeLong when isLongRide(now - startedAt) { at <- now }
+  else emits RodeShort { at <- now }
 }
 
 /// The rider reports a damage while the bike is out.

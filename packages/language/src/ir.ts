@@ -179,6 +179,8 @@ export interface EmitIR {
     mappings: MappingIR[];
     /** `emits E when c`: raised only when c holds, read after the events emitted before it. */
     when?: ExprIR;
+    /** `else emits E`: raised when the condition of the emits right before it didn't hold (D-71). */
+    otherwise?: true;
 }
 
 /** for each item in list [where …] [times …] [numbered n]: the element is `item`, the running count from 1 is `number`. */

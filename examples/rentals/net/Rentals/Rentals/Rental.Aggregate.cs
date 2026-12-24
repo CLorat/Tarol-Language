@@ -46,6 +46,7 @@ public partial class Rental : AggregateRoot<Rental>
         if (amountDue.TryGetValue(out Violation? amountDueInvalid)) return amountDueInvalid;
         Raise(new Returned(now, amountDue.GetValueOrThrow()));
         if (RentalsRules.IsLongRide(now - StartedAt)) Raise(new RodeLong(now));
+        else Raise(new RodeShort(now));
         return Result.Success();
     }
 

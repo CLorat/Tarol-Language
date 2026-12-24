@@ -420,12 +420,17 @@ command StartRental creates Rental {
    { … }`). The lifecycle gets an edge to each target, and the behaviour checks the from-state (`State.NotAllowed`, naming the
    targets). `tarol check` refuses a target no event of the command moves to, and an event that moves to a state that is no
    target. That the conditions cover every case is the model's to say: when none holds, the command stays where it was.
+   A step may stay in its state (`transitions Draft, Published -> Published`, publishing again; D-73): the lifecycle gets no
+   edge for it, and the behaviour checks the from-states itself.
 2. Each guard, in order. A failing guard returns its error.
 3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
    `emits E when <condition>` raises `E` only when the condition holds; it reads the state the events before it left (an
    event applies at once), so one change can evaluate and then act on the result:
    `emits Evaluated { … }` then `emits Exceeded when exceeded and not proposed { … }`. A creating command's first event has
    no condition, and at least one event of a command has none (`skip when` says when nothing happens).
+   `else emits F { … }` right after an `emits E when <condition>` raises `F` when that condition didn't hold (D-71):
+   `emits Deviated when not ok { … }` then `else emits Answered { … }`, so exactly one of the two is raised, by one
+   evaluation of the condition. It has no `when` of its own, and counts as the event without a condition.
 
 **Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
 (`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
@@ -543,6 +548,9 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 | creation | `POST /<aggregates>` |
 | change | `POST /<aggregates>/{<aggregate>}/<command-in-kebab-case>` |
 | change of a `perTenant` aggregate | `POST /<aggregates>/<command>` |
+
+A route written with `route` is taken as it is, without `routePrefix`: write the prefix too (`route POST "/api/orders/copy"`).
+`tarol check` warns about a written route of a command, view or list outside the prefix (D-72).
 
 Idempotency is Tarol-Net's protocol (`Idempotency-Key`). A command needs no request-id field.
 
@@ -1202,7 +1210,9 @@ sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version
 - removes the files it no longer generates;
 - with `--check`, writes nothing and fails on any difference (for CI).
 
-It also prints each hole with its signature.
+It also prints each hole with its signature, and `host:` lines for what the host must add: `.AddReactionWorker()` when the
+model has `reactsTo` (D-74). `AddTarol(GeneratedModule.Module)` registers the reactions, so each commit writes their outbox
+rows; without the worker in one process the rows stay there and nothing says so.
 
 **Files of your own.** The project files (`.csproj`), the host and the holes (`*.Code.cs`) are yours. The generator never writes them.
 

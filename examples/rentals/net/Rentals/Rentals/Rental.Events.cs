@@ -40,6 +40,13 @@ public partial class Rental
         // changes no state: the event is the record of what happened
     }
 
+    /// <summary>Every other ride is noted as an ordinary one (else emits, D-71).</summary>
+    public sealed record RodeShort(DateTimeOffset At) : Event;
+    private void On(RodeShort e)
+    {
+        // changes no state: the event is the record of what happened
+    }
+
     /// <summary>When the overdue check runs: a day after the start.</summary>
     public sealed record OverdueCheckDue(DateTimeOffset At) : Event;
     private void On(OverdueCheckDue e)

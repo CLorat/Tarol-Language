@@ -1525,6 +1525,7 @@ export const shapes = {
           id: "Rental",
         },
       },
+      fields: {},
     },
     rentalSettingsView: {
       kind: "view",

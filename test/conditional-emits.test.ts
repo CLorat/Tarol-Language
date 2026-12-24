@@ -37,6 +37,36 @@ describe('conditional emits', () => {
         return Result.Success();`);
     });
 
+    it('raises the other branch with else emits, so a command whose events all depend on a condition always says something (D-71)', async () => {
+        const r = await load(`command Use on Budget internal {
+  used: Int
+  emits Overrun when input.used > limit { used <- input.used }
+  else emits Spent from input
+}
+command UseTwice on Budget internal {
+  used: Int
+  emits Spent from input
+  emits Overrun when exceeded { used <- used }
+  else emits Spent { used <- 0 }
+  emits Overrun when proposed { used <- used }
+}`);
+        expect(r.errors).toEqual([]);
+        const root = generateNet(r.model).get('Budgets')!.files.get('Budgets/Budget.Aggregate.cs')!;
+        expect(root).toContain(`        if (used > Limit) Raise(new Overrun(used));
+        else Raise(new Spent(used));
+        return Result.Success();`);
+        expect(root).toContain('else Raise(new Spent(0));');
+    });
+
+    it.each([
+        ['without a condition before it', 'emits Spent from input\n  else emits Overrun { used <- used }', 'else emits Overrun needs an emits … when right before it'],
+        ['after another else', 'emits Spent when exceeded { used <- 1 }\n  else emits Spent from input\n  else emits Overrun { used <- used }', 'else emits Overrun needs an emits … when right before it'],
+        ['with a condition of its own', 'emits Spent when exceeded { used <- 1 }\n  else emits Overrun when proposed { used <- used }', 'else emits Overrun has a condition']
+    ])('refuses else emits %s', async (_, emits, message) => {
+        const r = await load(`command Use on Budget internal {\n  used: Int\n  ${emits}\n}`);
+        expect(r.errors).toEqual(expect.arrayContaining([expect.stringContaining(message)]));
+    });
+
     it.each([
         ['a condition', 'emits Spent from input\n  emits Overrun when used { used <- used }', 'when needs a condition, not Int'],
         ['a known name', 'emits Spent from input\n  emits Overrun when spent > 1 { used <- used }', 'unknown name spent'],

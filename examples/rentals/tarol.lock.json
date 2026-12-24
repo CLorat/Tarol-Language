@@ -219,6 +219,16 @@
         }
       ]
     },
+    "Rentals/rental.rode_short": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "at",
+          "type": "DateTime",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/rental.seen_notes_cleared": {
       "version": 1,
       "fields": [

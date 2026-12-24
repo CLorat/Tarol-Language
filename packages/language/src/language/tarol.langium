@@ -266,8 +266,9 @@ GuardDecl:
 // emits Damage.Removed at input.damage (an existing entity). `from input` gives every event field without a mapping the
 // input of the same name: emits Renamed from input, emits Created from input { owner <- currentUser }.
 // emits Exceeded when exceeded and not proposed { … }: only when the condition holds, read after the events before it.
+// else emits Answered { … }: when the condition of the emits right before it didn't hold, so one of the two always happens.
 EmitDecl:
-    'emits' event=EventPath ('at' at=Path)? ('when' when=Expression)? (fromInput?='from' 'input')? ('{' (mappings+=Mapping)* '}')?;
+    otherwise?='else'? 'emits' event=EventPath ('at' at=Path)? ('when' when=Expression)? (fromInput?='from' 'input')? ('{' (mappings+=Mapping)* '}')?;
 
 EventPath returns string:
     ID ('.' ID)?;

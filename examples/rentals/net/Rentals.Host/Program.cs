@@ -30,6 +30,8 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .UseInMemorySearch()
     .AddFiles()
     .UseInMemoryBlobStore();
+// Not here: .AddReactionWorker(). The browser tests of Tarol-Svelte (apps/screens) issue the invoices by hand; a real host
+// adds it in one process, or the model's reactions never run (tarol generate says so, D-74).
 // the lists of the model, projected in this process (one host for writes and reads)
 tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();
