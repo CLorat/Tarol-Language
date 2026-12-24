@@ -1,0 +1,7 @@
+# gitleaks (security.yml): the default rules, without the file manifest of `tarol generate`.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "tarol.generated.json holds the SHA-256 of every generated file, not secrets"
+paths = ['''(^|/)tarol\.generated\.json$''']

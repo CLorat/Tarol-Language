@@ -1,0 +1,91 @@
+name: Security
+
+# The weekly security test, as in Tarol-Net and Tarol-Svelte. CodeQL runs on its own schedule in codeql.yml. The repository is
+# public and so are these logs: a check that fails on a vulnerability nobody has fixed yet does not belong here, it lands
+# together with its fix.
+on:
+  schedule:
+    - cron: '11 6 * * 1'
+  workflow_dispatch:
+  pull_request: # when the security test itself changes
+    paths:
+      - .github/workflows/**
+      - .gitleaks.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job stands alone: one failure does not hide another.
+jobs:
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: tools/import/global.json
+
+      - name: What the package bundles (any severity)
+        run: npm audit --omit=dev
+
+      - name: Development dependencies (high and critical)
+        if: always()
+        run: npm audit --audit-level=high
+
+      # NuGetAudit makes NU1901 … NU1904 warnings, and this project makes warnings errors
+      - name: tools/import (shipped in the package)
+        if: always()
+        run: dotnet restore tools/import -p:NuGetAuditMode=all
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history: a removed secret is still a leaked one
+
+      - name: gitleaks (every commit)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git . --redact --no-banner --verbose
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint 1.7.12
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo -e SHELLCHECK_OPTS=--severity=error
+          rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
+      # online: it also compares each pinned commit with the version in its comment
+      - name: zizmor 1.33.1
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo -e GH_TOKEN
+          ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+          --min-severity high --no-progress .
