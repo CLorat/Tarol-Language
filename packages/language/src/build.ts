@@ -15,8 +15,10 @@ export class Diagnostics {
     error(node: AstNode, message: string) { this.add('error', node, message); }
     warning(node: AstNode, message: string) { this.add('warning', node, message); }
     private add(severity: Diagnostic['severity'], node: AstNode, message: string) {
-        this.items.push({ severity, message, file: this.fileOf(node), line: (node.$cstNode?.range.start.line ?? 0) + 1 });
+        this.items.push({ severity, message, ...this.source(node) });
     }
+    /** Where the model declares `node`: what a generator's refusal names. */
+    source(node: AstNode): ir.SourceIR { return { file: this.fileOf(node), line: (node.$cstNode?.range.start.line ?? 0) + 1 }; }
     get errors() { return this.items.filter(d => d.severity === 'error'); }
 }
 
@@ -261,7 +263,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const reacts = c.members.find(ast.isReactsToDecl);
     const schedule = c.members.find(ast.isScheduleDecl);
     return {
-        name: c.name, aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
+        name: c.name, source: d.source(c), aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
         kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal, unfreezes: c.unfreezes,
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
@@ -560,7 +562,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 docs: docs(s.docs)
             })),
             ...(of(ast.isNavigationOrderDecl).length ? { navigationOrder: of(ast.isNavigationOrderDecl)[0]!.groups.map(unquote) } : {}),
-            tests: of(ast.isTestDecl).map(t => ({ name: t.name, docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
+            tests: of(ast.isTestDecl).map(t => ({ name: t.name, source: d.source(t), docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
             findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
         contexts.push(context);
@@ -1570,6 +1572,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
     }
     for (const t of c.tests) checkTestReads(c, t, node(ast.isTestDecl, t.name), d);
+    for (const t of c.tests) checkTestTargets(c, t, node(ast.isTestDecl, t.name), d);
     for (const rl of c.rules) {
         if (rl.formula) {
             const res = typeOf(rl.formula, { context: c, inputs: [], creating: false, params: rl.params });
@@ -1637,6 +1640,50 @@ function testValueFits(c: ir.ContextIR, v: { literal?: ir.LiteralIR, binding?: s
  * The steps that read: `when upcast` and `then reads` (a stored payload read through the upcasters, in a test of its own), and
  * `then list` (a list projected from the test's store: one row's columns, or the number of rows its filters find).
  */
+/**
+ * `then state` loads an aggregate and `then finding` reads one's row: the test must have bound it. The generated test names the
+ * streams as this does: a creating step binds its aggregate (`-> name`, or the aggregate's name), a keyed one only with `-> name`.
+ */
+function checkTestTargets(c: ir.ContextIR, t: ir.TestIR, at: AstNode, d: Diagnostics) {
+    if (t.steps.some(s => s.kind === 'upcast')) return;
+    const lower = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+    const bound = new Map<string, string>(), latest = new Map<string, string>();
+    let target: string | undefined, acted: ir.CommandIR | undefined;
+    for (const s of t.steps) {
+        if (s.kind === 'given' || s.kind === 'when') {
+            const cmd = c.commands.find(x => x.name === s.command), a = c.aggregates.find(x => x.name === cmd?.aggregate);
+            if (!cmd || !a) return;
+            acted = cmd;
+            const names = cmd.kind === 'create' || a.perTenant || cmd.key !== undefined;
+            target = names ? undefined : s.target ?? latest.get(a.name);
+            if (!names && !target) { d.error(at, `${t.name}: ${s.command} needs a ${a.name} (on <binding>)`); return; }
+            if ((cmd.kind === 'create' || (cmd.key && s.bind)) && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
+                let bind = s.bind ?? lower(a.name);
+                for (let n = 2; !s.bind && bound.has(bind); n++) bind = `${lower(a.name)}${n}`;
+                bound.set(bind, a.name);
+                latest.set(a.name, bind);
+                target = bind;
+            }
+        } else if (!acted) {
+            // every other step asks what a step before it did
+            d.error(at, `${t.name}: a then before any given or when`);
+            return;
+        } else if (s.kind === 'state') {
+            const of = s.target ?? target;
+            if (of && bound.has(of)) continue;
+            const a = c.aggregates.find(x => x.name === acted!.aggregate);
+            d.error(at, s.target ? `${t.name}: then state ${s.state} of ${s.target}: the test binds no ${s.target} (-> ${s.target} on the step that creates it)`
+                : a?.perTenant ? `${t.name}: then state ${s.state}: ${a.name} is per tenant, which a test can't load; say what ${acted.name} emits (then emits)`
+                : `${t.name}: then state ${s.state} needs an aggregate (of <binding>): ${acted.name} names no ${acted.aggregate} here; bind one (-> name on the step that creates, finds or starts it) and say then state ${s.state} of name`);
+        } else if (s.kind === 'finding') {
+            const f = c.findings.find(x => x.code === s.code);
+            if (!f || f.inCode) continue;
+            if (s.target && bound.get(s.target) !== f.aggregate) d.error(at, `${t.name}: then finding ${s.code} on ${s.target}: ${s.target} is no ${f.aggregate} the test bound`);
+            else if (!s.no && !s.target && !latest.has(f.aggregate)) d.error(at, `${t.name}: then finding ${s.code} needs a ${f.aggregate} (on <binding>): name the one a step creates, finds or starts (-> name), then say then finding ${s.code} on name`);
+        }
+    }
+}
+
 function checkTestReads(c: ir.ContextIR, t: ir.TestIR, at: AstNode, d: Diagnostics) {
     const upcasts = t.steps.some(s => s.kind === 'upcast');
     let read: ir.EventIR | undefined;

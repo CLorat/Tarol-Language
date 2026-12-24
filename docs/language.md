@@ -907,6 +907,10 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 `tarol check` refuses a value that doesn't fit its field or column: a misspelt enum member, a literal for an enum, `null` for
 a required value, a literal of another type. It also refuses a value the command has no input for (the aggregate a command
 changes is named with `on <binding>`, not as a value: `given ShipParcel on parcel`) and a step that leaves out a required input.
+It refuses what the generated test has no aggregate for: a step that changes an aggregate no step before it created (`on
+<binding>`), `then state` after a step that names none (a keyed step without `-> name`, a step on the tenant's `perTenant`
+aggregate), `of` or `on` a name the test didn't bind, `then finding` when the test bound none of the finding's aggregate, and
+a `then` line before any `given` or `when`. A command that `reads` the tenant's aggregate takes no input for it, in a test too.
 
 **Lists (D-61).** A `then list` step projects the list from the test's store with Tarol-Net's `ProjectionTest<<List>Row>`
 (its copies and rollups too), catches it up with the commands before it, and searches it as the API does: `==` is a
@@ -1268,6 +1272,13 @@ It writes four things:
 - the UI files;
 - `<skills>/tarol-model/`, the skill for the project's coding agents, of the installed version (`skills` defaults to
   `.claude/skills`; `false` writes none).
+
+**What it can't write.** `tarol check` runs the generators the project uses (`net`, `ui`) in memory, and `tarol generate`
+does before it writes a file. What a generator refuses is a diagnostic like the checks' own, with the file and line of the
+test or command where it is known, and the exit code 1: `shop.tarol:31: error: the .NET generator can't write this: …`. So a
+model that passes `tarol check` is one `tarol generate` writes. A mistake in tarol itself is said in one line as such;
+`TAROL_TRACE=1` adds the stack for a report. What the project has wrong beside the model (a `tarol.json` or `tarol.lock.json`
+that isn't JSON, no model folder) is one line that names the file, and the exit code 1.
 
 **Lockstep** (D-37). `tarol X` writes code for Tarol-Net `X`. When `<net>/Directory.Build.props` (or `Directory.Packages.props`)
 sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version. `tarol --version` prints it.

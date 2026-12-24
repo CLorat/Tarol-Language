@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, drainedEvent, eventAlias, listColumn, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, listColumn, refusingAt, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -97,10 +97,10 @@ function modelTests(c: ContextIR, ns: string): string {
         w.line('[Fact]');
         if (t.steps.some(s => s.kind === 'upcast')) {
             w.open(`public void ${t.name}()`);
-            upcastBody(w, c, t);
+            refusingAt(t.source, () => upcastBody(w, c, t));
         } else {
             w.open(`public async Task ${t.name}()`);
-            testBody(w, c, t);
+            refusingAt(t.source, () => testBody(w, c, t));
         }
         w.close();
     }
@@ -402,7 +402,8 @@ function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, 
     bound: Map<string, string>, c: ContextIR, test: string): string[] {
     const args: string[] = [];
     if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) args.push(local(target!));
-    const readNames = cmd.reads.map(r => (r.at as { segments: string[] } | undefined)?.segments[0]);
+    // a read without `at` (a per-tenant aggregate) is no member of the change: it has no input to pass
+    const readNames = cmd.reads.flatMap(r => r.at ? [(r.at as { segments: string[] }).segments[0]] : []);
     const arg = (f: FieldIR) => {
         const v = values.find(x => x.field === f.name);
         if (!v) {

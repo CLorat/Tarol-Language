@@ -5,6 +5,23 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Changed
+
+- `tarol check` runs the generators the project uses in memory, and `tarol generate` does before it writes a file: what a
+  generator can't write is a diagnostic with the file and line of the test or command (`shop.tarol:31: error: the .NET generator
+  can't write this: …`) and exit code 1, where `generate` ended in a JavaScript stack trace after a clean `check`. A model that
+  passes `tarol check` is one `tarol generate` writes. A `tarol.json` or
+  `tarol.lock.json` that isn't JSON, or a missing model folder, is one line that names it. Whatever else stops `tarol` is one
+  line that says it is a mistake in tarol; `TAROL_TRACE=1` adds the stack.
+- `tarol check` refuses what stopped the generator before: `then state` after a step that names no aggregate (a keyed step
+  without `-> name`, a `perTenant` aggregate), `of` or `on` a name the test didn't bind, `then finding` without an aggregate of
+  the finding, a changing step without an aggregate to change, and a `then` line before any `given` or `when`.
+
+### Fixed
+
+- A model test of a command that `reads` the tenant's `perTenant` aggregate (no `at`) stopped the generator; the read is no
+  input, and the test is written.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
