@@ -116,7 +116,8 @@ export class NetGenerator {
     private readonly ns: string;
     private readonly json: { type: string, name?: string }[] = [];
 
-    constructor(private readonly c: ContextIR, private readonly model?: ModelIR) {
+    /** `searchVersion`: the context's search index version, counted in tarol.lock.json (D-78); 1 without a lock. */
+    constructor(private readonly c: ContextIR, private readonly model?: ModelIR, private readonly searchVersion = 1) {
         this.ns = c.namespace;
     }
 
@@ -165,7 +166,7 @@ export class NetGenerator {
         for (const l of this.c.lists) this.list(l);
         for (const f of this.c.findings) if (f.plan) this.list(findingRow(f, f.plan), { f, plan: f.plan });
         if (this.c.findings.length > 0) this.findings();
-        if (searchable(this.c).length > 0) this.search();
+        if (searchable(this.c).length > 0 || this.searchVersion > 1) this.search();
         if (!this.c.partial) this.security();
         this.jsonContext();
         if (this.c.calendars.length > 0) this.calendars();
@@ -1617,14 +1618,40 @@ export class NetGenerator {
         }));
     }
 
-    /** The context's searchable aggregates, for the host's one AddSearch: <c>AddSearch(s => s.Add<Context>())</c>. */
+    /**
+     * The context's searchable aggregates, for the host's one AddSearch: <c>AddSearch(s => s.Add<Context>())</c>. It raises the
+     * index version by what the lock counted for this context (D-78), so a changed searchable set is a new index without a
+     * number in the host; each context adds its own steps, and so may the host for what it marks by hand. A context whose last
+     * searchable member went keeps the file for its steps alone: without them the host's version would fall back to one that
+     * was built with this context's types.
+     */
     private search() {
-        const c = this.c;
+        const c = this.c, found = searchable(c);
+        // without the context's global using of Tarol.Search (it has nothing searchable any more)
+        const registry = found.length > 0 ? 'SearchRegistry' : 'Tarol.Search.SearchRegistry';
         this.add(`${c.name}.Search.cs`, this.file(w => {
-            w.line(`/// <summary>The searchable aggregates of ${c.name}: <c>AddSearch(s => s.Add${c.name}())</c> and an index, served by <c>MapTarolSearch()</c>.</summary>`);
+            w.line(found.length > 0
+                ? `/// <summary>The searchable aggregates of ${c.name}: <c>AddSearch(s => s.Add${c.name}())</c> and an index, served by <c>MapTarolSearch()</c>.</summary>`
+                : `/// <summary>What ${c.name} still adds to global search, <c>AddSearch(s => s.Add${c.name}())</c>: nothing to find any more, only its index version.</summary>`);
             w.open(`public static class ${c.name}Search`);
-            w.line(`/// <summary>Adds ${searchable(c).map(a => xml(a.name)).join(', ')} to global search. Raise <c>Version</c> when a searchable member changes.</summary>`);
-            w.line(`public static SearchRegistry Add${c.name}(this SearchRegistry search) => search${searchable(c).map(a => `.Add<${a.name}>()`).join('')};`);
+            w.line(found.length > 0
+                ? `/// <summary>The search index version the searchable members of ${c.name} ask for, counted in <c>tarol.lock.json</c>: it goes up when one changes.</summary>`
+                : `/// <summary>The search index version ${c.name} counted in <c>tarol.lock.json</c> while it had searchable members, and when the last one went.</summary>`);
+            w.line(`public const int Version = ${this.searchVersion};`);
+            w.line();
+            w.line('/// <summary>');
+            if (found.length > 0) {
+                w.line(`/// Adds ${found.map(a => xml(a.name)).join(', ')} to global search and raises the index's <c>Version</c> by this part's steps past 1,`);
+                w.line('/// so a change of the searchable members builds a new index. Set <c>Version</c> in the host only for what it marks by hand.');
+            } else {
+                w.line(`/// Raises the index's <c>Version</c> by the steps ${c.name} counted, so the index built with its members is not taken for`);
+                w.line('/// the one without them. Keep the call in the host.');
+            }
+            w.line('/// </summary>');
+            w.open(`public static ${registry} Add${c.name}(this ${registry} search)`);
+            w.line('search.Version += Version - 1;');
+            w.line(`return search${found.map(a => `.Add<${a.name}>()`).join('')};`);
+            w.close();
             w.close();
         }));
     }
@@ -1686,9 +1713,9 @@ export function isoDuration(ms: number): string {
     return `${d > 0 ? d + '.' : ''}${pad(h)}:${pad(m)}:${pad(sec)}${f > 0 ? '.' + pad(f * 10_000, 7) : ''}`;
 }
 
-export function generateNet(model: ModelIR): Map<string, NetOutput> {
+export function generateNet(model: ModelIR, searchVersions: Record<string, number> = {}): Map<string, NetOutput> {
     const out = new Map<string, NetOutput>();
-    for (const c of model.contexts) out.set(c.name, new NetGenerator(c, model).generate());
+    for (const c of model.contexts) out.set(c.name, new NetGenerator(c, model, searchVersions[c.name]).generate());
     return out;
 }
 

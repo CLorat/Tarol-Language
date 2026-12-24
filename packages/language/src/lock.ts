@@ -1,6 +1,7 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
-// version and fields and every list's columns; a later model is checked against it.
-import type { ContextIR, EventIR, ListIR, ModelIR, RollupIR, TypeIR } from './ir.js';
+// version and fields and every list's columns; a later model is checked against it. It also counts the search index's version
+// (D-78): what global search finds a context's aggregates by, and a version that goes up when that changes.
+import type { ContextIR, EventIR, ListIR, ModelIR, RollupIR, SearchMemberIR, TypeIR } from './ir.js';
 import { columnType, exprText, listColumn, rollupWheres, typeText } from './ir.js';
 
 /** A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value (D-30). */
@@ -10,7 +11,14 @@ export interface Lock {
     lists: Record<string, { version: number, columns: LockedField[] }>;
     /** A finding's row (FD-1): its columns and what it computes (absent while a model has no finding). */
     findings?: Record<string, { version: number, columns: LockedField[] }>;
+    /**
+     * A context's search index (D-78; absent while a model has nothing searchable): what each document type (`Rental`,
+     * `Rental.Damage`) is found by, as the model writes it, and the index version the generated `Add<Context>()` raises
+     * Tarol.Search's `Version` to. The version is counted here, not written in the model.
+     */
+    search?: Record<string, LockedSearch>;
 }
+export interface LockedSearch { version: number, types: Record<string, string[]> }
 
 /**
  * tarol.lock.json: the model's shapes now, and those of the last release (`tarol release`), which an installation may have
@@ -54,9 +62,59 @@ export function eventAlias(aggregate: string, ev: EventIR): string {
 
 const field = (name: string, type: TypeIR, pii: boolean): LockedField => ({ name, type: typeText(type), pii });
 
-/** The stored shapes of a model: the events of its generated aggregates and its lists. */
-export function lockOf(model: ModelIR): Lock {
+/**
+ * What global search finds a context's generated aggregates and entities by: per document type its members as the model
+ * writes them, with their types, and who finds a hit. Tarol.Search stores documents of this shape, so a change needs a new index.
+ * A searchable aggregate also names all its entities, searchable or not: Tarol.Search's fingerprint (Tarol.Search.Generators,
+ * Discovery) walks every entity set by its property's name, so adding, renaming or removing any of them is another index too.
+ */
+function searchTypes(c: ContextIR): Record<string, string[]> {
+    const types: Record<string, string[]> = {};
+    const members = (search: SearchMemberIR[], of: { fields: { name: string, type: TypeIR }[], derived: { name: string, type: TypeIR }[] }) => search.map(m => {
+        const type = (of.fields.find(f => f.name === m.name) ?? of.derived.find(x => x.name === m.name))?.type;
+        return `${m.title ? 'title ' : ''}${m.name}: ${type ? typeText(type) : '?'} ${m.exact ? 'exact' : `weight ${m.weight}`}`;
+    });
+    for (const a of c.aggregates.filter(x => !x.extern && (x.search || x.entities.some(e => e.search)))) {
+        types[a.name] = [
+            ...members(a.search ?? [], a),
+            ...(a.searchAudience ? [`audience ${[...a.searchAudience.owners, ...a.searchAudience.roles.map(r => JSON.stringify(r))].join(', ')}`] : []),
+            ...(a.entities.length > 0 ? [`entities ${a.entities.map(e => `${e.collection}: ${e.name}`).sort().join(', ')}`] : [])
+        ];
+        for (const e of a.entities.filter(x => x.search)) types[`${a.name}.${e.name}`] = members(e.search!, e);
+    }
+    return types;
+}
+
+/**
+ * The search index version of each context (D-78): 1 at first, the next one when what the index stores differs from what
+ * the lock file recorded, now or at its last release. A context that was searchable keeps its entry, so its count never
+ * starts again. A context that becomes searchable beside others the lock file already counts starts at 2: a host has one
+ * index for all its contexts (the registry's version is 1 plus every context's steps past 1), and the new context's types
+ * change it. The same model and lock file give the same version.
+ */
+function searchOf(model: ModelIR, before: LockFile | undefined): Record<string, LockedSearch> | undefined {
+    const earlier = [before?.search, before?.released?.search].filter(x => x !== undefined);
+    const search: Record<string, LockedSearch> = {};
+    const names = new Set([...model.contexts.map(c => c.name), ...earlier.flatMap(s => Object.keys(s))]);
+    for (const name of names) {
+        const context = model.contexts.find(c => c.name === name);
+        const types = sortKeys(context ? searchTypes(context) : {});
+        const versions = earlier.flatMap(s => s[name] ? [s[name]] : []).map(old => JSON.stringify(sortKeys(old.types)) === JSON.stringify(types) ? old.version : old.version + 1);
+        const beside = earlier.some(s => Object.keys(s).some(other => other !== name));
+        if (versions.length > 0) search[name] = { version: Math.max(...versions), types };
+        else if (Object.keys(types).length > 0) search[name] = { version: beside ? 2 : 1, types };
+    }
+    return Object.keys(search).length > 0 ? search : undefined;
+}
+
+/**
+ * The stored shapes of a model: the events of its generated aggregates, its lists and what its search index holds.
+ * `before` is the project's lock file as it is: the search index versions count on from it (1 each without one).
+ */
+export function lockOf(model: ModelIR, before?: LockFile): Lock {
     const lock: Lock = { events: {}, lists: {} };
+    const search = searchOf(model, before);
+    if (search) lock.search = search;
     for (const c of model.contexts) {
         for (const a of c.aggregates.filter(x => !x.extern)) {
             const events = [...a.events, ...a.entities.flatMap(e => e.events)];
@@ -123,9 +181,10 @@ function columnsOf(c: ContextIR, aggregate: string, columns: string[], forCaller
     });
 }
 
+const sortKeys = <T>(o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
+
 function sortLock(l: Lock): Lock {
-    const sort = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
-    return { events: sort(l.events), lists: sort(l.lists), ...(l.findings ? { findings: sort(l.findings) } : {}) };
+    return { events: sortKeys(l.events), lists: sortKeys(l.lists), ...(l.findings ? { findings: sortKeys(l.findings) } : {}), ...(l.search ? { search: sortKeys(l.search) } : {}) };
 }
 
 const same = (a: LockedField[], b: LockedField[]) => JSON.stringify(a) === JSON.stringify(b);

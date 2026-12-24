@@ -419,7 +419,7 @@ assets and sensors). Tarol-Net has had global search (`Tarol.Search`, `MapTarolS
   and findings. Not chosen: an attribute per field (`name: String search A`; one line keeps the title and the weights
   together and reads like `unique`); a label for the type in `[Searchable("…")]` (one language; the client's texts are per
   language); generating `AddSearch` into the module (N-33: Tarol-Net refuses a second `AddSearch`, and a module has no search
-  part yet). Left open: the index version (`s.Version`) in the model, other read conditions as an audience, `[SearchLanguage]`.
+  part yet). Left open: other read conditions as an audience, `[SearchLanguage]`; the index version is D-78.
 
 ### Fan-out over a list's rows (Dec 8, 2026)
 
@@ -757,6 +757,24 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   blocks is refused until they are written again. Not built here: the lock remembering released upcasts (a changed step of a
   released block isn't refused), expressions over the old payload in a step, retiring or renaming an event or aggregate
   (Atlas' suggestions 33, 39, 68, 81).
+- **D-78 The search index version is counted in `tarol.lock.json`** (2026-12-24, from the ecosystem review: DATA-2; D-54 left
+  it open). Tarol.Search refuses an index version built for other searchable members, and the version was a number the host
+  author raised by hand: Atlas changed its searchable set in nine commits and still ran version 1, which a database that
+  outlives such a change answers with a stale search and a logged error. Now the lock records, per context, what each
+  document type is found by (members with type, weight, `exact`; the audience; the aggregate's entities, which Tarol.Search's
+  fingerprint names even without searchable members) and a version; `tarol generate` writes the next version when that differs from the lock file's entry or its released one, and the generated `Add<Context>()` raises the
+  registry's `Version` by the context's steps past 1 (`<Context>Search.Version`). Contexts add up, so every change of any of
+  them is a new index, and the host keeps `s.Version` for what it marks by hand. The count goes on from the file, not only
+  from the release, because a test site's database outlives changes between releases; a version too many only rebuilds.
+  Not chosen: `version n` on the `searchable` line with a refusal like a list's (a number per aggregate where Tarol.Search
+  has one per host, and one more thing to forget and be told); a version derived from a hash of the members (it must go up,
+  since search answers from the newest built index); an error asking for a number in the host (the hand-bump again).
+  Because the host's one version is 1 plus every context's steps, a context that becomes searchable beside others starts at
+  2, and a context whose last searchable member went keeps a generated `Add<Context>()` that only raises the version.
+  Known limits: a context taken out of the model or of a host's `AddSearch` takes its steps along (add its entry's version
+  by hand); a lock merged from two branches that both counted to the same version keeps that version for the merged
+  members, and an index built before this change may hold other members at version 1; Tarol.Search's own check catches
+  both, and it should stop the start or show in readiness rather than log and retry (N-49).
 
 ## Proposals: operations and computed values (Dec 24, 2026)
 

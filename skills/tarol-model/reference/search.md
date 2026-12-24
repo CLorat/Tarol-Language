@@ -22,7 +22,8 @@ Rules:
   `<Context>.Search.cs` with `Add<Context>(this SearchRegistry)`.
 - The host adds search once for all contexts, an index and the entry:
   `tarol.AddSearch(s => s.AddLibrary()).UseInMemorySearch();` (`UseNpgsqlSearch()` in production) and
-  `app.MapTarolSearch();`. Changing a searchable member needs `s.Version = n + 1` there; the host refuses to start otherwise.
+  `app.MapTarolSearch();`. No index version there: `tarol generate` counts it in `tarol.lock.json` when a `searchable`
+  line changes and `Add<Context>()` applies it (the index rebuilds). Commit the lock with the generated files.
 - The UI manifest's `search` maps a hit's `type` (`book`, `book.copy` for an entity) to the aggregate whose view opens it.
 
 ```tarol

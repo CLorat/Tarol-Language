@@ -95,8 +95,9 @@ async function main(args: string[]): Promise<number> {
     // L-8: what is stored is forever; the model is checked against the last release in tarol.lock.json before anything is
     // written (gap 54: a shape generated but never released was stored nowhere, so it may still change)
     const lockPath = join(project, 'tarol.lock.json');
-    const lock = lockOf(loaded.model);
     const locked: LockFile | undefined = existsSync(lockPath) ? readJson(lockPath, 'tarol.lock.json') : undefined;
+    // D-78: the search index versions count on from the lock file, so a changed searchable set is the next version
+    const lock = lockOf(loaded.model, locked);
     // release --none says no installation stores anything: there is nothing to keep compatible with
     const baseline = command === 'release' && rest.includes('--none') ? undefined : baselineOf(locked);
     const breaking = baseline ? compareLock(baseline, lock) : [];
@@ -110,7 +111,8 @@ async function main(args: string[]): Promise<number> {
         return 0;
     }
     // what a generator can't write is an error of the model like any other: check says it, and generate writes nothing of it
-    const generated = generate(loaded.model, { net: config.net !== undefined, ui: config.ui !== undefined }, traced);
+    const generated = generate(loaded.model, { net: config.net !== undefined, ui: config.ui !== undefined }, traced,
+        Object.fromEntries(Object.entries(lock.search ?? {}).map(([context, s]) => [context, s.version])));
     generated.diagnostics.forEach(print);
     if (generated.diagnostics.length > 0) { console.error(`${generated.diagnostics.length} error(s)`); return 1; }
     if (command === 'check') { console.log(`${loaded.files.length} files, ${loaded.model.contexts.length} context(s), no errors`); return 0; }

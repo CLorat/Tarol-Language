@@ -7,6 +7,20 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Changed
 
+- The search index version is counted by `tarol generate`, not raised by hand in the host (D-78, review DATA-2).
+  `tarol.lock.json` gets `search`: per context what each document type is found by (members with type, weight and `exact`,
+  the audience, the aggregate's entities) and a version, which goes up when a `searchable` line, a searchable member's type,
+  the read condition behind `[SearchAudience]` or an entity of a searchable aggregate changes. A context that becomes
+  searchable beside others starts at 2, and one whose last searchable member went keeps an `Add<Context>()` that only raises
+  the version (keep the call); a context removed from the model takes its steps along (add its entry's version by hand). `<Context>.Search.cs` gets `public const int Version` and `Add<Context>()` now raises
+  `SearchRegistry.Version` by `Version - 1` before it adds the aggregates, so the changed set builds a new index;
+  `tarol generate --check` reports a changed set that wasn't generated as a stale lock. After upgrading, `tarol generate`
+  rewrites `<Context>.Search.cs` and adds `search` at version 1 to the lock; commit both. A host that sets the version
+  itself should write `s.Version += n` or set it before `Add<Context>()`: `s.Version = n` after it drops the generated steps.
+  An installation whose index was built with other members before this (a version never raised by hand) still needs one
+  `s.Version += 1` in the host, since the first lock entry is version 1; Tarol.Search says so in its log
+  (`… built for other searchable members …: raise the version`), and doesn't stop the host (N-49).
+
 - An event keeps the upcast of every older version (D-77): a version 3 event has `upcast from 1 { … }` and
   `upcast from 2 { … }`, and the generator writes both upcasters (`…V1ToV2`, `…V2ToV3`), which Tarol-Net's `EventCodec` runs one
   after the other. Before, only `upcast from n-1` was allowed, the older block had to be deleted, and a payload stored at

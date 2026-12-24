@@ -271,7 +271,9 @@ values read the matched record as it was (`l.confirmations` before this event's 
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
-- every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value.
+- every list's columns, how a list column is stored (`text[]`, `int[]`, `bigint[]`, `uuid[]` or `json`), and a derived column's value;
+- every context's search index (`search`, §15): what each document type is found by, and the index version, which
+  `tarol generate` counts up itself when that changes (D-78).
 
 and the shapes of the last release (`released`), which an installation may have stored. `tarol release <project>` records
 the model's shapes as released; `tarol release <project> --none` says nothing is released yet (a prototype without stored
@@ -1473,7 +1475,13 @@ Any other read condition is refused: the search would show every hit to every re
 ```csharp
 public static class RentalsSearch
 {
-    public static SearchRegistry AddRentals(this SearchRegistry search) => search.Add<Rental>();
+    public const int Version = 1;
+
+    public static SearchRegistry AddRentals(this SearchRegistry search)
+    {
+        search.Version += Version - 1;
+        return search.Add<Rental>();
+    }
 }
 ```
 
@@ -1485,8 +1493,27 @@ tarol.AddSearch(s => s.AddRentals()).UseInMemorySearch();    // UseNpgsqlSearch(
 app.MapTarolSearch();                                         // GET /search?q=…
 ```
 
-A change of the searchable members needs the next index version in the host (`AddSearch(s => { s.AddRentals(); s.Version = 2; })`):
-the host compares a generated fingerprint and refuses to start otherwise.
+**The index version** (D-78). Tarol.Search stores its documents per index version and refuses a version that was built for
+other searchable members, so a change of them needs the next version. The model has no number for it: `tarol.lock.json`
+records what each document type is found by (the members with their types, weights and `exact`, who finds a hit, and the
+aggregate's entities, which Tarol.Search's fingerprint names whether they are searchable or not) and the context's version,
+and `tarol generate` writes the next one when that differs from the lock file, now or at its last release. `Add<Context>()` raises the registry's `Version` by the context's steps past 1, so several contexts add up and the
+host writes no number; the new index builds beside the old one. `tarol generate --check` says `tarol.lock.json: stale` for a
+changed `searchable` line that wasn't generated. Commit the lock file with the generated files.
+
+- A host has one index for all its contexts, so a context that becomes searchable beside others the lock already counts
+  starts at version 2: the index gets its types.
+- A context that is no longer searchable keeps its entry, so its count never starts again, and it keeps
+  `<Context>.Search.cs` with an `Add<Context>()` that only raises the version; keep the call in the host (and the project's
+  reference to Tarol.Search), or the host's version falls back to one that was built with the context's types.
+- Not counted: a whole context taken out of the model, or out of a host's `AddSearch`. Its steps go with it; add the
+  version of its entry in the lock file by hand (`s.Version += n`).
+- The host sets `s.Version` itself only for what the lock can't see: an aggregate it marks `[Searchable]` by hand, or an
+  index built before this version of `tarol` with other members (its first entry is version 1 whatever the database holds).
+  Set it before or after `Add<Context>()`, as `s.Version += 1`, never `s.Version = n` after it: that would drop the context's steps.
+- A version that is still built for other members is refused by Tarol.Search's index when the search host prepares it
+  (`… was built for other searchable members …: raise the version`). The host logs this and retries; it doesn't stop, and search
+  answers from the older index meanwhile (N-49).
 
 **In the UI manifest**, `search` in `tarol-ui.json` and `screens.ts` maps each document type a hit carries (`type`: the
 aggregate's stream type, `<stream type>.<entity>` for an entity) to the aggregate whose page opens it:
