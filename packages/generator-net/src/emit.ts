@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -159,7 +159,7 @@ export class NetGenerator {
             if (a.partial) this.partialAggregate(a);
             else this.aggregate(a);
         }
-        for (const cmd of this.c.commands) this.command(cmd);
+        for (const cmd of this.c.commands) refusingAt(cmd.source, () => this.command(cmd));
         for (const o of this.c.operations) this.operation(o);
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
@@ -492,7 +492,7 @@ export class NetGenerator {
                 w.line(`[SearchAudience] public IReadOnlyList<string> SearchAudience => [${[...owners.map(pascal), ...roles.map(r => JSON.stringify(r))].join(', ')}];`);
             }
             if (a.key.length > 0) this.keyMembers(w, a);
-            for (const cmd of commands) { w.line(); this.behaviour(w, a, cmd, dir); }
+            for (const cmd of commands) { w.line(); refusingAt(cmd.source, () => this.behaviour(w, a, cmd, dir)); }
             for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false }), a.search); }
             for (const inv of a.invariants) {
                 w.line();

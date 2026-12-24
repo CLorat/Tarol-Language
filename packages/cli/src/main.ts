@@ -10,8 +10,8 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
-import { generateNet, hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
-import { generateUi } from '@tarol/generator-ui';
+import { hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
+import { generate, refusal, trace } from './generate.js';
 import { writeGenerated } from './files.js';
 
 /**
@@ -62,7 +62,10 @@ function versionProblem(project: string, config: Config): string | undefined {
     return undefined;
 }
 
-const print = (d: Diagnostic) => console.error(`${d.file}:${d.line}: ${d.severity}: ${d.message}`);
+// a diagnostic without a place (what a generator can't write and no declaration names) has no file
+const print = (d: Diagnostic) => console.error(`${d.file ? `${d.file}:${d.line}: ` : ''}${d.severity}: ${d.message}`);
+/** TAROL_TRACE=1: the stack of what stopped tarol, for a report; without it one line says what. */
+const traced = (e: unknown) => { if (process.env['TAROL_TRACE']) console.error(trace(e)); };
 
 async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
@@ -90,7 +93,6 @@ async function main(args: string[]): Promise<number> {
     const breaking = baseline ? compareLock(baseline, lock) : [];
     for (const b of breaking) console.error(`tarol.lock.json: ${b}`);
     if (breaking.length > 0) { console.error(`${breaking.length} change(s) to stored shapes`); return 1; }
-    if (command === 'check') { console.log(`${loaded.files.length} files, ${loaded.model.contexts.length} context(s), no errors`); return 0; }
     if (command === 'release') {
         // the shapes an installation may store from now on; --none: nothing is released yet (no installation stores data)
         const none = rest.includes('--none');
@@ -98,26 +100,31 @@ async function main(args: string[]): Promise<number> {
         console.log(none ? 'tarol.lock.json: nothing released; generated shapes may change until tarol release' : 'tarol.lock.json: released the model\'s shapes');
         return 0;
     }
+    // what a generator can't write is an error of the model like any other: check says it, and generate writes nothing of it
+    const generated = generate(loaded.model, { net: config.net !== undefined, ui: config.ui !== undefined }, traced);
+    generated.diagnostics.forEach(print);
+    if (generated.diagnostics.length > 0) { console.error(`${generated.diagnostics.length} error(s)`); return 1; }
+    if (command === 'check') { console.log(`${loaded.files.length} files, ${loaded.model.contexts.length} context(s), no errors`); return 0; }
     const check = rest.includes('--check'), force = rest.includes('--force');
     const lockText = JSON.stringify(lockFileOf(lock, locked), null, 2) + '\n';
     if (check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) { console.error('tarol.lock.json: stale (run tarol generate)'); return 1; }
     if (!check && (!existsSync(lockPath) || readFileSync(lockPath, 'utf8') !== lockText)) writeFileSync(lockPath, lockText);
     let problems = 0;
-    if (config.net !== undefined) {
+    if (generated.net) {
         // contexts mapped to the same folder share one project (L-7): one module, each context below a folder of its name
         const byFolder = new Map<string, [string, NetOutput][]>();
-        for (const [context, out] of generateNet(loaded.model)) {
+        for (const [context, out] of generated.net) {
             const folder = config.projects?.[context] ?? context;
             byFolder.set(folder, [...(byFolder.get(folder) ?? []), [context, out]]);
         }
         for (const [folder, group] of byFolder) {
             const context = group.length === 1 ? group[0]![0] : folder.split('/').at(-1)!;
             const out = group.length === 1 ? group[0]![1] : shareProject(context, group, group.map(([c]) => loaded.model.contexts.find(x => x.name === c)!.namespace));
-            const r = writeGenerated(join(project, config.net, folder), out.files, { check, force });
+            const r = writeGenerated(join(project, config.net!, folder), out.files, { check, force });
             report(`net/${context}`, r);
             problems += r.problems.length;
             if (out.tests.size > 0) {
-                const t = writeGenerated(join(project, config.net, `${folder}.Tests`), out.tests, { check, force });
+                const t = writeGenerated(join(project, config.net!, `${folder}.Tests`), out.tests, { check, force });
                 report(`net/${context}.Tests`, t);
                 problems += t.problems.length;
             }
@@ -125,8 +132,8 @@ async function main(args: string[]): Promise<number> {
             for (const [name] of group) for (const step of hostSteps(loaded.model.contexts.find(c => c.name === name)!)) console.log(`  host: ${step}`);
         }
     }
-    if (config.ui !== undefined) {
-        const r = writeGenerated(join(project, config.ui), generateUi(loaded.model), { check, force });
+    if (config.ui !== undefined && generated.ui) {
+        const r = writeGenerated(join(project, config.ui), generated.ui, { check, force });
         report('ui', r);
         problems += r.problems.length;
     }
@@ -158,4 +165,5 @@ function report(what: string, r: ReturnType<typeof writeGenerated>) {
     console.log(`${what}: ${r.written.length} written, ${r.removed.length} removed, ${r.unchanged.length} unchanged${r.problems.length ? `, ${r.problems.length} problem(s)` : ''}`);
 }
 
-process.exitCode = await main(process.argv.slice(2));
+// nothing ends in a stack trace: what stops tarol is one line and a non-zero exit
+try { process.exitCode = await main(process.argv.slice(2)); } catch (e) { traced(e); print(refusal(e, 'tarol')); process.exitCode = 1; }

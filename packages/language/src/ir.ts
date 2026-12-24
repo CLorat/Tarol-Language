@@ -198,8 +198,29 @@ export interface ReadIR { aggregate: string, context: string, at?: ExprIR, optio
 /** `let parsed = parseDraft(draft)`: a value of a command, read by its name; type and pii are set by the checks. */
 export interface LetIR { name: string, value: ExprIR, type?: TypeIR, /** Absent as null (a copy of personal data or a photo). */ pii: boolean, docs: string[] }
 
+/** Where the model declares something: the file and line a diagnostic names. */
+export interface SourceIR { file: string, line: number }
+
+/**
+ * What a generator can't write for a model: the CLI reports it as a diagnostic at `source`, as `tarol check` does its own.
+ * A refusal the model's author can't act on without it (a mistake in the generator) keeps its cause.
+ */
+export class GeneratorRefusal extends Error {
+    constructor(message: string, readonly source?: SourceIR, options?: ErrorOptions) { super(message, options); this.name = 'GeneratorRefusal'; }
+}
+
+/** Runs a generator's work on one declaration: what it throws names where the model declares it. */
+export function refusingAt<T>(source: SourceIR | undefined, run: () => T): T {
+    try { return run(); } catch (e) {
+        if (e instanceof GeneratorRefusal && (e.source || !source)) throw e;
+        throw new GeneratorRefusal(e instanceof Error ? e.message : String(e), source, { cause: e });
+    }
+}
+
 export interface CommandIR {
     name: string;
+    /** Where the model declares it. */
+    source?: SourceIR;
     aggregate: string;
     kind: 'create' | 'change' | 'orStart';
     /** The behaviour is written by hand (a hole). */
@@ -495,7 +516,7 @@ export type TestStepIR =
 /** A condition of a list step: a column compared with a literal, an enum member or a bound aggregate. */
 export interface ListConditionIR { column: string, op: '==' | '>=' | '<=' | '>' | '<', literal?: LiteralIR, binding?: string }
 
-export interface TestIR { name: string, steps: TestStepIR[], docs: string[] }
+export interface TestIR { name: string, steps: TestStepIR[], docs: string[], /** Where the model declares it. */ source?: SourceIR }
 
 export interface SettingIR { name: string, type: TypeIR, default?: LiteralIR, docs: string[] }
 
