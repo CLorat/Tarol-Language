@@ -504,7 +504,10 @@ export class NetGenerator {
         }));
     }
 
-    /** Upcasters of an aggregate's versioned events: how a stored payload of an older version reads as the new one. */
+    /**
+     * Upcasters of an aggregate's versioned events: one per older version, which reads its stored payload as the next version's.
+     * Tarol-Net's EventCodec runs them one after the other (V1ToV2, then V2ToV3) until the payload is the event's version.
+     */
     private upcasters(a: AggregateIR, dir: string) {
         const events = [...a.events, ...a.entities.flatMap(x => x.events)].filter(e => e.upcasts.length > 0);
         if (events.length === 0) return;

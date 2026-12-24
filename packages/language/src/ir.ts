@@ -72,7 +72,7 @@ export interface EventIR {
     applies: MappingIR[];
     /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
     statements: EventStatementIR[];
-    /** How a stored payload of an older version reads as this one. */
+    /** How a stored payload of each older version reads as the next (from n: version n as n + 1), by version: read one after the other. */
     upcasts: { from: number, steps: ({ kind: 'set', field: string, value: LiteralIR } | { kind: 'empty', field: string } | { kind: 'rename', from: string, to: string })[] }[];
     docs: string[];
 }

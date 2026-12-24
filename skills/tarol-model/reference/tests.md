@@ -16,7 +16,7 @@ in-memory store, and the stored state goes through the generated JSON.
 | `then list L row binding { col <- v }`, `then list L row where col == v { … }` | the list's row (projected from the test's store) holds these values |
 | `then list L [where col >= v and …] count n` | the list's filters (`==`, `>=`, `<=`, `>`, `<`) find n rows |
 | `then reactions`, `later 3 d` | run the due reactions (the clock moved first); then `then emits` reads what they emitted, of any aggregate |
-| `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through the upcasters |
+| `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through all the upcasters after it |
 
 Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker, Support]`, `tags <- []`). Times are UTC.
 `tarol check` refuses a misspelt enum member, a value of another type, a value that is no input (the aggregate changed is

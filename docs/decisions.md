@@ -747,6 +747,16 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   reactions, beside the holes. Not generated, since the host is the project's own and the worker may run in another process.
   The hole of a command in code says that an event that moves the state needs the command's `transitions` (WS-7); whether
   the code raises such an event can't be checked from the model.
+- **D-77 An event keeps the upcast of every older version** (2026-12-24, from the ecosystem review: LANG-1, Atlas' suggestion
+  32). An event took only `upcast from n-1`, so going from version 2 to 3 meant deleting the block from 1; only the last
+  upcaster was written and a stored version 1 no longer read, against L-8. Now a version n event has one block from each of 1
+  to n - 1, each written as its own upcaster (`V1ToV2`, `V2ToV3`); Tarol-Net's `EventCodec` already runs them one after the
+  other, so no framework change. `tarol check` refuses a missing block, two from one version and one out of range. The
+  newest block is checked against the event's fields; an older one names the fields of the version after its own, which the
+  model no longer knows, so it is left as written and a `when upcast … from 1` test reads it. A model that dropped the older
+  blocks is refused until they are written again. Not built here: the lock remembering released upcasts (a changed step of a
+  released block isn't refused), expressions over the old payload in a step, retiring or renaming an event or aggregate
+  (Atlas' suggestions 33, 39, 68, 81).
 
 ## Proposals: operations and computed values (Dec 24, 2026)
 

@@ -192,7 +192,8 @@ UpdateItems:
 RemoveItems:
     'remove' collection=Name 'where' where=Lambda;
 
-// upcast from 1 { reason <- "unknown"  rename name to title }: how a stored payload of the previous version reads as this one
+// upcast from 1 { reason <- "unknown"  rename name to title }: how a stored payload of version 1 reads as version 2; an event
+// keeps one block per older version (version 3: upcast from 1 and upcast from 2), read one after the other
 UpcastDecl:
     'upcast' 'from' version=INT '{' (steps+=UpcastStep)* '}';
 

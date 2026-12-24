@@ -57,7 +57,8 @@ The evaluation's order, steps 1–3:
 2. **Lists changed by events and event versions:**
    - `add`, `update … where`, `remove … where`, and `apply` from any expression;
    - `tarol.lock.json`;
-   - `version n` with `upcast from n-1`, generated as an upcaster that the module registers (with Tarol-Net N-18).
+   - `version n` with an `upcast from` each older version, generated as upcasters that the module registers (with Tarol-Net N-18)
+     and the codec runs one after the other.
 3. **`tarol import`** (`tools/import`, Roslyn over source). Its output replaces Tatalu's hand-written declarations with byte-identical
    generated code.
 
