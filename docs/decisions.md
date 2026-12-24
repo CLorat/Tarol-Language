@@ -747,3 +747,131 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   reactions, beside the holes. Not generated, since the host is the project's own and the worker may run in another process.
   The hole of a command in code says that an event that moves the state needs the command's `transitions` (WS-7); whether
   the code raises such an event can't be checked from the model.
+
+## Proposals: operations and computed values (Dec 24, 2026)
+
+**Not built.** Asked for by the owner on 2026-12-24 ("should the language still define the commands for custom and mark in
+language it is custom implementation"; "yes write the proposal for operation and let"). The principle behind both: *the model names
+everything an application can do; what it can't express is a typed hole, never something the model doesn't know about.*
+Commands, rules, guards and findings follow it already (`implemented in code`). Two gaps are left, both seen in Tarol Workbook:
+
+| By hand in Workbook today | Why | With the proposal |
+|---|---|---|
+| `POST /api/checklists/preview` (parse a text) | no construct for an entry that changes nothing and reads no stored data | `operation` |
+| `GET /api/checklist-language` (description, prompt) | the same | `operation` |
+| `POST /api/checklist-draft` (an AI writes a checklist) | the same, with a service and a call that may fail | `operation` |
+| `GET` a run's PDF | a file made from an aggregate, not a stored one | `operation`, `returns File` |
+| the whole of `PublishChecklist` | one parse gives three values and a refusal | `let`, one rule in code |
+
+Each of the four entries brings its own route, role check and JSON registration, is left out of the OpenAPI document, and is
+untyped in the browser.
+
+- **D-75 `operation X implemented in code`: an entry that is no change and no read of stored data** (proposed 2026-12-24).
+
+  ```text
+  operation DraftChecklist implemented in code {
+    route POST "/api/checklist-draft"
+    request: AiRequest
+    source: ChecklistSource?
+    returns DraftResult
+    raises AiUnavailable
+  }
+
+  operation RunPdf implemented in code {
+    route GET "/api/runs/{run}/pdf"
+    run: Run
+    trail: Bool = false
+    reads Run at input.run
+    returns File "application/pdf"
+  }
+
+  error AiUnavailable unavailable en "The AI service does not answer."
+  role Admin { can execute DraftChecklist }
+  ```
+
+  - **What it is.** One action, not a service: route, roles and client all work per action. A service (`ChecklistAi`) stays
+    ordinary C# that the hole uses. `command` changes an aggregate, `view` and `list` read stored data, `rule` is a pure
+    calculation; an operation is the rest: calling another system, making a document, trying something out.
+  - **Members.** Fields (the input, checked as a command's are), `route` (default `POST /<operation-in-kebab-case>` below the
+    `routePrefix`; on `GET` the inputs outside the path are query parameters), `reads` (loaded and authorized before the hole
+    runs: 404, and the read grant's row rules), `returns` a record, a value or `File "<content type>"`, or nothing, and
+    `raises`, the context's errors it may answer with, so they are in the document and the client's codes.
+  - **What it generates.** The input record, the entry with its role check and problem details, the JSON metadata, the OpenAPI
+    operation (`x-tarol-kind: operation`), and the hole, which takes services through its constructor:
+
+    ```csharp
+    // generated
+    public sealed partial class DraftChecklistOperation : IOperation<DraftChecklist, DraftResult>
+    {
+        public partial Task<Result<DraftResult>> Run(DraftChecklist input, OperationContext context, CancellationToken cancellationToken);
+    }
+
+    // yours
+    public sealed partial class DraftChecklistOperation(ChecklistAi ai)
+    {
+        public partial async Task<Result<DraftResult>> Run(DraftChecklist input, OperationContext context, CancellationToken cancellationToken) => …;
+    }
+    ```
+
+    The build fails until the body is written, as for every hole; the host starts only when its services are registered.
+  - **It changes nothing by itself.** An operation that has to change an aggregate runs a command through the pipeline, so
+    every change stays an event with its actor, its guards and its idempotency. The operation itself has no idempotency: the
+    same request twice runs twice, which the skill has to say (an AI call costs money).
+  - **A new error kind `unavailable`** (503), Tarol-Net's `Error.Unavailable`, which the model has no word for.
+  - **`tarol check` refuses**: an operation no role may execute (as for a command), `emits`, `transitions` or `guard` in it, an
+    operation without `implemented in code`, `returns` a type with personal data that isn't read from a stored aggregate, and
+    two entries on one route.
+  - **Large return types** stay in C#: `returns` may name an `extern record` (Workbook's parse result is a tree), typed in
+    the browser from the OpenAPI document.
+  - **Frameworks first**: Tarol-Net's `[Endpoint]` takes changes, views, file views and lists only (N-47), and tarol-codegen
+    refuses an unknown `x-tarol-kind` (S-22). Nothing is worked around in generated code meanwhile.
+  - **Not chosen**: a `service` with methods (grants would name a class, and its methods would need all of the above anyway);
+    declaring the parser's classes in the model (everything written twice); a command without events (it would load, lock
+    and audit for nothing, and "a command changes something" would no longer hold).
+
+- **D-76 `let` in a command: a value computed once** (proposed 2026-12-24).
+
+  ```text
+  record ParsedDraft { definition: Text?  items: Int }
+  rule parseDraft(source: ChecklistSource) -> ParsedDraft implemented in code
+
+  command PublishChecklist on Checklist {
+    transitions Draft, Published -> Published
+    let parsed = parseDraft(draft)
+    guard changed: publishedSource == null or publishedSource != draft raises NothingToPublish
+    guard readable: parsed.definition != null raises DraftInvalid
+    emits Published {
+      currentVersion <- currentVersion + 1
+      publishedSource <- draft
+      definition <- parsed.definition
+      itemCount <- parsed.items
+      publishedAt <- now
+    }
+  }
+  ```
+
+  - **Meaning.** `let name = expression`, computed once, after the frozen check, `skip when` and the transition check, and
+    before the first guard. Guards, `emits … when` and mappings read it. It keeps its value while the command's events are
+    applied, unlike a state field, which an event changes. A later `let` may read an earlier one.
+  - **What it generates**: a local variable. No stored shape, no public API.
+  - **What it brings.** `PublishChecklist` leaves the code: the refusals, the step that stays in `Published` (D-73), the event
+    and its fields are in the model and checked by it, the frozen state is refused by the generated check instead of by hand,
+    and only the parse stays a hole, a pure function that is easy to test.
+  - **`tarol check` refuses**: a name that is an input, a field, a read or a load; reading it in `skip when`; one that nothing
+    reads; `let` in a command `implemented in code`.
+  - **Needs in the checks**: a guard `x.y != null` makes `parsed.definition` count as present in the mappings after it. To
+    be confirmed for a field of a `let` before building; otherwise the rule returns the two values separately.
+  - **Not chosen**: calling the rule in each place (Workbook would parse the text three times per publication); `loads`,
+    which exists for reading other data before the decision and is asynchronous.
+
+**Order and proof.** `let` first: it needs no framework change. Then N-47, S-22 and `operation`. The proof for both is Workbook:
+its four entries and `PublishChecklist` move into the model with the same answers over HTTP, its own tests unchanged. What
+doesn't fit changes the design, not Workbook.
+
+**For the owner**
+
+1. The words `operation` and `let`. Proposal: both as written.
+2. May an operation run commands? Proposal: yes, through the pipeline only.
+3. Is `raises` required to be complete? Proposal: `tarol check` can't see the hole, so the generated entry logs an error code
+   that isn't declared and answers it anyway.
+4. Should operations appear in the UI manifest (a button, a form)? Proposal: not yet; the typed client is enough for Workbook.
