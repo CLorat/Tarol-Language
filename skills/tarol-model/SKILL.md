@@ -2,22 +2,21 @@
 name: tarol-model
 description: >-
   Use when writing or changing a Tarol model (.tarol files, language version 2) from which Tarol-Net and Tarol-Svelte code is
-  generated: aggregates, events, commands, guards, views, lists, roles, rules, tests, screens. Covers the syntax, what each
-  construct generates and the diagnostics of `tarol check`. Do not hand-edit generated files or write the C# instead of the model.
+  generated: aggregates, events, commands, guards, views, lists, roles, rules, tests, screens. Covers the syntax, what to use
+  when, what each construct generates and the diagnostics of `tarol check`. Do not hand-edit generated files or write the C# instead of the model.
 ---
 # Writing a Tarol model
 
-Read this page, then the construct's reference file. Read `reference/cannot-say.md` before you search for syntax or
-work around a gap.
+Read this page, [choosing](reference/choosing.md) when you decide what to use, then the construct's file. Read
+`reference/cannot-say.md` before you search for syntax or work around a gap.
 
 ## Rules
 
 1. Every file starts with `context <Name>`. Declarations come in any order, in any file of the context.
 2. The model decides. Generated files are never edited. A gap is a hole (`implemented in code`) in your own file.
-3. An event says what changed. Same-name fields set the state, and `-> S` moves it. Only events change state. Texts after its
-   name label it in the change history.
-4. A command runs in order: frozen state, `skip when`, `transitions`, guards, `emits`.
-5. Access is declared in roles, never coded. Every command with an HTTP entry needs a role, or `internal`.
+3. An event says what changed: same-name fields set the state, `-> S` moves it. Texts after its name label it in the history.
+4. A command runs in order: frozen state, `skip when`, `transitions`, `let`, guards, `emits`.
+5. Access is declared in roles. Every command with an HTTP entry needs a role, or `internal`.
 6. Stored events and list rows are forever. Change them only with `version n` (`tarol.lock.json` refuses the rest).
 7. Test the model with `test` blocks; generate once `tarol check` is clean.
 
@@ -34,7 +33,7 @@ work around a gap.
 | `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
 | `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm` | codes and HTTP status | [aggregates](reference/aggregates.md) |
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
-| `transitions`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
+| `transitions`, `let x = …`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
 | `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
 | `reads X [at input.x] [optional]`, `loads`, `does`, `implements`, `implemented in code` | loads, code | [commands](reference/commands.md) |
 | `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
@@ -58,7 +57,7 @@ work around a gap.
 ```tarol
 context Library
 
-value Title: String (length 1..200) en "Title" de "Titel"
+value Title: String (length 1..200) en "Title"
 
 aggregate Loan {
   reader: User
@@ -68,8 +67,8 @@ aggregate Loan {
   frozen in Returned raises LoanReturned
   event Lent { reader: User  title: Title  dueAt: DateTime  -> Lent }
   event Returned { -> Returned }
-  error TooLate conflict en "The loan is overdue."
-  error LoanReturned conflict en "The book is back."
+  error TooLate conflict en "Overdue."
+  error LoanReturned conflict en "Back."
 }
 
 command LendBook creates Loan {

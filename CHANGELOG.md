@@ -10,6 +10,9 @@ Tarol Workbook's suggestions. A model that uses none of it generates what it did
 ### Added
 
 - `else emits F { … }` right after `emits E when c { … }`: raised when `c` didn't hold, so exactly one of the two is (D-71).
+- `let x = <expression>` in a command: a value computed once, before the guards, which guards, `emits … when`, mappings and
+  later lets read; a guard `x.y != null` makes `x.y` present after it (D-76).
+- "What to use when": the skill's `reference/choosing.md` and `docs/language.md` §18.
 - `tarol generate` prints `host:` lines beside the holes: `.AddReactionWorker()` for a model with `reactsTo` (D-74).
 - The hole of a command `implemented in code` says that an event that moves the state needs the command's `transitions`.
 
@@ -19,6 +22,7 @@ Tarol Workbook's suggestions. A model that uses none of it generates what it did
 
 ### Fixed
 
+- A member of an optional record read after a check (`last != null and last.items > 0`) is unwrapped in C#; it didn't compile.
 - `transitions Published -> Published` generated a lifecycle edge that Tarol-Net refuses (TPRM018); it now generates a
   from-state check and no edge (D-73).
 

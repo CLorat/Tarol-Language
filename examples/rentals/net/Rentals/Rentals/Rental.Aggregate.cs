@@ -41,11 +41,13 @@ public partial class Rental : AggregateRoot<Rental>
     public Result ReturnBike(DateTimeOffset now)
     {
         if (State.RequireTransitionTo(RentalState.Returned).TryGetValue(out Violation? notAllowed)) return notAllowed;
-        if (now <= StartedAt + TimeSpan.FromMinutes(1)) return Error.Conflict(RentalErrors.ReturnTooEarly);
-        var amountDue = Euro.Create(RentalsRules.RidePrice(now - StartedAt));
+        // How long the ride took, computed once (let, D-76).
+        var duration = now - StartedAt;
+        if (duration <= TimeSpan.FromMinutes(1)) return Error.Conflict(RentalErrors.ReturnTooEarly);
+        var amountDue = Euro.Create(RentalsRules.RidePrice(duration));
         if (amountDue.TryGetValue(out Violation? amountDueInvalid)) return amountDueInvalid;
         Raise(new Returned(now, amountDue.GetValueOrThrow()));
-        if (RentalsRules.IsLongRide(now - StartedAt)) Raise(new RodeLong(now));
+        if (RentalsRules.IsLongRide(duration)) Raise(new RodeLong(now));
         else Raise(new RodeShort(now));
         return Result.Success();
     }

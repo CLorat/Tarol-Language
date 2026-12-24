@@ -195,6 +195,9 @@ export interface CalendarIR { name: string, aggregate: string, week: string[], z
 
 export interface ReadIR { aggregate: string, context: string, at?: ExprIR, optional: boolean, maybe?: boolean }
 
+/** `let parsed = parseDraft(draft)`: a value of a command, read by its name; type and pii are set by the checks. */
+export interface LetIR { name: string, value: ExprIR, type?: TypeIR, /** Absent as null (a copy of personal data or a photo). */ pii: boolean, docs: string[] }
+
 export interface CommandIR {
     name: string;
     aggregate: string;
@@ -223,6 +226,8 @@ export interface CommandIR {
     does?: { behaviour: string, args: ExprIR[] };
     /** The from-states and the states the command may move to (one, or several its events choose between, D-67). */
     transitions?: { from: string[], to: string[] };
+    /** Values computed once, after the transition check and before the first guard, in their order (D-76). */
+    lets: LetIR[];
     guards: GuardIR[];
     /** Conditions under which the command succeeds without an event. */
     skips: ExprIR[];

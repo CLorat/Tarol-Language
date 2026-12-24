@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, listColumn, presentAfter, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -604,7 +604,7 @@ export class NetGenerator {
 
     /** What the behaviour of a command needs from its change: inputs, reads, actor, time, confirmations. */
     private needs(a: AggregateIR, cmd: CommandIR) {
-        const texts = JSON.stringify([cmd.guards, cmd.emits, cmd.skips]);
+        const texts = JSON.stringify([cmd.guards, cmd.emits, cmd.skips, cmd.lets]);
         const usesNow = /"head":"(now|today)"/.test(texts) || cmd.inCode || cmd.guards.some(g => g.inCode) || cmd.kind === 'create';
         const usesActor = /"head":"currentUser"/.test(texts);
         const confirms = cmd.guards.filter(g => this.error(g.error).kind === 'confirm');
@@ -643,7 +643,14 @@ export class NetGenerator {
         const counted = cmd.count ? { name: cmd.count.name, type: { kind: 'builtin', name: 'Long', optional: false } as TypeIR } : undefined;
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads ?? counted };
         const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) || (cmd.kind === 'create' && agg === a.name) ? `${local(agg)}Aggregate` : local(agg);
-        const ctx = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined });
+        const letNames = this.letNames(a, cmd);
+        const ctx0 = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined, letName: n => letNames.get(n)! });
+        // what the first n guards prove of the lets is present after them (D-76)
+        const after = (guards?: number): ExprContext => {
+            const narrowed = presentLets(this.c, cmd, guards);
+            return cmd.lets.length === 0 ? ctx0 : { ...ctx0, ...(narrowed.length > 0 ? { unwrapNarrowed: true } : {}), scope: { ...scope, lets: cmd.lets.map(letField), narrowed } };
+        };
+        const ctx = after();
         w.docs(cmd.docs);
         if (cmd.inCode) {
             const signature = cmd.kind === 'create' ? `public static partial Result<${a.name}> ${cmd.name}(${params});` : `public partial Result ${cmd.name}(${params});`;
@@ -658,7 +665,7 @@ export class NetGenerator {
             const states = a.frozen.states.map(st => `${a.name}State.${st}`);
             w.line(`if (State is ${states.length > 1 ? `(${states.join(' or ')})` : states[0]}) return ${this.raise(a.frozen.error)};`);
         }
-        for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx)}) return Result.Success();`);
+        for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx0)}) return Result.Success();`);
         if (cmd.transitions) {
             const into = cmd.transitions.to.join(', ');
             const predecessors = [...this.edges(a)].filter(([, to]) => to.includes(into)).map(([from]) => from);
@@ -669,11 +676,19 @@ export class NetGenerator {
                 w.line(`if (State is not ${from.length > 1 ? `(${from.join(' or ')})` : from[0]}) return Error.Conflict("${a.name}State.NotAllowed", $"{State} -> ${into}");`);
             }
         }
-        for (const g of cmd.guards) {
+        for (const [i, l] of cmd.lets.entries()) {
+            for (const line of l.docs) w.line(`// ${line}`);
+            const lctx: ExprContext = { ...ctx0, scope: { ...scope, lets: cmd.lets.slice(0, i).map(letField) } };
+            // an absent value or a list is declared with its type (an input's T? as Option<T>), anything else speaks for itself
+            const type = l.type!.optional || l.type!.kind === 'list' ? csType(l.type!, 'state', l.pii) : 'var';
+            const option = l.type!.optional && !nullable({ pii: l.pii, type: l.type! }) && this.nullableInput(l.value, lctx) ? '.ToOption()' : '';
+            w.line(`${type} ${letNames.get(l.name)} = ${expr(l.value, lctx)}${option};`);
+        }
+        for (const [i, g] of cmd.guards.entries()) {
             w.docs(g.docs);
             const err = this.error(g.error);
             const failing = g.inCode ? `!${pascal(g.name)}(${this.behaviourParams(a, cmd).filter(p => !p.decl.endsWith('Confirmed')).map(p => p.decl.split(' ').at(-1)).join(', ')})`
-                : negate(cmd.count ? counting(g.condition!, cmd.count.name) : g.condition!, ctx);
+                : negate(cmd.count ? counting(g.condition!, cmd.count.name) : g.condition!, after(i));
             if (err.kind === 'confirm') w.line(`if (${failing} && !${local(g.name)}Confirmed) return ${this.raise(g.error)};`);
             else w.line(`if (${failing}) return ${this.raise(g.error, '', g.field)};`);
         }
@@ -710,6 +725,21 @@ export class NetGenerator {
             w.line(`private partial bool ${pascal(g.name)}(${ps});`);
             this.holes.push({ file: `${dir}/${a.name}.Aggregate.cs`, signature: `${a.name}.${pascal(g.name)}(${ps}) -> bool`, why: `guard ${cmd.name}.${g.name} is implemented in code` });
         }
+    }
+
+    /** The C# locals of a command's lets: their names, unless the behaviour uses the name (a parameter, a value object made for an event). */
+    private letNames(a: AggregateIR, cmd: CommandIR): Map<string, string> {
+        const events = cmd.emits.flatMap(e => (e.entity ? a.entities.find(x => x.name === e.entity)?.events : a.events)?.find(x => x.name === e.event)?.fields ?? []);
+        const taken = new Set(['notAllowed', local(a.name), ...this.behaviourParams(a, cmd).map(p => p.decl.split(' ').at(-1)!),
+            ...events.filter(f => f.type.kind === 'value').flatMap(f => [local(f.name), `${local(f.name)}Invalid`])]);
+        const names = new Map<string, string>();
+        for (const l of cmd.lets) {
+            let name = local(l.name);
+            while (taken.has(name)) name = `${name.replace(/^@/, '')}Value`;
+            taken.add(name);
+            names.set(l.name, name);
+        }
+        return names;
     }
 
     /** The constructor arguments of an event in its declared order, with the statements that make value objects first. */
@@ -785,6 +815,11 @@ export class NetGenerator {
     private isOptionSource(m: MappingIR, ctx: ExprContext): boolean {
         if (m.value.kind !== 'path') return false;
         const head = m.value.head;
+        if (ctx.scope.lets?.some(l => l.name === head)) {
+            const r = resolvePath(m.value, ctx.scope);
+            const f = 'error' in r ? undefined : r.last ?? ('field' in r.target ? r.target.field : undefined);
+            return !!f && !nullable(f);
+        }
         if (head === 'input') {
             const f = ctx.scope.inputs.find(x => x.name === (m.value as { segments: string[] }).segments[0]);
             return !!f && !f.pii && !(f.type.kind === 'builtin' || f.type.kind === 'enum');

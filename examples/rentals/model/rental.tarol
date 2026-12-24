@@ -133,13 +133,15 @@ command StartRental creates Rental {
 /// The rider docks the bike; the ride is priced.
 command ReturnBike on Rental {
   transitions Active, Overdue -> Returned
-  guard notInTheSameMinute: now > startedAt + 1 min raises ReturnTooEarly
+  /// How long the ride took, computed once (let, D-76).
+  let duration = now - startedAt
+  guard notInTheSameMinute: duration > 1 min raises ReturnTooEarly
 
   emits Returned {
     returnedAt <- now
-    amountDue <- ridePrice(now - startedAt)
+    amountDue <- ridePrice(duration)
   }
-  emits RodeLong when isLongRide(now - startedAt) { at <- now }
+  emits RodeLong when isLongRide(duration) { at <- now }
   else emits RodeShort { at <- now }
 }
 

@@ -225,7 +225,7 @@ CommandDecl:
 
 CommandMember:
     Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl
-    | ImplementsDecl | LoadsDecl | DoesDecl;
+    | ImplementsDecl | LoadsDecl | DoesDecl | LetDecl;
 
 // implements IAttendanceChange: interfaces the hand-written code hooks into (row rules on an interface)
 ImplementsDecl:
@@ -239,6 +239,11 @@ LoadsDecl:
 // does Unlock(input.confirmed, currentUser, now): the behaviour is an extern aggregate's method
 DoesDecl:
     'does' behaviour=ID '(' (args+=Expression (',' args+=Expression)*)? ')';
+
+// let parsed = parseDraft(draft): a value computed once, before the first guard; guards, emits … when, mappings and later lets
+// read it by its name (D-76)
+LetDecl:
+    docs+=DOC* 'let' name=Name '=' value=Expression;
 
 // skip when condition: the command succeeds without an event (nothing changed, a repeated request)
 SkipDecl:
@@ -620,7 +625,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let';
 
 QualifiedName returns string:
     ID ('.' ID)*;

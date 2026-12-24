@@ -22,6 +22,8 @@ export interface Scope {
     stateOwners?: string[];
     /** The data a command loads (loads name: T by …). */
     loads?: { name: string, type: ir.TypeIR };
+    /** The values a command computed before (let name = …, D-76). */
+    lets?: ir.FieldIR[];
     /** A record whose fields plain names read (its derived members and checks). */
     record?: ir.RecordIR;
     /**
@@ -58,6 +60,7 @@ export type PathTarget =
     | { kind: 'id' }
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
     | { kind: 'data', name: string }
+    | { kind: 'let', field: ir.FieldIR }
     | { kind: 'constant', csharp: string }
     | { kind: 'collection', collection: string, entity: string }
     /** A finding's item (about Rental r): its members are the aggregate's fields, followed through references. */
@@ -204,6 +207,8 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     if (k) return { target: { kind: 'constant', csharp: k.csharp }, type: k.type };
     const p = s.params?.find(x => x.name === e.head);
     if (p) return { target: { kind: 'param', name: p.name, type: p.type }, type: p.type };
+    const l = s.lets?.find(x => x.name === e.head);
+    if (l) return { target: { kind: 'let', field: l }, type: l.type };
     const a = s.aggregate;
     if (e.head === 'state') {
         if (!a || a.states.length === 0) return { error: 'state: the aggregate has no states' };
@@ -397,6 +402,19 @@ export function presentAfter(e: ir.ExprIR): string[] {
         if (p.kind === 'path' && n.kind === 'literal' && n.literal.kind === 'null') return [[p.head, ...p.segments].join('.')];
     }
     return [];
+}
+
+/** A command's let as the scope reads it, once the checks have typed it. */
+export const letField = (l: ir.LetIR): ir.FieldIR => ({ name: l.name, type: l.type!, pii: l.pii, constraints: [], labels: {}, docs: l.docs });
+
+/**
+ * The paths into a command's lets that its first `guards` prove present (D-76): `guard readable: parsed.definition != null`. Only
+ * lets: a field may be changed by the command's own events. A guard the user can confirm proves nothing.
+ */
+export function presentLets(c: ir.ContextIR, cmd: ir.CommandIR, guards = cmd.guards.length): string[] {
+    const confirm = (g: ir.GuardIR) => c.errors.some(e => e.name === g.error.name && e.aggregate === g.error.aggregate && e.kind === 'confirm');
+    return cmd.guards.slice(0, guards).flatMap(g => g.condition && !confirm(g) ? presentAfter(g.condition) : [])
+        .filter(p => cmd.lets.some(l => l.name === p.split('.')[0]));
 }
 
 /** The columns a list's row holds, by their names in the model (a forCaller column too). */
