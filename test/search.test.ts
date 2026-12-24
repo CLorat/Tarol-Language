@@ -208,7 +208,7 @@ role Clerk { can read Parcel }`;
                 Desk: {
                     version: 1,
                     types: {
-                        Ticket: ['title subject: Subject weight A', 'tags: List<String> weight D', 'contact: String? exact', 'audience owner, "clerk"'],
+                        Ticket: ['title subject: Subject weight A', 'tags: List<String> weight D', 'contact: String? exact', 'audience owner, "clerk"', 'entities calls: Call'],
                         'Ticket.Call': ['topic: String weight B']
                     }
                 }
@@ -233,6 +233,12 @@ role Clerk { can read Parcel }`;
                 expect((await lock(search, first, entity, role)).search!.Desk!.version, search + (entity ?? '') + (role ?? '')).toBe(2);
             const retyped = await loadTexts([{ path: 'desk.tarol', text: model('searchable title subject, reason').replace('reason: String', 'reason: Subject') }]);
             expect(lockOf(retyped.model, first).search!.Desk!.version).toBe(2);
+            // an entity without searchable members is in Tarol.Search's fingerprint too ([Call] by its set's name): renamed, moved, gone
+            for (const [from, to] of [['entity Call in calls', 'entity Visit in calls'], ['entity Call in calls', 'entity Call in visits']] as const) {
+                const changed = await loadTexts([{ path: 'desk.tarol', text: model('searchable title subject, reason').replace(from, to) }]);
+                expect(changed.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+                expect(lockOf(changed.model, first).search!.Desk!.version, to).toBe(2);
+            }
             // each change counts on from the file as it is
             const second = await lock('searchable title subject', first);
             expect((await lock('searchable title subject, reason', second)).search!.Desk!.version).toBe(3);
@@ -248,6 +254,41 @@ role Clerk { can read Parcel }`;
             expect(none.search).toEqual({ Desk: { version: 3, types: {} } });
             expect((await lock('', none)).search).toEqual(none.search);
             expect((await lock('searchable title subject', none)).search!.Desk!.version).toBe(4);
+        });
+
+        // a host has one index for all its contexts: its version is 1 plus every context's steps past 1, and it must go up
+        // whenever any context's types change, also when a context joins or its last searchable member goes
+        const hostVersion = (l: { search?: LockFile['search'] }) => 1 + Object.values(l.search ?? {}).reduce((sum, s) => sum + s.version - 1, 0);
+        const yardModel = (search: string) => `context Yard\naggregate Gate {\n  name: String\n  ${search}\n  event Built { name: String }\n}\nrole Guard { can read Gate }`;
+        const lockTwo = async (desk: string, yard: string, before?: LockFile) => {
+            const r = await loadTexts([{ path: 'desk.tarol', text: model(desk) }, { path: 'yard.tarol', text: yardModel(yard) }]);
+            expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
+            return { lock: lockOf(r.model, before), model: r.model };
+        };
+
+        it('starts at 2 for a context that becomes searchable beside others, so the host\'s one index is a new one', async () => {
+            const together = (await lockTwo('searchable title subject', 'searchable title name')).lock;
+            expect([together.search!.Desk!.version, together.search!.Yard!.version]).toEqual([1, 1]);
+            const alone = (await lockTwo('searchable title subject', '')).lock;
+            expect(alone.search!.Yard).toBeUndefined();
+            const joined = (await lockTwo('searchable title subject', 'searchable title name', alone)).lock;
+            expect(joined.search!.Yard!.version).toBe(2);
+            expect(hostVersion(joined)).toBeGreaterThan(hostVersion(alone));
+            expect((await lockTwo('searchable title subject', 'searchable title name', joined)).lock.search).toEqual(joined.search);
+        });
+
+        it('keeps Add<Context>() for a context whose last searchable member went: its steps stay in the host\'s version', async () => {
+            const both = (await lockTwo('searchable title subject', 'searchable title name')).lock;
+            const { lock: left, model: m } = await lockTwo('searchable title subject', '', both);
+            expect(left.search!.Yard).toEqual({ version: 2, types: {} });
+            expect(hostVersion(left)).toBeGreaterThan(hostVersion(both));
+            const versions = Object.fromEntries(Object.entries(left.search!).map(([c, s]) => [c, s.version]));
+            const yard = generateNet(m, versions).get('Yard')!.files;
+            expect(yard.get('Yard.Search.cs')).toContain('public const int Version = 2;');
+            expect(yard.get('Yard.Search.cs')).toContain('    public static Tarol.Search.SearchRegistry AddYard(this Tarol.Search.SearchRegistry search)\n    {\n        search.Version += Version - 1;\n        return search;\n    }');
+            expect(yard.get('Yard.Usings.cs')).not.toContain('Tarol.Search');
+            // a context that never was searchable has no such file
+            expect(generateNet(m, { Desk: 1 }).get('Yard')!.files.has('Yard.Search.cs')).toBe(false);
         });
 
         it('is the generated constant, and Add<Context>() raises the registry\'s Version by its steps past 1', async () => {

@@ -1039,7 +1039,8 @@
           "noteTexts: List<String> weight C",
           "accessories: List<Accessory> weight D",
           "note: Text? exact",
-          "audience rider, \"staff\""
+          "audience rider, \"staff\"",
+          "entities damages: Damage"
         ],
         "Rental.Damage": [
           "kind: DamageKind weight C",

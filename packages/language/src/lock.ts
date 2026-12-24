@@ -65,6 +65,8 @@ const field = (name: string, type: TypeIR, pii: boolean): LockedField => ({ name
 /**
  * What global search finds a context's generated aggregates and entities by: per document type its members as the model
  * writes them, with their types, and who finds a hit. Tarol.Search stores documents of this shape, so a change needs a new index.
+ * A searchable aggregate also names all its entities, searchable or not: Tarol.Search's fingerprint (Tarol.Search.Generators,
+ * Discovery) walks every entity set by its property's name, so adding, renaming or removing any of them is another index too.
  */
 function searchTypes(c: ContextIR): Record<string, string[]> {
     const types: Record<string, string[]> = {};
@@ -75,7 +77,8 @@ function searchTypes(c: ContextIR): Record<string, string[]> {
     for (const a of c.aggregates.filter(x => !x.extern && (x.search || x.entities.some(e => e.search)))) {
         types[a.name] = [
             ...members(a.search ?? [], a),
-            ...(a.searchAudience ? [`audience ${[...a.searchAudience.owners, ...a.searchAudience.roles.map(r => JSON.stringify(r))].join(', ')}`] : [])
+            ...(a.searchAudience ? [`audience ${[...a.searchAudience.owners, ...a.searchAudience.roles.map(r => JSON.stringify(r))].join(', ')}`] : []),
+            ...(a.entities.length > 0 ? [`entities ${a.entities.map(e => `${e.collection}: ${e.name}`).sort().join(', ')}`] : [])
         ];
         for (const e of a.entities.filter(x => x.search)) types[`${a.name}.${e.name}`] = members(e.search!, e);
     }
@@ -85,7 +88,9 @@ function searchTypes(c: ContextIR): Record<string, string[]> {
 /**
  * The search index version of each context (D-78): 1 at first, the next one when what the index stores differs from what
  * the lock file recorded, now or at its last release. A context that was searchable keeps its entry, so its count never
- * starts again. The same model and lock file give the same version.
+ * starts again. A context that becomes searchable beside others the lock file already counts starts at 2: a host has one
+ * index for all its contexts (the registry's version is 1 plus every context's steps past 1), and the new context's types
+ * change it. The same model and lock file give the same version.
  */
 function searchOf(model: ModelIR, before: LockFile | undefined): Record<string, LockedSearch> | undefined {
     const earlier = [before?.search, before?.released?.search].filter(x => x !== undefined);
@@ -95,7 +100,9 @@ function searchOf(model: ModelIR, before: LockFile | undefined): Record<string, 
         const context = model.contexts.find(c => c.name === name);
         const types = sortKeys(context ? searchTypes(context) : {});
         const versions = earlier.flatMap(s => s[name] ? [s[name]] : []).map(old => JSON.stringify(sortKeys(old.types)) === JSON.stringify(types) ? old.version : old.version + 1);
-        if (versions.length > 0 || Object.keys(types).length > 0) search[name] = { version: Math.max(1, ...versions), types };
+        const beside = earlier.some(s => Object.keys(s).some(other => other !== name));
+        if (versions.length > 0) search[name] = { version: Math.max(...versions), types };
+        else if (Object.keys(types).length > 0) search[name] = { version: beside ? 2 : 1, types };
     }
     return Object.keys(search).length > 0 ? search : undefined;
 }
