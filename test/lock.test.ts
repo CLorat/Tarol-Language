@@ -71,7 +71,7 @@ describe('tarol.lock.json', () => {
         expect(compareLock(old, await lock(model(v1).replace('list Orders of Order', 'list Orders of Order version 2').replace('columns total', 'columns total, note')))).toEqual([]);
     });
 
-    it('an upcast must come from the version before', async () => {
+    it('refuses a version 2 event without its upcast from 1', async () => {
         const r = await loadTexts([{ path: 'shop.tarol', text: model('event Placed version 2 { total: Int }') }]);
         expect(r.diagnostics.map(d => d.message)).toEqual([expect.stringContaining('say how version 1 reads (upcast from 1')]);
     });
