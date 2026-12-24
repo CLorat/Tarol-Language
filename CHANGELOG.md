@@ -5,6 +5,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; it generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.1`. To upgrade from
+`0.1.0-preview.36`: change the version of all three, run `tarol generate`, and give one of two entries that share a route its own.
+
 Tarol Workbook's suggestions. A model that uses none of it generates what it did, unless two of its entries share a route.
 
 ### Added
