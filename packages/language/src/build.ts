@@ -5,7 +5,7 @@ import type * as ir from './ir.js';
 import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
-import { fanOutScope, presentAfter, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
+import { fanOutScope, letField, presentAfter, presentLets, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -268,6 +268,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         does: (() => { const x = c.members.find(ast.isDoesDecl); return x ? { behaviour: x.behaviour, args: x.args.map(expression) } : undefined; })(),
         transitions: transitions ? { from: transitions.from, to: transitions.to } : undefined,
         skips: c.members.filter(ast.isSkipDecl).map(x => expression(x.condition)),
+        lets: c.members.filter(ast.isLetDecl).map(l => ({ name: l.name, value: expression(l.value), pii: false, docs: docs(l.docs) })),
         guards: c.members.filter(ast.isGuardDecl).map(g => ({
             name: g.name, condition: g.condition ? expression(g.condition) : undefined, inCode: g.code,
             error: errorRef(g.error, g, d), docs: docs(g.docs), field: g.field
@@ -1127,7 +1128,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const t = typeOf(r.at, scope0);
             if (!('error' in t) && t.type.optional) r.maybe = true;
             const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
-            if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does])))
+            if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does, cmd.lets])))
                 d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
         }
         if (cmd.key) {
@@ -1152,6 +1153,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 }
         }
         if ((a.extern || a.partial) && !cmd.does && !cmd.inCode) { d.error(at, `${cmd.name}: ${a.name} is ${a.extern ? 'extern' : 'partial'}; call its behaviour (does Method(…))`); continue; }
+        if (cmd.lets.length > 0 && (cmd.does || cmd.inCode)) d.error(at, `${cmd.name}: let ${cmd.lets[0]!.name} computes a value for the guards and emits the model writes; ${cmd.does ? 'does calls a behaviour written by hand' : 'the command is implemented in code'}, compute it there`);
         if (cmd.does) {
             const b = a.behaviours.find(x => x.name === cmd.does!.behaviour);
             if (!a.extern && !a.partial) d.error(at, `${cmd.name}: does calls the behaviour of an extern or partial aggregate; ${a.name} is generated (emits …)`);
@@ -1185,12 +1187,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (start && !start.initial && !start.entry) d.error(at, `${cmd.name} creates ${a.name} in ${to}, which is no entry state: mark it (states …, ${to} entry) or start in ${a.states.find(s => s.initial)?.name}`);
         }
         const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
+        const lets = checkLets(c, cmd, a, { ...scope, reads: cmd.reads, loads: cmd.loads }, at, d);
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
         // a guard may also ask a list about the command's aggregate (D-58): any(Components where system == this …)
-        const guardScope: Scope = { ...scope, reads: cmd.reads, self: a };
-        for (const g of cmd.guards) {
+        const guardScope: Scope = { ...scope, reads: cmd.reads, self: a, lets };
+        for (const [i, g] of cmd.guards.entries()) {
             if (g.condition) {
-                const t = typeOf(g.condition, guardScope);
+                const t = typeOf(g.condition, { ...guardScope, narrowed: presentLets(c, cmd, i) });
                 if ('error' in t) d.error(at, `${cmd.name}.${g.name}: ${t.error}`);
                 else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}.${g.name} is ${typeText(t.type)}, not a condition`);
             }
@@ -1198,10 +1201,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         }
         checkCount(c, cmd, a, at, d);
         for (const sk of cmd.skips) {
+            const early = lets.find(l => JSON.stringify(sk).includes(`"head":"${l.name}"`));
+            if (early) { d.error(at, `${cmd.name}: skip when reads ${early.name}, which let computes after it; write its value there`); continue; }
             const t = typeOf(sk, scope);
             if ('error' in t) d.error(at, `${cmd.name}: skip when: ${t.error}`);
             else if (t.type.kind !== 'builtin' || t.type.name !== 'Bool') d.error(at, `${cmd.name}: skip when needs a condition`);
         }
+        const emitsScope: Scope = { ...guardScope, narrowed: presentLets(c, cmd) };
         for (const [i, e] of cmd.emits.entries()) {
             // else emits E: the other branch of the condition right before it (D-71)
             if (e.otherwise && e.when) d.error(at, `${cmd.name}: else emits ${e.event} has a condition; else happens when the one before didn't hold, drop when`);
@@ -1211,7 +1217,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const ev = (entity?.events ?? a.events).find(x => x.name === e.event);
             if (!ev) { d.error(at, `${cmd.name} emits ${e.entity ? e.entity + '.' : ''}${e.event}, which ${entity?.name ?? a.name} doesn't declare`); continue; }
             if (e.when) {
-                const w = typeOf(e.when, guardScope);
+                const w = typeOf(e.when, emitsScope);
                 if ('error' in w) d.error(at, `${cmd.name}: emits ${ev.name} when: ${w.error}`);
                 else if (w.type.kind !== 'builtin' || w.type.name !== 'Bool' || w.type.optional) d.error(at, `${cmd.name}: emits ${ev.name} when needs a condition, not ${typeText(w.type)}`);
                 if (cmd.kind === 'create' && e === cmd.emits[0] && !e.entity) d.error(at, `${cmd.name}: a creating command always emits its first event; move the condition to a guard or skip when`);
@@ -1225,7 +1231,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 e.mappings.push(...copies.map(f => ({ field: f.name, value: { kind: 'path' as const, head: 'input', segments: [f.name] } })));
             }
             // emits E when x != null: the mappings read x as present
-            const emitScope: Scope = e.when ? { ...guardScope, narrowed: [...(guardScope.narrowed ?? []), ...presentAfter(e.when)] } : guardScope;
+            const emitScope: Scope = e.when ? { ...emitsScope, narrowed: [...emitsScope.narrowed!, ...presentAfter(e.when)] } : emitsScope;
             for (const f of ev.fields) {
                 const m = e.mappings.find(x => x.field === f.name);
                 if (!m) { if (!f.type.optional) d.error(at, `${cmd.name}: ${ev.name}.${f.name} has no value (${f.name} <- …)`); continue; }
@@ -2147,6 +2153,46 @@ function checkWithin(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, row: stri
     if (!r.withinWhere) return;
     const entered = whereColumnOf(c, l, r.withinWhere, `${lowerFirst(row)}${upperFirst(name)}Within`, within, at, d);
     if (entered) r.withinWhereColumn = entered;
+}
+
+/**
+ * A command's lets (D-76), typed in their order, each reading the ones before it: a name of its own, a value the events leave as
+ * it is, read by something. Returns them as the guards and emits read them.
+ */
+function checkLets(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, scope: Scope, at: AstNode, d: Diagnostics): ir.FieldIR[] {
+    const known: ir.FieldIR[] = [];
+    const names = new Map<string, string>([
+        ...a.fields.map(f => [f.name, `a field of ${a.name}`]), ...a.derived.map(x => [x.name, `a field of ${a.name}`]),
+        ...a.entities.map(e => [e.collection, `a field of ${a.name}`]), ...a.states.map(s => [s.name, `a state of ${a.name}`]),
+        ...c.enums.flatMap(e => [[e.name, 'an enum'], ...e.members.map(m => [m.name, `a member of ${e.name}`])]),
+        ...c.aggregates.map(x => [x.name, 'an aggregate']), ...c.constants.map(x => [x.name, 'a constant']),
+        ...cmd.inputs.map(f => [f.name, 'an input']), ...(cmd.loads ? [[cmd.loads.name, 'loaded']] : []),
+        ['state', `${a.name}'s state`], ['id', `${a.name}'s id`]
+    ] as [string, string][]);
+    for (const [i, l] of cmd.lets.entries()) {
+        const what = `${cmd.name}: let ${l.name}`;
+        if (names.has(l.name)) d.error(at, `${what}: ${l.name} is ${names.get(l.name)} already; name the value otherwise`);
+        names.set(l.name, 'a let');
+        const s: Scope = { ...scope, lets: known };
+        const t = typeOf(l.value, s);
+        // the reader of an unknown value would only repeat the message
+        l.type = { kind: 'builtin', name: 'String', optional: false };
+        if ('error' in t) d.error(at, `${what}: ${t.error}`);
+        else if (t.type.kind === 'builtin' && (t.type.name as string) === 'Null') d.error(at, `${what}: null has no type; write null where it is mapped`);
+        else {
+            l.type = t.type;
+            const inner = t.type.kind === 'list' ? t.type.element : t.type;
+            const entity = inner.kind === 'record' ? a.entities.find(e => e.name === inner.name) : undefined;
+            if (entity) d.error(at, `${what} holds ${a.name}'s ${entity.collection}, which the command's events change; compute a value from them (count, any, sum, map)`);
+            const r = l.value.kind === 'path' ? resolvePath(l.value, s) : undefined;
+            const source = r && !('error' in r) ? r.last ?? ('field' in r.target ? r.target.field : undefined) : undefined;
+            l.pii = source?.pii ?? false;
+        }
+        const readers = JSON.stringify([cmd.guards, cmd.emits, cmd.skips, cmd.lets.slice(i + 1)]);
+        if (!readers.includes(`"head":"${l.name}"`)) d.error(at, `${what}: nothing reads it (a guard, emits or a later let); remove it`);
+        known.push(letField(l));
+    }
+    return known;
 }
 
 /** The reverse questions in an expression (any(<List> where …)). */

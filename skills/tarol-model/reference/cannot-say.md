@@ -11,6 +11,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports what slipped through | not filed |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
 | one finding code about two aggregates | two codes, or `implemented in code` | N-27 |
+| an entry that changes nothing and isn't a view or list (try a text, ask an AI, make a PDF) | an endpoint in the host | D-75, N-47 |
 | calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
 | a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |

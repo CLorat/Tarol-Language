@@ -750,7 +750,7 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
 
 ## Proposals: operations and computed values (Dec 24, 2026)
 
-**Not built.** Asked for by the owner on 2026-12-24 ("should the language still define the commands for custom and mark in
+**Accepted by the owner on 2026-12-24, with the four answers below as proposed; `let` is built, `operation` is not yet.** Asked for by the owner on 2026-12-24 ("should the language still define the commands for custom and mark in
 language it is custom implementation"; "yes write the proposal for operation and let"). The principle behind both: *the model names
 everything an application can do; what it can't express is a typed hole, never something the model doesn't know about.*
 Commands, rules, guards and findings follow it already (`implemented in code`). Two gaps are left, both seen in Tarol Workbook:
@@ -766,7 +766,7 @@ Commands, rules, guards and findings follow it already (`implemented in code`). 
 Each of the four entries brings its own route, role check and JSON registration, is left out of the OpenAPI document, and is
 untyped in the browser.
 
-- **D-75 `operation X implemented in code`: an entry that is no change and no read of stored data** (proposed 2026-12-24).
+- **D-75 `operation X implemented in code`: an entry that is no change and no read of stored data** (accepted 2026-12-24, not built).
 
   ```text
   operation DraftChecklist implemented in code {
@@ -829,7 +829,7 @@ untyped in the browser.
     declaring the parser's classes in the model (everything written twice); a command without events (it would load, lock
     and audit for nothing, and "a command changes something" would no longer hold).
 
-- **D-76 `let` in a command: a value computed once** (proposed 2026-12-24).
+- **D-76 `let` in a command: a value computed once** (built 2026-12-24).
 
   ```text
   record ParsedDraft { definition: Text?  items: Int }
@@ -859,16 +859,21 @@ untyped in the browser.
     and only the parse stays a hole, a pure function that is easy to test.
   - **`tarol check` refuses**: a name that is an input, a field, a read or a load; reading it in `skip when`; one that nothing
     reads; `let` in a command `implemented in code`.
-  - **Needs in the checks**: a guard `x.y != null` makes `parsed.definition` count as present in the mappings after it. To
-    be confirmed for a field of a `let` before building; otherwise the rule returns the two values separately.
+  - **Presence**: a guard `parsed.definition != null` makes it present in the guards and events after it. Only for a `let`: a
+    state field may be changed by the command's own events. A guard that raises a `confirm` error proves nothing, since the
+    user may answer yes.
+  - **Refused too**: the aggregate's entities as a value, since the events change them in place.
   - **Not chosen**: calling the rule in each place (Workbook would parse the text three times per publication); `loads`,
     which exists for reading other data before the decision and is asynchronous.
+
+**`let` proved** (2026-12-24): in a copy of Workbook, `PublishChecklist` moved into the model as above and its hand-written body
+became the one rule `parseDraft`; Workbook's 256 .NET tests passed unchanged.
 
 **Order and proof.** `let` first: it needs no framework change. Then N-47, S-22 and `operation`. The proof for both is Workbook:
 its four entries and `PublishChecklist` move into the model with the same answers over HTTP, its own tests unchanged. What
 doesn't fit changes the design, not Workbook.
 
-**For the owner**
+**The owner's answers** ("yes agree with all four", 2026-12-24)
 
 1. The words `operation` and `let`. Proposal: both as written.
 2. May an operation run commands? Proposal: yes, through the pipeline only.

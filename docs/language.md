@@ -25,6 +25,7 @@ and `examples/rentals/net` shows the result.
 - [15. Search](#15-search)
 - [16. Tasks](#16-tasks)
 - [17. Not yet in the language](#17-not-yet-in-the-language)
+- [18. What to use when](#18-what-to-use-when)
 
 ## 1. Files
 
@@ -422,8 +423,9 @@ command StartRental creates Rental {
    target. That the conditions cover every case is the model's to say: when none holds, the command stays where it was.
    A step may stay in its state (`transitions Draft, Published -> Published`, publishing again; D-73): the lifecycle gets no
    edge for it, and the behaviour checks the from-states itself.
-2. Each guard, in order. A failing guard returns its error.
-3. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
+2. Each `let`, in order: a value computed once (below).
+3. Each guard, in order. A failing guard returns its error.
+4. The events of `emits`, in order. Each mapping gives one event field its value. A required field must be mapped.
    `emits E when <condition>` raises `E` only when the condition holds; it reads the state the events before it left (an
    event applies at once), so one change can evaluate and then act on the result:
    `emits Evaluated { … }` then `emits Exceeded when exceeded and not proposed { … }`. A creating command's first event has
@@ -435,6 +437,26 @@ command StartRental creates Rental {
 **Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
 (`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
 input`. The copy is checked like a written mapping (types, required fields), and `from input` that copies nothing is refused.
+
+**A value computed once (D-76).** `let name = <expression>` gives a value a name for the rest of the command: its guards, `emits …
+when`, mappings and later lets read it. It becomes a local variable, `var parsed = TextsRules.Parse(Draft);`.
+
+```tarol
+command PublishChecklist on Checklist {
+  transitions Draft, Published -> Published
+  let parsed = parseDraft(draft)
+  guard readable: parsed.definition != null raises DraftInvalid
+  emits Published { definition <- parsed.definition  itemCount <- parsed.items }
+}
+```
+
+- It is computed after the frozen state, `skip when` and the transition check, and before the first guard, wherever it is
+  written in the command. `skip when` can't read it.
+- It keeps its value while the command's events apply; a state field changes with each event.
+- A guard that compares it, or a member of it, with `null` makes it present for the guards and events after it. A guard whose
+  error is `confirm` doesn't: the user may answer yes.
+- `tarol check` refuses a name the command knows already (a field, an input, a state, …), a `let` that nothing reads, the
+  aggregate's entities (its events change them) and a `let` in a command `implemented in code` or with `does`.
 
 **Value objects in mappings.** A value computed into a value-object field goes through `X.Create(…)`, and its violation is returned.
 
@@ -1501,6 +1523,7 @@ Planned, in the order of `docs/roadmap.md`:
 - sagas beyond tasks (§16) and reactions;
 - notifications and effects;
 - external systems;
+- entries that change nothing and aren't stored reads (`operation … implemented in code`: a preview, an AI's answer, a PDF; D-75);
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
@@ -1508,3 +1531,55 @@ Planned, in the order of `docs/roadmap.md`:
 - more than one photo in a field (`List<Photo>`), a photo of an entity, documents other than photos (PDF), and a photo in a
   model test (D-69);
 - a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).
+
+## 18. What to use when
+
+Take the first row that fits. What the model can say belongs in the model; what it can't is a typed hole (`implemented in code`),
+which the model still names; code beside the model comes last. The skill has the same tables for agents
+(`skills/tarol-model/reference/choosing.md`; `test/skill.test.ts` keeps the two alike).
+
+### Where logic goes
+
+| You need | Use | Not |
+|---|---|---|
+| something stored changes | `command` with an `event` | code that writes state |
+| read one, read many | `view`, `list` | an endpoint by hand |
+| a calculation, also in several places | `rule` (pure: no clock, services or loads) | the formula repeated |
+| a rule the model can't express (a parser, a price table) | `rule … implemented in code`, with `example`s | the whole command in code |
+| one value for several guards or event fields of a command | `let x = …` in the command | the call repeated, or the command in code |
+| the same value wherever the state is read | `derived` on the aggregate or record | `let` |
+| a value from storage or a service, before a decision | `reads X` for an aggregate; `loads x: T by "F.Of"` for the rest | a service call in a rule |
+| behaviour no `emits` can say (events per element of a parsed text) | `command … implemented in code` | code beside the model |
+| an entry that changes nothing and isn't a stored read (try a text, ask an AI, make a PDF) | an endpoint by hand in the host: `operation` is planned (D-75) | a command without a change |
+
+### Refusing
+
+| You need | Use |
+|---|---|
+| a value is wrong by itself (length, pattern, range) | constraints of a `value` |
+| no two aggregates may share a value | `unique`, never a guard over a list |
+| refuse in one state, for every command | `frozen in S raises E` |
+| only from some states | `transitions A -> B` |
+| any other condition of this command | `guard` |
+| ask the user first | a guard that raises a `confirm` error |
+| nothing to do, but no mistake | `skip when` |
+| holds after every change | `invariant` |
+| who may do it | `role … can execute … where`, never a guard on `currentUser` |
+| worth reporting, not refusing | `finding` |
+
+### Events and following steps
+
+| You need | Use |
+|---|---|
+| all in one step | several `emits`, in order |
+| one of two events | `emits E when c`, then `else emits F` |
+| an extra event sometimes | `emits E when c` |
+| another aggregate follows | `reactsTo A.E` (later, its own transaction) |
+| at a time the event carries | `reactsTo A.E after dueAt` |
+| at a time of day | `schedule` |
+| a person has to act | `task` |
+
+### `let`, `rule`, `derived`, `loads`
+
+`let` lives in one command, is computed once before the guards, and keeps its value while the events apply. A `rule` is a function
+others call. `derived` is computed at each read. `loads` is asynchronous and runs before the behaviour.

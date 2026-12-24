@@ -131,6 +131,8 @@ export interface ExprContext {
     readAggregate?: (aggregate: string) => string;
     /** The loaded data (ILoads<T, TData>). */
     data?: string;
+    /** The local variable of a command's let (D-76). */
+    letName?: (name: string) => string;
     /** A finding's item (`r.dueOn`, `r.station.name`): the member of its row the path reads, from the path's members. */
     item?: (members: string[]) => string;
     /** An absent value is null (a row's T?), not Option&lt;T&gt;. */
@@ -211,6 +213,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';
+                case 'let': return c.letName ? c.letName(t.field.name) : local(t.field.name);
                 case 'constant': return t.csharp;
                 case 'collection': return at(t.collection);
                 case 'item': return '';
@@ -229,7 +232,15 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return c.item(r.members);
             }
             // a lambda's parameter is written as is (b => b.Open), anything else as its C# name
-            const text = [head, ...r.members.map(pascal)].join('.');
+            const own = e.segments.length - r.members.length;
+            const text = r.members.reduce((so, m, i) => {
+                // a member of an optional record checked before (found != null, then found.items): the Option is unwrapped first
+                const part = resolvePath({ ...e, segments: e.segments.slice(0, own + i) }, c.scope);
+                const f = 'error' in part ? undefined : part.last ?? ('field' in part.target ? part.target.field : undefined);
+                const option = !!f?.type.optional && !nullable(f) && (!c.nullable || t.kind === 'param')
+                    && !(t.kind === 'input' && i === 0 && (f.type.kind === 'builtin' || f.type.kind === 'enum'));
+                return `${so}${option ? '.GetValueOrThrow()' : ''}.${pascal(m)}`;
+            }, head);
             // x != null and x < y: x is present on the right; an Option (not a nullable row value or input) is unwrapped
             const declared = r.last ?? ('field' in t ? t.field : undefined);
             const path = [e.head, ...e.segments].join('.');
@@ -305,6 +316,9 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
             const p = precedence[e.op]!;
             if ((e.op === '==' || e.op === '!=') && (isNull(e.left) || isNull(e.right))) {
                 const other = isNull(e.left) ? e.right : e.left;
+                // compared with null again after a check: still the value that may be absent
+                const path = other.kind === 'path' ? [other.head, ...other.segments].join('.') : undefined;
+                if (path && c.scope.narrowed?.includes(path)) c = { ...c, scope: { ...c.scope, narrowed: c.scope.narrowed.filter(p => p !== path) } };
                 const t = typeOf(other, c.scope);
                 // an input's absent enum or primitive is T? (csType), not Option<T>
                 const nullableInput = other.kind === 'path' && other.head === 'input' && other.segments.length === 1 && !('error' in t)
@@ -352,7 +366,7 @@ function piiOf(e: ExprIR, scope: Scope): boolean {
     const r = resolvePath(e, scope);
     if ('error' in r) return false;
     if (r.last) return nullable(r.last);
-    return (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event') && nullable(r.target.field);
+    return (r.target.kind === 'field' || r.target.kind === 'input' || r.target.kind === 'event' || r.target.kind === 'let') && nullable(r.target.field);
 }
 
 /** The condition's opposite, written as a person would (a >= b rather than !(a < b)). */

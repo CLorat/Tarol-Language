@@ -22,6 +22,8 @@
 | an aggregate named `System`, `Tarol` or the namespace's first part | `… hides the namespace System …; rename it (SoftwareSystem, for example)` |
 | `then error Retired` when two aggregates declare `Retired` | `Could not resolve reference … name one: <Aggregate>.Retired.` |
 | `unique note raises E` with `note: String?` | `unique note: note is optional; a key's fields are required` |
+| `let n = …` with a field's or input's name, or that nothing reads | `let n: n is a field of A already; …`, `… nothing reads it …` |
+| `skip when` reading a `let` | `skip when reads n, which let computes after it; …` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
 | a list's columns changed without `version n` | the lock refuses it; raise the list's version |
 | a stored event's field changed or removed | the lock refuses it; `version n` with `upcast from n-1 { … }` |

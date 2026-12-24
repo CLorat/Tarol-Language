@@ -43,7 +43,7 @@
     "Rentals/ReadRentalRule.Rules.cs": "81cecbf4ea6cdb83ec65aca149e509ea5c080aa8c34304eee6da5d647bc25730",
     "Rentals/RemoveRentalPhoto.Change.cs": "4bce25abafd25a465aedddb8dc6181787d2f43b99001a99a787733adf8370f16",
     "Rentals/RemoveRentalPhotoRule.Rules.cs": "932da72e2969678994c8367e74b0b2df2bfe2359971323e4a9b02333b028b5c1",
-    "Rentals/Rental.Aggregate.cs": "4bc771ac6e3b4d85208923b9ed79c50151bc658c25f32951dd561e096e420caf",
+    "Rentals/Rental.Aggregate.cs": "758a9f9a3cc55878025309743a090e45b1e0ad3c8a2e46d7bfd1113b0d849d21",
     "Rentals/Rental.Errors.cs": "c141d5dcd4af73d6e1f94bc47c7d72f069a321714bfdc7368364855a4e5d0431",
     "Rentals/Rental.Events.cs": "cc446ae84568cada78f2beaefd15d501fc54fbc6598ed756ba7cd870f7b0edc3",
     "Rentals/Rental.Upcasters.cs": "92eecb6818b0e443845f87724208aead90990f0662fac58b507ff1166d5335f7",
