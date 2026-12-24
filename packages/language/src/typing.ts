@@ -353,6 +353,8 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                     // a photo is there or not (D-69): two references to stored files say nothing about the pictures
                     if (x === 'Photo' && y !== 'Null' || y === 'Photo' && x !== 'Null') return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: a photo is compared with null only` };
                     if (x !== 'Null' && y !== 'Null' && optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: compare an optional value with null` };
+                    // two lists hold equal elements in the same order; lists of different elements are never equal
+                    if (l.type.kind === 'list' && r.type.kind === 'list' && typeText(l.type.element) !== typeText(r.type.element)) return { error: `compares ${typeText(l.type)} with ${typeText(r.type)}` };
                     if (x === y || x === 'Null' || y === 'Null' || (isNumeric(x) && isNumeric(y)) || (texts(x) && texts(y))
                         || ((x === 'User' || x === 'String') && (y === 'User' || y === 'String'))) return { type: b('Bool') };
                     return { error: `compares ${typeText(l.type)} with ${typeText(r.type)}` };

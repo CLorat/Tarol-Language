@@ -1194,6 +1194,10 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 **Typing rules:**
 
 - Arithmetic follows the types: `DateTime - DateTime` is a `Duration`, `DateTime + Duration` is a `DateTime`, and `Int / Int` is a `Decimal`.
+- Two lists are equal (`tags == input.tags`) when they hold equal elements in the same order: the generated C# is
+  `Tags.SequenceEqual(tags)`, never `==`, which on two lists asks whether they are the same object. Lists of different elements
+  are not compared (`compares List<Int> with List<String>`). An element that is a record holding a list of its own is still
+  compared by that inner list's identity (N-48).
 - An optional value can only be compared with `null` (`x != null` becomes `X.IsSome`). It takes part in no arithmetic.
 - A condition is negated as a person would write it: a failing `a > b` guard becomes `if (a <= b) return …`.
 

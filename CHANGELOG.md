@@ -19,6 +19,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Fixed
 
+- `==` and `!=` on two lists compare what they hold, in order: the generated C# is `Tags.SequenceEqual(tags)`, where it was
+  `Tags == tags`, which asks whether the two are the same object and never held for a list bound from a request. A
+  `skip when tags == input.tags` skipped nothing, so sending the same list again raised the event again; it raises none now.
+  After upgrading, `tarol generate` rewrites the behaviours that compare lists. `tarol check` refuses a comparison of lists of
+  different elements (`compares List<Int> with List<String>`).
 - A model test of a command that `reads` the tenant's `perTenant` aggregate (no `at`) stopped the generator; the read is no
   input, and the test is written.
 

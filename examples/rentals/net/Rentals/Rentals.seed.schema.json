@@ -464,7 +464,7 @@
             "additionalProperties": false
           },
           {
-            "description": "The rider takes accessories along; the list replaces the one before.",
+            "description": "The rider takes accessories along; the list replaces the one before. The same list again changes nothing: two lists are equal when they hold equal elements in the same order.",
             "type": "object",
             "properties": {
               "TakeAccessories": {
