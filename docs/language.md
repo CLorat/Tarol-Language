@@ -383,6 +383,7 @@ The kind chooses the Tarol.Results factory and the HTTP status:
 | `notFound` | `Error.NotFound(code)` | 404 |
 | `unprocessable` | `Error.UnprocessableEntity(code)` | 422 |
 | `confirm` | `Error.ConfirmationRequired(code, …)`; a guard that raises it passes once the caller confirmed (`Tarol-Confirm`) | 409 with `confirm` |
+| `unavailable` | `Error.Unavailable(code)`: another system doesn't answer (an `operation`, D-75) | 503 |
 
 ## 5. Commands
 
@@ -792,6 +793,52 @@ Columns in a row:
   column (a warning if it has none). It changes no C#. Without a picker a form asks for the id as text.
 
 **Lists and conditional reads.** Row rules don't run on lists in Tarol-Net. So when some role may read an aggregate only `where` a condition holds, every list of that aggregate is `Restricted`. A role then gets `MayRead<A, List>()` only in two cases: it may read without condition, or its condition says exactly "my rows" (`rider == currentUser` for a list with `forCaller rider`, `any(handlers, h => h == currentUser)` for `forCaller handlers`; also as a side of an `or`, or with `rider != null and …`).
+
+### Operations: entries that change nothing (D-75)
+
+An `operation` is an HTTP entry that neither changes an aggregate nor reads stored data: it asks another system, makes a
+document or tries something out. Its behaviour is always hand-written.
+
+```tarol
+operation DraftChecklist implemented in code {
+  route POST "/api/checklist-draft"
+  request: AiRequest
+  source: ChecklistSource?
+  returns DraftResult
+  raises AiUnavailable
+}
+
+operation RunPdf implemented in code {
+  route GET "/api/runs/{run}/pdf"
+  run: Run
+  trail: Bool = false
+  reads Run at input.run
+  returns File "application/pdf"
+}
+
+error AiUnavailable unavailable en "The AI service does not answer."
+role Admin { can execute DraftChecklist, RunPdf }
+```
+
+- **Route.** `POST /<operation-in-kebab-case>` below the `routePrefix` unless `route` says otherwise.
+- **Input.** The fields, checked as a command's are. On `GET` the fields outside the route are the query string, so they are
+  single values. `= value` is what a field is when the client leaves it out: a constant of a `Bool`, a number, a text or an enum.
+- **`reads X at input.x`** loads the aggregate before the code runs: 404 when it is missing, 403 unless the caller's role
+  `can read X`, with its `where`. The code gets it with `context.Read<X>()`.
+- **`returns`** a record, an `extern record`, a value or a list (JSON), or `File "<content type>"`, a download; without it the
+  answer is 204.
+- **`raises`** the errors the code may answer with. `tarol check` can't see the code: an error that isn't declared is answered
+  too, and logged.
+- **What it generates.** `Operations/<Name>.Operation.cs`: the input record and the partial class `<Name>Operation` with its
+  entry; the grant (`May<Name>()`); the JSON types; an OpenAPI operation, from which tarol-codegen writes
+  `api.operations.<name>(…)`. The hole is the other half of the class: `Run`, and a constructor that takes the services. It stands
+  in the context's project, so a service only the host has is an interface there.
+- **What it doesn't do.** It changes nothing by itself: to change an aggregate the code runs a command through Tarol-Net's
+  `ChangePipeline`. It isn't idempotent: a repeated request runs again. No form and no screen is generated.
+- **`tarol check` refuses** an operation without `implemented in code` or without a role that may execute it; `emits`,
+  `transitions` or `guard` in it; a grant with `where`; personal data in an answer when it reads no aggregate; an optional answer;
+  a list or record in a query string; and two entries of the context on one route, commands, views and lists included (a warning when
+  they are in two contexts, which may have a host each).
 
 ## 7. Access
 
@@ -1241,7 +1288,7 @@ rows; without the worker in one process the rows stay there and nothing says so.
 The output is deterministic: the same model gives the same bytes. The C# is the code the Tarol-Net skills describe, in the
 layout of `tarol-application-layout`:
 
-- one folder per aggregate;
+- one folder per aggregate, and `Operations` for the operations;
 - files named `Name.Role.cs`;
 - the context's `Module`, `Json`, `Security`, `Rules` and `Usings` files at the root, and its `Findings` and `Search` when it has any,
   and its `Seed` with `<Context>.seed.schema.json` when it says `seed`.
@@ -1523,7 +1570,6 @@ Planned, in the order of `docs/roadmap.md`:
 - sagas beyond tasks (§16) and reactions;
 - notifications and effects;
 - external systems;
-- entries that change nothing and aren't stored reads (`operation … implemented in code`: a preview, an AI's answer, a PDF; D-75);
 - event versions with upcasts checked against the last released model;
 - access in the model's tests;
 - reading another aggregate's fields in expressions (`child.status`);
@@ -1550,7 +1596,7 @@ which the model still names; code beside the model comes last. The skill has the
 | the same value wherever the state is read | `derived` on the aggregate or record | `let` |
 | a value from storage or a service, before a decision | `reads X` for an aggregate; `loads x: T by "F.Of"` for the rest | a service call in a rule |
 | behaviour no `emits` can say (events per element of a parsed text) | `command … implemented in code` | code beside the model |
-| an entry that changes nothing and isn't a stored read (try a text, ask an AI, make a PDF) | an endpoint by hand in the host: `operation` is planned (D-75) | a command without a change |
+| an entry that changes nothing and isn't a stored read (try a text, ask an AI, make a PDF) | `operation … implemented in code` | an endpoint by hand, a command without a change |
 
 ### Refusing
 

@@ -7,8 +7,8 @@ description: >-
 ---
 # Writing a Tarol model
 
-Read this page, [choosing](reference/choosing.md) when you decide what to use, then the construct's file. Read
-`reference/cannot-say.md` before you search for syntax or work around a gap.
+Read [choosing](reference/choosing.md) to decide what to use, then the construct's file, and `reference/cannot-say.md`
+before you search for syntax or work around a gap.
 
 ## Rules
 
@@ -24,28 +24,29 @@ Read this page, [choosing](reference/choosing.md) when you decide what to use, t
 
 | Construct | What it says, what it generates | Reference |
 |---|---|---|
-| `context X { tenancy … namespace … routePrefix … partial  seed  term …  setting … }` | options, seed loader | [files-and-types](reference/files-and-types.md) |
-| `value`, `enum`, `record`, `extern …`, `uses`, `tarol import`, `scan` | types, and C# types the model names | [files-and-types](reference/files-and-types.md) |
+| `context X { tenancy … namespace … routePrefix … partial  seed  term …  setting … }` | options, seed | [files-and-types](reference/files-and-types.md) |
+| `value`, `enum`, `record`, `extern …`, `uses`, `tarol import`, `scan` | types, also of C# | [files-and-types](reference/files-and-types.md) |
 | `aggregate X [perTenant] { fields  states  event … }` | state, lifecycle, events | [aggregates](reference/aggregates.md) |
 | `unique (a, b) ignoring case raises E released in S` | a key claimed in the commit | [aggregates](reference/aggregates.md) |
 | `frozen in S raises E` / `command … unfreezes` | refuse S first, with exceptions | [aggregates](reference/aggregates.md) |
 | `apply`, `add`/`update`/`remove` lists, `version n` + `upcast` | list changes, stored versions | [aggregates](reference/aggregates.md) |
-| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, personal data, hand-written roots | [aggregates](reference/aggregates.md) |
-| `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm` | codes and HTTP status | [aggregates](reference/aggregates.md) |
-| `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change and its behaviour | [commands](reference/commands.md) |
+| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, hand-written roots | [aggregates](reference/aggregates.md) |
+| `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm \| unavailable` | codes and HTTP status | [aggregates](reference/aggregates.md) |
+| `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change | [commands](reference/commands.md) |
 | `transitions`, `let x = …`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
 | `emits E [from input] { f <- expr }` | events; `from input` copies inputs | [commands](reference/commands.md) |
 | `reads X [at input.x] [optional]`, `loads`, `does`, `implements`, `implemented in code` | loads, code | [commands](reference/commands.md) |
 | `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
+| `operation O implemented in code { returns … raises … }` | entries that change nothing | [operations](reference/operations.md) |
 | `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
 | `Photo?` | uploaded image, file view | [photos](reference/photos.md) |
-| `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, count/collect/max/min rollups | [lists](reference/lists.md) |
+| `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }`, `then reactions` | pipeline, reaction, list, upcast | [tests](reference/tests.md) |
+| `test T { given … when … then … }`, `then reactions` | model tests | [tests](reference/tests.md) |
 | `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do | [tasks](reference/tasks.md) |
 | `calendar C { week Mon..Fri … }` | working days | [calendars](reference/calendars.md) |
-| `finding c about A x when …` | reported states | [findings](reference/findings.md) |
+| `finding c about A x when …` | reports | [findings](reference/findings.md) |
 | `searchable title a, b weight C` | search | [search](reference/search.md) |
 | `screen S { … figures }`, `navigation order`, view `title` | UI | [screens](reference/screens.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today` | conditions | [expressions](reference/expressions.md) |
@@ -96,7 +97,7 @@ test ReturnInTime {
 ## Workflow
 
 ```bash
-npx tarol check .              # beside tarol.json: diagnostics only
+npx tarol check .              # diagnostics
 npx tarol generate .           # C#, tests, UI, skill
 npx tarol generate . --check   # CI
 ```

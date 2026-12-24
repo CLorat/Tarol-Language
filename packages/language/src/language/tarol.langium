@@ -27,7 +27,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl | CalendarDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl | CalendarDecl | OperationDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -212,7 +212,7 @@ ErrorDecl:
     docs+=DOC* 'error' name=ID kind=ErrorKind ('code' code=STRING)? labels=Labels?;
 
 ErrorKind returns string:
-    'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid';
+    'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid' | 'unavailable';
 
 // ---- commands ---------------------------------------------------------------------------------------------
 
@@ -299,6 +299,26 @@ ScheduleDecl:
 LabelDecl:
     'label' labels=Labels;
 
+// ---- operations (D-75) --------------------------------------------------------------------------------------
+
+// operation DraftChecklist implemented in code { route POST "…"; inputs; reads Run at input.run; returns DraftResult; raises
+// AiUnavailable }: an HTTP entry that neither changes an aggregate nor reads stored data (calling another system, making a
+// document, trying something out). Its behaviour is a hand-written partial class. emits, transitions and guard are parsed only
+// to say that they belong to a command.
+OperationDecl:
+    docs+=DOC* 'operation' name=ID (code?='implemented' 'in' 'code')? '{' (members+=OperationMember)* '}';
+
+OperationMember:
+    Field | RouteDecl | ReadDecl | ReturnsDecl | RaisesDecl | EmitDecl | TransitionsDecl | GuardDecl;
+
+// returns DraftResult, or a file made for the request: returns File "application/pdf" (File is no keyword)
+ReturnsDecl:
+    'returns' (file=ID contentType=STRING | type=TypeRef);
+
+// raises AiUnavailable, SourceTooLong: the errors the code may answer with
+RaisesDecl:
+    'raises' errors+=[ErrorDecl:QualifiedName] (',' errors+=[ErrorDecl:QualifiedName])*;
+
 // ---- reads ------------------------------------------------------------------------------------------------
 
 // view RentalDetails of Rental { route; shows fields | all }
@@ -382,7 +402,7 @@ Grant:
     'can' action=('execute' | 'read' | 'work') targets+=[Grantable:QualifiedName] (',' targets+=[Grantable:QualifiedName])*
     ('where' condition=Expression ('raises' error=[ErrorDecl:QualifiedName])?)?;
 
-type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl;
+type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl | OperationDecl;
 
 // ---- tasks (D-65) ------------------------------------------------------------------------------------------
 
@@ -625,7 +645,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable';
 
 QualifiedName returns string:
     ID ('.' ID)*;

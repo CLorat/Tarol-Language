@@ -151,7 +151,7 @@ export interface FrozenIR { states: string[], error: ErrorRef, docs: string[] }
 /** unique (system, name) ignoring case raises NameTaken released in Decommissioned */
 export interface UniqueIR { fields: string[], ignoreCase: boolean, error: ErrorRef, released: string[], docs: string[] }
 
-export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid';
+export type ErrorKind = 'conflict' | 'forbidden' | 'notFound' | 'unprocessable' | 'confirm' | 'invalid' | 'unavailable';
 
 export interface ErrorIR {
     name: string;
@@ -239,6 +239,24 @@ export interface CommandIR {
     };
     schedule?: { cron: string, zone?: string, perTenant: boolean };
     labels: Labels;
+    docs: string[];
+}
+
+/**
+ * `operation X implemented in code` (D-75): an HTTP entry that neither changes an aggregate nor reads stored data. Its
+ * behaviour is a hand-written partial class (a hole); it changes nothing by itself and has no idempotency.
+ */
+export interface OperationIR {
+    name: string;
+    /** The input, in the model's order; `initial` is the value of an input the client leaves out. */
+    inputs: FieldIR[];
+    route?: RouteIR;
+    /** Aggregates loaded and authorized before the code runs, each at an input. */
+    reads: ReadIR[];
+    /** A JSON value, a file made for the request with its content type, or nothing (204). */
+    returns?: { kind: 'value', type: TypeIR } | { kind: 'file', contentType: string };
+    /** The errors the code may answer with. */
+    raises: ErrorRef[];
     docs: string[];
 }
 
@@ -396,7 +414,7 @@ export interface ListIR {
 
 export interface GrantIR {
     action: 'execute' | 'read';
-    targets: { kind: 'command' | 'aggregate' | 'view' | 'list', name: string }[];
+    targets: { kind: 'command' | 'aggregate' | 'view' | 'list' | 'operation', name: string }[];
     condition?: ExprIR;
     /** The error a failed condition answers; Auth.Forbidden without one. */
     error?: ErrorRef;
@@ -502,6 +520,7 @@ export interface ContextIR {
     aggregates: AggregateIR[];
     errors: ErrorIR[];
     commands: CommandIR[];
+    operations: OperationIR[];
     views: ViewIR[];
     lists: ListIR[];
     roles: RoleIR[];
@@ -568,6 +587,36 @@ export interface FindingPlan {
 }
 
 export interface ModelIR { contexts: ContextIR[] }
+
+// ---- routes ----
+
+/** RentalInvoice → rental-invoice. */
+export const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+export const plural = (s: string) => /(ss|x|ch|sh)$/.test(s) ? s + 'es' : /s$/.test(s) ? s : /[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's';
+const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+
+/** The HTTP entry of a command, view, list or operation: the route it says, else the default below the context's `routePrefix`. */
+export const routeOf = {
+    command(c: ContextIR, cmd: CommandIR): string {
+        if (cmd.route) return `${cmd.route.verb} ${cmd.route.path}`;
+        const base = `${c.routePrefix ?? ''}/${kebab(plural(cmd.aggregate))}`;
+        if (cmd.kind === 'create') return `POST ${base}`;
+        if (c.aggregates.find(a => a.name === cmd.aggregate)?.perTenant || cmd.key) return `POST ${base}/${kebab(cmd.name)}`;
+        return `POST ${base}/{${lowerFirst(cmd.aggregate)}}/${kebab(cmd.name)}`;
+    },
+    view(c: ContextIR, v: ViewIR): string {
+        if (v.route) return `${v.route.verb} ${v.route.path}`;
+        const base = `${c.routePrefix ?? ''}/${kebab(plural(v.aggregate))}`;
+        const tail = c.views.find(x => x.aggregate === v.aggregate) === v ? '' : `/${kebab(v.name)}`;
+        return c.aggregates.find(a => a.name === v.aggregate)?.perTenant ? `GET ${base}${tail}` : `GET ${base}/{${lowerFirst(v.aggregate)}}${tail}`;
+    },
+    list(c: ContextIR, l: ListIR): string {
+        return l.route ? `${l.route.verb} ${l.route.path}` : `GET ${c.routePrefix ?? ''}/${kebab(l.name)}`;
+    },
+    operation(c: ContextIR, o: OperationIR): string {
+        return o.route ? `${o.route.verb} ${o.route.path}` : `POST ${c.routePrefix ?? ''}/${kebab(o.name)}`;
+    }
+};
 
 // ---- expressions ----
 

@@ -5,19 +5,26 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-Tarol Workbook's suggestions. A model that uses none of it generates what it did.
+Tarol Workbook's suggestions. A model that uses none of it generates what it did, unless two of its entries share a route.
 
 ### Added
 
 - `else emits F { … }` right after `emits E when c { … }`: raised when `c` didn't hold, so exactly one of the two is (D-71).
 - `let x = <expression>` in a command: a value computed once, before the guards, which guards, `emits … when`, mappings and
   later lets read; a guard `x.y != null` makes `x.y` present after it (D-76).
+- `operation X implemented in code { route  inputs  reads  returns  raises }`: an HTTP entry that neither changes an aggregate nor
+  reads stored data, such as asking an AI service or making a PDF, with its role, input checks, OpenAPI operation and typed
+  client call; its code is a partial class (D-75, the skill's `reference/operations.md`). It needs the Tarol-Net and Tarol-Svelte
+  of this version.
+- The error kind `unavailable` (503).
 - "What to use when": the skill's `reference/choosing.md` and `docs/language.md` §18.
 - `tarol generate` prints `host:` lines beside the holes: `.AddReactionWorker()` for a model with `reactsTo` (D-74).
 - The hole of a command `implemented in code` says that an event that moves the state needs the command's `transitions`.
 
 ### Changed
 
+- `tarol check` refuses two entries on one route, which the server can't tell apart: two creating commands of one aggregate have
+  the same default route, so one of them needs a `route` (D-75).
 - `tarol check` warns about a written `route` outside the context's `routePrefix`, which it doesn't get (D-72). No URL changes.
 
 ### Fixed

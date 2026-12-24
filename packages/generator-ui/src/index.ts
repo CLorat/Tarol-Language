@@ -121,6 +121,7 @@ export function messagesOf(c: ContextIR, langs?: readonly string[]): Map<string,
             put(`field.${cmd.name}.${f.name}`, Object.keys(f.labels).length > 0 ? f.labels : same !== undefined ? fieldLabel(same) : valueLabel(f.type));
         }
     }
+    for (const o of c.operations) for (const f of o.inputs) put(`field.${o.name}.${f.name}`, fieldLabel(f));
     for (const r of c.records) for (const f of r.fields) put(`field.${r.name}.${f.name}`, fieldLabel(f));
     // a rollup column (D-50) is labelled as the list's aggregate's fields are, by the texts after it
     for (const l of c.lists) for (const col of l.columns) if (col.rollup) put(`field.${l.aggregate}.${col.name}`, col.rollup.labels);

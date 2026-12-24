@@ -766,7 +766,7 @@ Commands, rules, guards and findings follow it already (`implemented in code`). 
 Each of the four entries brings its own route, role check and JSON registration, is left out of the OpenAPI document, and is
 untyped in the browser.
 
-- **D-75 `operation X implemented in code`: an entry that is no change and no read of stored data** (accepted 2026-12-24, not built).
+- **D-75 `operation X implemented in code`: an entry that is no change and no read of stored data** (built 2026-12-24).
 
   ```text
   operation DraftChecklist implemented in code {
@@ -801,15 +801,16 @@ untyped in the browser.
 
     ```csharp
     // generated
+    [Endpoint("POST /api/checklist-draft", Raises = [WorkbookErrors.AiUnavailable])]
     public sealed partial class DraftChecklistOperation : IOperation<DraftChecklist, DraftResult>
     {
-        public partial Task<Result<DraftResult>> Run(DraftChecklist input, OperationContext context, CancellationToken cancellationToken);
+        public partial Task<Result<DraftResult>> Run(DraftChecklist input, ChangeContext context, CancellationToken cancellationToken);
     }
 
     // yours
     public sealed partial class DraftChecklistOperation(ChecklistAi ai)
     {
-        public partial async Task<Result<DraftResult>> Run(DraftChecklist input, OperationContext context, CancellationToken cancellationToken) => …;
+        public async partial Task<Result<DraftResult>> Run(DraftChecklist input, ChangeContext context, CancellationToken cancellationToken) => …;
     }
     ```
 
@@ -823,8 +824,12 @@ untyped in the browser.
     two entries on one route.
   - **Large return types** stay in C#: `returns` may name an `extern record` (Workbook's parse result is a tree), typed in
     the browser from the OpenAPI document.
-  - **Frameworks first**: Tarol-Net's `[Endpoint]` takes changes, views, file views and lists only (N-47), and tarol-codegen
-    refuses an unknown `x-tarol-kind` (S-22). Nothing is worked around in generated code meanwhile.
+  - **Frameworks first**: Tarol-Net's `[Endpoint]` took changes, views, file views and lists only (N-47), and tarol-codegen
+    refused an unknown `x-tarol-kind` (S-22). Both are built; a model with an `operation` needs the release that has them.
+  - **Built differently from the sketch**: `Run` takes Tarol-Net's `ChangeContext`, which already holds the actor, the time and
+    the read aggregates, instead of a type of its own; `[Endpoint]` is on the operation's class, not on its input; the check for
+    two entries on one route covers commands, views and lists too, because two creating commands of one aggregate had the same
+    default route and nothing said so.
   - **Not chosen**: a `service` with methods (grants would name a class, and its methods would need all of the above anyway);
     declaring the parser's classes in the model (everything written twice); a command without events (it would load, lock
     and audit for nothing, and "a command changes something" would no longer hold).
@@ -872,6 +877,13 @@ became the one rule `parseDraft`; Workbook's 256 .NET tests passed unchanged.
 **Order and proof.** `let` first: it needs no framework change. Then N-47, S-22 and `operation`. The proof for both is Workbook:
 its four entries and `PublishChecklist` move into the model with the same answers over HTTP, its own tests unchanged. What
 doesn't fit changes the design, not Workbook.
+
+**`operation` proved** (2026-12-24): in a copy of Workbook the four hand-written entries became four operations; its 256 .NET
+tests passed unchanged, and both hosts, seeded alike, answered the same requests. The language's description and the PDFs (with
+and without the trail) came out the same, and so did the preview, except that members without a value are now written as `null`.
+What differs: a refusal carries a code and field errors; an AI that fails is 503 `Workbook.AiUnavailable`, not 502; a body over
+Tarol-Net's `MaxBody` (64 KiB by default) is 413 before its length is checked; `?changes=true`, the trail's earlier name, isn't
+read. The hole must be in the context's project, so the PDF writer became an interface there that the host implements.
 
 **The owner's answers** ("yes agree with all four", 2026-12-24)
 
