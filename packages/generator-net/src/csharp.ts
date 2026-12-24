@@ -329,6 +329,15 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 if (isOption) return e.op === '==' ? `${text}.IsNone` : `${text}.IsSome`;
                 return wrap(`${text} ${e.op === '==' ? 'is null' : 'is not null'}`, 3);
             }
+            if (e.op === '==' || e.op === '!=') {
+                // two lists are equal when they hold equal elements in the same order: C#'s == on IReadOnlyList<T> asks whether
+                // they are the same object, which a list bound from a request never is (skip when tags == input.tags)
+                const lt = typeOf(e.left, c.scope), rt = typeOf(e.right, c.scope);
+                if (!('error' in lt) && !('error' in rt) && lt.type.kind === 'list' && rt.type.kind === 'list') {
+                    const same = `${expr(e.left, c, 7)}.SequenceEqual(${expr(e.right, c)})`;
+                    return e.op === "==" ? same : wrap(`!${same}`, 6);
+                }
+            }
             let left = expr(e.left, c, p);
             // text joined: a value object is its Value ("Trailer · " + n)
             if (e.op === '+') {
