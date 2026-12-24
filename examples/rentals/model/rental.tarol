@@ -47,13 +47,15 @@ aggregate Rental {
     photo: Photo?
     -> Active
   }
-  /// Version 2 carries the fee (version 1 had none: such rentals were charged nothing).
-  event MarkedOverdue version 2 en "Marked overdue" de "Als überfällig markiert" {
+  /// Version 2 carries the fee (version 1 had none: such rentals were charged nothing) and when it was marked (`at`), which
+  /// version 3 calls `markedAt`. A stored version 1 reads through both upcasts, one after the other.
+  event MarkedOverdue version 3 en "Marked overdue" de "Als überfällig markiert" {
     fee: Decimal
-    at: DateTime
+    markedAt: DateTime
     apply overdueFee <- event.fee
-    add history { at <- event.at  text <- "overdue"  seen <- false }
+    add history { at <- event.markedAt  text <- "overdue"  seen <- false }
     upcast from 1 { fee <- 0  at <- 2026-01-01T00:00 }
+    upcast from 2 { rename at to markedAt }
     -> Overdue
   }
   event Returned en "Returned" de "Zurückgegeben" {
@@ -186,7 +188,7 @@ command MarkRentalOverdue on Rental internal {
   guard dayPassed: now >= startedAt + 1 d raises NotYetOverdue
   emits MarkedOverdue {
     fee <- 50
-    at <- now
+    markedAt <- now
   }
 }
 

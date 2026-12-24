@@ -14,3 +14,17 @@ public sealed class RentalMarkedOverdueV1ToV2 : IEventUpcaster
         payload["at"] = System.Text.Json.Nodes.JsonValue.Create("2026-01-01T00:00:00+00:00");
     }
 }
+
+/// <summary>MarkedOverdue as version 2 stored it, read as version 3.</summary>
+[Upcasts<Rental>]
+public sealed class RentalMarkedOverdueV2ToV3 : IEventUpcaster
+{
+    public EventType From => new("rental.marked_overdue", 2);
+    public EventType Into => new("rental.marked_overdue", 3);
+
+    public void Upcast(System.Text.Json.Nodes.JsonObject payload)
+    {
+        payload["markedAt"] = payload["at"]?.DeepClone();
+        payload.Remove("at");
+    }
+}

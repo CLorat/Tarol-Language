@@ -193,11 +193,17 @@ test SeenNotesKeptWhileInvoiceOpen {
   then emits SeenNotesCleared
 }
 
-/// A MarkedOverdue stored at version 1, before the fee, reads with no fee and the day the fee came: the module's upcaster, then
-/// the event's JSON.
+/// A MarkedOverdue stored at version 1, before the fee, reads with no fee and the day the fee came: the module's upcasters, one
+/// after the other (version 1 as 2, then 2 as 3), then the event's JSON.
 test OverdueStoredWithoutAFee {
   when upcast Rental.MarkedOverdue from 1 { }
-  then reads { fee <- 0  at <- 2026-01-01T00:00 }
+  then reads { fee <- 0  markedAt <- 2026-01-01T00:00 }
+}
+
+/// One stored at version 2 kept its fee and its time under the name version 2 gave it (`at`).
+test OverdueStoredWithItsTimeAsAt {
+  when upcast Rental.MarkedOverdue from 2 { fee <- 50  at <- 2026-11-02T10:00 }
+  then reads { fee <- 50  markedAt <- 2026-11-02T10:00 }
 }
 
 /// A rental's row in the station's list counts its open invoices and collects its invoices (rollups over Invoices, D-50), kept

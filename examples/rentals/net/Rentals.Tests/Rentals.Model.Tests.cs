@@ -455,7 +455,7 @@ public sealed class RentalsModelTests
         var seenNotesCleared6 = Assert.Single(outcome6.Events.OfType<Rental.SeenNotesCleared>());
     }
 
-    /// <summary>A MarkedOverdue stored at version 1, before the fee, reads with no fee and the day the fee came: the module's upcaster, then the event's JSON.</summary>
+    /// <summary>A MarkedOverdue stored at version 1, before the fee, reads with no fee and the day the fee came: the module's upcasters, one after the other (version 1 as 2, then 2 as 3), then the event's JSON.</summary>
     [Fact]
     public void OverdueStoredWithoutAFee()
     {
@@ -463,7 +463,18 @@ public sealed class RentalsModelTests
         global::Rentals.GeneratedModule.Module.Aggregates!(codec);
         var markedOverdue1 = Assert.IsType<Rental.MarkedOverdue>(codec.Decode(Rental.StreamType, new EventType("rental.marked_overdue", 1), """{}"""u8));
         Assert.Equal(0.0m, markedOverdue1.Fee);
-        Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), markedOverdue1.At);
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), markedOverdue1.MarkedAt);
+    }
+
+    /// <summary>One stored at version 2 kept its fee and its time under the name version 2 gave it (`at`).</summary>
+    [Fact]
+    public void OverdueStoredWithItsTimeAsAt()
+    {
+        var codec = new EventCodec(Json);
+        global::Rentals.GeneratedModule.Module.Aggregates!(codec);
+        var markedOverdue1 = Assert.IsType<Rental.MarkedOverdue>(codec.Decode(Rental.StreamType, new EventType("rental.marked_overdue", 2), """{"fee":50,"at":"2026-11-02T10:00:00+00:00"}"""u8));
+        Assert.Equal(50.0m, markedOverdue1.Fee);
+        Assert.Equal(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), markedOverdue1.MarkedAt);
     }
 
     /// <summary>A rental's row in the station's list counts its open invoices and collects its invoices (rollups over Invoices, D-50), kept in step when an invoice is settled; the staff filter by the count.</summary>

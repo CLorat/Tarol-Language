@@ -14,13 +14,16 @@ public partial class Rental
         State = RentalState.Active;
     }
 
-    /// <summary>Version 2 carries the fee (version 1 had none: such rentals were charged nothing).</summary>
-    [EventType("rental.marked_overdue", 2)]
-    public sealed record MarkedOverdue(decimal Fee, DateTimeOffset At) : Event;
+    /// <summary>
+    /// Version 2 carries the fee (version 1 had none: such rentals were charged nothing) and when it was marked (`at`), which
+    /// version 3 calls `markedAt`. A stored version 1 reads through both upcasts, one after the other.
+    /// </summary>
+    [EventType("rental.marked_overdue", 3)]
+    public sealed record MarkedOverdue(decimal Fee, DateTimeOffset MarkedAt) : Event;
     private void On(MarkedOverdue e)
     {
         OverdueFee = e.Fee;
-        History = [.. History, new RentalNote(e.At, "overdue", false)];
+        History = [.. History, new RentalNote(e.MarkedAt, "overdue", false)];
         State = RentalState.Overdue;
     }
 
