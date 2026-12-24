@@ -14,7 +14,7 @@ Take the first row that fits. Say it in the model before you write code; a hole 
 | the same value wherever the state is read | `derived` on the aggregate or record | `let` |
 | a value from storage or a service, before a decision | `reads X` for an aggregate; `loads x: T by "F.Of"` for the rest | a service call in a rule |
 | behaviour no `emits` can say (events per element of a parsed text) | `command … implemented in code` | code beside the model |
-| an entry that changes nothing and isn't a stored read (try a text, ask an AI, make a PDF) | an endpoint by hand in the host: `operation` is planned (D-75) | a command without a change |
+| an entry that changes nothing and isn't a stored read (try a text, ask an AI, make a PDF) | `operation … implemented in code` | an endpoint by hand, a command without a change |
 
 ## Refusing
 

@@ -1,8 +1,8 @@
 // From parsed files to the IR (ir.ts), with the checks a generator relies on. A diagnostic names its file and line.
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
-import type * as ir from './ir.js';
-import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, typeText } from './ir.js';
+import * as ir from './ir.js';
+import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, kebab, typeText } from './ir.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
 import { fanOutScope, letField, presentAfter, presentLets, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
@@ -248,6 +248,14 @@ function error(e: ast.ErrorDecl): ir.ErrorIR {
     };
 }
 
+function read(r: ast.ReadDecl): ir.ReadIR {
+    return {
+        aggregate: r.aggregate.ref?.name ?? r.aggregate.$refText,
+        context: r.aggregate.ref ? contextOf(r.aggregate.ref) : contextOf(r),
+        at: r.path ? expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression) : undefined, optional: r.optional
+    };
+}
+
 function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const transitions = c.members.find(ast.isTransitionsDecl);
     const reacts = c.members.find(ast.isReactsToDecl);
@@ -257,11 +265,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal, unfreezes: c.unfreezes,
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
-        reads: c.members.filter(ast.isReadDecl).map(r => ({
-            aggregate: r.aggregate.ref?.name ?? r.aggregate.$refText,
-            context: r.aggregate.ref ? contextOf(r.aggregate.ref) : contextOf(r),
-            at: r.path ? expression({ $type: 'PathExpression', path: r.path } as ast.PathExpression) : undefined, optional: r.optional
-        })),
+        reads: c.members.filter(ast.isReadDecl).map(r => read(r)),
         key: c.key.length > 0 ? c.key.map(expression) : undefined,
         implements: c.members.filter(ast.isImplementsDecl).flatMap(x => x.names),
         loads: (() => { const l = c.members.find(ast.isLoadsDecl); return l ? { name: l.name, type: type(l.type, d), function: unquote(l.function) } : undefined; })(),
@@ -295,6 +299,31 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         schedule: schedule ? { cron: unquote(schedule.cron), zone: schedule.zone ? unquote(schedule.zone) : undefined, perTenant: schedule.perTenant } : undefined,
         labels: labels(c.members.find(ast.isLabelDecl)?.labels),
         docs: docs(c.docs)
+    };
+}
+
+function operation(o: ast.OperationDecl, d: Diagnostics): ir.OperationIR {
+    const refuse = (is: (m: unknown) => boolean, what: string) => {
+        const m = o.members.find(is);
+        if (m) d.error(m, `${o.name}: ${what} belongs to a command; an operation changes nothing (run a command from its code to change an aggregate)`);
+    };
+    refuse(ast.isEmitDecl, 'emits');
+    refuse(ast.isTransitionsDecl, 'transitions');
+    refuse(ast.isGuardDecl, 'guard');
+    if (!o.code) d.error(o, `${o.name}: an operation's behaviour is hand-written: say operation ${o.name} implemented in code`);
+    for (const [is, what] of [[ast.isRouteDecl, 'route'], [ast.isReturnsDecl, 'returns']] as const) {
+        const twice = o.members.filter(is as (m: unknown) => m is ast.OperationMember)[1];
+        if (twice) d.error(twice, `${o.name} says ${what} twice; keep one`);
+    }
+    const r = o.members.find(ast.isReturnsDecl);
+    if (r?.file && r.file !== 'File') d.error(r, `${o.name}: returns ${r.file} ${r.contentType}: only File has a content type (returns File "application/pdf")`);
+    if (r?.contentType && !/^[\w.+-]+\/[\w.+-]+$/.test(unquote(r.contentType))) d.error(r, `${o.name}: returns File ${r.contentType}: a content type is type/subtype ("application/pdf", "text/csv")`);
+    return {
+        name: o.name, inputs: o.members.filter(ast.isField).map(f => field(f, d)), route: route(o.members.find(ast.isRouteDecl)),
+        reads: o.members.filter(ast.isReadDecl).map(x => read(x)),
+        ...(r ? { returns: r.type ? { kind: 'value' as const, type: type(r.type, d) } : { kind: 'file' as const, contentType: unquote(r.contentType!) } } : {}),
+        raises: o.members.filter(ast.isRaisesDecl).flatMap(x => x.errors.map(e => errorRef(e, x, d))),
+        docs: docs(o.docs)
     };
 }
 
@@ -398,7 +427,6 @@ function finding(f: ast.FindingDecl, d: Diagnostics): ir.FindingIR {
     };
 }
 
-const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 
 /** Builds the IR of every context in the files and checks what the generators rely on. */
 export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.ModelIR {
@@ -438,6 +466,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             aggregates: mergePartials(aggregates, d),
             errors: [...of(ast.isErrorDecl), ...aggregates.flatMap(a => a.members.filter(ast.isErrorDecl))].map(error),
             commands: of(ast.isCommandDecl).map(c => command(c, d)),
+            operations: of(ast.isOperationDecl).map(o => operation(o, d)),
             views: of(ast.isViewDecl).map(v => {
                 const shows = v.members.find(ast.isShowsDecl);
                 const agg = v.aggregate.ref;
@@ -494,8 +523,9 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     targets: g.targets.map(t => {
                         const n = t.ref;
                         const kind = ast.isCommandDecl(n) ? 'command' : ast.isAggregateDecl(n) ? 'aggregate'
-                            : ast.isViewDecl(n) ? 'view' : ast.isListDecl(n) ? 'list' : undefined;
+                            : ast.isViewDecl(n) ? 'view' : ast.isListDecl(n) ? 'list' : ast.isOperationDecl(n) ? 'operation' : undefined;
                         if (!kind) d.error(g, `unknown grant target ${t.$refText}`);
+                        if (kind === 'operation' && g.action === 'read') d.error(g, `can read ${n!.name}: ${n!.name} is an operation: a role executes it (can execute ${n!.name})`);
                         return { kind: kind ?? 'command', name: n?.name ?? t.$refText };
                     }),
                     condition: g.condition ? expression(g.condition) : undefined,
@@ -545,6 +575,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkScreenIcons(files, d);
     checkScans(files, d);
     checkPhotos(contexts, files, d);
+    checkOperations(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
     const codes = new Map<string, string>();
@@ -752,6 +783,80 @@ function checkScans(files: ast.File[], d: Diagnostics) {
 }
 
 /**
+ * Operations (D-75): what Tarol-Net's operation entry can bind and answer. An input comes from the route, the JSON body, or on
+ * GET the query string (single values only); a default is a constant; `reads` names an input; the answer holds no personal data
+ * the operation didn't read. And over every entry of a context: no two on one route.
+ */
+function checkOperations(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const decl = (c: ir.ContextIR, is: (n: unknown) => boolean, name: string): AstNode =>
+        files.filter(f => f.context === c.name).flatMap(f => f.declarations).find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
+    for (const c of contexts) for (const o of c.operations) {
+        const at = decl(c, ast.isOperationDecl, o.name);
+        const [verb, path] = ir.routeOf.operation(c, o).split(' ') as [string, string];
+        const inPath = [...path.matchAll(/\{([^}:?]+)[^}]*\}/g)].map(m => m[1]!.toLowerCase());
+        for (const p of inPath) if (!o.inputs.some(f => f.name.toLowerCase() === p)) d.error(at, `${o.name}: the route's {${p}} is no input; write ${p}: <type>`);
+        const names = new Set<string>();
+        for (const f of o.inputs) {
+            const where = `${o.name}.${f.name}`;
+            if (names.has(f.name)) d.error(at, `${o.name} has the input ${f.name} twice`);
+            names.add(f.name);
+            if (verb === 'GET' && !inPath.includes(f.name.toLowerCase()) && (f.type.kind === 'list' || f.type.kind === 'record'))
+                d.error(at, `${where} is ${typeText(f.type)}, which a GET's query string can't hold (single values only); use route POST`);
+            if (!f.initial) continue;
+            const t = f.type;
+            const members = t.kind === 'enum' ? c.enums.find(e => e.name === t.name)?.members.map(m => m.name) ?? [] : [];
+            const kinds: Partial<Record<ir.Builtin, ir.LiteralIR['kind'][]>> = { Bool: ['bool'], Int: ['int'], Long: ['int'], Decimal: ['int', 'decimal'], String: ['string'], Text: ['string'] };
+            const fits = f.initial.kind === 'name' ? members.includes(f.initial.name) : t.kind === 'builtin' && (kinds[t.name] ?? []).includes(f.initial.kind);
+            if (t.optional) d.error(at, `${where}: an optional input needs no default; drop the ? or the default`);
+            else if (!fits) d.error(at, `${where}: ${typeText(t)} can't have this default; a default is a constant of a Bool, a number, a text or an enum of ${c.name}`);
+            if (inPath.includes(f.name.toLowerCase())) d.error(at, `${where} is in the route, so it is always given; drop the default`);
+        }
+        for (const r of o.reads) {
+            const segments = r.at?.kind === 'path' && r.at.head === 'input' ? r.at.segments : [];
+            const f = segments.length === 1 ? o.inputs.find(x => x.name === segments[0]) : undefined;
+            if (!f) d.error(at, `${o.name} reads ${r.aggregate}: say at which input (reads ${r.aggregate} at input.${lowerFirst(r.aggregate)}); read anything else in its code`);
+            else if (f.type.kind !== 'id' || f.type.aggregate !== r.aggregate) d.error(at, `${o.name} reads ${r.aggregate} at input.${f.name}, which is ${typeText(f.type)}`);
+        }
+        for (const e of o.raises) if (e.context !== c.name) d.error(at, `${o.name} raises ${e.name} of ${e.context}; declare the error in ${c.name}`);
+        if (new Set(o.raises.map(e => `${e.aggregate}.${e.name}`)).size < o.raises.length) d.error(at, `${o.name} raises an error twice`);
+        if (o.returns?.kind !== 'value') continue;
+        if (o.returns.type.optional) d.error(at, `${o.name} returns ${typeText(o.returns.type)}: an answer is there or refused; raise a notFound error for none`);
+        const personal = o.reads.length === 0 ? personalMember(c, o.returns.type) : undefined;
+        if (personal) d.error(at, `${o.name} returns ${personal}, which is personal data, but reads no aggregate it comes from: nothing would check who may see it (reads X at input.x, or leave it out)`);
+    }
+    const seen = new Map<string, { name: string, context: string }>();
+    for (const c of contexts) {
+        const entries: [string, string, AstNode][] = [
+            ...c.commands.filter(hasEndpoint).map(x => [x.name, ir.routeOf.command(c, x), decl(c, ast.isCommandDecl, x.name)] as [string, string, AstNode]),
+            ...c.operations.map(x => [x.name, ir.routeOf.operation(c, x), decl(c, ast.isOperationDecl, x.name)] as [string, string, AstNode]),
+            ...c.views.map(x => [x.name, ir.routeOf.view(c, x), decl(c, ast.isViewDecl, x.name)] as [string, string, AstNode]),
+            ...c.lists.map(x => [x.name, ir.routeOf.list(c, x), decl(c, ast.isListDecl, x.name)] as [string, string, AstNode])
+        ];
+        for (const [name, route, at] of entries) {
+            // a route value's name doesn't tell two routes apart
+            const key = route.replace(/\{[^}:]+(:[^}]*)?\}/g, '{$1}').toLowerCase();
+            const other = seen.get(key);
+            if (!other) seen.set(key, { name, context: c.name });
+            else if (other.context === c.name) d.error(at, `${name} and ${other.name} have one route (${route}): the server couldn't tell them apart; give one a route of its own`);
+            // two contexts may run in hosts of their own
+            else d.warning(at, `${c.name}.${name} and ${other.context}.${other.name} have one route (${route}): a host of both couldn't tell them apart; give a context a routePrefix`);
+        }
+    }
+}
+
+/** The first personal data a type holds (`Contact.phone`), through records and lists; an extern record's members aren't known. */
+function personalMember(c: ir.ContextIR, t: ir.TypeIR, seen = new Set<string>()): string | undefined {
+    if (t.kind === 'list') return personalMember(c, t.element, seen);
+    if (t.kind !== 'record' || seen.has(t.name)) return undefined;
+    seen.add(t.name);
+    for (const f of c.records.find(r => r.name === t.name)?.fields ?? []) {
+        const found = f.pii ? `${t.name}.${f.name}` : personalMember(c, f.type, seen);
+        if (found) return found;
+    }
+    return undefined;
+}
+
+/**
  * A photo (D-69): a file the server stores, encrypted, and the state keeps a reference to (Tarol.Files' `FileRef`). It is a
  * field of an aggregate or a member of one of its events, optional there (the file can be gone: an erased tenant), or a
  * command's input that a client uploads: one file each, never in a list, a record, an entity or anything the server reads
@@ -774,7 +879,7 @@ function checkPhotos(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
         }
         const aggregate = ast.isAggregateDecl(owner) ? owner : ast.isEventDecl(owner) && ast.isAggregateDecl(owner.$container) ? owner.$container : undefined;
         if (!aggregate) {
-            const where = ast.isRecordDecl(owner) ? `record ${owner.name}` : ast.isEntityDecl(owner) || ast.isEntityDecl(owner.$container) ? 'an entity' : 'a task\'s outcome';
+            const where = ast.isRecordDecl(owner) ? `record ${owner.name}` : ast.isOperationDecl(owner) ? `the operation ${owner.name}` : ast.isEntityDecl(owner) || ast.isEntityDecl(owner.$container) ? 'an entity' : 'a task\'s outcome';
             d.error(f, `${f.name}: a photo is a field of an aggregate, a member of its event or a command's input, not of ${where}`);
             continue;
         }
@@ -954,7 +1059,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     const names = new Map<string, string>();
     for (const [kind, list] of [['value', c.values], ['enum', c.enums], ['aggregate', c.aggregates], ['command', c.commands],
-        ['view', c.views], ['list', c.lists], ['role', c.roles], ['screen', c.screens]] as const) {
+        ['operation', c.operations], ['view', c.views], ['list', c.lists], ['role', c.roles], ['screen', c.screens]] as const) {
         for (const x of list as { name: string }[]) {
             if (names.has(x.name)) d.error(files[0]!, `${c.name}.${x.name} is declared twice (${names.get(x.name)} and ${kind})`);
             names.set(x.name, kind);
@@ -974,6 +1079,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             ...[...a.events, ...a.entities.flatMap(x => x.events)].map(x => [`event of ${a.name}`, x.name, node(ast.isAggregateDecl, a.name)] as [string, string, AstNode]),
         ]),
         ...c.commands.map(x => ['command', x.name, node(ast.isCommandDecl, x.name)] as [string, string, AstNode]),
+        ...c.operations.map(x => ['operation', x.name, node(ast.isOperationDecl, x.name)] as [string, string, AstNode]),
         ...c.views.map(x => ['view', x.name, node(ast.isViewDecl, x.name)] as [string, string, AstNode]),
         ...c.lists.map(x => ['list', x.name, node(ast.isListDecl, x.name)] as [string, string, AstNode]),
     ];
@@ -1261,11 +1367,15 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const entry = !cmd.internal && !cmd.reactsTo && !cmd.schedule;
         if (entry && !granted(cmd.name)) d.error(node(ast.isCommandDecl, cmd.name), `${cmd.name} has an HTTP entry but no role may run it: grant it (can execute ${cmd.name}) or make it internal (run by jobs, reactions, sagas)`);
     }
+    for (const o of c.partial ? [] : c.operations) {
+        if (!granted(o.name)) d.error(node(ast.isOperationDecl, o.name), `${o.name}: no role may run it: grant it (can execute ${o.name})`);
+    }
     // a route is written in full: one outside the context's routePrefix is a prefix forgotten more often than meant (D-72)
     if (c.routePrefix) {
         const inside = (path: string) => path === c.routePrefix || path.startsWith(c.routePrefix!.replace(/\/$/, '') + '/');
         const routed: [string, { verb: string, path: string } | undefined, AstNode][] = [
             ...c.commands.map(x => [x.name, x.route, node(ast.isCommandDecl, x.name)] as [string, typeof x.route, AstNode]),
+            ...c.operations.map(x => [x.name, x.route, node(ast.isOperationDecl, x.name)] as [string, typeof x.route, AstNode]),
             ...c.views.map(x => [x.name, x.route, node(ast.isViewDecl, x.name)] as [string, typeof x.route, AstNode]),
             ...c.lists.map(x => [x.name, x.route, node(ast.isListDecl, x.name)] as [string, typeof x.route, AstNode])
         ];
@@ -1378,6 +1488,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         for (const g of r.grants) {
             if (!g.condition) continue;
             for (const t of g.targets) {
+                if (t.kind === 'operation') { d.error(node(ast.isRoleDecl, r.name), `${r.name}: ${t.name} is an operation, which acts on no aggregate; a where has nothing to read (its reads are checked by the role's can read)`); continue; }
                 const a = t.kind === 'aggregate' ? agg(t.name) : t.kind === 'command' ? agg(c.commands.find(x => x.name === t.name)?.aggregate ?? '') : undefined;
                 if (t.kind === 'view' || t.kind === 'list') d.error(node(ast.isRoleDecl, r.name), `${r.name}: a where on a ${t.kind} isn't supported; grant its aggregate with where`);
                 if (t.kind === 'command' && c.commands.find(x => x.name === t.name)?.kind === 'create') d.error(node(ast.isRoleDecl, r.name), `${r.name}: ${t.name} creates its aggregate; a where has nothing to read`);

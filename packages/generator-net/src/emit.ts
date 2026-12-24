@@ -2,9 +2,9 @@
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
-    MappingIR, ModelIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
+    MappingIR, ModelIR, OperationIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, resolvePath, rollupWheres, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -107,7 +107,7 @@ const searchable = (c: ContextIR) => c.aggregates.filter(a => !a.extern && (a.se
 
 const errorFactory: Record<ErrorIR['kind'], string> = {
     conflict: 'Error.Conflict', forbidden: 'Error.Forbidden', notFound: 'Error.NotFound', unprocessable: 'Error.UnprocessableEntity',
-    confirm: 'Error.ConfirmationRequired', invalid: 'Invalid.Field'
+    confirm: 'Error.ConfirmationRequired', invalid: 'Invalid.Field', unavailable: 'Error.Unavailable'
 };
 
 export class NetGenerator {
@@ -160,6 +160,7 @@ export class NetGenerator {
             else this.aggregate(a);
         }
         for (const cmd of this.c.commands) this.command(cmd);
+        for (const o of this.c.operations) this.operation(o);
         for (const v of this.c.views) this.view(v);
         for (const l of this.c.lists) this.list(l);
         for (const f of this.c.findings) if (f.plan) this.list(findingRow(f, f.plan), { f, plan: f.plan });
@@ -927,14 +928,6 @@ export class NetGenerator {
 
     // ---- commands ----
 
-    private route(cmd: CommandIR, a: AggregateIR): string {
-        if (cmd.route) return `${cmd.route.verb} ${cmd.route.path}`;
-        const base = `${this.c.routePrefix ?? ''}/${kebab(plural(a.name))}`;
-        if (cmd.kind === 'create') return `POST ${base}`;
-        if (a.perTenant || cmd.key) return `POST ${base}/${kebab(cmd.name)}`;
-        return `POST ${base}/{${camel(a.name)}}/${kebab(cmd.name)}`;
-    }
-
     private command(cmd: CommandIR) {
         const a = this.agg(cmd.aggregate);
         const dir = this.folder(a.name);
@@ -963,8 +956,8 @@ export class NetGenerator {
             : `${cmd.name}(${this.behaviourParams(a, cmd).map(p => p.call).join(', ')})`;
         this.add(`${dir}/${cmd.name}.Change.cs`, this.file(w => {
             w.docs(cmd.docs);
-            if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
-            else if (cmd.route) w.line(`[Endpoint("${this.route(cmd, a)}")]`);
+            if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${routeOf.command(this.c, cmd)}")]`);
+            else if (cmd.route) w.line(`[Endpoint("${routeOf.command(this.c, cmd)}")]`);
             // a read without at: the tenant's perTenant aggregate, loaded by the pipeline without an input (Tarol-Net TN-40)
             for (const r of cmd.reads.filter(x => !x.at)) w.line(`[Reads<${r.aggregate}>${r.optional ? '(Optional = true)' : ''}]`);
             w.open(`public sealed partial record ${cmd.name}(${members.join(', ')}) : ${interfaces.join(', ')}`);
@@ -1099,12 +1092,47 @@ export class NetGenerator {
 
     // ---- reads ----
 
-    private viewRoute(v: ViewIR, a: AggregateIR) {
-        if (v.route) return `${v.route.verb} ${v.route.path}`;
-        const base = `${this.c.routePrefix ?? ''}/${kebab(plural(a.name))}`;
-        const first = this.c.views.find(x => x.aggregate === a.name) === v;
-        const tail = first ? '' : `/${kebab(v.name)}`;
-        return a.perTenant ? `GET ${base}${tail}` : `GET ${base}/{${camel(a.name)}}${tail}`;
+    // ---- operations (D-75) ----
+
+    /**
+     * An operation: its input record, and the entry, a partial class whose `Run` is written by hand in a file of its own (its
+     * constructor takes the services). Tarol-Net binds, checks and authorizes it as a command and answers what Run returns.
+     */
+    private operation(o: OperationIR) {
+        const readAt = (f: FieldIR) => o.reads.find(r => (r.at as { segments: string[] }).segments[0] === f.name);
+        // a C# parameter with a default stands after those without one
+        const members = [...o.inputs.filter(f => !f.initial), ...o.inputs.filter(f => f.initial)].map(f => {
+            const read = readAt(f);
+            const attrs = [...(read ? [`Read${read.optional ? '(Optional = true)' : ''}`] : []), ...constraintAttributes(f)];
+            const initial = !f.initial ? '' : ` = ${f.initial.kind === 'name' ? `${baseType(f.type)}.${f.initial.name}` : literal(f.initial)}`;
+            return `${attrs.length > 0 ? `[${attrs.join(', ')}] ` : ''}${csType(f.type, 'input', false)} ${pascal(f.name)}${initial}`;
+        });
+        const answer = o.returns === undefined ? undefined : o.returns.kind === 'file' ? 'FileAnswer' : csType(o.returns.type, 'state', false);
+        const result = answer ? `Result<${answer}>` : 'Result';
+        const run = `Run(${o.name} input, ChangeContext context, CancellationToken cancellationToken)`;
+        const options = [
+            ...(o.returns?.kind === 'file' ? [`Produces = ${JSON.stringify(o.returns.contentType)}`] : []),
+            ...(o.raises.length > 0 ? [`Raises = [${o.raises.map(e => this.errorCode(e)).join(', ')}]`] : [])
+        ];
+        const path = `Operations/${o.name}.Operation.cs`;
+        const route = routeOf.operation(this.c, o);
+        this.add(path, this.file(w => {
+            w.docs(o.docs.length > 0 ? o.docs : [`The input of the operation ${o.name}.`]);
+            w.line(`public sealed partial record ${o.name}(${members.join(', ')}) : IValidatable;`);
+            w.line();
+            w.line('/// <summary>');
+            w.line(`/// ${xml(`The operation ${o.name}: it neither changes an aggregate nor reads stored data by itself, and a repeated request runs again.`)}`);
+            w.line(`/// ${xml('Your part of the class writes Run and takes its services in the constructor.')}`);
+            w.line('/// </summary>');
+            w.line(`[Endpoint("${route}"${options.map(x => ', ' + x).join('')})]`);
+            w.open(`public sealed partial class ${o.name}Operation : IOperation<${o.name}${answer ? `, ${answer}` : ''}>`);
+            w.line('/// <inheritdoc />');
+            w.line(`public partial Task<${result}> ${run};`);
+            w.close();
+        }));
+        this.holes.push({ file: path, signature: `${o.name}Operation.${run} -> Task<${result}>`, why: `operation ${o.name} is implemented in code` });
+        if (!route.startsWith('GET ')) this.json.push({ type: o.name });
+        if (o.returns?.kind === 'value') this.json.push({ type: answer! });
     }
 
     private view(v: ViewIR) {
@@ -1146,7 +1174,7 @@ export class NetGenerator {
         const options = [v.restricted ? 'Restricted = true' : '', sensitive ? 'Sensitive = true' : ''].filter(x => x);
         this.add(`${dir}/${v.name}.View.cs`, this.file(w => {
             w.docs(v.docs);
-            w.line(`[Endpoint("${this.viewRoute(v, a)}"${options.length > 0 ? ', ' + options.join(', ') : ''})]`);
+            w.line(`[Endpoint("${routeOf.view(this.c, v)}"${options.length > 0 ? ', ' + options.join(', ') : ''})]`);
             w.open(`public sealed record ${v.name}(${members.join(', ')}) : IView<${a.name}, ${v.name}>`);
             for (const n of nested) w.line(n);
             if (nested.length > 0) w.line();
@@ -1169,7 +1197,7 @@ export class NetGenerator {
 
     private fileView(v: ViewIR, a: AggregateIR, p: FieldIR) {
         const name = `${v.name}${pascal(p.name)}`;
-        const [verb, route] = this.viewRoute(v, a).split(' ');
+        const [verb, route] = routeOf.view(this.c, v).split(' ');
         this.add(`${this.folder(a.name)}/${name}.FileView.cs`, this.file(w => {
             w.docs(p.docs.length > 0 ? p.docs : [`The ${p.name} of ${v.name}.`]);
             w.line(`[Endpoint("${verb} ${route}/${kebab(p.name)}"${v.restricted ? ', Restricted = true' : ''})]`);
@@ -1306,7 +1334,7 @@ export class NetGenerator {
             }),
             ...(defaultSort ? [`${l.name}Sort Sort = ${l.name}Sort.${pascal(defaultSort.name)}`] : [])
         ];
-        const route = l.route ? `${l.route.verb} ${l.route.path}` : `GET ${this.c.routePrefix ?? ''}/${kebab(l.name)}`;
+        const route = routeOf.list(this.c, l);
         const options = `${restricted ? ', Restricted = true' : ''}${scoped ? ', RequiresScope = true' : ''}`;
         this.add(finding ? `${dir}/${findingName(finding.f)}.Finding.cs` : `${dir}/${row}.Projection.cs`, this.file(w => {
             w.docs(finding ? [`The row of the finding ${finding.f.code}: what its condition, severity and values read (FD-1).`] : l.docs);

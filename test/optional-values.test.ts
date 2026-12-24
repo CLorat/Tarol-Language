@@ -23,7 +23,7 @@ aggregate Sensor {
   event Read { at: DateTime  interval: Duration  apply lastAt <- event.at  apply silentAfter <- event.at + event.interval }
 }
 command CreateAsset creates Asset { name: String  emits Created from input { parent <- null } }
-command AddChild creates Asset { parent: Asset  name: String  reads Asset at input.parent  guard named: Asset.name != "" raises Asset.NoName  emits Created from input }
+command AddChild creates Asset { route POST "/assets/children"  parent: Asset  name: String  reads Asset at input.parent  guard named: Asset.name != "" raises Asset.NoName  emits Created from input }
 command AddSensor creates Sensor { emits Added { } }
 command Receive on Sensor { at: DateTime  interval: Duration  skip when lastAt != null and lastAt >= input.at  emits Read from input }
 list Sensors of Sensor { columns interval sort default, links, silentAfter }
