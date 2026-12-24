@@ -284,7 +284,7 @@ It refuses a model that the last release's stored streams or read tables can't t
 | Change | At the same version | With the next version |
 |---|---|---|
 | an event gains an optional field | allowed (old payloads read null) | — |
-| an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before |
+| an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before; the upcasts of the versions before that stay |
 | an event is removed | refused | refused |
 | a list's columns change, how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`), or a derived column's value | refused | allowed (the projection rebuilds) |
 
@@ -301,6 +301,27 @@ renames a field (`rename when to at`).
 
 The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
 `[EventType("rental.marked_overdue", 2)]` on the event.
+
+**Every older version keeps its upcast.** What version 1 stored is still in the store when the event reaches version 3, so the
+next change adds a block and deletes none:
+
+```tarol
+event MarkedOverdue version 3 {
+  fee: Decimal
+  markedAt: DateTime
+  upcast from 1 { fee <- 0  at <- 2026-01-01T00:00 }
+  upcast from 2 { rename at to markedAt }
+  -> Overdue
+}
+```
+
+`upcast from n` reads version n as version n + 1, and Tarol-Net's `EventCodec` runs the generated upcasters one after the other
+(`RentalMarkedOverdueV1ToV2`, then `RentalMarkedOverdueV2ToV3`) until the payload is the event's version. `tarol check` refuses
+an event of version n without a block from each of 1 to n - 1 (`version 1 is stored too; keep how it reads as version 2`), two
+blocks from one version, and one from a version the event doesn't read. It checks the steps of the newest block against the
+event's fields. An older block writes the fields of the version after its own (`at` above), which a later version may have
+renamed or dropped, so it stays as it was written when it was the newest; a model test reads it (`when upcast … from 1`,
+see [tests](#tests)).
 
 The checks hold this rule together:
 
@@ -945,7 +966,8 @@ test OverdueStoredWithoutAFee {
 the field names of version n (an enum member as the string it was stored as, `kind <- "Depot"`; a field the event has lost is
 fine). `then reads { field <- value }` checks the fields of the event read, as `then emits` does: an enum member by its name,
 so an upcast that writes a misspelt member as a string (`protection <- "Internl"`) fails the test instead of the first read
-in production. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
+in production. A payload of version 1 of a version 3 event runs through both upcasters, so write one such test per stored
+version. The test decodes with Tarol-Net's `EventCodec` and the module's registrations. `tarol check` refuses a version
 the event's upcasts don't lead from, a name in a stored payload, `then reads` without a `when upcast` before it, and other
 steps in such a test.
 

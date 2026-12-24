@@ -26,7 +26,8 @@
 | `skip when` reading a `let` | `skip when reads n, which let computes after it; …` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
 | a list's columns changed without `version n` | the lock refuses it; raise the list's version |
-| a stored event's field changed or removed | the lock refuses it; `version n` with `upcast from n-1 { … }` |
+| a stored event's field changed or removed | the lock refuses it; `version n`, add `upcast from n-1 { … }` |
+| an older `upcast` deleted at the next version | `version 1 is stored too; keep how it reads as version 2 (upcast from 1 { … })` |
 | a guard over a list to keep a name unique | not an error, but wrong under concurrency: use `unique` |
 | a reference input to an aggregate with two lists, none `picker` (warning) | `X.y: A and B list Y; say which one a form's picker searches (picker in that list), …` |
 | a figure `by` a text, number or date filter | `S: figure x: f is String; a figure counts by an enum, Bool or reference filter` |

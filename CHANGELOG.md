@@ -7,6 +7,16 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Changed
 
+- An event keeps the upcast of every older version (D-77): a version 3 event has `upcast from 1 { … }` and
+  `upcast from 2 { … }`, and the generator writes both upcasters (`…V1ToV2`, `…V2ToV3`), which Tarol-Net's `EventCodec` runs one
+  after the other. Before, only `upcast from n-1` was allowed, the older block had to be deleted, and a payload stored at
+  version 1 no longer read once the event reached version 3. `tarol check` now refuses an event of version 3 or more without
+  a block from each older version (`version 1 is stored too; keep how it reads as version 2 (upcast from 1 { … })`), two
+  blocks from one version, and one from a version the event doesn't read. After upgrading, a model with such an event fails
+  `tarol check` until the deleted blocks are written again (from the model's history; `upcast from 1 { }` if version 2 only
+  gained optional fields), and `tarol generate` then adds the missing upcasters. An older block names the fields of the
+  version after its own, which a later version may have renamed or dropped, so only the newest block's steps are checked
+  against the event's fields; read each stored version in a model test (`when upcast … from 1`).
 - `tarol check` runs the generators the project uses in memory, and `tarol generate` does before it writes a file: what a
   generator can't write is a diagnostic with the file and line of the test or command (`shop.tarol:31: error: the .NET generator
   can't write this: …`) and exit code 1, where `generate` ended in a JavaScript stack trace after a clean `check`. A model that
