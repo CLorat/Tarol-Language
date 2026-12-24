@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
 import { hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
-import { generate, refusal, trace } from './generate.js';
+import { generate, trace } from './generate.js';
 import { writeGenerated } from './files.js';
 
 /**
@@ -67,6 +67,13 @@ const print = (d: Diagnostic) => console.error(`${d.file ? `${d.file}:${d.line}:
 /** TAROL_TRACE=1: the stack of what stopped tarol, for a report; without it one line says what. */
 const traced = (e: unknown) => { if (process.env['TAROL_TRACE']) console.error(trace(e)); };
 
+/** What the project itself has wrong (a file that isn't JSON, a folder that isn't there): said in one line, as the project's. */
+class ProjectProblem extends Error {}
+/** A JSON file of the project; one that doesn't parse is the project's problem, not a mistake in tarol. */
+function readJson<T>(path: string, name: string): T {
+    try { return JSON.parse(readFileSync(path, 'utf8')) as T; } catch (e) { throw new ProjectProblem(`${name}: not valid JSON (${e instanceof Error ? e.message : String(e)})`); }
+}
+
 async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
     if (command === '--version' || command === 'version') { console.log(version); return 0; }
@@ -76,10 +83,12 @@ async function main(args: string[]): Promise<number> {
         return 2;
     }
     const configPath = join(project, 'tarol.json');
-    const config: Config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+    const config: Config = existsSync(configPath) ? readJson(configPath, 'tarol.json') : {};
     const mismatch = versionProblem(project, config);
     if (mismatch) { console.error(mismatch); return 1; }
-    const loaded = await loadFolder(join(project, config.model ?? 'model'));
+    const modelPath = join(project, config.model ?? 'model');
+    if (!existsSync(modelPath) || !statSync(modelPath).isDirectory()) throw new ProjectProblem(`${modelPath}: no folder with the model (tarol.json's "model", or model)`);
+    const loaded = await loadFolder(modelPath);
     loaded.diagnostics.forEach(print);
     const errors = loaded.diagnostics.filter(d => d.severity === 'error').length;
     if (errors > 0) { console.error(`${errors} error(s)`); return 1; }
@@ -87,7 +96,7 @@ async function main(args: string[]): Promise<number> {
     // written (gap 54: a shape generated but never released was stored nowhere, so it may still change)
     const lockPath = join(project, 'tarol.lock.json');
     const lock = lockOf(loaded.model);
-    const locked: LockFile | undefined = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, 'utf8')) : undefined;
+    const locked: LockFile | undefined = existsSync(lockPath) ? readJson(lockPath, 'tarol.lock.json') : undefined;
     // release --none says no installation stores anything: there is nothing to keep compatible with
     const baseline = command === 'release' && rest.includes('--none') ? undefined : baselineOf(locked);
     const breaking = baseline ? compareLock(baseline, lock) : [];
@@ -165,5 +174,10 @@ function report(what: string, r: ReturnType<typeof writeGenerated>) {
     console.log(`${what}: ${r.written.length} written, ${r.removed.length} removed, ${r.unchanged.length} unchanged${r.problems.length ? `, ${r.problems.length} problem(s)` : ''}`);
 }
 
-// nothing ends in a stack trace: what stops tarol is one line and a non-zero exit
-try { process.exitCode = await main(process.argv.slice(2)); } catch (e) { traced(e); print(refusal(e, 'tarol')); process.exitCode = 1; }
+// nothing ends in a stack trace: what stops tarol is one line and a non-zero exit. What the project has wrong is said as that;
+// anything else is a mistake in tarol, whatever kind of error it is
+try { process.exitCode = await main(process.argv.slice(2)); } catch (e) {
+    if (e instanceof ProjectProblem) console.error(`error: ${e.message}`);
+    else { traced(e); console.error(`error: tarol stopped on this (a mistake in tarol; please report it, TAROL_TRACE=1 adds the stack): ${e instanceof Error ? e.message : String(e)}`); }
+    process.exitCode = 1;
+}

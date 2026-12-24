@@ -1277,7 +1277,8 @@ It writes four things:
 does before it writes a file. What a generator refuses is a diagnostic like the checks' own, with the file and line of the
 test or command where it is known, and the exit code 1: `shop.tarol:31: error: the .NET generator can't write this: …`. So a
 model that passes `tarol check` is one `tarol generate` writes. A mistake in tarol itself is said in one line as such;
-`TAROL_TRACE=1` adds the stack for a report.
+`TAROL_TRACE=1` adds the stack for a report. What the project has wrong beside the model (a `tarol.json` or `tarol.lock.json`
+that isn't JSON, no model folder) is one line that names the file, and the exit code 1.
 
 **Lockstep** (D-37). `tarol X` writes code for Tarol-Net `X`. When `<net>/Directory.Build.props` (or `Directory.Packages.props`)
 sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version. `tarol --version` prints it.

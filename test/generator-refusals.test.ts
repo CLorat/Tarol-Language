@@ -152,11 +152,21 @@ describe('the tarol command never ends in a stack trace', () => {
         expect(tarol('check', project(unchecked, JSON.stringify({ ui: 'ui' }))).status).toBe(0);
     });
 
-    it('says in one line what else stopped it', () => {
-        const r = tarol('check', project(`  ${place}\n  then state Open`, '{ "net": '));
-        expect(r.status).toBe(1);
-        expect(r.stderr.trim().split('\n')).toHaveLength(1);
-        expect(r.stderr).toMatch(/^error: tarol stopped on this \(a mistake in tarol, not in the model; please report it\): /);
-        expect(r.stderr).not.toMatch(stack);
+    it('says in one line what the project has wrong, as the project\'s and not as a mistake in tarol', () => {
+        const ok = `  ${place}\n  then state Open`;
+        const lock = project(ok);
+        writeFileSync(join(lock, 'tarol.lock.json'), '{');
+        const model = project(ok, JSON.stringify({ model: 'nowhere' }));
+        for (const [dir, says] of [[project(ok, '{ "net": '), /^error: tarol\.json: not valid JSON \(/], [lock, /^error: tarol\.lock\.json: not valid JSON \(/],
+            [model, /^error: .*nowhere: no folder with the model/]] as const) {
+            for (const command of ['check', 'generate']) {
+                const r = tarol(command, dir);
+                expect(r.status).toBe(1);
+                expect(r.stderr.trim().split('\n')).toHaveLength(1);
+                expect(r.stderr).toMatch(says);
+                expect(r.stderr).not.toMatch(/mistake in tarol/);
+                expect(r.stderr).not.toMatch(stack);
+            }
+        }
     });
 });
