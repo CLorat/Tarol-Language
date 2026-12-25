@@ -1,12 +1,14 @@
 // tarol upgrade: moves a project to the newest Tarol release (docs/roll-forward.md).
 // A Tarol version is three releases, one per repository, in lockstep (D-37). Each attaches its SBOM to the GitHub release only
 // after its packages are on the feed, so a version is complete when all three SBOMs are there; the SBOMs also say which packages
-// the version has and which third-party packages come with it.
+// the version has and which third-party packages come with it. A project that uses Tarol Lens waits for its release too: a fourth
+// repository, in lockstep, which the other projects never ask.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 export const repositories = ['Tarol-Net', 'Tarol-Svelte', 'Tarol-Language'] as const;
-type Repository = typeof repositories[number];
+type Repository = typeof repositories[number] | 'Tarol-Lens';
+const usesLens = (packages: Iterable<string>) => [...packages].some(name => /^(Tarol\.Lens|@clorat\/tarol-lens)$/i.test(name));
 
 export interface Component { name: string, version: string, purl?: string }
 export interface Sbom { components: Component[] }
@@ -41,7 +43,7 @@ export function compareVersions(a: string, b: string): number {
 }
 const prerelease = (v: string) => v.includes('-');
 
-/** The GitHub releases of the three repositories; `token` only raises the rate limit, the repositories are public. */
+/** The GitHub releases of the repositories; `token` only raises the rate limit, the repositories are public. */
 export function gitHubReleases(api: string, token?: string): Releases {
     const assets = new Map<string, string>();
     const get = async (url: string, accept: string): Promise<unknown> => {
@@ -116,7 +118,7 @@ export function scan(project: string, to?: string): Uses {
 function thirdParty(bom: Sbom): Map<string, string> {
     const found = new Map<string, Set<string>>();
     for (const c of bom.components) {
-        if (ours(c.name)) continue;
+        if (ours(c.name) || /^Tarol-/.test(c.name)) continue; // Tarol Lens bundles Tarol-Language
         const key = `${c.name} (${/^pkg:([^/]+)/.exec(c.purl ?? '')?.[1] ?? 'other'})`;
         found.set(key, (found.get(key) ?? new Set()).add(c.version));
     }
@@ -124,6 +126,7 @@ function thirdParty(bom: Sbom): Map<string, string> {
 }
 
 async function summary(from: string, to: string, releases: Releases, have: Map<Repository, Set<string>>, boms: Map<Repository, Sbom>): Promise<string> {
+    const repositories = [...have.keys()];
     const lines = [`Moves Tarol from \`${from}\` to \`${to}\`.`, '', '| Repository | Release | Changes |', '|---|---|---|'];
     for (const r of repositories) {
         const at = `https://github.com/CLorat/${r}`;
@@ -148,19 +151,19 @@ export interface UpgradeOptions { to?: string, out?: string, log?: (line: string
 
 /** Moves the project; returns the version it is at afterwards. Nothing is written when anything is wrong. */
 export async function upgrade(project: string, releases: Releases, { to, out, log = console.log }: UpgradeOptions = {}): Promise<string> {
-    const { pins } = scan(project);
+    const { pins, packages: used } = scan(project);
+    const needed: Repository[] = usesLens(used.keys()) ? [...repositories, 'Tarol-Lens'] : [...repositories];
     if (pins.length === 0) throw new UpgradeProblem(`${project}: no TarolVersion, Tarol.* package or @clorat/tarol dependency with a version`);
     const versions = [...new Set(pins.map(p => p.version))].sort(compareVersions);
     const from = versions[0]!, highest = versions.at(-1)!;
     if (versions.length > 1) log(`the project names several versions: ${pins.map(p => `${p.file} ${p.version}`).filter((p, i, all) => all.indexOf(p) === i).join(', ')}`);
 
-    const have = new Map<Repository, Set<string>>();
-    await Promise.all(repositories.map(async r => { have.set(r, await releases.versions(r)); }));
-    const complete = (v: string) => repositories.every(r => have.get(r)!.has(v));
+    const have = new Map(await Promise.all(needed.map(async r => [r, await releases.versions(r)] as const)));
+    const complete = (v: string) => needed.every(r => have.get(r)!.has(v));
     if (to !== undefined) {
         if (!semver.test(to)) throw new UpgradeProblem(`not a version: ${to}`);
         if (compareVersions(to, highest) < 0) throw new UpgradeProblem(`${to} is older than ${highest}; upgrade only rolls forward`);
-        const missing = repositories.filter(r => !have.get(r)!.has(to));
+        const missing = needed.filter(r => !have.get(r)!.has(to));
         if (missing.length > 0) throw new UpgradeProblem(`${to} is not a complete release: no release with an SBOM in ${missing.join(', ')}`);
     }
     // a project on a release is not moved to a pre-release by itself; --to does it
@@ -169,13 +172,12 @@ export async function upgrade(project: string, releases: Releases, { to, out, lo
     const target = to ?? newer.find(complete) ?? highest;
     for (const v of newer) {
         if (to !== undefined || compareVersions(v, target) <= 0) break;
-        log(`${v} is not complete yet: no release with an SBOM in ${repositories.filter(r => !have.get(r)!.has(v)).join(', ')}`);
+        log(`${v} is not complete yet: no release with an SBOM in ${needed.filter(r => !have.get(r)!.has(v)).join(', ')}`);
     }
     if (versions.length === 1 && target === from) { log(`Tarol ${from}: up to date`); return from; }
     if (!complete(target)) throw new UpgradeProblem(`the project names ${versions.join(' and ')}, and ${target} is not a complete release; set one version by hand`);
 
-    const boms = new Map<Repository, Sbom>();
-    await Promise.all(repositories.map(async r => { boms.set(r, await releases.sbom(r, target)); }));
+    const boms = new Map(await Promise.all(needed.map(async r => [r, await releases.sbom(r, target)] as const)));
     const { packages, files } = scan(project, target);
     const shipped = new Set([...boms.values()].flatMap(b => b.components.filter(c => c.version === target).map(c => c.name.toLowerCase())));
     const gone = [...packages].filter(([name]) => !shipped.has(name.toLowerCase()));

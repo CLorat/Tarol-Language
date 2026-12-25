@@ -11,6 +11,16 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.10: rolling forward with Tarol Lens
+
+The same generator as `0.8.0-beta.9`. Tarol-Net `0.8.0-beta.10` keeps a service that does not answer from holding up a host's other
+reactions, effects and timeouts, and records the application a change came through: its PostgreSQL store schema is version 9 (additive).
+
+#### Fixed
+
+- `tarol upgrade`, and with it the roll-forward workflow, moves `@clorat/tarol-lens` and `Tarol.Lens` with the others, once Tarol Lens is
+  released at that version too. It refused a project that uses them.
+
 ### In 0.8.0-beta.9: tests that tell a scenario, tabs of screens, and the app's own pages
 
 Needs the Tarol-Net of the same version (lockstep) for a test that runs reactions by people, or with `then waits` and `then runs`.
