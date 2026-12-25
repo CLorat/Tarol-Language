@@ -16,8 +16,35 @@ It lists every published package with the SHA-512 of its file, and every third-p
 hash and licence. For `@clorat/tarol` that is what esbuild bundled into `dist/tarol.js`; its `package.json` names no dependency.
 Scanners read it, for example `osv-scanner scan source --lockfile tarol-net-<version>.cdx.json`.
 
-The release comes last, so **a version is complete when all three releases have their SBOM**. Versions before the first release
+The release comes after GitHub Packages, so **a version is complete when all three releases have their SBOM**. Versions before the first release
 with an SBOM are not seen.
+
+## The public npm registry (D-80)
+
+The job `publish-npmjs` publishes the same `.tgz` files to registry.npmjs.org after `publish`. It is a job of its own, so a refusal there
+stops neither the GitHub release nor GitHub Packages, and can be re-run alone (a published version is skipped). It uses
+[trusted publishing](https://docs.npmjs.com/trusted-publishers/): npm accepts GitHub's identity token, and no token is stored.
+
+It does nothing until the owner has done this once:
+
+1. An account on npmjs.com with two-factor login, and the scope `@clorat`: the user name `clorat`, or a free organization of that name.
+2. The first version by hand, because npm takes a trusted publisher only for a package that exists. In an empty folder, logged in
+   with `npm login`, with the files of the newest release run (`gh run download <run id> --repo CLorat/Tarol-Language --name release`):
+
+   ```bash
+   for f in packages/*.tgz; do npm publish "$f" --access public --tag next --@clorat:registry=https://registry.npmjs.org; done
+   ```
+
+3. For each package on npmjs.com → Settings → Trusted publisher → GitHub Actions: organization or user `CLorat`, repository
+   `Tarol-Language`, workflow file `release.yml`, environment `release`. Do this shortly before a release: a new entry may lapse
+   when nothing is published with it for two days.
+4. This repository → Settings → Secrets and variables → Actions → Variables: `NPM_PUBLIC` = `true`.
+
+The next release then goes to both. Deleting `NPM_PUBLIC` switches it off. Until an application changes its `.npmrc`, it goes on
+installing from GitHub Packages.
+
+- **[verified]** npm 10.9.9 and 11.21.3 send a package whose `publishConfig` names another registry to the one in the flag.
+- **[unverified]** Steps 1–3 and the publish itself; the two days are from a web search, not from npm's page.
 
 ## By hand: `tarol upgrade`
 
