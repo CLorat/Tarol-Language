@@ -11,6 +11,11 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.8: a lockstep release
+
+The same generator as `0.8.0-beta.7`; Tarol-Net and Tarol-Svelte `0.8.0-beta.8` are unchanged too. It is the first release meant for
+the public npm registry as well as GitHub Packages (D-80).
+
 ### In 0.8.0-beta.7: the licences of what the CLI bundles
 
 The same generator as `0.8.0-beta.6`; Tarol-Net and Tarol-Svelte `0.8.0-beta.7` are unchanged too (lockstep).
