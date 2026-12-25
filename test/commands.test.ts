@@ -9,13 +9,26 @@ import { describe, expect, it } from 'vitest';
 const root = join(import.meta.dirname, '..');
 
 /** The commands in a text that ask a registry for a package named `tarol` when no bin of that name is installed. */
-const fetching = (text: string) => text.match(
-    /\b(?:npx|pnpx|bunx|npm (?:exec|x)|pnpm (?:dlx|exec)|yarn (?:dlx|exec)|bun x)(?:[ \t]+-(?:-package|p)(?:[ \t]+|=)\S+|[ \t]+-\S*)*[ \t]+["']?tarol(?![\w/-])[^\n`]*/g) ?? [];
+const fetching = (text: string) => text.split(/[\n`]/).flatMap(line =>
+    [...line.matchAll(/\b(?:npx|pnpx|bunx|npm (?:exec|x)|pnpm (?:dlx|exec)|yarn (?:dlx|exec)|bun x)[ \t]/g)]
+        .filter(runner => namesTarol(line.slice(runner.index + runner[0].length).trim().split(/[ \t]+/)))
+        .map(runner => line.slice(runner.index)));
+
+/** Whether the words after `npx` name the unscoped package: the first one that is no option, or the value of `-p`. */
+const namesTarol = (words: string[]): boolean => {
+    for (let i = 0; i < words.length; i++) {
+        const option = /^(--package|-p)(?:=(.*))?$/.exec(words[i]);
+        const name = option ? option[2] ?? words[++i] ?? '' : words[i];
+        if (/^["']?tarol(?![\w/-])/.test(name)) return true;
+        if (!option && !name.startsWith('-')) return false;
+    }
+    return false;
+};
 
 describe('documented commands', () => {
     it('the check finds what fetches the package tarol, and only that', () => {
         for (const command of ['npx tarol check .', 'npx --no tarol check .', 'npx -y tarol@latest generate .', 'npm exec -- tarol check .',
-            'npm exec tarol', 'pnpm dlx tarol check .', 'npx -p tarol tarol check .', '$(npx tarol --version)'])
+            'npm exec tarol', 'pnpm dlx tarol check .', 'npx -p tarol tarol check .', 'npx --package=tarol x', 'npx -p @clorat/tarol tarol check .', '$(npx tarol --version)'])
             expect([command, fetching(command).length]).toEqual([command, 1]);
         for (const command of ['npm run tarol -- check .', 'npx @clorat/tarol check .', 'npx tsx "$svelte/packages/tarol-codegen/src/cli.ts"', 'npx tarol-codegen a', 'tarol check .'])
             expect(fetching(command)).toEqual([]);
