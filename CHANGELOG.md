@@ -5,13 +5,24 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.5: access and limits the generated code did not keep
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.5`: read the changelog of Tarol-Net before upgrading, it breaks more than
+this one. To upgrade from `0.8.0-beta.4`: change the version of all three, follow the steps below and rebuild.
+
 Four places where a model said less access or a limit and the generated code did not keep to it, and a documented command that
 could run somebody else's package. Upgrade: run `tarol check` (it refuses more, below) and `tarol generate`, call
 `services.Add<Context>Rules()` in every host whose model has a `where`, and replace `npx` before `tarol` in scripts and CI.
 `npm run` takes a path from the folder of `package.json`, not from the current one as npx did: `npm run tarol -- check ..`
 when `package.json` is in `ui/`.
 
-### Security
+#### Security
 
 - A grant with a `where` no longer opens to every row when the host forgets `services.Add<Context>Rules()`. The generated role
   map granted the command or read, and only the forgotten row rule restricted it. Now the row rule makes that grant: without the
@@ -46,12 +57,6 @@ when `package.json` is in `ui/`.
   fetches the npm package named `tarol`, which is not ours, and runs it, without a question where there is no terminal. Add the script
   once (`npm pkg set scripts.tarol=tarol`) and run `npm run tarol -- check .`; set `@clorat:registry` in `.npmrc` before the
   first install, or npm asks npmjs.org for the scope.
-
-## [0.8.0]
-
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
-(lockstep).
 
 ### In 0.8.0-beta.4: the security release of Tarol-Net
 
