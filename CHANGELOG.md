@@ -5,9 +5,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.9: tests that tell a scenario, tabs of screens, and the app's own pages
+
 Needs the Tarol-Net of the same version (lockstep) for a test that runs reactions by people, or with `then waits` and `then runs`.
 
-### Added
+#### Added
 
 - `person rita: Rider` declares somebody of the tests, and a step `by rita` runs with what their roles grant, decided by the
   generated access: `then error "Auth.Forbidden"`, or the grant's own error (D-83). Once a model declares a person, `tarol check`
@@ -24,16 +32,10 @@ Needs the Tarol-Net of the same version (lockstep) for a test that runs reaction
 `person`, `waits` and `runs` are words of the language now. They stay usable as the name of a field or column; a binding (`-> person`)
 or a parameter of that name needs another.
 
-### Fixed
+#### Fixed
 
 - `tarol check` refuses two tests of one name in a context, and a name given twice in a test: the generated tests didn't compile.
 - A creation in a `when` is named although a later step of the test expects an error; only a refused one has nothing to name.
-
-## [0.8.0]
-
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
-(lockstep).
 
 ### In 0.8.0-beta.8: a lockstep release
 
