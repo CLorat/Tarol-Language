@@ -1,9 +1,0 @@
-// The pictures in docs/screenshots/lens, at twice the pixels.  node tools/shots.cjs <out folder>
-const { chromium } = require('playwright');
-(async () => { const out = process.argv[2], b = await chromium.launch(); let bad = 0;
-    const jobs = [['overview', 'rentals-overview'], ['map', 'rentals-map'],
-        ['flow', 'rentals-flow', async p => { await p.evaluate(() => { const t = [...document.querySelectorAll('.node[data-card]')].find(n => n.querySelector('header b').title === 'StartRental'); window.lens.flow.centre(t.dataset.card, 0.85); }); await p.locator('.node header:has-text("MarkRentalOverdue")').click(); await p.click('.right button:has-text("Generated C#")'); }],
-        ['lifecycle', 'rentals-life', async p => { await p.click('.opts input[type=checkbox]'); }], ['trace', 'rentals-trace'], ['play', 'rentals-play', async p => { await p.selectOption('.tests', 'Rentals.ReturningIssuesTheInvoice'); await p.click('.time li:last-child button'); await p.waitForTimeout(2600); }],
-        ['access', 'rentals-access'], ['changes', 'rentals-changes', async p => { await p.click('.revs button:has-text("tasks in parallel")'); }], ['code', 'rentals-code', async p => { await p.click('.files button:has-text("rental.tarol")'); }], ['flow-dark', 'workbook-flow', null, 'dark']];
-    await Promise.all(jobs.map(async ([n, h, f, scheme]) => { const p = await b.newPage({ viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2, colorScheme: scheme ?? 'light' }); p.on('pageerror', e => { bad++; console.log(n, e.message); }); await p.goto('http://localhost:4791/#' + h); await p.waitForFunction(() => { const m = document.querySelector('main'); return m && m.children.length && !m.textContent.startsWith('Reading the model'); }); await p.waitForTimeout(400); await f?.(p); await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${n}.png` }); }));
-    await b.close(); console.log(bad, 'errors'); process.exit(bad ? 1 : 0); })();
