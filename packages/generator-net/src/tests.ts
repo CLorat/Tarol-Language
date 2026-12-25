@@ -119,9 +119,9 @@ function modelTests(c: ContextIR, ns: string): string {
     return w.out.join('\n') + '\n';
 }
 
-/** A test that runs reactions (`then reactions`, `later`, D-66) or looks at them (D-82): it runs on Tarol-Net's ReactionTest instead of ChangeTest. */
+/** A test that runs reactions (`then reactions`, `later`, D-66) or looks at them (D-84): it runs on Tarol-Net's ReactionTest instead of ChangeTest. */
 const reacts = (t: TestIR) => t.steps.some(runsReactions);
-/** A test with a step by a declared person (D-81): the change pipeline asks the context's access. */
+/** A test with a step by a declared person (D-83): the change pipeline asks the context's access. */
 const cast = (t: TestIR) => t.steps.some(s => (s.kind === 'given' || s.kind === 'when') && !!s.claims);
 
 function testBody(w: Lines, c: ContextIR, t: TestIR) {

@@ -620,7 +620,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
 
 /** L-7: a reaction to another context's event names a published event of a declared context. */
 /**
- * People (D-81): a name is one person across the model, whatever context declares it. A test's step by a declared person gets the
+ * People (D-83): a name is one person across the model, whatever context declares it. A test's step by a declared person gets the
  * claims of their roles; once a model declares people, `by` names one of them or the system, so a misspelt name isn't a step
  * whose access nobody checks.
  */

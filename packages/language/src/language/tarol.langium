@@ -405,7 +405,7 @@ Grant:
 
 type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl | OperationDecl;
 
-// person rita: Rider: somebody who plays in the tests and holds these roles (D-81). A test's `by rita` runs with what the roles
+// person rita: Rider: somebody who plays in the tests and holds these roles (D-83). A test's `by rita` runs with what the roles
 // grant, as the host decides it; `by system` and a step without `by` run unchecked, as reactions do.
 PersonDecl:
     docs+=DOC* 'person' name=ID ':' roles+=[RoleDecl:QualifiedName] (',' roles+=[RoleDecl:QualifiedName])*;
@@ -542,7 +542,7 @@ TestStep:
     // then reactions: the reactions due now run, and the ones their changes cause (D-66); later 3 d: the clock moves on, then they run
     | {infer ThenReactions} 'then' 'reactions'
     // then waits IssueInvoice: the reaction is due and has not run; then runs IssueInvoice: it runs alone, the others and what it
-    // causes keep waiting (D-82)
+    // causes keep waiting (D-84)
     | {infer ThenWaits} 'then' 'waits' command=[CommandDecl:QualifiedName]
     | {infer ThenRuns} 'then' 'runs' command=[CommandDecl:QualifiedName]
     | {infer LaterStep} 'later' duration=DURATION

@@ -1,4 +1,4 @@
-// People and the order of reactions in the model's tests (D-81, D-82): `person rita: Rider` gives a step `by rita` what the
+// People and the order of reactions in the model's tests (D-83, D-84): `person rita: Rider` gives a step `by rita` what the
 // role grants, decided by the generated access; `then waits` and `then runs` say which reaction runs when.
 import { describe, expect, it } from 'vitest';
 import { loadTexts } from '@tarol/language';
@@ -39,7 +39,7 @@ const testsOf = async (text: string) => {
     return generateNet(model).get('Desk')!.tests.get('Desk.Model.Tests.cs')!;
 };
 
-describe('people in the tests (D-81)', () => {
+describe('people in the tests (D-83)', () => {
     it('runs a step by a person with their roles, through the generated access', async () => {
         const text = await testsOf(steps('  when CloseTicket by lee\n  then error "Auth.Forbidden"'));
         expect(text).toContain('AddTarolSecurity(DeskSecurity.Map).AddDeskRules()');
@@ -100,7 +100,7 @@ describe('people in the tests (D-81)', () => {
     });
 });
 
-describe('the order of reactions (D-82)', () => {
+describe('the order of reactions (D-84)', () => {
     it('says what waits, runs one reaction alone and reads what it emitted', async () => {
         const text = await testsOf(steps('  given CloseTicket by ann\n  then waits WriteLetter\n  then runs CountTicket\n  then emits Counted { ticket <- t }\n  then waits WriteLetter\n  then reactions\n  then emits Written'));
         expect(text).toContain('var waiting1 = (await test.Waiting()).Select(row => row.Reaction);\n        Assert.Contains("WriteLetter", waiting1);');

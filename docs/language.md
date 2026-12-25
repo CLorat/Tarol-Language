@@ -1006,7 +1006,7 @@ any aggregate (`Aggregate.Event` when two have an event of that name), and `then
 that runs reactions where a command asks a list or a reaction fans out over a list's rows: `ReactionTest`'s pipeline has no
 services to read a list with yet (Tarol-Net N-46).
 
-**The order of reactions (D-82).** `then waits <Command>` says a reaction is due and has not run; `then runs <Command>` runs
+**The order of reactions (D-84).** `then waits <Command>` says a reaction is due and has not run; `then runs <Command>` runs
 that one alone, and what the others and its own changes cause keeps waiting. So a test can say what somebody sees, or does,
 between two reactions:
 
@@ -1027,7 +1027,7 @@ come (`after field`) doesn't wait yet: move the clock with the `at` of a step, o
 due. It fails the test when the reaction has nothing due. `tarol check` refuses a command that reacts to no event, and one of
 another context: a test runs the reactions of its own. It runs on `ReactionTest`'s `Waiting()` and `Run(…)` (Tarol-Net N-52).
 
-**People and access (D-81).** `person <name>: <Role>[, <Role>]` declares somebody who plays in the tests:
+**People and access (D-83).** `person <name>: <Role>[, <Role>]` declares somebody who plays in the tests:
 
 ```tarol
 /// Rents bikes.

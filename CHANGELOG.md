@@ -10,9 +10,9 @@ Needs the Tarol-Net of the same version (lockstep) for a test that runs reaction
 ### Added
 
 - `person rita: Rider` declares somebody of the tests, and a step `by rita` runs with what their roles grant, decided by the
-  generated access: `then error "Auth.Forbidden"`, or the grant's own error (D-81). Once a model declares a person, `tarol check`
+  generated access: `then error "Auth.Forbidden"`, or the grant's own error (D-83). Once a model declares a person, `tarol check`
   refuses a `by` that names nobody; `by system` stays unchecked.
-- `then waits IssueInvoice` says a reaction is due and has not run, `then runs IssueInvoice` runs that one alone (D-82).
+- `then waits IssueInvoice` says a reaction is due and has not run, `then runs IssueInvoice` runs that one alone (D-84).
 
 `person`, `waits` and `runs` are words of the language now. They stay usable as the name of a field or column; a binding (`-> person`)
 or a parameter of that name needs another.
