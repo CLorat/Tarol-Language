@@ -11,6 +11,19 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.5: an SBOM on every release, and rolling a product forward
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.5`. The language and the generated code did not change. To upgrade
+from `0.8.0-beta.4`: change the version of all three, then run `tarol check` and `tarol generate`.
+
+#### Added
+
+- `tarol upgrade <project> [--to <version>] [--out <folder>]` moves a project's Tarol versions to the newest version that all three
+  repositories released, and says which third-party packages change (D-79, [docs/roll-forward.md](docs/roll-forward.md)).
+- The reusable workflow `roll-forward.yml`: a product calls it on a schedule and gets a pull request with the new versions,
+  lockfiles and regenerated files, tested by its own CI.
+- Every GitHub release has an SBOM (CycloneDX 1.6): the package with its hash, and what is bundled into it.
+
 ### In 0.8.0-beta.4: the security release of Tarol-Net
 
 Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.4`, which closes five security findings of high severity in

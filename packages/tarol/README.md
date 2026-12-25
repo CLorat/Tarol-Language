@@ -7,12 +7,16 @@ write for [Tarol-Net](https://github.com/CLorat/Tarol-Net) and [Tarol-Svelte](ht
 `tarol check` refuses another.
 
 ```bash
-npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.4   # from GitHub Packages (@clorat:registry in .npmrc)
+npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.5   # from GitHub Packages (@clorat:registry in .npmrc)
 npx tarol check .                     # the folder with tarol.json
 npx tarol generate .                  # C#, tests, UI files and the agents' skill; refuses to overwrite hand edits
 npx tarol generate . --check          # in CI: fails on any difference
+npx tarol upgrade .                   # moves TarolVersion and every @clorat/tarol* to the newest complete release
 npx tarol import <src> Type… -c Context -o model/imported.tarol   # needs the .NET SDK 11
 ```
+
+Upgrading, by hand or with a scheduled workflow that opens the pull request:
+[docs/roll-forward.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/roll-forward.md).
 
 `tarol.json`:
 
