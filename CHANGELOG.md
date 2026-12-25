@@ -11,6 +11,11 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.10: a lockstep release
+
+The same generator as `0.8.0-beta.9`. Tarol-Net `0.8.0-beta.10` keeps a service that does not answer from holding up a host's other
+reactions, effects and timeouts, and records the application a change came through: its PostgreSQL store schema is version 9 (additive).
+
 ### In 0.8.0-beta.9: tests that tell a scenario, tabs of screens, and the app's own pages
 
 Needs the Tarol-Net of the same version (lockstep) for a test that runs reactions by people, or with `then waits` and `then runs`.
