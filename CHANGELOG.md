@@ -5,6 +5,11 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- Releases can go to the public npm registry as well as GitHub Packages (D-80): the same file, by trusted publishing, once the owner
+  has set it up (docs/roll-forward.md).
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

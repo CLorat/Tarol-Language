@@ -1,3 +1,5 @@
+<img src="assets/tarol.svg" alt="" width="96" height="96">
+
 # Tarol Language
 
 The Tarol language, version 2, and its deterministic generators. You describe an event-sourced business system in `.tarol` files: its contexts, aggregates, commands, reads, access, tests and screens. From that model `tarol generate` writes the code a person would write by hand for

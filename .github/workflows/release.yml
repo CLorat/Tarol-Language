@@ -2,7 +2,8 @@ name: Release
 
 # The model of Tarol-Svelte's release.yml (D-37). A tag v<x.y.z>[-pre] publishes @clorat/tarol (pushed, or created by
 # tag.yml, which dispatches this workflow on the tag); every other trigger is a dry run that stops before `publish`. The
-# package goes to GitHub Packages (npm.pkg.github.com), never to the public npm registry.
+# package goes to GitHub Packages (npm.pkg.github.com) and, once the owner has set the variable NPM_PUBLIC, to the public npm
+# registry too (D-80).
 on:
   push:
     tags: ['v*']
@@ -153,6 +154,44 @@ jobs:
           --title "Tarol-Language $VERSION"
           --notes-file release/release-notes.md
           $PRERELEASE
+
+  # The same bytes on the public npm registry (D-80, docs/roll-forward.md). Its own job, after the release: npm can refuse a package or be
+  # down without stopping it, and only this job can ask for an identity token. Off until the variable is set.
+  publish-npmjs:
+    name: publish to npmjs.org
+    needs: [pack, publish]
+    if: vars.NPM_PUBLIC == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release # part of the trusted publisher on npmjs.com
+    permissions:
+      id-token: write # trusted publishing: no token is stored anywhere; npm also signs the provenance with it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false # a release never reads a cache another run wrote
+          node-version: 22
+
+      # trusted publishing needs npm 11.5.1 or newer; Node 22 brings npm 10
+      - name: npm
+        run: npm install --global --ignore-scripts npm@11.21.3
+
+      # the flag wins over publishConfig.registry in the package, which names GitHub Packages
+      - name: Publish to npmjs.org
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          TAG: ${{ needs.pack.outputs.prerelease == 'true' && 'next' || 'latest' }}
+          REGISTRY: https://registry.npmjs.org
+        run: |
+          for tgz in release/packages/*.tgz; do
+            name=$(tar -xOzf "$tgz" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).name")
+            if npm view "$name@$VERSION" version "--@clorat:registry=$REGISTRY" > /dev/null 2>&1; then echo "$name@$VERSION is published already"; continue; fi
+            npm publish "$tgz" --access public --tag "$TAG" "--@clorat:registry=$REGISTRY"
+          done
 
   # install what was just published, as an app does, and use it on the example
   consumer:
