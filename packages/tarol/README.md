@@ -39,4 +39,5 @@ writes none). It is a generated folder like the others: it matches the installed
 The package has no dependencies and runs no install scripts. The language reference is
 [docs/language.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/language.md).
 
-Licence: AGPL-3.0-only; a commercial licence is available from the copyright holder (`NOTICE`).
+Licence: AGPL-3.0-only; a commercial licence is available from the copyright holder (`NOTICE`). The licences of the packages
+bundled into `dist/tarol.js` are in `THIRD-PARTY-NOTICES.txt`.

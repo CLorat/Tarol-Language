@@ -40,8 +40,18 @@ describe('@clorat/tarol', () => {
         const packed = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: pkg, encoding: 'utf8' }))[0];
         const files: string[] = packed.files.map((f: { path: string }) => f.path);
         expect(files).toEqual(expect.arrayContaining(['dist/tarol.js', 'skills/tarol-model/SKILL.md', 'skills/tarol-model/reference/cannot-say.md',
-            'tools/import/Importer.cs', 'tools/import/Tarol.Import.csproj', 'LICENSE', 'NOTICE', 'README.md']));
+            'tools/import/Importer.cs', 'tools/import/Tarol.Import.csproj', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt', 'README.md']));
         expect(files.filter(f => f.startsWith('skills/'))).toHaveLength(1 + 17);
+    });
+
+    it('ships the licence of every package bundled into the CLI', () => {
+        const text = readFileSync(join(pkg, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+        const bundled = JSON.parse(readFileSync(join(root, 'artifacts', 'bundled.json'), 'utf8')) as string[];
+        expect(bundled).toContain('node_modules/langium');
+        for (const folder of bundled) {
+            const { name, version } = JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8'));
+            expect(text).toContain(`\n${name} ${version} (`);
+        }
     });
 
     it('writes the skill into the project as a generated folder, and refuses a hand edit', () => {

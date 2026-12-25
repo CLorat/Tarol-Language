@@ -21,6 +21,7 @@
     "tools",
     "LICENSE",
     "NOTICE",
+    "THIRD-PARTY-NOTICES.txt",
     "README.md"
   ],
   "publishConfig": {

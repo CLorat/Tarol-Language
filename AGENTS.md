@@ -47,7 +47,7 @@ After a generator change, follow these steps:
 | `packages/generator-net/src/` | C#: `emit.ts` (artifacts), `csharp.ts` (names, types, expressions), `tests.ts` |
 | `packages/generator-ui/src/index.ts` | `tarol-ui.json`, `screens.ts`, `access.ts`, `messages.ts` |
 | `packages/cli/src/` | `main.ts` (`check`, `generate`, the version check, the skill output), `files.ts` (the owned-files manifest) |
-| `packages/tarol/`, `eng/pack.mjs`, `eng/release.mjs`, `eng/sbom.mjs` | the published package and how it is built and released |
+| `packages/tarol/`, `eng/pack.mjs`, `eng/release.mjs`, `eng/sbom.mjs`, `eng/notices.mjs` | the published package and how it is built and released |
 | `.github/workflows/roll-forward.yml`, `packages/cli/src/upgrade.ts` | how products move to a new version (`docs/roll-forward.md`) |
 | `examples/rentals/` | `model/`, `net/` (generated + hand-written + host + tests), `ui/` |
 | `test/` | vitest |
