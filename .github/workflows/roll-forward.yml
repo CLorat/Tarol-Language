@@ -1,0 +1,197 @@
+name: Roll forward
+
+# Called by a product (docs/roll-forward.md): moves it to the newest complete Tarol release and opens a pull request, which the
+# product's own CI tests and a person merges. `upgrade` runs code of the new packages and of the product with a read-only
+# token and hands over a patch; `pull-request` has the write token and runs none of that code.
+on:
+  workflow_call:
+    inputs:
+      regenerate:
+        description: Bash that regenerates the product's generated files, at its root; TAROL_VERSION is the new version
+        required: true
+        type: string
+      to:
+        description: The version to move to (default the newest complete release)
+        type: string
+        default: ''
+      node-version:
+        type: string
+        default: '22'
+      global-json-file:
+        description: The product's global.json
+        type: string
+        default: global.json
+      ci-workflow:
+        description: The product's CI, with a workflow_dispatch trigger (a pull request opened with GITHUB_TOKEN starts none by itself)
+        type: string
+        default: ci.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roll-forward-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    name: upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read # the Tarol packages on GitHub Packages need a token, also public ones
+    outputs:
+      version: ${{ steps.upgrade.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false
+          node-version: ${{ inputs.node-version }}
+          registry-url: https://npm.pkg.github.com
+          scope: '@clorat'
+
+      # the newest tarol-language that has `upgrade`: a product may be on a version without it
+      - name: Move the versions
+        id: upgrade
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TO: ${{ inputs.to }}
+        run: |
+          out="$RUNNER_TEMP/roll-forward"
+          mkdir -p "$out" "$RUNNER_TEMP/tarol"
+          # installed outside the product, so that its own @clorat/tarol does not answer
+          npm install --prefix "$RUNNER_TEMP/tarol" --ignore-scripts --no-audit --no-fund @clorat/tarol@next
+          args=(--out "$out")
+          if [ -n "$TO" ]; then args+=(--to "$TO"); fi
+          "$RUNNER_TEMP/tarol/node_modules/.bin/tarol" upgrade . "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f "$out/version" ]; then echo "version=$(cat "$out/version")" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Refresh the lockfiles
+        if: steps.upgrade.outputs.version != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          corepack enable
+          git diff --name-only -- package.json '**/package.json' | while IFS= read -r file; do
+            folder=$(dirname "$file")
+            if [ -f "$folder/pnpm-lock.yaml" ]; then
+              (cd "$folder" && pnpm install --lockfile-only --ignore-scripts)
+            elif [ -f "$folder/package-lock.json" ]; then
+              (cd "$folder" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
+            else
+              echo "::warning file=$file::no pnpm-lock.yaml or package-lock.json beside it"
+            fi
+          done
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.upgrade.outputs.version != ''
+        with:
+          global-json-file: ${{ inputs.global-json-file }}
+
+      # a breaking change can stop this step: the pull request is opened all the same and says so, its CI shows the rest
+      - name: Regenerate
+        id: regenerate
+        if: steps.upgrade.outputs.version != ''
+        continue-on-error: true
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
+          TAROL_VERSION: ${{ steps.upgrade.outputs.version }}
+          REGENERATE: ${{ inputs.regenerate }}
+        run: bash -euo pipefail -c "$REGENERATE"
+
+      - name: The change as a patch
+        if: steps.upgrade.outputs.version != ''
+        env:
+          REGENERATED: ${{ steps.regenerate.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          out="$RUNNER_TEMP/roll-forward"
+          if [ "$REGENERATED" != success ]; then
+            printf '\n> [!WARNING]\n> Regenerating failed ([log](%s)): finish it on this branch by hand.\n' "$RUN" >> "$out/summary.md"
+          fi
+          git add --all
+          git diff --cached --binary > "$out/change.patch"
+          git rev-parse HEAD > "$out/base"
+          git diff --cached --stat
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.upgrade.outputs.version != ''
+        with:
+          name: roll-forward
+          path: ${{ runner.temp }}/roll-forward
+          retention-days: 7
+
+  pull-request:
+    name: pull request
+    needs: upgrade
+    if: needs.upgrade.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch tarol/roll-forward
+      pull-requests: write # open or update its pull request
+      actions: write # start the product's CI on the branch
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: roll-forward
+          path: roll-forward
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # the branch's own commits are compared with the default branch
+          persist-credentials: false
+          path: product
+
+      - name: Push the branch and open the pull request
+        working-directory: product
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.upgrade.outputs.version }}
+          BASE: ${{ github.event.repository.default_branch }}
+          CI: ${{ inputs.ci-workflow }}
+        run: |
+          branch=tarol/roll-forward
+          title="Move to Tarol $VERSION"
+          bot="41898282+github-actions[bot]@users.noreply.github.com"
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+
+          # one pull request per version: an open one is being worked on, a closed one was declined
+          known=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=all -f head="$GITHUB_REPOSITORY_OWNER:$branch" -f per_page=100 \
+            | jq -r --arg title "$title" 'map(select(.title == $title)) | first | if . then .html_url + " (" + .state + ")" else "" end')
+          if [ -n "$known" ]; then say "$title: $known"; exit 0; fi
+
+          gh auth setup-git
+          if git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+            git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+            # never overwrite what a person added to an earlier version's branch
+            if git log --format=%ae "origin/$BASE..origin/$branch" | grep -Fvx "$bot" > /dev/null; then
+              say "::error::$branch has commits that are not this workflow's: merge or delete it, then run this again"; exit 1
+            fi
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "$bot"
+          git switch -c "$branch" "$(cat ../roll-forward/base)"
+          git apply --index --binary ../roll-forward/change.patch
+          git commit --quiet -m "$title" -m "Versions, lockfiles and generated files, by the roll-forward workflow of Tarol-Language."
+          git push --force origin "HEAD:refs/heads/$branch"
+
+          number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$branch" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            url=$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$title" -F body=@../roll-forward/summary.md --jq .html_url)
+          elif ! url=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="$title" -f head="$branch" -f base="$BASE" -F body=@../roll-forward/summary.md --jq .html_url); then
+            say "::error::$branch is pushed, but its pull request was refused. Allow it under Settings → Actions → General → Allow GitHub Actions to create and approve pull requests, and run this again"
+            exit 1
+          fi
+          say "$title: $url"
+          gh workflow run "$CI" --repo "$GITHUB_REPOSITORY" --ref "$branch"

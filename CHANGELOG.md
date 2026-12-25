@@ -5,6 +5,14 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- `tarol upgrade <project> [--to <version>] [--out <folder>]` moves a project's Tarol versions to the newest version that all three
+  repositories released, and says which third-party packages change (D-79, [docs/roll-forward.md](docs/roll-forward.md)).
+- The reusable workflow `roll-forward.yml`: a product calls it on a schedule and gets a pull request with the new versions,
+  lockfiles and regenerated files, tested by its own CI.
+- Every GitHub release has an SBOM (CycloneDX 1.6): the package with its hash, and what is bundled into it.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

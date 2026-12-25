@@ -68,7 +68,8 @@ npx tarol generate .                                                  # also wri
 npx tarol generate . --check                                          # in CI
 ```
 
-See [packages/tarol/README.md](packages/tarol/README.md).
+See [packages/tarol/README.md](packages/tarol/README.md). A product moves to a new version with `tarol upgrade`, or by itself with the
+`roll-forward` workflow: [docs/roll-forward.md](docs/roll-forward.md).
 
 ## Use (this repository)
 
