@@ -11,11 +11,18 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
-### In 0.8.0-beta.3: the security release of Tarol-Net
+### In 0.8.0-beta.4: the security release of Tarol-Net
 
-Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.3`, which closes five security findings of high severity in
-Tarol-Net: read its changelog before upgrading. To upgrade from `0.8.0-beta.2`: change the version of all three, run
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.4`, which closes five security findings of high severity in
+Tarol-Net: read its changelog before upgrading. To upgrade from `0.8.0-beta.3`: change the version of all three, run
 `tarol generate` and rebuild. The language and the generated code did not change.
+
+### In 0.8.0-beta.3: lockstep with Tarol-Net and Tarol-Svelte
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.3`. The language and the generators are unchanged; the generated
+code is the same as for `0.8.0-beta.2` apart from the Tarol version it pins. The release is for a fix in Tarol-Svelte's
+outbox (CLorat/Tarol-Svelte#141, its CHANGELOG). To upgrade from `0.8.0-beta.2`: change the version of all three and run
+`tarol check` and `tarol generate`.
 
 ### In 0.8.0-beta.2: the ecosystem review (upcasts of every version, a counted search index version)
 
