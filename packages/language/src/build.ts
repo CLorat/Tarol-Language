@@ -1960,8 +1960,30 @@ function checkFinding(c: ir.ContextIR, f: ir.FindingIR, at: AstNode, d: Diagnost
             if (!seen.has(m[1]!)) d.error(at, `${what}: the ${lang} message's {${m[1]}} has no value (names …${seen.size > 0 ? `; it has ${[...seen].map(x => `{${x}}`).join(', ')}` : ''})`);
         }
     }
+    // listed to the same callers as one with a when: its hand-written row has the owner column
+    if (f.inCode) f.owner = ownerOf(c, f, a, at, d);
     if (f.inCode || !f.condition || d.errors.length > before) return;
     f.plan = planFinding(c, f, a, scope, at, d);
+}
+
+/**
+ * The column that restricts a finding's rows. A finding about X is listed to whoever may read X; a role that may read X only
+ * where it owns the item reads the findings of its own (an IFindingScope over the owner column).
+ */
+function ownerOf(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics): string | undefined {
+    const what = `finding ${f.code}`;
+    const owners = new Set<string>();
+    for (const r of c.roles) for (const g of r.grants) {
+        if (g.action !== 'read' || !g.condition || !g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)) continue;
+        const cond = g.condition;
+        const sides = cond.kind === 'binary' && cond.op === '==' ? [cond.left, cond.right] : [];
+        const fieldSide = sides.find(x => x.kind === 'path' && x.segments.length === 0 && a.fields.some(y => y.name === x.head && y.type.kind === 'builtin' && y.type.name === 'User' && !y.type.optional));
+        const userSide = sides.find(x => x.kind === 'path' && x.head === 'currentUser' && x.segments.length === 0);
+        if (fieldSide && userSide) owners.add((fieldSide as { head: string }).head);
+        else d.error(at, `${what}: ${r.name} may read ${a.name} only where ${exprText(cond)}; findings are restricted by an owner column (where <field> == currentUser), so say it that way or keep the finding off ${a.name}`);
+    }
+    if (owners.size > 1) d.error(at, `${what}: roles read ${a.name} by ${[...owners].join(' and ')}; findings are restricted by one owner column`);
+    return owners.size === 1 ? [...owners][0] : undefined;
 }
 
 function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope: Scope, at: AstNode, d: Diagnostics): ir.FindingPlan | undefined {
@@ -2082,20 +2104,8 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
     }
     for (const sv of severityConditions(f.severity)) { if (asks(sv)) refuse(sv, 'a reverse question stands only in when'); read(sv); }
     for (const n of f.names) { if (asks(n.value)) refuse(n.value, 'a reverse question stands only in when'); read(n.value); }
-    // a finding about X is listed to whoever may read X; a role that may read X only where it owns the item reads the findings
-    // of its own (an IFindingScope over the owner column)
-    const owners = new Set<string>();
-    for (const r of c.roles) for (const g of r.grants) {
-        if (g.action !== 'read' || !g.condition || !g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)) continue;
-        const cond = g.condition;
-        const sides = cond.kind === 'binary' && cond.op === '==' ? [cond.left, cond.right] : [];
-        const fieldSide = sides.find(x => x.kind === 'path' && x.segments.length === 0 && a.fields.some(y => y.name === x.head && y.type.kind === 'builtin' && y.type.name === 'User' && !y.type.optional));
-        const userSide = sides.find(x => x.kind === 'path' && x.head === 'currentUser' && x.segments.length === 0);
-        if (fieldSide && userSide) owners.add((fieldSide as { head: string }).head);
-        else d.error(at, `${what}: ${r.name} may read ${a.name} only where ${exprText(cond)}; findings are restricted by an owner column (where <field> == currentUser), so say it that way or keep the finding off ${a.name}`);
-    }
-    if (owners.size > 1) d.error(at, `${what}: roles read ${a.name} by ${[...owners].join(' and ')}; findings are restricted by one owner column`);
-    if (owners.size === 1) { plan.owner = [...owners][0]!; own(plan.owner); }
+    const owner = ownerOf(c, f, a, at, d);
+    if (owner) { plan.owner = owner; own(owner); }
     if (plan.holds.length === 0 && plan.ranges.length === 0 && plan.counts.length === 0 && d.errors.length === before) refuse(f.condition!, 'reads nothing of the item');
     // the row is a list's row: the same checks of its columns, copies and events
     const rowList: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [], picker: false };

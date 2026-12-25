@@ -11,6 +11,11 @@ could run somebody else's package. Upgrade: run `tarol check` (it refuses more, 
 
 ### Security
 
+- A finding `implemented in code` respects the roles' `where`, as one with a `when` does. Where a role reads the aggregate only
+  `where <field> == currentUser`, the generated `IFindingScope` restricts it to that column; before, `GET /findings` listed every
+  row's id and values to that role. **Its hand-written row needs the column** (`tarol generate` says so at the hole): without it
+  `GET /findings` answers 500 to a restricted caller. Any other read condition is refused by `tarol check`, a `can work` of a
+  task among them: keep such a finding off that aggregate.
 - `tarol check` refuses a grant of another context's declaration (`can read Billing.Invoice` in a role of `Rentals`). The
   generated map used the name alone, so it granted `Rentals`' own `Invoice`, or did not compile. Write a role with the same
   `claim` in the other context.

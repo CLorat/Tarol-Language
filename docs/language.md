@@ -1413,7 +1413,8 @@ are range filters. The row's projection is named `<code>-finding`; Tarol.Queries
 (`active-rental-without-any-acces-14fc54ed`): a code may be as long as it needs. `count(r.accessories)` of a list the row keeps
 as an array (text, numbers, enums, references) is its `Length`; a list of records stays a list (`Count`). `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
 role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
-`Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
+`Add<Context>Rules`); another kind of read condition is refused. Both hold for a finding `implemented in code` too: its
+hand-written row needs that column, or `GET /findings` fails for a caller the scope restricts. The host serves them with `app.MapTarolFindings()` (`GET
 /findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of
 `tarol-ui.json` (codes, severities, message ids, values) and the messages as `finding.<code>` in `messages.ts`.
 

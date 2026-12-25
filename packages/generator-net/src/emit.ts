@@ -23,6 +23,9 @@ export function hostSteps(c: ContextIR): string[] {
     return reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`];
 }
 
+/** The column that restricts a finding to a role's own items, if one does. */
+const findingOwner = (f: FindingIR): string | undefined => f.owner ?? f.plan?.owner;
+
 export interface NetOutput { files: Map<string, string>, tests: Map<string, string>, holes: Hole[] }
 
 class Writer {
@@ -1577,14 +1580,14 @@ export class NetGenerator {
 
     /** The aggregates whose findings a role reads only for its own items: an IFindingScope over the owner column. */
     private findingScopes(): AggregateIR[] {
-        const names = [...new Set(this.c.findings.filter(f => f.plan?.owner).map(f => f.aggregate))].sort();
+        const names = [...new Set(this.c.findings.filter(findingOwner).map(f => f.aggregate))].sort();
         return names.map(n => this.agg(n));
     }
 
     private findings() {
         const c = this.c;
         const inCode = c.findings.filter(f => f.inCode);
-        for (const f of inCode) this.holes.push({ file: `${c.name}.Findings.cs`, signature: `${c.name}Findings.${findingName(f)} -> FindingRule`, why: `finding ${f.code} is implemented in code` });
+        for (const f of inCode) this.holes.push({ file: `${c.name}.Findings.cs`, signature: `${c.name}Findings.${findingName(f)} -> FindingRule`, why: `finding ${f.code} is implemented in code${findingOwner(f) ? `; its row needs the column ${pascal(findingOwner(f)!)} (${findingOwner(f)}), by which a role reads only its own` : ''}` });
         this.add(`${c.name}.Findings.cs`, this.file(w => {
             w.line(`/// <summary>The findings of ${c.name} (D-39): <c>AddFindings(f => f.Add(${c.name}Findings.Rules))</c>, served by <c>MapTarolFindings()</c>.</summary>`);
             w.open(`public static ${inCode.length > 0 ? 'partial ' : ''}class ${c.name}Findings`);
@@ -1592,12 +1595,12 @@ export class NetGenerator {
             w.line(`public static IReadOnlyList<FindingRule> Rules { get; } = [${c.findings.map(f => f.inCode ? findingName(f) : `${findingName(f)}Finding.Rule`).join(', ')}];`);
             for (const f of inCode) {
                 w.line();
-                w.line(`/// <summary>${xml(f.docs.length > 0 ? f.docs.join(' ') : `The finding ${f.code}`)} (implemented in code: a FindingRule over a row of your own, with the code "${f.code}").</summary>`);
+                w.line(`/// <summary>${xml(f.docs.length > 0 ? f.docs.join(' ') : `The finding ${f.code}`)} (implemented in code: a FindingRule over a row of your own, with the code "${f.code}"${findingOwner(f) ? ` and the column ${pascal(findingOwner(f)!)}, which ${f.aggregate}FindingScope restricts` : ''}).</summary>`);
                 w.line(`public static partial FindingRule ${findingName(f)} { get; }`);
             }
             w.close();
             for (const a of this.findingScopes()) {
-                const owner = c.findings.find(f => f.aggregate === a.name && f.plan?.owner)!.plan!.owner!;
+                const owner = findingOwner(c.findings.find(f => f.aggregate === a.name && findingOwner(f))!)!;
                 const readers = c.roles.filter(r => r.grants.some(g => g.action === 'read' && g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)));
                 const all = readers.filter(r => r.grants.some(g => g.action === 'read' && !g.condition && g.targets.some(t => t.kind === 'aggregate' && t.name === a.name)));
                 const own = readers.filter(r => !all.includes(r));

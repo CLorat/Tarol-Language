@@ -578,6 +578,8 @@ export interface FindingIR {
     names: { name: string, value: ExprIR }[];
     labels: Labels;
     docs: string[];
+    /** For one implemented in code: the owner column its row needs, as `plan.owner`; set by the checks. */
+    owner?: string;
     /** How it is read (FD-1), set by the checks for a finding they accept: undefined for one in code or with errors. */
     plan?: FindingPlan;
 }
