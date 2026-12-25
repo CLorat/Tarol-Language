@@ -930,6 +930,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then state <State> [of <binding>]` | the aggregate's state |
 | `then waits <Command>` | the reaction is due and has not run |
 | `then runs <Command>` | its due rows run, nothing else does, and each succeeds |
+| `then emits <Event> { … } -> <binding>` | after the reactions ran: names what a reaction created (D-86) |
 | `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
 | `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
 | `then list <List> row <binding> { column <- value }` | the list's row of that aggregate holds these values (D-61) |
@@ -1026,6 +1027,37 @@ After `then runs`, `then emits` reads what that reaction committed, as after `th
 come (`after field`) doesn't wait yet: move the clock with the `at` of a step, or with `later`, which also runs everything
 due. It fails the test when the reaction has nothing due. `tarol check` refuses a command that reacts to no event, and one of
 another context: a test runs the reactions of its own. It runs on `ReactionTest`'s `Waiting()` and `Run(…)` (Tarol-Net N-52).
+
+**What a reaction created (D-86).** A command names what it creates on its own step (`-> ride`). What a reaction creates is
+named on the event it emitted, and the steps after it act on that name:
+
+```tarol
+  then runs IssueInvoice
+  then emits Issued { rental <- ride  amount <- 6 } -> bill
+  given SettleInvoice on bill by staff at 2026-11-02T12:20
+  then state Paid of bill
+```
+
+It is the latest of its aggregate then, as with a step that creates. `tarol check` refuses the name where no reaction ran
+before it, for a `perTenant` aggregate, and when the test has given it to something else already.
+
+**Starting where another test ended (D-87).** `from <Test>`, as the first line, runs every step of that test first, with the
+names it gave:
+
+```tarol
+/// The station takes the money for the invoice the reaction wrote, and nobody pays it twice.
+test TheWrittenInvoiceIsPaidOnce {
+  from TheInvoiceFollowsTheReturn
+  given SettleInvoice on bill by staff at 2026-11-02T12:20
+  then state Paid of bill
+  when SettleInvoice on bill by staff
+  then error "InvoiceState.NotAllowed"
+}
+```
+
+A state is told once and used by many, and there is no second kind of test data beside the tests. The generated test holds the
+steps in full, so it reads and fails on its own. The other test is one of the same context, in any of its files, and may start
+from a third. `tarol check` refuses a test it doesn't find, a circle, and one that reads stored payloads.
 
 **People and access (D-83).** `person <name>: <Role>[, <Role>]` declares somebody who plays in the tests:
 

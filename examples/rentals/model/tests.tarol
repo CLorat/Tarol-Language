@@ -400,6 +400,15 @@ test TheInvoiceFollowsTheReturn {
   then waits IssueInvoice
   then list Invoices count 0
   then runs IssueInvoice
-  then emits Issued { rental <- ride  amount <- 6 }
+  then emits Issued { rental <- ride  amount <- 6 } -> bill
   then list Invoices where state == Open count 1
+}
+
+/// The station takes the money for the invoice the reaction wrote, and nobody pays it twice.
+test TheWrittenInvoiceIsPaidOnce {
+  from TheInvoiceFollowsTheReturn
+  given SettleInvoice on bill by staff at 2026-11-02T12:20
+  then state Paid of bill
+  when SettleInvoice on bill by staff
+  then error "InvoiceState.NotAllowed"
 }

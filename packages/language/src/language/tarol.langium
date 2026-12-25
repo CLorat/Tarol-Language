@@ -530,14 +530,16 @@ NavigationOrderDecl:
 // ---- tests ----------------------------------------------------------------------------------------------
 
 // test Name { given …; when …; then … }: run through Tarol-Net's pipeline (ChangeTest) by the generated tests.
+// from OtherTest: it starts where that test of the context ended, with the names it gave (D-87)
 TestDecl:
-    docs+=DOC* 'test' name=ID '{' (steps+=TestStep)* '}';
+    docs+=DOC* 'test' name=ID '{' ('from' from=ID)? (steps+=TestStep)* '}';
 
 TestStep:
     {infer GivenStep} 'given' command=[CommandDecl:QualifiedName] input=TestInput? TestRun
     | {infer WhenStep} 'when' command=[CommandDecl:QualifiedName] input=TestInput? TestRun
     | {infer ThenNothing} 'then' 'emits' 'nothing'
-    | {infer ThenEmits} 'then' 'emits' event=EventPath input=TestInput?
+    // then emits Issued { amount <- 6 } -> bill: names what a reaction created, for the steps after it (D-86)
+    | {infer ThenEmits} 'then' 'emits' event=EventPath input=TestInput? ('->' bind=ID)?
     | {infer ThenError} 'then' 'error' (error=[ErrorDecl:QualifiedName] | code=STRING)
     | {infer ThenState} 'then' 'state' state=ID ('of' target=ID)?
     | {infer ThenOk} 'then' 'ok'

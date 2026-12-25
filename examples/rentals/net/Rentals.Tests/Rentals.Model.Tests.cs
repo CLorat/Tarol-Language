@@ -994,8 +994,51 @@ public sealed class RentalsModelTests
         var issued1 = Assert.Single(reacted1.OfType<Invoice.Issued>());
         Assert.Equal(ride, issued1.Rental);
         Assert.Equal(6.0m, issued1.Amount.Value);
+        var bill = (Id<Invoice>)test.Store.Recorded.Skip(recorded1).Single(r => ReferenceEquals(r.Event.Event, issued1)).StreamId;
         await invoicesRows.CatchUp();
         var page2 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.State), InvoiceState.Open)], Count = true })).GetValueOrThrow();
         Assert.Equal(1L, page2.Total);
+    }
+
+    /// <summary>The station takes the money for the invoice the reaction wrote, and nobody pays it twice.</summary>
+    [Fact]
+    public async Task TheWrittenInvoiceIsPaidOnce()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ReactionTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), global::Rentals.GeneratedReactions.Set, new ReactionTestOptions { StateOptions = Json, Authorization = Access }).InTenant(tenant);
+        // from TheInvoiceFollowsTheReturn
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-13"), null, null), Actor.User("rita"), As("rita", "rider"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var ride = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(ride), Actor.User("rita"), As("rita", "rider"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        var waiting1 = (await test.Waiting()).Select(row => row.Reaction);
+        Assert.Contains("IssueInvoice", waiting1);
+        var invoicesRows = ProjectionTest<InvoicesRow>.Over(test.Store);
+        await invoicesRows.CatchUp();
+        var page1 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Count = true })).GetValueOrThrow();
+        Assert.Equal(0L, page1.Total);
+        var recorded1 = test.Store.Recorded.Count;
+        var attempts1 = await test.Run("IssueInvoice");
+        Assert.True(attempts1.Count > 0, "IssueInvoice does not wait: nothing it reacts to is due");
+        Assert.All(attempts1, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));
+        var reacted1 = test.Store.Recorded.Skip(recorded1).Select(r => r.Event.Event).ToArray();
+        var issued1 = Assert.Single(reacted1.OfType<Invoice.Issued>());
+        Assert.Equal(ride, issued1.Rental);
+        Assert.Equal(6.0m, issued1.Amount.Value);
+        var bill = (Id<Invoice>)test.Store.Recorded.Skip(recorded1).Single(r => ReferenceEquals(r.Event.Event, issued1)).StreamId;
+        await invoicesRows.CatchUp();
+        var page2 = (await invoicesRows.Search(new ListQuery(tenant.Value) { Filters = [new ColumnFilter(nameof(InvoicesRow.State), InvoiceState.Open)], Count = true })).GetValueOrThrow();
+        Assert.Equal(1L, page2.Total);
+
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 20, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new SettleInvoice(bill), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome3.Result.IsSuccess, $"given SettleInvoice: {outcome3.Result}");
+        Assert.Equal(InvoiceState.Paid, test.Load(bill).State);
+        var outcome4 = await test.When(new SettleInvoice(bill), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome4.Result.TryGetValue(out Violation? violation4), "expected the error InvoiceState.NotAllowed");
+        Assert.Equal("InvoiceState.NotAllowed", Assert.IsType<Error>(violation4).Code);
     }
 }

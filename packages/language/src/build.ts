@@ -393,6 +393,31 @@ function workGrants(r: ast.RoleDecl, g: ast.Grant, d: Diagnostics): ir.GrantIR[]
 /** A step that needs the reactions of the test's store: it runs them, or looks at the ones that wait. */
 export const runsReactions = (s: ir.TestStepIR) => s.kind === 'reactions' || s.kind === 'later' || s.kind === 'waits' || s.kind === 'runs';
 
+/** The tests of a context; one that starts from another (D-87) begins with all its steps, so nobody who reads the model has to follow it. */
+function tests(context: string, declared: ast.TestDecl[], d: Diagnostics): ir.TestIR[] {
+    const named = new Map<string, ast.TestDecl>();
+    for (const t of declared) {
+        if (named.has(t.name)) d.error(t, `test ${t.name} is declared twice in ${context}; the generated test needs a name of its own`);
+        else named.set(t.name, t);
+    }
+    const own = new Map([...named.values()].map(t => [t.name, t.steps.map(s => testStep(s, d))]));
+    /** Every step of a test, the ones it starts from first; undefined when it can't start there, said once at the test that is wrong. */
+    const all = (t: ast.TestDecl, path: string[]): ir.TestStepIR[] | undefined => {
+        if (t.from === undefined) return own.get(t.name)!;
+        const at = (why: string, said = path.length === 1) => { if (said) d.error(named.get(path[0]!)!, `${path[0]}: from ${named.get(path[0]!)!.from}: ${why}`); return undefined; };
+        const before = named.get(t.from);
+        if (!before) return at(`${context} has no test ${t.from}`);
+        if (path.includes(before.name)) return at(before === t ? 'a test can\'t start from itself' : `${[...path, before.name].join(' starts from ')}; one of them has to start from nothing`, path[0] === before.name);
+        if (before.steps.some(ast.isWhenUpcast)) return at(`${t.from} reads stored payloads and leaves no state to start from`);
+        const steps = all(before, [...path, before.name]);
+        return steps && [...steps, ...own.get(t.name)!];
+    };
+    return [...named.values()].flatMap(t => {
+        const steps = all(t, [t.name]);
+        return steps ? [{ name: t.name, ...(t.from === undefined ? {} : { from: { test: t.from, steps: steps.length - t.steps.length } }), source: d.source(t), docs: docs(t.docs), steps }] : [];
+    });
+}
+
 function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isGivenStep(s) || ast.isWhenStep(s)) {
         return {
@@ -402,7 +427,7 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     }
     if (ast.isThenEmits(s)) {
         const [first, second] = s.event.split('.');
-        return { kind: 'emits', event: second ?? first!, entity: second ? first : undefined, values: testValues(s.input) };
+        return { kind: 'emits', event: second ?? first!, entity: second ? first : undefined, values: testValues(s.input), ...(s.bind === undefined ? {} : { bind: s.bind }) };
     }
     if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
     if (ast.isThenNothing(s)) return { kind: 'nothing' };
@@ -590,7 +615,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 docs: docs(s.docs)
             })),
             ...(of(ast.isNavigationOrderDecl).length ? { navigationOrder: of(ast.isNavigationOrderDecl)[0]!.groups.map(unquote) } : {}),
-            tests: of(ast.isTestDecl).map(t => ({ name: t.name, source: d.source(t), docs: docs(t.docs), steps: t.steps.map(s => testStep(s, d)) })),
+            tests: tests(name, of(ast.isTestDecl), d),
             findings: of(ast.isFindingDecl).map(f => finding(f, d))
         };
         contexts.push(context);
@@ -1774,26 +1799,38 @@ function checkTestTargets(c: ir.ContextIR, t: ir.TestIR, at: AstNode, d: Diagnos
     if (t.steps.some(s => s.kind === 'upcast')) return;
     const lower = (s: string) => s[0]!.toLowerCase() + s.slice(1);
     const bound = new Map<string, string>(), latest = new Map<string, string>();
-    let target: string | undefined, acted: ir.CommandIR | undefined;
-    for (const s of t.steps) {
+    let target: string | undefined, acted: ir.CommandIR | undefined, drained = false;
+    const bind = (name: string, aggregate: string) => {
+        if (bound.has(name)) d.error(at, `${t.name}: -> ${name} names two things; give the second a name of its own`);
+        bound.set(name, aggregate);
+        latest.set(aggregate, name);
+    };
+    for (const [i, s] of t.steps.entries()) {
+        if (s.kind === 'reactions' || s.kind === 'later' || s.kind === 'runs') drained = true;
         if (s.kind === 'given' || s.kind === 'when') {
+            drained = false;
             const cmd = c.commands.find(x => x.name === s.command), a = c.aggregates.find(x => x.name === cmd?.aggregate);
             if (!cmd || !a) return;
             acted = cmd;
             const names = cmd.kind === 'create' || a.perTenant || cmd.key !== undefined;
             target = names ? undefined : s.target ?? latest.get(a.name);
             if (!names && !target) { d.error(at, `${t.name}: ${s.command} needs a ${a.name} (on <binding>)`); return; }
-            if ((cmd.kind === 'create' || (cmd.key && s.bind)) && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
-                let bind = s.bind ?? lower(a.name);
-                for (let n = 2; !s.bind && bound.has(bind); n++) bind = `${lower(a.name)}${n}`;
-                bound.set(bind, a.name);
-                latest.set(a.name, bind);
-                target = bind;
+            if ((cmd.kind === 'create' || (cmd.key && s.bind)) && !(s.kind === 'when' && ir.refusedStep(t.steps, i))) {
+                let name = s.bind ?? lower(a.name);
+                for (let n = 2; !s.bind && bound.has(name); n++) name = `${lower(a.name)}${n}`;
+                bind(name, a.name);
+                target = name;
             }
         } else if (!acted) {
             // every other step asks what a step before it did
             d.error(at, `${t.name}: a then before any given or when`);
             return;
+        } else if (s.kind === 'emits' && s.bind) {
+            const found = drainedEvent(c, s.event, s.entity);
+            if (!drained) d.error(at, `${t.name}: then emits ${s.event} -> ${s.bind}: this names what a reaction created (after then reactions, then runs or later); what a command creates is named on its step (given … -> ${s.bind})`);
+            else if ('error' in found) continue;                    // said with the step's event
+            else if (found.aggregate.perTenant) d.error(at, `${t.name}: then emits ${s.event} -> ${s.bind}: ${found.aggregate.name} is per tenant; its commands need no name`);
+            else bind(s.bind, found.aggregate.name);
         } else if (s.kind === 'state') {
             const of = s.target ?? target;
             if (of && bound.has(of)) continue;

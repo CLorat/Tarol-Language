@@ -23,7 +23,7 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | `then reactions` or `later` in a test whose commands ask a list, or whose reactions fan out over rows | test the steps with `given` and `when` | N-46 (D-66) |
 | a task for a group named by a claim, several targets after a task join | `candidates <-` a `List<User>` of the case; one joined event | D-65, N-44, N-45 |
-| access in the model's tests | hand-written tests of row rules | `docs/roadmap.md` |
+| what a person sees in the model's tests (`then list` counts every row) | a test over HTTP in the host | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
 | reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its published events | not filed |
 
