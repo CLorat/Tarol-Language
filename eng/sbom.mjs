@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { registry, versionOf } from './release.mjs';
 
-const npm = (name, version) => `pkg:npm/${name.replace('@', '%40')}@${version}`;
+const npm = (name, version) => `pkg:npm/${name.replaceAll('@', '%40')}@${version}`;
 const licences = l => l ? { licenses: [/^[\w.+-]+$/.test(l) ? { license: { id: l } } : { expression: l }] } : {};
 
 /** `bundled`: folders in node_modules; `lock`: package-lock.json; `csproj`: the text of tools/import's project. */

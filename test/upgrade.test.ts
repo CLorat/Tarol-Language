@@ -14,7 +14,7 @@ let releases: Record<string, Record<string, Component[] | null>>;
 let server: Server, api: string;
 
 const nuget = (name: string, version: string): Component => ({ name, version, purl: `pkg:nuget/${name}@${version}` });
-const npm = (name: string, version: string): Component => ({ name, version, purl: `pkg:npm/${name.replace('@', '%40')}@${version}` });
+const npm = (name: string, version: string): Component => ({ name, version, purl: `pkg:npm/${name.replaceAll('@', '%40')}@${version}` });
 const all = (v: string, npgsql = '11.0.0') => ({
     [net]: [nuget('Tarol', v), nuget('Tarol.Audit', v), nuget('Npgsql', npgsql)],
     [svelte]: [npm('@clorat/tarol-client', v), npm('@clorat/tarol-codegen', v), npm('oauth4webapi', '3.8.9')],
