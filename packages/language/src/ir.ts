@@ -443,6 +443,9 @@ export interface GrantIR {
 
 export interface RoleIR { name: string, claim: string, labels: Labels, grants: GrantIR[], docs: string[] }
 
+/** person <name>: <Role>, … (D-83): somebody of the tests. `roles`: the roles' names (`Context.Role` in another context); `claims`: what the principal holds. */
+export interface PersonIR { name: string, roles: string[], claims: string[], docs: string[] }
+
 export interface RuleIR {
     name: string;
     params: { name: string, type: TypeIR }[];
@@ -491,6 +494,8 @@ export interface TestRunIR {
     values: TestValueIR[];
     target?: string;
     user?: string;
+    /** `user` is a declared person: the claims of their roles, which the step's access is decided with. Absent: it runs unchecked. */
+    claims?: string[];
     time?: string;
     bind?: string;
 }
@@ -506,6 +511,10 @@ export type TestStepIR =
     | { kind: 'reactions' }
     /** later <duration>: moves the clock on, then runs the due reactions as `then reactions` does (D-66). */
     | { kind: 'later', ms: number, text: string }
+    /** then waits <Command>: the reaction is due and has not run (D-84). */
+    | { kind: 'waits', command: string }
+    /** then runs <Command>: its due rows run and nothing else; each must succeed (D-84). */
+    | { kind: 'runs', command: string }
     /** then [no] finding <code> [on <binding>] [at <time>]: evaluated at `time`, or the time of the last step. */
     | { kind: 'finding', code: string, no: boolean, target?: string, time?: string }
     /** when upcast <Aggregate>[.<Entity>].<Event> from <n> { … }: a payload as version n stored it (literals), read through the upcasters. */
@@ -550,6 +559,8 @@ export interface ContextIR {
     views: ViewIR[];
     lists: ListIR[];
     roles: RoleIR[];
+    /** The people this context declares; a test of any context may name them (`by rita`). */
+    people: PersonIR[];
     /** The tenant's working calendars (N-45): each is the perTenant aggregate `aggregate`, written by its expansion. */
     calendars: CalendarIR[];
     rules: RuleIR[];

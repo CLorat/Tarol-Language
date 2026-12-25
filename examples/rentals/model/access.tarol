@@ -21,3 +21,13 @@ role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
 role Mechanic claim "mechanic" en "Mechanic" de "Mechaniker:in" {
   can work RepairWork, SafetyCheck
 }
+
+/// The people of the tests: each step `by` one of them runs with what their roles grant.
+person rita: Rider
+person rolf: Rider
+person staff: StationStaff
+person sam: StationStaff
+person sue: StationStaff
+person mo: Mechanic
+/// The workshop lead, who steps in for a mechanic.
+person lea: Mechanic

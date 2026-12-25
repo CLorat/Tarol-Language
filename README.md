@@ -56,7 +56,7 @@ All of it follows the Tarol-Net skills, in `Name.Role.cs` files. The full refere
 It is also checked against the frameworks:
 
 - It builds against Tarol-Net with warnings as errors, and every Tarol-Net generator and analyzer runs over the generated code.
-- The 13 generated tests pass through Tarol-Net's change pipeline.
+- The generated tests pass through Tarol-Net's change pipeline.
 - The host serves the OpenAPI document. `tarol-codegen` turns that document into `ui/src/lib/api.ts`, and a test checks that every operation the screens and the access map name exists there.
 
 ## Install in an app

@@ -27,7 +27,7 @@ ContextStatement:
 
 Declaration:
     ValueDecl | EnumDecl | RecordDecl | AggregateDecl | CommandDecl | ViewDecl | ListDecl | RoleDecl | ErrorDecl | RuleDecl
-    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl | CalendarDecl | OperationDecl;
+    | ScreenDecl | TestDecl | ConstantDecl | FindingDecl | NavigationOrderDecl | TaskDecl | CalendarDecl | OperationDecl | PersonDecl;
 
 // record Capture { at: DateTime  device: Guid }: a value of several fields (state, events, inputs, views); extern: it exists in C#
 RecordDecl:
@@ -405,6 +405,11 @@ Grant:
 
 type Grantable = CommandDecl | AggregateDecl | ViewDecl | ListDecl | TaskDecl | OperationDecl;
 
+// person rita: Rider: somebody who plays in the tests and holds these roles (D-83). A test's `by rita` runs with what the roles
+// grant, as the host decides it; `by system` and a step without `by` run unchecked, as reactions do.
+PersonDecl:
+    docs+=DOC* 'person' name=ID ':' roles+=[RoleDecl:QualifiedName] (',' roles+=[RoleDecl:QualifiedName])*;
+
 // ---- tasks (D-65) ------------------------------------------------------------------------------------------
 
 // task ManagerReview of PurchaseRequest in ManagerApproval { assignee <- manager  deputy <- deputy after 3 d  outcome … }:
@@ -538,6 +543,10 @@ TestStep:
     | {infer ThenOk} 'then' 'ok'
     // then reactions: the reactions due now run, and the ones their changes cause (D-66); later 3 d: the clock moves on, then they run
     | {infer ThenReactions} 'then' 'reactions'
+    // then waits IssueInvoice: the reaction is due and has not run; then runs IssueInvoice: it runs alone, the others and what it
+    // causes keep waiting (D-84)
+    | {infer ThenWaits} 'then' 'waits' command=[CommandDecl:QualifiedName]
+    | {infer ThenRuns} 'then' 'runs' command=[CommandDecl:QualifiedName]
     | {infer LaterStep} 'later' duration=DURATION
     // then finding rental-overdue on ride at 2026-11-20: the finding holds for the item (today: the step's time, or the last)
     | {infer ThenFinding} 'then' (no?='no')? 'finding' code=FindingCode ('on' target=ID)? ('at' time=(DATETIME | DATE))?
@@ -648,7 +657,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'under';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under';
 
 QualifiedName returns string:
     ID ('.' ID)*;
