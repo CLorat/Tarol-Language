@@ -17,7 +17,8 @@ hash and licence. For `@clorat/tarol` that is what esbuild bundled into `dist/ta
 Scanners read it, for example `osv-scanner scan source --lockfile tarol-net-<version>.cdx.json`.
 
 The release comes after GitHub Packages, so **a version is complete when all three releases have their SBOM**. Versions before the first release
-with an SBOM are not seen.
+with an SBOM are not seen. [Tarol Lens](https://github.com/CLorat/tarol-lens) is a fourth release in lockstep, made the same way and last: a
+version is complete for a project that uses `@clorat/tarol-lens` or `Tarol.Lens` once it has its SBOM too. Other projects don't wait for it.
 
 ## The public npm registry (D-80)
 

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { compareVersions, gitHubReleases, upgrade, type Component } from '../packages/cli/src/upgrade.js';
 
-const net = 'Tarol-Net', svelte = 'Tarol-Svelte', language = 'Tarol-Language';
+const net = 'Tarol-Net', svelte = 'Tarol-Svelte', language = 'Tarol-Language', lens = 'Tarol-Lens';
 /** repository → version → the SBOM's components; null: a release without an SBOM */
 let releases: Record<string, Record<string, Component[] | null>>;
 let server: Server, api: string;
@@ -104,6 +104,28 @@ describe('tarol upgrade', () => {
         const dir = project('0.8.0-beta.9'), r = await run(dir);
         expect(r.at).toBe('0.8.0-beta.10');
         expect(r.log).toContain('0.8.0-beta.11 is not complete yet: no release with an SBOM in Tarol-Svelte');
+    });
+
+    it('waits for Tarol Lens too when the project uses it, and moves it', async () => {
+        const lensAt = (v: string) => [npm('@clorat/tarol-lens', v), nuget('Tarol.Lens', v), nuget('Tarol', v), { name: language, version: v }];
+        for (const v of ['0.8.0-beta.9', '0.8.0-beta.10', '0.8.0-beta.11']) publish(v);
+        for (const v of ['0.8.0-beta.9', '0.8.0-beta.10']) publish(v, { [lens]: lensAt(v) });
+        const uses: Record<string, string>[] = [
+            { 'package.json': '{ "devDependencies": { "@clorat/tarol": "0.8.0-beta.9", "@clorat/tarol-lens": "0.8.0-beta.9" } }' },
+            { 'net/Host.csproj': '<Project><PackageReference Include="Tarol.Lens" Version="0.8.0-beta.9" /></Project>' },
+        ];
+        for (const more of uses) {
+            const dir = project('0.8.0-beta.9', more), r = await run(dir, { out: join(dir, 'out') });
+            expect(r.at).toBe('0.8.0-beta.10');
+            expect(r.log).toContain('0.8.0-beta.11 is not complete yet: no release with an SBOM in Tarol-Lens');
+            for (const file of Object.keys(more)) { expect(read(dir, file)).toMatch(/lens".*0\.8\.0-beta\.10"/i); expect(read(dir, file)).not.toContain('beta.9'); }
+            expect(read(dir, 'out/summary.md')).toContain('| Tarol-Lens | [0.8.0-beta.10](https://github.com/CLorat/Tarol-Lens/releases/tag/v0.8.0-beta.10)');
+            expect(read(dir, 'out/summary.md')).toContain('No change.');
+        }
+        // the others don't ask it
+        const dir = project('0.8.0-beta.9'), r = await run(dir, { out: join(dir, 'out') });
+        expect(r.at).toBe('0.8.0-beta.11');
+        expect(read(dir, 'out/summary.md')).not.toContain('Tarol-Lens');
     });
 
     it('is up to date without a newer release, and writes nothing', async () => {
