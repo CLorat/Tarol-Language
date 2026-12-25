@@ -502,7 +502,8 @@ export interface TestRunIR {
 
 export type TestStepIR =
     | ({ kind: 'given' | 'when' } & TestRunIR)
-    | { kind: 'emits', event: string, entity?: string, values: TestValueIR[] }
+    /** then emits <Event> { … } [-> name]: `bind` names the aggregate a reaction's event is of, for the steps after it (D-86). */
+    | { kind: 'emits', event: string, entity?: string, values: TestValueIR[], bind?: string }
     | { kind: 'error', error?: ErrorRef, code?: string }
     | { kind: 'state', state: string, target?: string }
     | { kind: 'ok' }
@@ -530,7 +531,17 @@ export type TestStepIR =
 /** A condition of a list step: a column compared with a literal, an enum member or a bound aggregate. */
 export interface ListConditionIR { column: string, op: '==' | '>=' | '<=' | '>' | '<', literal?: LiteralIR, binding?: string }
 
-export interface TestIR { name: string, steps: TestStepIR[], docs: string[], /** Where the model declares it. */ source?: SourceIR }
+/** Whether the lines after step `i`, up to the next command, expect an error: a creation that is refused has no id to name. */
+export const refusedStep = (steps: TestStepIR[], i: number): boolean => {
+    for (const s of steps.slice(i + 1)) {
+        if (s.kind === 'given' || s.kind === 'when') return false;
+        if (s.kind === 'error') return true;
+    }
+    return false;
+};
+
+/** A test; with `from` (D-87) its first `from.steps` steps are those of that test, in full. */
+export interface TestIR { name: string, from?: { test: string, steps: number }, steps: TestStepIR[], docs: string[], /** Where the model declares it. */ source?: SourceIR }
 
 export interface SettingIR { name: string, type: TypeIR, default?: LiteralIR, docs: string[] }
 

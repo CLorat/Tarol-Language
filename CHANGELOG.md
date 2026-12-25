@@ -13,6 +13,8 @@ Needs the Tarol-Net of the same version (lockstep) for a test that runs reaction
   generated access: `then error "Auth.Forbidden"`, or the grant's own error (D-83). Once a model declares a person, `tarol check`
   refuses a `by` that names nobody; `by system` stays unchecked.
 - `then waits IssueInvoice` says a reaction is due and has not run, `then runs IssueInvoice` runs that one alone (D-84).
+- `then emits Issued { amount <- 6 } -> bill` names what a reaction created, for the steps after it (D-86).
+- `from OtherTest`, as a test's first line, starts it where that test of the context ended, with the names it gave (D-87).
 - `navigation under ProcessesScreen` (D-81): a screen is a tab of another one's page instead of a menu entry of its own; the
   manifest's `screens[].navigation` has `under`, and the group of that screen.
 - `screen MapScreen implemented in code { route … title … shows … navigation … }` (D-82): a page the app writes stands in the
@@ -21,6 +23,11 @@ Needs the Tarol-Net of the same version (lockstep) for a test that runs reaction
 
 `person`, `waits` and `runs` are words of the language now. They stay usable as the name of a field or column; a binding (`-> person`)
 or a parameter of that name needs another.
+
+### Fixed
+
+- `tarol check` refuses two tests of one name in a context, and a name given twice in a test: the generated tests didn't compile.
+- A creation in a `when` is named although a later step of the test expects an error; only a refused one has nothing to name.
 
 ## [0.8.0]
 

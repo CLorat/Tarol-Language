@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, drainedEvent, eventAlias, listColumn, refusingAt, runsReactions, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, listColumn, refusedStep, refusingAt, runsReactions, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -154,7 +154,9 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     let drained = '';   // the events the last `then reactions` or `later` committed, while no step ran after it
     let drains = 0;
     let waits = 0;
-    for (const s of t.steps) {
+    for (const [i, s] of t.steps.entries()) {
+        if (t.from && i === 0) w.line(`// from ${t.from.test}`);
+        if (t.from && i === t.from.steps) w.line();
         if (s.kind === 'waits') {
             const n = ++waits;
             w.line(`var waiting${n} = (await test.Waiting()).Select(row => row.Reaction);`);
@@ -196,7 +198,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             currentTarget = target;
             currentAggregate = a.name;
             // a creation the test expects to fail has no id to bind; a keyed command (key (…)) binds the stream it found or started
-            if ((cmd.kind === 'create' || (cmd.key && s.bind)) && !(s.kind === 'when' && t.steps.some(x => x.kind === 'error'))) {
+            if ((cmd.kind === 'create' || (cmd.key && s.bind)) && !(s.kind === 'when' && refusedStep(t.steps, i))) {
                 // an unnamed creation is bound by its aggregate's name; a second one of that aggregate gets a number
                 let bind = s.bind ?? camel(a.name);
                 for (let n = 2; !s.bind && bound.has(bind); n++) bind = `${camel(a.name)}${n}`;
@@ -240,6 +242,12 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
                 const f = found.event.fields.find(y => y.name === x.field);
                 if (!f) throw new Error(`${t.name}: ${s.event} has no field ${x.field}`);
                 assertField(w, `${v}.${pascal(f.name)}`, f, x, bound, c, t.name);
+            }
+            if (s.bind) {
+                // what the reaction created, named for the steps after it: the stream its event is recorded in
+                w.line(`var ${local(s.bind)} = (Id<${found.aggregate.name}>)test.Store.Recorded.Skip(recorded${drains}).Single(r => ReferenceEquals(r.Event.Event, ${v})).StreamId;`);
+                bound.set(s.bind, found.aggregate.name);
+                latest.set(found.aggregate.name, s.bind);
             }
             continue;
         }

@@ -968,3 +968,14 @@ read. The hole must be in the context's project, so the PDF writer became an int
 - **D-85 A scenario is a `test`** (2026-12-25, owner: "let a scenario be a test"). What Tarol Lens records and plays is a test of
   the model, with the words of a test; there is no second construct. What a scenario needs and a test can't say is added to the
   test, as D-83 and D-84 do.
+- **D-86 `then emits Issued { … } -> bill`: a name for what a reaction created** (2026-12-25, for D-85; owner: "you can update
+  the language as necessary"). The next step of nearly every scenario acts on it (the invoice is paid, the task is done), and
+  only a creating step could give a name. The event is where the test learns of it, so the name stands there; a line of its own
+  (`let bill = …`) would need a way to find the aggregate again.
+- **D-87 `from OtherTest`: a test starts where another one ended** (2026-12-25, with D-86). A saved state is a test: it is
+  played through the domain on every version, so it can't go stale as a database dump does. The steps are copied into the
+  generated test, which reads and fails on its own. First line only, and of the same context: a state put together from two
+  tests would need rules for their names and clocks.
+  - *Not chosen*: a word to deliver an event a second time. A generated reaction is keyed by its event, so the second delivery
+    records nothing, always; a line that can't fail checks nothing.
+  - *Later*: the outside systems of a scenario (who sends which webhook), once a second product needs them.
