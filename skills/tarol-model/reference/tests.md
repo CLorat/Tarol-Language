@@ -11,14 +11,14 @@ store, with the generated JSON.
 | `then error E`, `then error A.E`, `then error "RentalState.NotAllowed"` | it answered that error or code |
 | `from OtherTest` (first line) | starts where that test of the context ended, with its names |
 | `then emits E { f <- v }` | exactly one such event, of the aggregate the step acts on |
-| `then emits nothing` | it succeeded without an event (a skip) |
+| `then emits nothing` | it succeeded without an event |
 | `then state S [of binding]` | the aggregate's state |
 | `then finding code [on binding] at 2026-01-09T10:00`, `then no finding code …` | the finding, read at that time ([findings](findings.md)) |
 | `then list L row binding { col <- v }`, `then list L row where col == v { … }` | the list's row holds these values |
 | `then list L [where col >= v and …] count n` | the list's filters (`==`, `>=`, `<=`, `>`, `<`) find n rows |
 | `then reactions`, `later 3 d` | run the due reactions (the clock moved first); then `then emits` reads what they emitted, of any aggregate; `then emits E -> x` names what one created |
 | `then waits C`, `then runs C` | the reaction `C` is due, not run; it runs alone, the others wait |
-| `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through all the upcasters after it |
+| `when upcast A.E from 1 { f <- "x" }` + `then reads { f <- v }` | a test of its own: a payload as version 1 stored it, read through the upcasters |
 
 Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker, Support]`, `tags <- []`). Times are UTC.
 `tarol check` refuses a value of another type or that is no input (the aggregate changed is `on binding`), a missing required
