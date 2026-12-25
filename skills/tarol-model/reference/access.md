@@ -15,7 +15,8 @@ role Rider claim "rider" en "Rider" {
 - **The host calls `services.Add<Context>Rules()`** when any grant has a `where`: the condition's rule makes that grant, not
   the map. Without the call those commands and reads are 403 for everyone; in Development a host with an entry nobody else may
   use doesn't start ("no role and no row rule grants it").
-- `can read A` grants the aggregate's views and lists. `can read <View or List>` grants one.
+- `can read A` grants the aggregate's views and lists. `can read <View or List>` grants one. A `restricted` view needs
+  it; beside `can read A where …` it opens the view for those rows only (a generated `ViewHandler`, registered by the same call).
 - `where` is a row rule. It denies with its error (`Auth.Forbidden` without one) unless a role grants without a condition, or a
   role's condition holds. It reads the aggregate's fields and `currentUser`, never the input or the clock.
 - A role grants its own context's declarations. For another context's, write a role with the same claim there.

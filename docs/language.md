@@ -712,7 +712,8 @@ list Invoices of Invoice {
   aggregate it refers to, whose picker names the row. Otherwise the label is the list's first text column.
 - A view that shows personal data is `Sensitive = true` (an access log).
 - An absent value is `Option<T>`.
-- `restricted` makes `Restricted = true`, readable only through an explicit grant.
+- `restricted` makes `Restricted = true`, readable only through an explicit grant (`can read <View>`). A role that reads the
+  aggregate only `where` a condition holds then reads the view for those rows (§7, row rules).
 
 **Lists.** A `list` becomes three things:
 
@@ -879,7 +880,7 @@ role Rider claim "rider" en "Rider" {
 ```
 
 - **The role map.** A role becomes `roles.Role("rider").May<StartRental>()…` in `<Context>Security.Map`. `can read Rental` becomes `May<Read<Rental>>()`, and `can read <View or List>` becomes `MayRead<A, V>()`. The claim defaults to the role's name in kebab case.
-- **Row rules.** A `where` becomes a row rule `ChangeHandler<ReturnBike, Rental>`. It denies with the `raises` error (`Auth.Forbidden` without one) unless one of two things holds: the caller holds a role that grants the command without condition, or the caller holds a role whose condition holds; the second is a grant of the rule itself, not of the role map. **The host registers the rules with `services.Add<Context>Rules()`** (`tarol generate` prints the step). Without it a grant with a `where` grants nothing: the command and the read are 403 for that role, and in Development a host with an entry nobody else may use doesn't start. The same call registers the finding scopes (§14) and list scopes.
+- **Row rules.** A `where` becomes a row rule `ChangeHandler<ReturnBike, Rental>`. It denies with the `raises` error (`Auth.Forbidden` without one) unless one of two things holds: the caller holds a role that grants the command without condition, or the caller holds a role whose condition holds; the second is a grant of the rule itself, not of the role map. A restricted view that such a role names (`can read RentalReceipt` beside `can read Rental where rider == currentUser`) gets a rule of its own, `RentalReceiptViewRule : ViewHandler<RentalReceipt, Rental>`, and so does each photo it shows: it grants the view to that role where that role's condition holds. A role's condition is never lent to another role: a caller with a second role that reads every rental still reads only the receipts of their own. **The host registers the rules with `services.Add<Context>Rules()`** (`tarol generate` prints the step). Without it a grant with a `where` grants nothing: the command and the read are 403 for that role, and in Development a host with an entry nobody else may use doesn't start. The same call registers the finding scopes (§14) and list scopes.
 - **Its own context.** A role grants what its own context declares; `can read Billing.Invoice` in another context is refused. Write a role with the same `claim` in that context.
 - **What a `where` may read.** It reads the aggregate's fields and `currentUser`. It reads no input and no clock.
 - **Ungranted entries.** `tarol check` reports a command with an HTTP entry that no role may run, and a read no role may read. Tarol-Net would refuse to start such a host in Development.

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTexts } from '@tarol/language';
 import { generateNet, hostSteps } from '@tarol/generator-net';
+import { accessOf } from '@tarol/generator-ui';
 
 const model = `context Clinic
 aggregate Patient {
@@ -57,12 +58,43 @@ describe('row rules fail closed', () => {
         expect((await clinic()).files.get('Patients/NotePatientRule.Rules.cs')).not.toContain('HandleAsync');
     });
 
-    it('grants a view of rows a role reads only where a condition holds in that rule too', async () => {
-        const { files } = await clinic(model.replace('can read Patient where doctor == currentUser', 'can read Patient where doctor == currentUser  can read PatientCard'));
-        // in the map alone, a host without the rule would show every patient's card
-        expect(files.get('Clinic.Security.cs')).toContain('roles.Role("doctor").May<AdmitPatient>();');
-        expect(files.get('Patients/ReadPatientRule.Rules.cs')).toContain(
-            'else if (requirement.View?.View == typeof(PatientCard) && user.Identity?.IsAuthenticated == true && user.IsInRole("doctor")) context.Succeed(requirement);');
+    const own = model.replace('can read Patient where doctor == currentUser', 'can read Patient where doctor == currentUser raises NotYours  can read PatientCard');
+
+    it('grants a restricted view of rows a role reads only where a condition holds in a rule of the view', async () => {
+        const { files } = await clinic(own);
+        const map = files.get('Clinic.Security.cs')!;
+        // in the map alone, a host without the rules would show every patient's card
+        expect(map).toContain('roles.Role("doctor").May<AdmitPatient>();');
+        expect(map).toContain('services.AddSingleton<IAuthorizationHandler, PatientCardViewRule>();');
+        // Tarol-Net counts no success of a Read<Patient> rule on a restricted view, only that of a ViewHandler
+        expect(files.get('Patients/ReadPatientRule.Rules.cs')).not.toContain('PatientCard');
+        const rule = files.get('Patients/PatientCardViewRule.Rules.cs')!;
+        expect(rule).toContain('public sealed class PatientCardViewRule : ViewHandler<PatientCard, Patient>');
+        expect(rule).toContain('protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, Patient patient)');
+        expect(rule).toContain('if (user.Identity?.IsAuthenticated == true && user.IsInRole("doctor") && patient.Doctor == actor) context.Succeed(requirement);');
+    });
+
+    it('asks each role for a condition of its own: a colleague\'s does not open the view', async () => {
+        const { files } = await clinic(own.replace('  name: String\n  doctor: User\n', '  name: String\n  doctor: User\n  carer: User?\n')
+            + 'role Carer { can read Patient where carer != null and carer == currentUser  can read PatientCard }\nrole Porter { can read Patient where carer != null and carer == currentUser }\n');
+        expect(files.get('Patients/PatientCardViewRule.Rules.cs')).toContain(
+            '((user.IsInRole("doctor") && patient.Doctor == actor) || (user.IsInRole("carer") && patient.Carer.IsSome && patient.Carer.GetValueOrThrow() == actor))) context.Succeed(requirement);');
+    });
+
+    it('has a rule for each photo of such a view, and none for a view that is not restricted', async () => {
+        const photo = own.replace('  name: String\n  doctor: User\n', '  name: String\n  doctor: User\n  picture: Photo?\n').replace('shows name', 'shows name, picture');
+        const { files } = await clinic(photo);
+        expect(files.get('Patients/PatientCardPictureViewRule.Rules.cs')).toContain('public sealed class PatientCardPictureViewRule : ViewHandler<PatientCardPicture, Patient>');
+        expect(files.get('Clinic.Security.cs')).toContain('services.AddSingleton<IAuthorizationHandler, PatientCardPictureViewRule>();');
+        // the read's own rule grants it
+        const open = (await clinic(photo.replace(' restricted', ''))).files;
+        expect([...open.keys()].filter(f => f.endsWith('ViewRule.Rules.cs'))).toEqual([]);
+        expect(open.get('Clinic.Security.cs')).toContain('roles.Role("doctor").May<AdmitPatient>();');
+    });
+
+    it('tells the UI that such a view depends on the row', async () => {
+        const { context } = await clinic(own);
+        expect(accessOf(context)['PatientCard']).toEqual({ doctor: 'when', nurse: 'always' });
     });
 
     it('names the registration as a step of the host, only where there is something to register', async () => {

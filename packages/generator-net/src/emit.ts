@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -1402,7 +1402,8 @@ export class NetGenerator {
         const c = this.c;
         const rules = new Map<string, { change: string, aggregate: string, branches: { role: RoleIR, condition?: import('@tarol/language').ExprIR, error?: ErrorRef }[] }>();
         const lines: string[] = [];
-        const views: { role: RoleIR, aggregate: string, view: string }[] = [];
+        // the restricted views a role may read for the rows of its condition only, with the roles that do
+        const views = new Map<string, { aggregate: string, roles: RoleIR[] }>();
         for (const r of c.roles) {
             const grants: string[] = [];
             for (const g of r.grants) {
@@ -1431,9 +1432,17 @@ export class NetGenerator {
                         const target = t.kind === 'view' ? c.views.find(x => x.name === t.name)! : c.lists.find(x => x.name === t.name)!;
                         // the view's photos (D-69) are read as the view is
                         const names = [t.name, ...(t.kind === 'view' ? this.viewPhotos(target as ViewIR).map(p => t.name + pascal(p.name)) : [])];
-                        // a view of rows the role reads only where a condition holds: granted by that rule too
-                        if (t.kind === 'view' && this.readsOnlyWhere(r, target.aggregate)) views.push(...names.map(view => ({ role: r, aggregate: target.aggregate, view })));
-                        else for (const view of names) grants.push(`MayRead<${target.aggregate}, ${view}>()`);
+                        if (t.kind === 'list' || !readsOnlyWhere(r, target.aggregate)) {
+                            for (const view of names) grants.push(`MayRead<${target.aggregate}, ${view}>()`);
+                        } else if ((target as ViewIR).restricted) {
+                            // a rule of the view grants it: the read's own rule opens no restricted view. Not the map: without
+                            // the rules it would show every row. (A view that isn't restricted is granted by the read's rule.)
+                            for (const view of names) {
+                                const found = views.get(view) ?? { aggregate: target.aggregate, roles: [] };
+                                if (!found.roles.includes(r)) found.roles.push(r);
+                                views.set(view, found);
+                            }
+                        }
                     }
                 }
             }
@@ -1452,6 +1461,7 @@ export class NetGenerator {
             w.line(`/// <summary>Registers the row rules${findingScopes(this.c).length > 0 ? ' and the finding scopes' : ''}${c.lists.some(x => callerScoped(this.c, x)) ? ' and the list scopes' : ''} (singletons)${conditional.length > 0 ? '; without them a grant with a condition grants nothing' : ''}.</summary>`);
             w.open(`public static IServiceCollection Add${c.name}Rules(this IServiceCollection services)`);
             for (const r of conditional) w.line(`services.AddSingleton<IAuthorizationHandler, ${this.ruleName(r.change)}>();`);
+            for (const view of views.keys()) w.line(`services.AddSingleton<IAuthorizationHandler, ${view}ViewRule>();`);
             for (const a of findingScopes(this.c)) w.line(`services.AddSingleton<IFindingScope<${a}>, ${a}FindingScope>();`);
             for (const l of c.lists.filter(x => callerScoped(this.c, x))) w.line(`services.AddSingleton<IListScope<${l.name}>, ${l.name}Scope>();`);
             w.line('return services;');
@@ -1461,14 +1471,11 @@ export class NetGenerator {
         for (const r of conditional) {
             const a = this.agg(r.aggregate);
             const name = this.ruleName(r.change);
-            const ctx = this.ctx({ context: c, aggregate: a, inputs: [], creating: false, rowRule: true }, { self: local(a.name), actor: 'actor' });
             const free = r.branches.filter(b => !b.condition).map(b => `user.IsInRole("${b.role.claim}")`);
             const boundRoles = r.branches.filter(b => b.condition);
-            const holds = boundRoles.map(b => `user.IsInRole("${b.role.claim}") && ${expr(b.condition!, ctx, 2)}`);
-            const bound = `user.Identity?.IsAuthenticated == true && ${holds.length === 1 ? holds[0] : `(${holds.map(x => `(${x})`).join(' || ')})`}`;
+            const bound = this.rowHolds(a, boundRoles);
             const not = (any: string[]) => any.length === 1 ? `!${any[0]}` : `!(${any.join(' || ')})`;
             const read = r.change.startsWith('Read<');
-            const viewed = read ? views.filter(x => x.aggregate === r.aggregate) : [];
             const errors = [...new Set(r.branches.filter(b => b.condition).map(b => b.error ? this.errorCode(b.error) : '"Auth.Forbidden"'))];
             const changeParam = read ? 'read' : local(r.change);
             this.add(`${this.folder(a.name)}/${name}.Rules.cs`, this.file(w => {
@@ -1497,10 +1504,25 @@ export class NetGenerator {
                 } else {
                     w.line(`var rowHolds = ${bound};`);
                     w.line(`if (${not(['rowHolds', ...free])}) ${deny}`);
-                    // a restricted view needs a grant of its own
+                    // a restricted view needs a grant of its own: the map's, or its ViewHandler's
                     w.line(`else if (${free.length > 0 ? 'rowHolds && ' : ''}requirement.View is not { Restricted: true }) context.Succeed(requirement);`);
-                    for (const x of viewed) w.line(`else if (requirement.View?.View == typeof(${x.view}) && user.Identity?.IsAuthenticated == true && user.IsInRole("${x.role.claim}")) context.Succeed(requirement);`);
                 }
+                w.line('return Task.CompletedTask;');
+                w.close();
+                w.close();
+            }));
+        }
+        for (const [view, { aggregate, roles }] of views) {
+            const a = this.agg(aggregate);
+            const branches = roles.flatMap(role => readsOf(role, aggregate).map(g => ({ role, condition: g.condition })));
+            this.add(`${this.folder(a.name)}/${view}ViewRule.Rules.cs`, this.file(w => {
+                w.line(`/// <summary>${view}, a restricted view: ${roles.map(x => x.name).join(', ')}, for the rows ${roles.length > 1 ? 'each reads' : 'it reads'}. Read${a.name}Rule refuses the others.</summary>`);
+                w.open(`public sealed class ${view}ViewRule : ViewHandler<${view}, ${a.name}>`);
+                w.line('/// <inheritdoc />');
+                w.open(`protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, ${a.name} ${local(a.name)})`);
+                w.line('var user = context.User;');
+                if (JSON.stringify(branches).includes('"head":"currentUser"')) w.line('var actor = user.FindFirst("sub")?.Value;');
+                w.line(`if (${this.rowHolds(a, branches)}) context.Succeed(requirement);`);
                 w.line('return Task.CompletedTask;');
                 w.close();
                 w.close();
@@ -1508,10 +1530,11 @@ export class NetGenerator {
         }
     }
 
-    /** Whether a role reads an aggregate only where a condition holds. */
-    private readsOnlyWhere(r: RoleIR, aggregate: string): boolean {
-        const reads = r.grants.filter(g => g.action === 'read' && g.targets.some(t => t.kind === 'aggregate' && t.name === aggregate));
-        return reads.length > 0 && reads.every(g => g.condition);
+    /** The C# that a signed-in caller holds one of the roles and its condition holds on the loaded aggregate. */
+    private rowHolds(a: AggregateIR, branches: { role: RoleIR, condition?: ExprIR }[]): string {
+        const ctx = this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false, rowRule: true }, { self: local(a.name), actor: 'actor' });
+        const holds = branches.map(b => `user.IsInRole("${b.role.claim}") && ${expr(b.condition!, ctx, 2)}`);
+        return `user.Identity?.IsAuthenticated == true && ${holds.length === 1 ? holds[0] : `(${holds.map(x => `(${x})`).join(' || ')})`}`;
     }
 
     private ruleName(change: string) { return change.startsWith('Read<') ? `Read${change.slice(5, -1)}Rule` : `${change}Rule`; }

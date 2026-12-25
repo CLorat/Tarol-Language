@@ -19,6 +19,13 @@ when `package.json` is in `ui/`.
   with an entry nobody else may use doesn't start. With the call the same callers may do the same as before, over HTTP.
   `tarol generate` prints the call as a `host:` step. What changes beside that: `ChangeRoles` alone no longer says that such a
   role may run the change, so code or a test that reads the map, or builds `AddSecurity` without `Add<Context>Rules`, sees a refusal.
+- A `restricted` view named by a role that reads the aggregate only `where` a condition holds (`can read PatientCard` beside
+  `can read Patient where doctor == currentUser`) gets a rule of its own, a generated `PatientCardViewRule :
+  ViewHandler<PatientCard, Patient>`, and so does each photo it shows; `Add<Context>Rules` registers them. Tarol-Net 0.8.0 counts
+  no success of a `Read<T>` rule on a restricted view, and in the map alone the grant opened every row's view where the call was
+  forgotten. What changes: a caller who holds that role and another one that reads every row now gets such a view only for the
+  rows of the role that names it (before: for every row); let the other role name the view too where that is meant. In
+  `access.ts` such a view is `when`, not `always`, for the role.
 - A finding `implemented in code` respects the roles' `where`, as one with a `when` does. Where a role reads the aggregate only
   `where <field> == currentUser`, the generated `IFindingScope` restricts it to that column; before, `GET /findings` listed every
   row's id and values to that role. **Its hand-written row needs the column** (`tarol generate` says so at the hole): without it
