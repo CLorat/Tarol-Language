@@ -24,7 +24,7 @@ Inputs are literals, enum members, bindings, or lists of them (`roles <- [Maker,
 `tarol check` refuses a value of another type or that is no input (the aggregate changed is `on binding`), a missing required
 input, a name given twice, and `then state` or `then finding` when the test bound no such aggregate (a keyed step binds only
 with `-> name`). A stored payload holds literals only: an enum member as its string. A row's absent value is `null`. An error's name that two aggregates have: `then error Rental.Retired`. A reaction that fails fails the test; such a test can't ask a
-list yet (N-46). Sorting isn't said in a test.
+list yet (N-46). Sorting isn't said.
 
 **People.** `person rita: Rider` (or several roles) beside the roles; `by rita` then runs with what they grant, as in the host:
 `then error "Auth.Forbidden"`, or the grant's `raises`. Then `by` names a person or `system` (unchecked).
