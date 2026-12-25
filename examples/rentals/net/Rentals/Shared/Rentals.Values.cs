@@ -5,7 +5,7 @@ namespace Rentals;
 public enum DamageKind { Flat, Brakes, Other }
 
 /// <summary>Where a bike stands.</summary>
-public sealed partial record Location(string Station, int Dock) : IValidatable
+public sealed partial record Location([Length(1, 60)] string Station, int Dock) : IValidatable
 {
     /// <summary>The depot's docks are numbered from 900.</summary>
     [JsonIgnore] public bool InDepot => Dock >= 900;

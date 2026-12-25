@@ -4,7 +4,7 @@ using Tarol.Validations;
 
 namespace Rentals.Tests;
 
-/// <summary>Hand-written: the record's check (model: check dock >= 1 raises DockUnknown at dock) runs in Tarol.Validations.</summary>
+/// <summary>Hand-written: the record's check (model: check dock >= 1 raises DockUnknown at dock) runs in Tarol.Validations, and so does its station's length.</summary>
 public sealed class LocationTests
 {
     [Fact]
@@ -14,6 +14,14 @@ public sealed class LocationTests
         var error = Assert.Single(Assert.IsType<Invalid>(violation).Errors);
         Assert.Equal(("Dock", RentalsErrors.DockUnknown), (error.Field, error.Code));
         Assert.True(new Location("Main", 3).Validated().IsSuccess);
+    }
+
+    [Fact]
+    public void A_station_is_as_long_as_its_field_says()
+    {
+        Assert.True(new Location(new string('x', 61), 3).Validated().TryGetValue(out Violation? violation));
+        var error = Assert.Single(Assert.IsType<Invalid>(violation).Errors);
+        Assert.Equal(("Station", ValidationCodes.Length), (error.Field, error.Code));
     }
 
     [Fact]

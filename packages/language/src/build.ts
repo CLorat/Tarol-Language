@@ -576,6 +576,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkNavigationGroups(contexts, files, d);
     checkScreenIcons(files, d);
     checkScans(files, d);
+    checkConstraints(files, d);
     checkPhotos(contexts, files, d);
     checkOperations(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
@@ -781,6 +782,21 @@ function checkScans(files: ast.File[], d: Diagnostics) {
         if (t.list || !text) d.error(f.scan, `${owner}: scan reads one barcode as text; the input is a String or a value of String, not ${t.$cstNode?.text ?? '?'}`);
         else if (ast.isValueDecl(target) && target.scan) d.error(f.scan, `${owner}: ${target.name} says scan already; drop scan here, or move it to the inputs that need it`);
         formats(owner, f.scan);
+    }
+}
+
+/**
+ * A field's constraints are checked where a value comes in: a command's or operation's input (a task outcome's field is one),
+ * and a record's field, with the input that holds the record. State and events are written from those, so a limit there would
+ * be stated and checked by nobody. A hand-written (`extern`) field or aggregate describes what the C# has.
+ */
+function checkConstraints(files: ast.File[], d: Diagnostics) {
+    for (const f of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isField).toArray())) {
+        const owner = f.$container;
+        if (f.constraints.length === 0 || f.extern || ast.isCommandDecl(owner) || ast.isOperationDecl(owner) || ast.isRecordDecl(owner) || ast.isTaskOutcome(owner)
+            || AstUtils.getContainerOfType(owner, ast.isAggregateDecl)?.extern) continue;
+        const names = [ast.isEventDecl(owner) ? (owner.$container as { name?: string }).name : undefined, (owner as { name?: string }).name, f.name].filter(x => x);
+        d.error(f, `${names.join('.')}: nothing checks a constraint of ${ast.isEventDecl(owner) ? 'an event' : 'a state'} field; constrain the input it comes from, its value type or its record`);
     }
 }
 

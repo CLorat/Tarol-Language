@@ -34,6 +34,13 @@ export interface TaskExpansion { path: string, text: string, file: string, line:
 
 const camel = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const cst = (n: { $cstNode?: { text: string } } | undefined) => n?.$cstNode?.text ?? '';
+/** A field without its constraints: the outcome's command checks them, its event states what was accepted. */
+const unconstrained = (f: ast.Field) => {
+    const text = cst(f), at = f.$cstNode?.offset ?? 0;
+    const first = f.constraints[0]?.$cstNode, last = f.constraints.at(-1)?.$cstNode;
+    if (!first || !last) return text;
+    return text.slice(0, text.lastIndexOf('(', first.offset - at)).trimEnd() + text.slice(text.indexOf(')', last.end - at) + 1);
+};
 const lineOf = (n: ast.TaskDecl) => (n.$cstNode?.range.start.line ?? 0) + 1;
 
 interface Found { task: ast.TaskDecl, file: string, context: string }
@@ -235,7 +242,7 @@ function taskText({ task: t, context }: Found, kase: Case, leaving: string[], jo
     out(`  event Opened { ${t.candidates ? 'candidates: List<User>  assignee: User?' : 'assignee: User'}${deputy ? '  deputy: User  dueAt: DateTime' : ''}  -> Open }`);
     if (t.candidates) out('  event Taken { assignee: User }');
     if (deputy) out('  event Escalated { assignee: User }');
-    for (const o of t.outcomes) out(`  event ${o.name} { ${c}: ${C}${o.fields.map(f => '  ' + cst(f)).join('')}  -> ${o.name} }`);
+    for (const o of t.outcomes) out(`  event ${o.name} { ${c}: ${C}${o.fields.map(f => '  ' + unconstrained(f)).join('')}  -> ${o.name} }`);
     if (leaving.length) out('  event Cancelled { -> Cancelled }');
     out(`  error ${T}Closed conflict en "The task is done."`);
     out(`  error NotYour${T} forbidden en "The task is someone else's."`);

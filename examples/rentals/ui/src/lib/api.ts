@@ -1865,7 +1865,7 @@ export const rules = {
   countRide: {
     "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
     "day": [{"rule":"Required","code":"Required"}],
-    "at.station": [{"rule":"Required","code":"Required"}],
+    "at.station": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":60}],
     "at.dock": [{"rule":"Required","code":"Required"}],
   },
   dropClaim: {

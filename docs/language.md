@@ -101,6 +101,10 @@ value Euro: Decimal (min 0, scale 2)
 enum DamageKind: Flat en "Flat tyre" de "Platter", Brakes, Other
 ```
 
+A constraint stands where a value comes in: on a `value`, a command's or operation's input, a task outcome's field and a record's
+field. Nothing would check one on a field of an aggregate's state, an entity or an event, so `tarol check` refuses it there
+(a hand-written `extern` field may say what the C# has).
+
 A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] string Value)` in `Shared/BikeCode.Value.cs`. Tarol.Validations generates `Create`, its rules and JSON for it. The rules reach the browser as `x-tarol-rules`.
 
 | Constraint | Tarol.Validations |
@@ -138,7 +142,8 @@ record Location { station: String  dock: Int }
 ```
 
 A record becomes `sealed partial record Location(string Station, int Dock) : IValidatable` in `Shared/<Context>.Values.cs`, with its
-JSON entry.
+JSON entry. A field's constraints (`station: String (length 1..60)`) become its attributes (`[Length(1, 60)] string Station`), checked
+with the input that holds the record, also in a list of them.
 
 **Types that exist in C#.** A model beside hand-written code names these types without generating them:
 

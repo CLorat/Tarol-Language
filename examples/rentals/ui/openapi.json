@@ -9551,7 +9551,17 @@
         "type": "object",
         "properties": {
           "station": {
-            "type": "string"
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string",
+            "x-tarol-rules": [
+              {
+                "rule": "Length",
+                "code": "Length",
+                "min": 1,
+                "max": 60
+              }
+            ]
           },
           "dock": {
             "type": "integer",

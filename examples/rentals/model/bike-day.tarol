@@ -2,7 +2,7 @@ context Rentals
 
 /// Where a bike stands.
 record Location {
-  station: String
+  station: String (length 1..60)
   dock: Int
   /// The depot's docks are numbered from 900.
   derived inDepot: Bool = dock >= 900 hidden

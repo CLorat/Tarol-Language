@@ -11,6 +11,13 @@ could run somebody else's package. Upgrade: run `tarol check` (it refuses more, 
 
 ### Security
 
+- Constraints of a record's fields are generated (`record Contact { phone: String (length 3..20) }` → `[Length(3, 20)]`) and
+  checked with the input that holds the record; before, they were accepted and dropped. Inputs that broke them are refused with
+  400 now, and a reaction that carries such a record from an old event into its command is refused too: check stored values
+  before you deploy, or widen the constraint. Stored events and states are read as before; values in them are not checked. The
+  OpenAPI document, the typed client's rules and the seed schema carry the limits.
+- `tarol check` refuses a constraint on a field of an aggregate's state, an entity or an event, which nothing ever checked.
+  Move it to the input, the value or the record; a task outcome's fields and `extern` declarations keep theirs.
 - The documents, the skill and the release notes no longer say `npx` before `tarol`: where `@clorat/tarol` is not installed, npx
   fetches the npm package named `tarol`, which is not ours, and runs it, without a question where there is no terminal. Add the script
   once (`npm pkg set scripts.tarol=tarol`) and run `npm run tarol -- check .`; set `@clorat:registry` in `.npmrc` before the

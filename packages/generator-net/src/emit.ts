@@ -311,7 +311,7 @@ export class NetGenerator {
             this.c.records.filter(r => !r.extern).forEach((r, i) => {
                 if (i > 0 || this.c.enums.some(e => !e.extern)) w.line();
                 w.docs(r.docs);
-                const fields = r.fields.map(f => `${f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
+                const fields = r.fields.map(f => `${f.pii ? '[property: PersonalData] ' : ''}${f.constraints.length > 0 ? `[${constraintAttributes(f).join(', ')}] ` : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
                 if (r.derived.length === 0 && r.checks.length === 0) {
                     w.line(`public sealed partial record ${r.name}(${fields.join(", ")}) : IValidatable;`);
                 } else {
