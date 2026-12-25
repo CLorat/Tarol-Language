@@ -66,6 +66,7 @@ It is also checked against the frameworks:
 npm config set --location=project @clorat:registry=https://npm.pkg.github.com   # .npmrc, first: else npm asks npmjs.org
 npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.4
 npm pkg set scripts.tarol=tarol
+# paths are relative to the folder of package.json (npm runs a script there)
 npm run tarol -- generate .              # also writes .claude/skills/tarol-model (tarol.json "skills")
 npm run tarol -- generate . --check      # in CI
 ```

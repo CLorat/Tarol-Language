@@ -8,6 +8,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 Four places where a model said less access or a limit and the generated code did not keep to it, and a documented command that
 could run somebody else's package. Upgrade: run `tarol check` (it refuses more, below) and `tarol generate`, call
 `services.Add<Context>Rules()` in every host whose model has a `where`, and replace `npx` before `tarol` in scripts and CI.
+`npm run` takes a path from the folder of `package.json`, not from the current one as npx did: `npm run tarol -- check ..`
+when `package.json` is in `ui/`.
 
 ### Security
 
