@@ -8,7 +8,8 @@ public sealed class TakeAccessoriesRule : ChangeHandler<TakeAccessories, Rental>
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (!((user.IsInRole("rider") && rental.Rider == actor))) Deny(context, RentalErrors.NotYourRental);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("rider") && rental.Rider == actor) context.Succeed(requirement);
+        else Deny(context, RentalErrors.NotYourRental);
         return Task.CompletedTask;
     }
 }

@@ -11,6 +11,12 @@ could run somebody else's package. Upgrade: run `tarol check` (it refuses more, 
 
 ### Security
 
+- A grant with a `where` no longer opens to every row when the host forgets `services.Add<Context>Rules()`. The generated role
+  map granted the command or read, and only the forgotten row rule restricted it. Now the row rule makes that grant: without the
+  call the command and the read (its views, photos, findings and search hits) are refused with 403, and in Development a host
+  with an entry nobody else may use doesn't start. With the call the same callers may do the same as before, over HTTP.
+  `tarol generate` prints the call as a `host:` step. What changes beside that: `ChangeRoles` alone no longer says that such a
+  role may run the change, so code or a test that reads the map, or builds `AddSecurity` without `Add<Context>Rules`, sees a refusal.
 - A finding `implemented in code` respects the roles' `where`, as one with a `when` does. Where a role reads the aggregate only
   `where <field> == currentUser`, the generated `IFindingScope` restricts it to that column; before, `GET /findings` listed every
   row's id and values to that role. **Its hand-written row needs the column** (`tarol generate` says so at the hole): without it

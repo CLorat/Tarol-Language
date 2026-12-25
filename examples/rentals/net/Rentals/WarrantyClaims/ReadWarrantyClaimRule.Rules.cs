@@ -4,11 +4,24 @@ namespace Rentals;
 /// <summary>Read&lt;WarrantyClaim&gt;: StationStaff where ….</summary>
 public sealed class ReadWarrantyClaimRule : ChangeHandler<Read<WarrantyClaim>, WarrantyClaim>
 {
+    /// <inheritdoc />
+    /// <remarks>The findings and the search of WarrantyClaim ask for the read without a row; their scopes keep the caller's own.</remarks>
+    public override Task HandleAsync(AuthorizationHandlerContext context)
+    {
+        if (context.Resource is null && context.User.Identity?.IsAuthenticated == true && (context.User.IsInRole("staff")))
+            foreach (var requirement in context.PendingRequirements.OfType<ChangeRequirement>().Where(r => r.Change is Read<WarrantyClaim> && r.View is not { Restricted: true }).ToArray())
+                context.Succeed(requirement);
+        return base.HandleAsync(context);
+    }
+
+    /// <inheritdoc />
     protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, Read<WarrantyClaim> read, WarrantyClaim warrantyClaim)
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (!((user.IsInRole("staff") && (warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor || warrantyClaim.Candidates.Any(c => c == actor))))) Deny(context, "Auth.Forbidden");
+        var rowHolds = user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && (warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor || warrantyClaim.Candidates.Any(c => c == actor));
+        if (!rowHolds) Deny(context, "Auth.Forbidden");
+        else if (requirement.View is not { Restricted: true }) context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

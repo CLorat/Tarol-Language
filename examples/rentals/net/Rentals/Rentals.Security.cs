@@ -4,15 +4,15 @@ namespace Rentals;
 /// <summary>Who may do what in Rentals: the roles' grants, and a row rule wherever a grant has a condition.</summary>
 public static class RentalsSecurity
 {
-    /// <summary>The role map (<c>AddSecurity(roles => …)</c>, or <c>new SecurityModule(Map)</c> on the module).</summary>
+    /// <summary>The role map (<c>AddSecurity(roles => …)</c>, or <c>new SecurityModule(Map)</c> on the module); a grant with a condition is its row rule's (<c>AddRentalsRules</c>).</summary>
     public static void Map(ChangeRoles roles)
     {
-        roles.Role("rider").May<StartRental>().May<ReturnBike>().May<ReportDamage>().May<TakeAccessories>().May<ChangeRentalNote>().May<RemoveRentalPhoto>().May<Read<Rental>>().MayRead<Rental, MyRentals>();
-        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<RequestRepair>().May<WithdrawRepair>().May<StartWarrantyCase>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>().May<Read<Repair>>().May<Read<WarrantyCase>>().May<FileClaim>().May<DropClaim>().May<TakeWarrantyClaim>().May<Read<WarrantyClaim>>().MayRead<WarrantyClaim, MyWarrantyClaims>().MayRead<WarrantyClaim, WarrantyClaimInbox>();
-        roles.Role("mechanic").May<FinishRepair>().May<ScrapBike>().May<Read<RepairWork>>().MayRead<RepairWork, MyRepairWorks>().May<PassSafetyCheck>().May<FailSafetyCheck>().May<Read<SafetyCheck>>().MayRead<SafetyCheck, MySafetyChecks>();
+        roles.Role("rider").May<StartRental>().MayRead<Rental, MyRentals>();
+        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<RequestRepair>().May<WithdrawRepair>().May<StartWarrantyCase>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>().May<Read<Repair>>().May<Read<WarrantyCase>>().MayRead<WarrantyClaim, MyWarrantyClaims>().MayRead<WarrantyClaim, WarrantyClaimInbox>();
+        roles.Role("mechanic").MayRead<RepairWork, MyRepairWorks>().MayRead<SafetyCheck, MySafetyChecks>();
     }
 
-    /// <summary>Registers the row rules and the finding scopes and the list scopes (singletons).</summary>
+    /// <summary>Registers the row rules and the finding scopes and the list scopes (singletons); without them a grant with a condition grants nothing.</summary>
     public static IServiceCollection AddRentalsRules(this IServiceCollection services)
     {
         services.AddSingleton<IAuthorizationHandler, ReturnBikeRule>();

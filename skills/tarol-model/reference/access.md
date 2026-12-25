@@ -12,6 +12,9 @@ role Rider claim "rider" en "Rider" {
 ```
 
 - A role becomes `roles.Role("rider").May<StartRental>()…` in `<Context>Security.Map`. The claim defaults to the name in kebab case.
+- **The host calls `services.Add<Context>Rules()`** when any grant has a `where`: the condition's rule makes that grant, not
+  the map. Without the call those commands and reads are 403 for everyone; in Development a host with an entry nobody else may
+  use doesn't start ("no role and no row rule grants it").
 - `can read A` grants the aggregate's views and lists. `can read <View or List>` grants one.
 - `where` is a row rule. It denies with its error (`Auth.Forbidden` without one) unless a role grants without a condition, or a
   role's condition holds. It reads the aggregate's fields and `currentUser`, never the input or the clock.
