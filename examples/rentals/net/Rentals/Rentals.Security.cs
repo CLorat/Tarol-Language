@@ -31,6 +31,8 @@ public static class RentalsSecurity
         services.AddSingleton<IAuthorizationHandler, PassSafetyCheckRule>();
         services.AddSingleton<IAuthorizationHandler, FailSafetyCheckRule>();
         services.AddSingleton<IAuthorizationHandler, ReadSafetyCheckRule>();
+        services.AddSingleton<IAuthorizationHandler, RentalReceiptViewRule>();
+        services.AddSingleton<IAuthorizationHandler, RentalReceiptPhotoViewRule>();
         services.AddSingleton<IFindingScope<Rental>, RentalFindingScope>();
         services.AddSingleton<IListScope<WarrantyClaimInbox>, WarrantyClaimInboxScope>();
         return services;

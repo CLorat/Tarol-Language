@@ -202,6 +202,14 @@ export interface RentalNote {
   seen: boolean;
 }
 
+export interface RentalReceipt {
+  id: string;
+  bike: BikeCode;
+  startedAt: string;
+  returnedAt: string | null;
+  amountDue: Euro | null;
+}
+
 export interface RentalSettingsView {
   id: string;
   overdueAfter: string;
@@ -570,6 +578,12 @@ export type RentalDetailsCode = "Auth.Forbidden" | "Rental.NotFound" | "Rental.N
 
 /** The codes RentalDetailsPhoto answers with, as the backend declares them (x-tarol-errors). */
 export type RentalDetailsPhotoCode = "Auth.Forbidden" | "File.NotFound" | "Rental.NotFound" | "Rental.NotYourRental";
+
+/** The codes RentalReceipt answers with, as the backend declares them (x-tarol-errors). */
+export type RentalReceiptCode = "Auth.Forbidden" | "Rental.NotFound" | "Rental.NotYourRental";
+
+/** The codes RentalReceiptPhoto answers with, as the backend declares them (x-tarol-errors). */
+export type RentalReceiptPhotoCode = "Auth.Forbidden" | "File.NotFound" | "Rental.NotFound" | "Rental.NotYourRental";
 
 /** The codes RentalSettingsView answers with, as the backend declares them (x-tarol-errors). */
 export type RentalSettingsViewCode = "Auth.Forbidden" | "RentalSettings.NotFound" | "Tenant.Required";
@@ -1527,6 +1541,44 @@ export const shapes = {
       },
       fields: {},
     },
+    rentalReceipt: {
+      kind: "view",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        bike: {
+          type: "text",
+        },
+        startedAt: {
+          type: "datetime",
+        },
+        returnedAt: {
+          type: "datetime",
+          nullable: true,
+        },
+        amountDue: {
+          type: "number",
+          nullable: true,
+        },
+      },
+    },
+    rentalReceiptPhoto: {
+      kind: "file",
+      params: {
+        rental: {
+          type: "id",
+          id: "Rental",
+        },
+      },
+      fields: {},
+    },
     rentalSettingsView: {
       kind: "view",
       params: {},
@@ -1819,6 +1871,10 @@ export const requests = {
   rentalDetails: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}`, subject: rental, stream: "Rental" }),
   /** GET /rentals/{rental}/photo */
   rentalDetailsPhoto: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}/photo` }),
+  /** GET /rentals/{rental}/rental-receipt */
+  rentalReceipt: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}/rental-receipt`, subject: rental, stream: "Rental" }),
+  /** GET /rentals/{rental}/rental-receipt/photo */
+  rentalReceiptPhoto: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}/rental-receipt/photo` }),
   /** GET /settings/rentals */
   rentalSettingsView: (): ReadRequest => ({ path: `/settings/rentals` }),
   /** POST /rentals/{rental}/report-damage */
@@ -1865,7 +1921,7 @@ export const rules = {
   countRide: {
     "bike": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":20}],
     "day": [{"rule":"Required","code":"Required"}],
-    "at.station": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":60}],
+    "at.station": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":60}, {"rule":"Pattern","code":"Pattern","pattern":"^[^ ]"}],
     "at.dock": [{"rule":"Required","code":"Required"}],
   },
   dropClaim: {
@@ -1955,6 +2011,8 @@ export const errors = {
   removeRentalPhoto: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalDetailsPhoto: ["Auth.Forbidden", "File.NotFound", "Rental.NotFound", "Rental.NotYourRental"],
+  rentalReceipt: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
+  rentalReceiptPhoto: ["Auth.Forbidden", "File.NotFound", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
   reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.DamageAfterReturn", "Rental.NotFound", "Rental.NotYourRental", "Rental.UnspecificDamage", "Stream.VersionConflict"],
   requestRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
@@ -2093,6 +2151,11 @@ export function tarol(client: TarolClient) {
         const r = requests.rentalDetails(p);
         return client.read<RentalDetails>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<RentalDetails, RentalDetailsCode>>;
       },
+      /** GET /rentals/{rental}/rental-receipt */
+      rentalReceipt: (p: { readonly rental: RentalId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<RentalReceipt, RentalReceiptCode>> => {
+        const r = requests.rentalReceipt(p);
+        return client.read<RentalReceipt>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<RentalReceipt, RentalReceiptCode>>;
+      },
       /** GET /settings/rentals */
       rentalSettingsView: (options: Omit<ReadOptions, 'query'> = {}): Promise<Result<RentalSettingsView, RentalSettingsViewCode>> => {
         const r = requests.rentalSettingsView();
@@ -2201,6 +2264,9 @@ export function tarol(client: TarolClient) {
       /** GET /rentals/{rental}/photo A signed link to the file (`<img src>`). */
       rentalDetailsPhoto: (p: { readonly rental: RentalId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<FileLink, RentalDetailsPhotoCode>> =>
         fileLink(client, requests.rentalDetailsPhoto(p).path, options) as Promise<Result<FileLink, RentalDetailsPhotoCode>>,
+      /** GET /rentals/{rental}/rental-receipt/photo A signed link to the file (`<img src>`). */
+      rentalReceiptPhoto: (p: { readonly rental: RentalId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<FileLink, RentalReceiptPhotoCode>> =>
+        fileLink(client, requests.rentalReceiptPhoto(p).path, options) as Promise<Result<FileLink, RentalReceiptPhotoCode>>,
     },
   };
 }

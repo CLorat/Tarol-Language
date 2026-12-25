@@ -114,7 +114,7 @@ A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] strin
 | `min 0`, `max 100` | `[Range(Min = 0)]`, `[Range(Max = 100)]` |
 | `scale 2` | `[Scale(2)]` |
 | `count 1..50` | `[Count(1, 50)]` |
-| `pattern "^\d{5}$"` | `[Pattern(...)]` |
+| `pattern "^[0-9]{5}$"` (a string has no `\d`: write the class out) | `[Pattern(...)]` |
 | `email`, `notEmpty` | `[Email]`, `[NotEmpty]` |
 
 An `enum` becomes a C# enum written as its names (`JsonStringEnumConverter`). The texts after a member are its labels (§10).

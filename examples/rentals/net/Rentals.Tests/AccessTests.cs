@@ -40,8 +40,29 @@ public sealed class AccessTests
         Assert.Equal(allowed, (await access.Check(new ReturnBike(rental.Id), rental, _context, User(user, role), Token)).IsSuccess);
         Assert.Equal(allowed, (await access.Check(Read<Rental>.Instance, rental, _context, User(user, role), Token)).IsSuccess);
         Assert.Equal(allowed, (await access.Check(Read<Rental>.Instance, rental, _context, User(user, role), Details, Token)).IsSuccess);
-        // a restricted view needs MayRead, whatever the rows
+        // a restricted view needs a grant of its own, whatever the rows
         Assert.False((await access.Check(Read<Rental>.Instance, rental, _context, User(user, role), Details with { Restricted = true }, Token)).IsSuccess);
+    }
+
+    // the rider's `can read RentalReceipt` beside `can read Rental where rider == currentUser`: the view's own rule grants it
+    [Theory]
+    [InlineData("rita", "rider", true)]
+    [InlineData("bob", "rider", false)]
+    [InlineData("sam", "staff", false)]
+    [InlineData("sam", "staff rider", false)]
+    [InlineData("rita", "staff rider", true)]
+    [InlineData("mia", "mechanic", false)]
+    public async Task A_rider_reads_the_receipt_of_their_own_rental_and_nobody_else_does(string user, string roles, bool allowed)
+    {
+        var access = Access(rules: true);
+        var rental = await RentalOf("rita");
+
+        foreach (var view in Receipt)
+        {
+            Assert.Equal(allowed, (await access.Check(Read<Rental>.Instance, rental, _context, User(user, roles), view, Token)).IsSuccess);
+            // the check of a host's start in Development, which refused to start without the view's rule
+            Assert.True(access.MayBeGranted(typeof(Read<Rental>), view));
+        }
     }
 
     [Theory]
@@ -62,9 +83,12 @@ public sealed class AccessTests
             Assert.False((await access.Check(new ReturnBike(rental.Id), rental, _context, rider, Token)).IsSuccess);
             Assert.False((await access.Check(Read<Rental>.Instance, rental, _context, rider, Token)).IsSuccess);
             Assert.False((await access.CheckList<Rental>(_context, rider, Token)).IsSuccess);
+            foreach (var view in Receipt)
+                Assert.False((await access.Check(Read<Rental>.Instance, rental, _context, rider, view, Token)).IsSuccess);
         }
         // nobody else may run it: the check of a host's start in Development names it
         Assert.False(access.MayBeGranted(typeof(TakeAccessories), null));
+        Assert.All(Receipt, view => Assert.False(access.MayBeGranted(typeof(Read<Rental>), view)));
         Assert.True((await access.Check(new ReturnBike(rental.Id), rental, _context, User("sam", "staff"), Token)).IsSuccess);
     }
 
@@ -72,8 +96,11 @@ public sealed class AccessTests
 
     private static ReadScope Details => new(typeof(RentalDetails), Restricted: false);
 
-    private static ClaimsPrincipal User(string user, string role)
-        => new(new ClaimsIdentity([new Claim("sub", user), new Claim("role", role)], "test", "sub", "role"));
+    // the restricted view and its photo
+    private static ReadScope[] Receipt => [new(typeof(RentalReceipt), Restricted: true), new(typeof(RentalReceiptPhoto), Restricted: true)];
+
+    private static ClaimsPrincipal User(string user, string roles)
+        => new(new ClaimsIdentity([new Claim("sub", user), .. roles.Split(' ').Select(role => new Claim("role", role))], "test", "sub", "role"));
 
     private static IChangeAuthorization Access(bool rules)
     {

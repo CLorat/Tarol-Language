@@ -9,7 +9,7 @@ record Contact {
   phone: String (length 3..5)
   extension: Int? (range 1..99)
   tags: List<String> (count 0..3)
-  note: String
+  note: String (pattern "^[^ ]")
   ${record}
 }
 aggregate Patient {
@@ -32,7 +32,7 @@ describe('constraints', () => {
         const { errors, model: m } = await load(model());
         expect(errors).toEqual([]);
         expect(generateNet(m).get('Clinic')!.files.get('Shared/Clinic.Values.cs')).toContain(
-            'public sealed partial record Contact([Length(3, 5)] string Phone, [Range(1, 99)] Option<int> Extension, [Count(0, 3)] IReadOnlyList<string> Tags, string Note) : IValidatable;');
+            'public sealed partial record Contact([Length(3, 5)] string Phone, [Range(1, 99)] Option<int> Extension, [Count(0, 3)] IReadOnlyList<string> Tags, [Pattern("^[^ ]")] string Note) : IValidatable;');
     });
 
     it('of a state, event or entity field are refused: nothing would check them', async () => {

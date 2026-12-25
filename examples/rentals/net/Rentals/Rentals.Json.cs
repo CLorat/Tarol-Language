@@ -102,6 +102,7 @@ namespace Rentals;
 [JsonSerializable(typeof(InvoiceDetails))]
 [JsonSerializable(typeof(RentalDetails.DamageItem), TypeInfoPropertyName = "RentalDetailsDamageItem")]
 [JsonSerializable(typeof(RentalDetails))]
+[JsonSerializable(typeof(RentalReceipt))]
 [JsonSerializable(typeof(RentalSettingsView))]
 [JsonSerializable(typeof(InvoicesRow))]
 [JsonSerializable(typeof(MyRentalsRow))]
