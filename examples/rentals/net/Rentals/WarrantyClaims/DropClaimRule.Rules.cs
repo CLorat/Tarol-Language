@@ -8,7 +8,8 @@ public sealed class DropClaimRule : ChangeHandler<DropClaim, WarrantyClaim>
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (!((user.IsInRole("staff") && warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor))) Deny(context, WarrantyClaimErrors.NotYourWarrantyClaim);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor) context.Succeed(requirement);
+        else Deny(context, WarrantyClaimErrors.NotYourWarrantyClaim);
         return Task.CompletedTask;
     }
 }

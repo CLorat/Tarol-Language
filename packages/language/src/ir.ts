@@ -578,6 +578,8 @@ export interface FindingIR {
     names: { name: string, value: ExprIR }[];
     labels: Labels;
     docs: string[];
+    /** For one implemented in code: the owner column its row needs, as `plan.owner`; set by the checks. */
+    owner?: string;
     /** How it is read (FD-1), set by the checks for a finding they accept: undefined for one in code or with errors. */
     plan?: FindingPlan;
 }
@@ -638,6 +640,18 @@ export const routeOf = {
         return o.route ? `${o.route.verb} ${o.route.path}` : `POST ${c.routePrefix ?? ''}/${kebab(o.name)}`;
     }
 };
+
+// ---- access ----
+
+/** A role's grants to read an aggregate's rows, with or without a condition (`can read A`, not `can read <View>`). */
+export const readsOf = (r: RoleIR, aggregate: string) =>
+    r.grants.filter(g => g.action === 'read' && g.targets.some(t => t.kind === 'aggregate' && t.name === aggregate));
+
+/** Whether a role reads an aggregate, and only where a condition holds: its views of it then show those rows and no others. */
+export function readsOnlyWhere(r: RoleIR, aggregate: string): boolean {
+    const reads = readsOf(r, aggregate);
+    return reads.length > 0 && reads.every(g => g.condition);
+}
 
 // ---- expressions ----
 

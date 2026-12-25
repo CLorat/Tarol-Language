@@ -12,9 +12,14 @@ role Rider claim "rider" en "Rider" {
 ```
 
 - A role becomes `roles.Role("rider").May<StartRental>()…` in `<Context>Security.Map`. The claim defaults to the name in kebab case.
-- `can read A` grants the aggregate's views and lists. `can read <View or List>` grants one.
+- **The host calls `services.Add<Context>Rules()`** when any grant has a `where`: the condition's rule makes that grant, not
+  the map. Without the call those commands and reads are 403 for everyone; in Development a host with an entry nobody else may
+  use doesn't start ("no role and no row rule grants it").
+- `can read A` grants the aggregate's views and lists. `can read <View or List>` grants one. A `restricted` view needs
+  it; beside `can read A where …` it opens the view for those rows only (a generated `ViewHandler`, registered by the same call).
 - `where` is a row rule. It denies with its error (`Auth.Forbidden` without one) unless a role grants without a condition, or a
   role's condition holds. It reads the aggregate's fields and `currentUser`, never the input or the clock.
+- A role grants its own context's declarations. For another context's, write a role with the same claim there.
 - `tarol check` refuses a command with an HTTP entry that no role may run (grant it, or make it `internal`), and a read no role
   may read.
 - The model's tests run without a principal: access isn't tested there yet.

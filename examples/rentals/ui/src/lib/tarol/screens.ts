@@ -366,6 +366,16 @@ export const reads = {
       }
     ]
   },
+  rentalReceipt: {
+    kind: "view",
+    aggregate: "Rental",
+    photos: [
+      {
+        field: "photo",
+        request: "rentalReceiptPhoto"
+      }
+    ]
+  },
   rentalSettingsView: {
     kind: "view",
     aggregate: "RentalSettings"

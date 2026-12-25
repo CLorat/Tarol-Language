@@ -101,6 +101,10 @@ value Euro: Decimal (min 0, scale 2)
 enum DamageKind: Flat en "Flat tyre" de "Platter", Brakes, Other
 ```
 
+A constraint stands where a value comes in: on a `value`, a command's or operation's input, a task outcome's field and a record's
+field. Nothing would check one on a field of an aggregate's state, an entity or an event, so `tarol check` refuses it there
+(a hand-written `extern` field may say what the C# has).
+
 A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] string Value)` in `Shared/BikeCode.Value.cs`. Tarol.Validations generates `Create`, its rules and JSON for it. The rules reach the browser as `x-tarol-rules`.
 
 | Constraint | Tarol.Validations |
@@ -110,7 +114,7 @@ A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] strin
 | `min 0`, `max 100` | `[Range(Min = 0)]`, `[Range(Max = 100)]` |
 | `scale 2` | `[Scale(2)]` |
 | `count 1..50` | `[Count(1, 50)]` |
-| `pattern "^\d{5}$"` | `[Pattern(...)]` |
+| `pattern "^[0-9]{5}$"` (a string has no `\d`: write the class out) | `[Pattern(...)]` |
 | `email`, `notEmpty` | `[Email]`, `[NotEmpty]` |
 
 An `enum` becomes a C# enum written as its names (`JsonStringEnumConverter`). The texts after a member are its labels (§10).
@@ -138,7 +142,8 @@ record Location { station: String  dock: Int }
 ```
 
 A record becomes `sealed partial record Location(string Station, int Dock) : IValidatable` in `Shared/<Context>.Values.cs`, with its
-JSON entry.
+JSON entry. A field's constraints (`station: String (length 1..60)`) become its attributes (`[Length(1, 60)] string Station`), checked
+with the input that holds the record, also in a list of them.
 
 **Types that exist in C#.** A model beside hand-written code names these types without generating them:
 
@@ -707,7 +712,8 @@ list Invoices of Invoice {
   aggregate it refers to, whose picker names the row. Otherwise the label is the list's first text column.
 - A view that shows personal data is `Sensitive = true` (an access log).
 - An absent value is `Option<T>`.
-- `restricted` makes `Restricted = true`, readable only through an explicit grant.
+- `restricted` makes `Restricted = true`, readable only through an explicit grant (`can read <View>`). A role that reads the
+  aggregate only `where` a condition holds then reads the view for those rows (§7, row rules).
 
 **Lists.** A `list` becomes three things:
 
@@ -874,7 +880,8 @@ role Rider claim "rider" en "Rider" {
 ```
 
 - **The role map.** A role becomes `roles.Role("rider").May<StartRental>()…` in `<Context>Security.Map`. `can read Rental` becomes `May<Read<Rental>>()`, and `can read <View or List>` becomes `MayRead<A, V>()`. The claim defaults to the role's name in kebab case.
-- **Row rules.** A `where` becomes a row rule `ChangeHandler<ReturnBike, Rental>`. It denies with the `raises` error (`Auth.Forbidden` without one) unless one of two things holds: the caller holds a role that grants the command without condition, or the caller holds a role whose condition holds. The rules are registered by `services.Add<Context>Rules()`.
+- **Row rules.** A `where` becomes a row rule `ChangeHandler<ReturnBike, Rental>`. It denies with the `raises` error (`Auth.Forbidden` without one) unless one of two things holds: the caller holds a role that grants the command without condition, or the caller holds a role whose condition holds; the second is a grant of the rule itself, not of the role map. A restricted view that such a role names (`can read RentalReceipt` beside `can read Rental where rider == currentUser`) gets a rule of its own, `RentalReceiptViewRule : ViewHandler<RentalReceipt, Rental>`, and so does each photo it shows: it grants the view to that role where that role's condition holds. A role's condition is never lent to another role: a caller with a second role that reads every rental still reads only the receipts of their own. **The host registers the rules with `services.Add<Context>Rules()`** (`tarol generate` prints the step). Without it a grant with a `where` grants nothing: the command and the read are 403 for that role, and in Development a host with an entry nobody else may use doesn't start. The same call registers the finding scopes (§14) and list scopes.
+- **Its own context.** A role grants what its own context declares; `can read Billing.Invoice` in another context is refused. Write a role with the same `claim` in that context.
 - **What a `where` may read.** It reads the aggregate's fields and `currentUser`. It reads no input and no clock.
 - **Ungranted entries.** `tarol check` reports a command with an HTTP entry that no role may run, and a read no role may read. Tarol-Net would refuse to start such a host in Development.
 
@@ -1407,7 +1414,8 @@ are range filters. The row's projection is named `<code>-finding`; Tarol.Queries
 (`active-rental-without-any-acces-14fc54ed`): a code may be as long as it needs. `count(r.accessories)` of a list the row keeps
 as an array (text, numbers, enums, references) is its `Length`; a list of records stays a list (`Count`). `<Context>.Findings.cs` lists the rules (`AddFindings(f => f.Add(<Context>Findings.Rules))`) and, where a
 role reads the aggregate only `where <field> == currentUser`, an `IFindingScope` over that owner column (registered by
-`Add<Context>Rules`); another kind of read condition is refused. The host serves them with `app.MapTarolFindings()` (`GET
+`Add<Context>Rules`); another kind of read condition is refused. Both hold for a finding `implemented in code` too: its
+hand-written row needs that column, or `GET /findings` fails for a caller the scope restricts. The host serves them with `app.MapTarolFindings()` (`GET
 /findings`); a caller without `Read<Aggregate>` sees none of its findings. The client gets `findings.ts` and the entries of
 `tarol-ui.json` (codes, severities, message ids, values) and the messages as `finding.<code>` in `messages.ts`.
 

@@ -198,6 +198,12 @@ view RentalDetails of Rental {
   related Invoices by rental en "Invoices" de "Rechnungen"
 }
 
+/// The rider's receipt, with the bike's photo. Restricted: only a role that names it reads it, so the staff's `can read Rental`
+/// doesn't open it, and the rider reads those of their own rentals.
+view RentalReceipt of Rental restricted {
+  shows bike, startedAt, returnedAt, amountDue, photo
+}
+
 /// The caller's own rentals, newest first.
 list MyRentals of Rental version 2 {
   route GET "/my/rentals"

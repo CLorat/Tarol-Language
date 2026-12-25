@@ -4,11 +4,24 @@ namespace Rentals;
 /// <summary>Read&lt;SafetyCheck&gt;: Mechanic where ….</summary>
 public sealed class ReadSafetyCheckRule : ChangeHandler<Read<SafetyCheck>, SafetyCheck>
 {
+    /// <inheritdoc />
+    /// <remarks>The findings and the search of SafetyCheck ask for the read without a row; their scopes keep the caller's own.</remarks>
+    public override Task HandleAsync(AuthorizationHandlerContext context)
+    {
+        if (context.Resource is null && context.User.Identity?.IsAuthenticated == true && (context.User.IsInRole("mechanic")))
+            foreach (var requirement in context.PendingRequirements.OfType<ChangeRequirement>().Where(r => r.Change is Read<SafetyCheck> && r.View is not { Restricted: true }).ToArray())
+                context.Succeed(requirement);
+        return base.HandleAsync(context);
+    }
+
+    /// <inheritdoc />
     protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, Read<SafetyCheck> read, SafetyCheck safetyCheck)
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (!((user.IsInRole("mechanic") && safetyCheck.Assignee.IsSome && safetyCheck.Assignee.GetValueOrThrow() == actor))) Deny(context, "Auth.Forbidden");
+        var rowHolds = user.Identity?.IsAuthenticated == true && user.IsInRole("mechanic") && safetyCheck.Assignee.IsSome && safetyCheck.Assignee.GetValueOrThrow() == actor;
+        if (!rowHolds) Deny(context, "Auth.Forbidden");
+        else if (requirement.View is not { Restricted: true }) context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

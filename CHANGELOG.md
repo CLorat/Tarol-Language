@@ -11,6 +11,53 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.6: access and limits the generated code did not keep
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.6`: read the changelog of Tarol-Net before upgrading, it breaks more than
+this one. To upgrade from `0.8.0-beta.5`: change the version of all three, follow the steps below and rebuild.
+
+Four places where a model said less access or a limit and the generated code did not keep to it, and a documented command that
+could run somebody else's package. Upgrade: run `tarol check` (it refuses more, below) and `tarol generate`, call
+`services.Add<Context>Rules()` in every host whose model has a `where`, and replace `npx` before `tarol` in scripts and CI.
+`npm run` takes a path from the folder of `package.json`, not from the current one as npx did: `npm run tarol -- check ..`
+when `package.json` is in `ui/`.
+
+#### Security
+
+- A grant with a `where` no longer opens to every row when the host forgets `services.Add<Context>Rules()`. The generated role
+  map granted the command or read, and only the forgotten row rule restricted it. Now the row rule makes that grant: without the
+  call the command and the read (its views, photos, findings and search hits) are refused with 403, and in Development a host
+  with an entry nobody else may use doesn't start. With the call the same callers may do the same as before, over HTTP.
+  `tarol generate` prints the call as a `host:` step. What changes beside that: `ChangeRoles` alone no longer says that such a
+  role may run the change, so code or a test that reads the map, or builds `AddSecurity` without `Add<Context>Rules`, sees a refusal.
+- A `restricted` view named by a role that reads the aggregate only `where` a condition holds (`can read PatientCard` beside
+  `can read Patient where doctor == currentUser`) gets a rule of its own, a generated `PatientCardViewRule :
+  ViewHandler<PatientCard, Patient>`, and so does each photo it shows; `Add<Context>Rules` registers them. Tarol-Net 0.8.0 counts
+  no success of a `Read<T>` rule on a restricted view, and in the map alone the grant opened every row's view where the call was
+  forgotten. What changes: a caller who holds that role and another one that reads every row now gets such a view only for the
+  rows of the role that names it (before: for every row); let the other role name the view too where that is meant. In
+  `access.ts` such a view is `when`, not `always`, for the role.
+- A finding `implemented in code` respects the roles' `where`, as one with a `when` does. Where a role reads the aggregate only
+  `where <field> == currentUser`, the generated `IFindingScope` restricts it to that column; before, `GET /findings` listed every
+  row's id and values to that role. **Its hand-written row needs the column** (`tarol generate` says so at the hole): without it
+  `GET /findings` answers 500 to a restricted caller. Any other read condition is refused by `tarol check`, a `can work` of a
+  task among them: keep such a finding off that aggregate.
+- `tarol check` refuses a grant of another context's declaration (`can read Billing.Invoice` in a role of `Rentals`). The
+  generated map used the name alone, so it granted `Rentals`' own `Invoice`, or did not compile. Write a role with the same
+  `claim` in the other context.
+- Constraints of a record's fields are generated (`record Contact { phone: String (length 3..20) }` → `[Length(3, 20)]`) and
+  checked with the input that holds the record; before, they were accepted and dropped. Inputs that broke them are refused with
+  400 now, and a reaction that carries such a record from an old event into its command is refused too: check stored values
+  before you deploy, or widen the constraint. Stored events and states are read as before; values in them are not checked. The
+  OpenAPI document, the typed client's rules and the seed schema carry the limits. A `pattern` on a record's field or a
+  command's input needs the Tarol-Net of this release: with an earlier one the build fails (CS0103 `TarolPattern_…`).
+- `tarol check` refuses a constraint on a field of an aggregate's state, an entity or an event, which nothing ever checked.
+  Move it to the input, the value or the record; a task outcome's fields and `extern` declarations keep theirs.
+- The documents, the skill and the release notes no longer say `npx` before `tarol`: where `@clorat/tarol` is not installed, npx
+  fetches the npm package named `tarol`, which is not ours, and runs it, without a question where there is no terminal. Add the script
+  once (`npm pkg set scripts.tarol=tarol`) and run `npm run tarol -- check .`; set `@clorat:registry` in `.npmrc` before the
+  first install, or npm asks npmjs.org for the scope.
+
 ### In 0.8.0-beta.5: an SBOM on every release, and rolling a product forward
 
 Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.5`. The language and the generated code did not change. To upgrade

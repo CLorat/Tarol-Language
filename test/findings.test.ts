@@ -392,6 +392,24 @@ describe('findings: what the generators write', () => {
         expect(out.files.get('Catalogue.Security.cs')).toContain('services.AddSingleton<IFindingScope<Component>, ComponentFindingScope>();');
     });
 
+    it('restricts a finding implemented in code by the same owner column, and says so at the hole', async () => {
+        const { generateNet } = await import('@tarol/generator-net');
+        // no finding with a when is left about the component: the scope is there for the one in code alone
+        const inCode = owned.replace(/finding (?!transitive)[\s\S]*?(?=\n\n|finding )/g, '');
+        expect(inCode.match(/^finding /gm)).toHaveLength(1);
+        const { errors, model } = await load(inCode);
+        expect(errors).toEqual([]);
+        const out = generateNet(model).get('Catalogue')!;
+        expect(out.files.get('Catalogue.Findings.cs')).toContain('ListScope.Where("owner", sub) : ListScope.None');
+        expect(out.files.get('Catalogue.Security.cs')).toContain('services.AddSingleton<IFindingScope<Component>, ComponentFindingScope>();');
+        expect(out.holes.find(h => h.signature.includes('TransitiveProtection'))!.why).toBe(
+            'finding transitive-protection is implemented in code; its row needs the column Owner (owner), by which a role reads only its own');
+        // another read condition can't restrict it: refused, as for a finding with a when
+        const other = inCode.replace('where owner == currentUser', 'where renewal == Manual');
+        expect((await load(other)).errors).toEqual([expect.stringContaining(
+            'finding transitive-protection: Maintainer may read Component only where renewal == Manual; findings are restricted by an owner column')]);
+    });
+
     it('writes a model test\'s then finding with the step\'s today', async () => {
         const { generateNet } = await import('@tarol/generator-net');
         const text = catalogue + `

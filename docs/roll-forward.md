@@ -22,9 +22,9 @@ with an SBOM are not seen.
 ## By hand: `tarol upgrade`
 
 ```bash
-npx tarol upgrade .                        # to the newest complete version
-npx tarol upgrade . --to 0.9.0             # to this one
-npx tarol upgrade . --out <folder>         # also writes version and summary.md there, when it moved something
+npm run tarol -- upgrade .                        # to the newest complete version
+npm run tarol -- upgrade . --to 0.9.0             # to this one
+npm run tarol -- upgrade . --out <folder>         # also writes version and summary.md there, when it moved something
 ```
 
 It changes `TarolVersion`, literal versions of `Tarol.*` packages (`*.props`, `*.targets`, `*.csproj`) and `@clorat/tarol*` in every
@@ -63,7 +63,7 @@ jobs:
       to: ${{ inputs.to }}
       regenerate: |
         npm ci --ignore-scripts
-        npx tarol generate .
+        npm run tarol -- generate .
         dotnet build net/App.Host
         cd ui
         pnpm install --frozen-lockfile --ignore-scripts

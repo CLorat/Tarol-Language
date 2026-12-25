@@ -8,7 +8,8 @@ public sealed class FailSafetyCheckRule : ChangeHandler<FailSafetyCheck, SafetyC
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (!((user.IsInRole("mechanic") && safetyCheck.Assignee.IsSome && safetyCheck.Assignee.GetValueOrThrow() == actor))) Deny(context, SafetyCheckErrors.NotYourSafetyCheck);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("mechanic") && safetyCheck.Assignee.IsSome && safetyCheck.Assignee.GetValueOrThrow() == actor) context.Succeed(requirement);
+        else Deny(context, SafetyCheckErrors.NotYourSafetyCheck);
         return Task.CompletedTask;
     }
 }

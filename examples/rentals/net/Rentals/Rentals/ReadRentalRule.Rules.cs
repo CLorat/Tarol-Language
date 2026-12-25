@@ -4,11 +4,24 @@ namespace Rentals;
 /// <summary>Read&lt;Rental&gt;: Rider where …, StationStaff.</summary>
 public sealed class ReadRentalRule : ChangeHandler<Read<Rental>, Rental>
 {
+    /// <inheritdoc />
+    /// <remarks>The findings and the search of Rental ask for the read without a row; their scopes keep the caller's own.</remarks>
+    public override Task HandleAsync(AuthorizationHandlerContext context)
+    {
+        if (context.Resource is null && context.User.Identity?.IsAuthenticated == true && (context.User.IsInRole("rider")))
+            foreach (var requirement in context.PendingRequirements.OfType<ChangeRequirement>().Where(r => r.Change is Read<Rental> && r.View is not { Restricted: true }).ToArray())
+                context.Succeed(requirement);
+        return base.HandleAsync(context);
+    }
+
+    /// <inheritdoc />
     protected override Task Handle(AuthorizationHandlerContext context, ChangeRequirement requirement, Read<Rental> read, Rental rental)
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (!(user.IsInRole("staff") || (user.IsInRole("rider") && rental.Rider == actor))) Deny(context, RentalErrors.NotYourRental);
+        var rowHolds = user.Identity?.IsAuthenticated == true && user.IsInRole("rider") && rental.Rider == actor;
+        if (!(rowHolds || user.IsInRole("staff"))) Deny(context, RentalErrors.NotYourRental);
+        else if (rowHolds && requirement.View is not { Restricted: true }) context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

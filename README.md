@@ -63,9 +63,12 @@ It is also checked against the frameworks:
 (`@clorat/tarol@X` generates code for Tarol-Net `X`, and `tarol check` refuses another `TarolVersion`).
 
 ```bash
-npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.5   # .npmrc: @clorat:registry=https://npm.pkg.github.com
-npx tarol generate .                                                  # also writes .claude/skills/tarol-model (tarol.json "skills")
-npx tarol generate . --check                                          # in CI
+npm config set --location=project @clorat:registry=https://npm.pkg.github.com   # .npmrc, first: else npm asks npmjs.org
+npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.6
+npm pkg set scripts.tarol=tarol
+# paths are relative to the folder of package.json (npm runs a script there)
+npm run tarol -- generate .              # also writes .claude/skills/tarol-model (tarol.json "skills")
+npm run tarol -- generate . --check      # in CI
 ```
 
 See [packages/tarol/README.md](packages/tarol/README.md). A product moves to a new version with `tarol upgrade`, or by itself with the
@@ -90,8 +93,8 @@ node eng/release.mjs check <version> [--dry-run]     # can it be released as <ve
 The Tarol packages come from the owner's GitHub Packages feed. Without access to that feed, pack a Tarol-Net checkout into a folder and pass it to `eng/verify-net.sh` as `feed`:
 
 ```bash
-git worktree add <dir> v0.8.0-beta.5        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
-dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.8.0-beta.5 -o <feed>
+git worktree add <dir> v0.8.0-beta.6        # the release tag the example pins (examples/rentals/net/Directory.Build.props)
+dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=0.8.0-beta.6 -o <feed>
 ```
 
 Pack only a release tag under its own version: a package of another commit under that version stays in the global NuGet

@@ -4,8 +4,8 @@ namespace Rentals;
 [JsonConverter(typeof(JsonStringEnumConverter<DamageKind>))]
 public enum DamageKind { Flat, Brakes, Other }
 
-/// <summary>Where a bike stands.</summary>
-public sealed partial record Location(string Station, int Dock) : IValidatable
+/// <summary>Where a bike stands. A station's name doesn't begin with a blank.</summary>
+public sealed partial record Location([Length(1, 60), Pattern("^[^ ]")] string Station, int Dock) : IValidatable
 {
     /// <summary>The depot's docks are numbered from 900.</summary>
     [JsonIgnore] public bool InDepot => Dock >= 900;

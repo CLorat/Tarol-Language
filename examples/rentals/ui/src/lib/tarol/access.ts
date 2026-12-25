@@ -70,6 +70,12 @@ export const access = {
     rider: "when",
     staff: "always"
   },
+  rentalReceipt: {
+    rider: "when"
+  },
+  rentalReceiptPhoto: {
+    rider: "when"
+  },
   rentalSettingsView: {
     staff: "always"
   },

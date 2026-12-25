@@ -84,3 +84,48 @@ describe('a context of types only', () => {
         expect([...generateNet(r.model).get('Kinds')!.files.keys()].some(p => p.endsWith('.Json.cs'))).toBe(false);
     });
 });
+
+describe('a role\'s grants', () => {
+    // the generated map would name this context's type of that name: a grant of something else
+    const alpha = (grants: string) => `context Alpha
+aggregate Paper { title: String  states Open initial  event Written { title: String  -> Open } }
+command WritePaper creates Paper { title: String  emits Written from input }
+view Summary of Paper restricted { shows title }
+role Reader { can execute WritePaper  ${grants} }
+`;
+    const beta = `context Beta
+aggregate Note {
+  title: String  owner: User
+  states Open initial, Done
+  event Taken { title: String  owner: User  -> Open }
+  event Closed { -> Done }
+}
+command TakeNote creates Note { title: String  emits Taken from input { owner <- currentUser } }
+command CloseNote on Note internal { transitions Open -> Done  emits Closed }
+view Summary of Note restricted { shows title }
+task Review of Note in Open { assignee <- owner  outcome Accepted by AcceptNote emits Closed }
+role Taker { can execute TakeNote  can read Summary }
+`;
+
+    it('name their own context\'s declarations, with or without its name', async () => {
+        const errors = async (grants: string) => (await load(alpha(grants), beta.replace(/^task.*\n/m, ''))).errors;
+        expect(await errors('can read Summary')).toEqual([]);
+        expect(await errors('can read Alpha.Summary')).toEqual([]);
+    });
+
+    it('refuse another context\'s, also when this one has the name', async () => {
+        const errors = async (grants: string) => (await load(alpha(grants), beta.replace(/^task.*\n/m, ''))).errors;
+        const why = 'a role grants what its own context declares; grant it in a role of Beta with the same claim (role Reader claim "reader")';
+        expect(await errors('can read Beta.Summary')).toEqual(expect.arrayContaining([
+            `Reader: can read Beta.Summary: ${why}`,
+            // and it is no grant of this context's Summary
+            expect.stringContaining('Summary: no role may read it')]));
+        expect(await errors('can read Summary  can execute Beta.TakeNote')).toEqual([`Reader: can execute Beta.TakeNote: ${why}`]);
+        expect(await errors('can read Summary  can read Beta.Note')).toEqual([`Reader: can read Beta.Note: ${why}`]);
+    });
+
+    it('refuse another context\'s task', async () => {
+        expect((await load(alpha('can read Summary  can work Beta.Review'), beta)).errors)
+            .toContainEqual(expect.stringContaining('Reader: can work Beta.Review: a role grants what its own context declares'));
+    });
+});

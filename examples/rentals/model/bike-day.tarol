@@ -1,8 +1,8 @@
 context Rentals
 
-/// Where a bike stands.
+/// Where a bike stands. A station's name doesn't begin with a blank.
 record Location {
-  station: String
+  station: String (length 1..60, pattern "^[^ ]")
   dock: Int
   /// The depot's docks are numbered from 900.
   derived inDepot: Bool = dock >= 900 hidden

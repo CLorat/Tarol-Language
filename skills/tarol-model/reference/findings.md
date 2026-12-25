@@ -30,6 +30,7 @@ Rules:
   Active)`, `any(…)`, `count(…) > 1`. One `<column> == c` ties them; the rest reads that list's columns. It stands on its own,
   joined by `and`: the finding's row counts them (a rollup, D-50) and the server reads a range.
 - Changing the condition or the names changes the finding's row: `tarol.lock.json` asks for `version n+1`.
+- `implemented in code` with a `where <field> == currentUser` read rule: your row needs that field as a column.
 - The host registers `AddFindings(f => f.Add(<Context>Findings.Rules))` and `app.MapTarolFindings()`.
 
 Test it at a fixed time: `then finding <code> [on binding] at <time>`, `then no finding <code> [on binding] at <time>` (a

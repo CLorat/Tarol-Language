@@ -5,6 +5,7 @@ role Rider claim "rider" en "Rider" de "Fahrer:in" {
   can execute StartRental
   can execute ReturnBike, ReportDamage, TakeAccessories, ChangeRentalNote, RemoveRentalPhoto where rider == currentUser raises Rental.NotYourRental
   can read Rental where rider == currentUser raises Rental.NotYourRental
+  can read RentalReceipt
 }
 
 /// Staff at a station: every rental of the tenant, the invoices and the settings.

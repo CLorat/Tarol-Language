@@ -38,7 +38,10 @@
                     ],
                     "properties": {
                       "station": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[^ ]"
                       },
                       "dock": {
                         "type": "integer"
