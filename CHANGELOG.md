@@ -5,16 +5,25 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Added
-
-- Releases can go to the public npm registry as well as GitHub Packages (D-80): the same file, by trusted publishing, once the owner
-  has set it up (docs/roll-forward.md).
-
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
+
+### In 0.8.0-beta.7: the licences of what the CLI bundles
+
+The same generator as `0.8.0-beta.6`; Tarol-Net and Tarol-Svelte `0.8.0-beta.7` are unchanged too (lockstep).
+
+#### Added
+
+- Releases can go to the public npm registry as well as GitHub Packages (D-80): the same file, by trusted publishing, once the owner
+  has set it up (docs/roll-forward.md).
+
+#### Fixed
+
+- `@clorat/tarol` ships `THIRD-PARTY-NOTICES.txt`: the licence texts and copyright notices of the packages bundled into
+  `dist/tarol.js` (langium, chevrotain and others, MIT and Apache-2.0). The bundle had dropped them.
 
 ### In 0.8.0-beta.6: access and limits the generated code did not keep
 

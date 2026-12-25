@@ -8,7 +8,7 @@ write for [Tarol-Net](https://github.com/CLorat/Tarol-Net) and [Tarol-Svelte](ht
 
 ```bash
 npm config set --location=project @clorat:registry=https://npm.pkg.github.com   # .npmrc, first: else npm asks npmjs.org
-npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.6
+npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.7
 npm pkg set scripts.tarol=tarol
 npm run tarol -- check .                     # the folder with tarol.json, from package.json's
 npm run tarol -- generate .                  # C#, tests, UI files and the agents' skill; refuses to overwrite hand edits
@@ -39,4 +39,5 @@ writes none). It is a generated folder like the others: it matches the installed
 The package has no dependencies and runs no install scripts. The language reference is
 [docs/language.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/language.md).
 
-Licence: AGPL-3.0-only; a commercial licence is available from the copyright holder (`NOTICE`).
+Licence: AGPL-3.0-only; a commercial licence is available from the copyright holder (`NOTICE`). The licences of the packages
+bundled into `dist/tarol.js` are in `THIRD-PARTY-NOTICES.txt`.

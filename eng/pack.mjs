@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { notices } from './notices.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'packages', 'tarol');
@@ -22,7 +23,7 @@ const { metafile } = await build({
     format: 'esm',
     target: 'node22',
     // deterministic: no timestamps, no absolute paths in the output
-    legalComments: 'none',
+    legalComments: 'none', // the licences are in THIRD-PARTY-NOTICES.txt
     define: { TAROL_VERSION: JSON.stringify(version) },
     // a bundled CommonJS dependency calls require(): give the ES module one
     banner: { js: "import { createRequire as __tarolRequire } from 'node:module';\nconst require = __tarolRequire(import.meta.url);" },
@@ -36,6 +37,7 @@ for (const [file, { bytesInOutput }] of Object.values(metafile.outputs).flatMap(
 }
 mkdirSync(join(root, 'artifacts'), { recursive: true });
 writeFileSync(join(root, 'artifacts', 'bundled.json'), JSON.stringify([...bundled].sort(), null, 2) + '\n');
+writeFileSync(join(pkg, 'THIRD-PARTY-NOTICES.txt'), notices(root, [...bundled].sort()));
 cpSync(join(root, 'skills', 'tarol-model'), join(pkg, 'skills', 'tarol-model'), { recursive: true });
 mkdirSync(join(pkg, 'tools', 'import'), { recursive: true });
 for (const f of ['Importer.cs', 'Program.cs', 'Tarol.Import.csproj', 'global.json', 'nuget.config'])
