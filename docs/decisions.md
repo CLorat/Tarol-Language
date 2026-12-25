@@ -508,6 +508,24 @@ screen to its picture; proposed and implemented by an agent, not yet confirmed b
   icons generates the same files. Not chosen: a path or SVG markup in the model (a picture is the app's design, not the
   domain's); a built-in icon set the name must come from (Tarol-Svelte ships none, and a set is a dependency decision there).
 
+### Tabs of screens, and the app's own pages (Dec 25, 2026)
+
+From Tarol Atlas's menu: 59 entries from the model and 17 the app wrote by hand, one per list, link and diagram. The owner
+agreed to the grouping and its two additions ("yes, start with the menu changes", Dec 25, 2026); the forms below are an
+agent's and not yet confirmed.
+
+- **D-81 A screen may be a tab of another one's page: `navigation under ProcessesScreen`.** The screens stay screens, with
+  their routes, reads, actions and access; only the menu changes. The manifest writes `navigation.under` beside the group of the
+  screen it is under, so a client that ignores `under` shows the entry in the right group, as before. One level: a row of tabs
+  inside a row of tabs is a menu again. Not chosen: a list of tabs on the parent (`tabs A, B`; it would have to be kept beside
+  each screen's own `navigation` line, and `tab` already means a list with fixed filters); several `shows` lists on one screen
+  (one title, one set of actions and one icon for what are different things).
+- **D-82 A page the app writes may be a screen: `screen MapScreen implemented in code { … }`.** So the whole menu, its order,
+  its texts and its tabs are in the model, and the app writes only the page. The words are those of a rule, command or operation
+  whose body is code. `shows` keeps its meaning for access (who may read one of them may open it) and generates no list or detail
+  route. A model without either construct generates the same files. Not chosen: the app adding tabs through a property of
+  `ScreenApp` (a second place that says what the menu is, without the model's texts and roles).
+
 ### Tests of lists and of stored events (Dec 15, 2026)
 
 Proposed and implemented by an agent on Dec 15, 2026, for the owner's review, from Tarol Atlas's hand-written

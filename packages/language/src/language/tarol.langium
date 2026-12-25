@@ -479,7 +479,7 @@ CodeWord returns string:
     | 'internal' | 'invariant' | 'it' | 'list' | 'namespace' | 'navigation' | 'nl' | 'not' | 'notEmpty' | 'notFound'
     | 'nothing' | 'now' | 'null' | 'ok' | 'or' | 'orStart' | 'partial' | 'perTenant' | 'pii' | 'raises' | 'reactsTo'
     | 'read' | 'restricted' | 'retention' | 'routePrefix' | 'rule' | 'screen' | 'states' | 'tenancy' | 'then' | 'to'
-    | 'today' | 'transitions' | 'true' | 'unprocessable' | 'view' | 'when' | 'where' | 'entry' | 'published';
+    | 'today' | 'transitions' | 'true' | 'under' | 'unprocessable' | 'view' | 'when' | 'where' | 'entry' | 'published';
 
 Severity returns string:
     'error' | 'warning' | 'info';
@@ -491,15 +491,17 @@ NamedValue:
 // ---- UI ---------------------------------------------------------------------------------------------------
 
 // screen MyRentalsScreen { route "/rentals"; title en "…"; shows MyRentals; actions StartRental, ReturnBike }
+// screen MapScreen implemented in code { … }: a page the app writes; the model gives its route, title, place in the menu and
+// (through what it `shows`) who may open it. navigation under FleetScreen: a tab of that screen's page, no entry of its own
 ScreenDecl:
-    docs+=DOC* 'screen' name=ID '{' (members+=ScreenMember)* '}';
+    docs+=DOC* 'screen' name=ID (code?='implemented' 'in' 'code')? '{' (members+=ScreenMember)* '}';
 
 ScreenMember:
     {infer ScreenRoute} 'route' path=STRING
     | {infer ScreenTitle} 'title' labels=Labels
     | {infer ScreenShows} 'shows' reads+=[Readable:QualifiedName] (',' reads+=[Readable:QualifiedName])*
     | {infer ScreenActions} 'actions' commands+=[CommandDecl:QualifiedName] (',' commands+=[CommandDecl:QualifiedName])*
-    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels?)
+    | {infer ScreenNavigation} 'navigation' (hidden?='hidden' | 'group' group=STRING labels=Labels? | 'under' under=[ScreenDecl:QualifiedName])
     | {infer ScreenIcon} 'icon' icon=STRING
     | {infer ScreenTab} 'tab' key=STRING list=[ListDecl:QualifiedName] 'where' conditions+=TabCondition ('and' conditions+=TabCondition)* labels=Labels
     | {infer ScreenFigures} 'figures' '{' (figures+=ScreenFigure)* '}';
@@ -646,7 +648,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'under';
 
 QualifiedName returns string:
     ID ('.' ID)*;

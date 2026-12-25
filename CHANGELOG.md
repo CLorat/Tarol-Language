@@ -5,6 +5,14 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- `navigation under ProcessesScreen` (D-81): a screen is a tab of another one's page instead of a menu entry of its own; the
+  manifest's `screens[].navigation` has `under`, and the group of that screen.
+- `screen MapScreen implemented in code { route … title … shows … navigation … }` (D-82): a page the app writes stands in the
+  model's menu; the manifest has it with `code: true` and no reads. Both need the ScreenApp of the same version of
+  Tarol-Svelte. A model that uses neither generates the same files.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
