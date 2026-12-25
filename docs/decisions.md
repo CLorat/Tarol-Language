@@ -928,3 +928,8 @@ read. The hole must be in the context's project, so the PDF writer became an int
 3. Is `raises` required to be complete? Proposal: `tarol check` can't see the hole, so the generated entry logs an error code
    that isn't declared and answers it anyway.
 4. Should operations appear in the UI manifest (a button, a form)? Proposal: not yet; the typed client is enough for Workbook.
+
+- **D-80 The packages are on the public registries too** (2026-12-25, owner: "Soll auch dort erscheinen"): `@clorat/tarol` on
+  registry.npmjs.org besides GitHub Packages, by trusted publishing, once the owner has set it up
+  ([roll-forward.md](roll-forward.md)). It changes the registry part of D-37 only; licence and lockstep stay. Tarol-Net does the
+  same with nuget.org (RL-11), Tarol-Svelte with npm (SV-52).
