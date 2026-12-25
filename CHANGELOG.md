@@ -11,10 +11,10 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
-### In 0.8.0-beta.5: access and limits the generated code did not keep
+### In 0.8.0-beta.6: access and limits the generated code did not keep
 
-Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.5`: read the changelog of Tarol-Net before upgrading, it breaks more than
-this one. To upgrade from `0.8.0-beta.4`: change the version of all three, follow the steps below and rebuild.
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.6`: read the changelog of Tarol-Net before upgrading, it breaks more than
+this one. To upgrade from `0.8.0-beta.5`: change the version of all three, follow the steps below and rebuild.
 
 Four places where a model said less access or a limit and the generated code did not keep to it, and a documented command that
 could run somebody else's package. Upgrade: run `tarol check` (it refuses more, below) and `tarol generate`, call
@@ -57,6 +57,19 @@ when `package.json` is in `ui/`.
   fetches the npm package named `tarol`, which is not ours, and runs it, without a question where there is no terminal. Add the script
   once (`npm pkg set scripts.tarol=tarol`) and run `npm run tarol -- check .`; set `@clorat:registry` in `.npmrc` before the
   first install, or npm asks npmjs.org for the scope.
+
+### In 0.8.0-beta.5: an SBOM on every release, and rolling a product forward
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.5`. The language and the generated code did not change. To upgrade
+from `0.8.0-beta.4`: change the version of all three, then run `tarol check` and `tarol generate`.
+
+#### Added
+
+- `tarol upgrade <project> [--to <version>] [--out <folder>]` moves a project's Tarol versions to the newest version that all three
+  repositories released, and says which third-party packages change (D-79, [docs/roll-forward.md](docs/roll-forward.md)).
+- The reusable workflow `roll-forward.yml`: a product calls it on a schedule and gets a pull request with the new versions,
+  lockfiles and regenerated files, tested by its own CI.
+- Every GitHub release has an SBOM (CycloneDX 1.6): the package with its hash, and what is bundled into it.
 
 ### In 0.8.0-beta.4: the security release of Tarol-Net
 

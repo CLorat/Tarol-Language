@@ -8,11 +8,12 @@ write for [Tarol-Net](https://github.com/CLorat/Tarol-Net) and [Tarol-Svelte](ht
 
 ```bash
 npm config set --location=project @clorat:registry=https://npm.pkg.github.com   # .npmrc, first: else npm asks npmjs.org
-npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.5
+npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.6
 npm pkg set scripts.tarol=tarol
 npm run tarol -- check .                     # the folder with tarol.json, from package.json's
 npm run tarol -- generate .                  # C#, tests, UI files and the agents' skill; refuses to overwrite hand edits
 npm run tarol -- generate . --check          # in CI: fails on any difference
+npm run tarol -- upgrade .                   # moves TarolVersion and every @clorat/tarol* to the newest complete release
 npm run tarol -- import <src> Type… -c Context -o model/imported.tarol   # needs the .NET SDK 11
 ```
 
@@ -22,6 +23,9 @@ script runs what is installed, or fails.
 
 **Paths are relative to the folder of `package.json`.** npm runs a script there, wherever you call it from; npx ran in the
 current folder. With `package.json` in `ui/` and `tarol.json` one folder up it is `npm run tarol -- check ..`.
+
+Upgrading, by hand or with a scheduled workflow that opens the pull request:
+[docs/roll-forward.md](https://github.com/CLorat/Tarol-Language/blob/main/docs/roll-forward.md).
 
 `tarol.json`:
 

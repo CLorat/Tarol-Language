@@ -775,6 +775,14 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   by hand); a lock merged from two branches that both counted to the same version keeps that version for the merged
   members, and an index built before this change may hold other members at version 1; Tarol.Search's own check catches
   both, and it should stop the start or show in readiness rather than log and retry (N-49).
+- **D-79 Releases have an SBOM, and products roll forward from it** (2026-12-25, asked by the owner: an SBOM in the releases of the
+  three repositories, and a pipeline with which products roll forward). `tarol upgrade` lives in the CLI, because every product has
+  it and lockstep is its rule already (D-37); `roll-forward.yml` is a reusable workflow here, which runs it and opens a pull
+  request ([roll-forward.md](roll-forward.md)). The SBOM is attached last, so it also marks a version as complete. Chosen while
+  building, open to the owner's change: the SBOM is not signed; the product asks on a schedule (a release telling the products
+  needs a token with write access to each of them); it never merges.
+  Not chosen: Dependabot, which can't move NuGet and npm together, nor run `tarol generate`; an SBOM tool per ecosystem, since
+  none of them sees what esbuild bundled, or ties the packed files' hashes to the packages.
 
 ## Proposals: operations and computed values (Dec 24, 2026)
 

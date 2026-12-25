@@ -2,6 +2,7 @@
 // tarol: check a model and generate Tarol-Net and Tarol-Svelte code from it.
 //   tarol check <project>
 //   tarol generate <project> [--check] [--force]
+//   tarol upgrade <project> [--to <version>] [--out <folder>]
 //   tarol --version
 // <project> holds tarol.json: { "model": "model", "net": "net", "ui": "ui/src/lib/tarol", "skills": ".claude/skills",
 // "projects": { "<Context>": "<folder>" } } (paths relative to it).
@@ -13,6 +14,7 @@ import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnosti
 import { hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
 import { generate, trace } from './generate.js';
 import { writeGenerated } from './files.js';
+import { gitHubReleases, upgrade, UpgradeProblem } from './upgrade.js';
 
 /**
  * `projects`: a context's project folder below `net` when it isn't the context's name (Tatalu: Anwesenheit → Tatalu.Anwesenheit).
@@ -78,8 +80,9 @@ async function main(args: string[]): Promise<number> {
     const [command, project = '.', ...rest] = args;
     if (command === '--version' || command === 'version') { console.log(version); return 0; }
     if (command === 'import') return importTypes(project, rest);
+    if (command === 'upgrade') return upgradeProject(project, rest);
     if (command !== 'check' && command !== 'generate' && command !== 'release') {
-        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol release <project> [--none] | tarol --version | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
+        console.error('usage: tarol check <project> | tarol generate <project> [--check] [--force] | tarol release <project> [--none] | tarol upgrade <project> [--to <version>] [--out <folder>] | tarol --version | tarol import <folder> [-p] <Type>… [-c <Context>] [-o <file>]');
         return 2;
     }
     const configPath = join(project, 'tarol.json');
@@ -154,6 +157,24 @@ async function main(args: string[]): Promise<number> {
         problems += r.problems.length;
     }
     return problems > 0 ? 1 : 0;
+}
+
+/** tarol upgrade: the project's Tarol versions, moved to the newest complete release (docs/roll-forward.md). */
+async function upgradeProject(project: string, rest: string[]): Promise<number> {
+    const options: { to?: string, out?: string } = {};
+    for (let i = 0; i < rest.length; i += 2) {
+        const value = rest[i + 1];
+        if ((rest[i] !== '--to' && rest[i] !== '--out') || !value) { console.error('usage: tarol upgrade <project> [--to <version>] [--out <folder>]'); return 2; }
+        options[rest[i] === '--to' ? 'to' : 'out'] = value;
+    }
+    if (!existsSync(project) || !statSync(project).isDirectory()) throw new ProjectProblem(`${project}: no such folder`);
+    try {
+        await upgrade(project, gitHubReleases(process.env['TAROL_GITHUB_API'] ?? 'https://api.github.com', process.env['GITHUB_TOKEN']), options);
+        return 0;
+    } catch (e) {
+        if (e instanceof UpgradeProblem) throw new ProjectProblem(e.message);
+        throw e;
+    }
 }
 
 /** tarol import: extern declarations from C# (tools/import, a Roslyn reader of source; .NET SDK 11). */

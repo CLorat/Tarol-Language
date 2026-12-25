@@ -13,6 +13,7 @@ on:
       - .github/workflows/ci.yml
       - .github/workflows/tag.yml
       - eng/release.mjs
+      - eng/sbom.mjs
       - eng/pack.mjs
 
 permissions:
@@ -80,6 +81,16 @@ jobs:
           (cd packages/tarol && npm pack --pack-destination "$GITHUB_WORKSPACE/artifacts/packages")
           ls -l artifacts/packages
 
+      # what the release contains, from the packed files (docs/roll-forward.md); the schema check stops a malformed one before anything leaves
+      - name: SBOM (CycloneDX)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node eng/sbom.mjs artifacts/packages/*.tgz "$VERSION" > "artifacts/tarol-language-$VERSION.cdx.json"
+          docker run --rm -v "$PWD/artifacts:/sbom:ro" \
+            cyclonedx/cyclonedx-cli@sha256:f025573a1dcc12971d711badf32bff1e030192a051a3a4987204fc6b79f91b6c \
+            validate --input-file "/sbom/tarol-language-$VERSION.cdx.json" --input-version v1_6 --fail-on-errors
+
       - name: Release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -93,6 +104,7 @@ jobs:
           name: release
           path: |
             artifacts/packages/*.tgz
+            artifacts/*.cdx.json
             artifacts/release-notes.md
           retention-days: 30
 
@@ -130,13 +142,14 @@ jobs:
             npm publish "$tgz" --tag "$TAG"
           done
 
+      # last, with the SBOM: `tarol upgrade` takes a release with an SBOM as one whose packages are on the feed
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.pack.outputs.version }}
           PRERELEASE: ${{ needs.pack.outputs.prerelease == 'true' && '--prerelease' || '' }}
         run: >-
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
+          gh release create "$GITHUB_REF_NAME" release/*.cdx.json --repo "$GITHUB_REPOSITORY" --verify-tag
           --title "Tarol-Language $VERSION"
           --notes-file release/release-notes.md
           $PRERELEASE
