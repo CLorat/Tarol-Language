@@ -39,18 +39,18 @@ before you search for syntax or work around a gap.
 | `reactsTo A.E [for each x in …]`, `schedule "cron"` | reactions, fan-outs, jobs | [commands](reference/commands.md) |
 | `operation O implemented in code { returns … raises … }` | entries that change nothing | [operations](reference/operations.md) |
 | `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
-| `Photo?` | uploaded image, file view | [photos](reference/photos.md) |
+| `Photo?` | uploaded image | [photos](reference/photos.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, rollups | [lists](reference/lists.md) |
 | `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
-| `rule f(x: T) -> U = expr \| implemented in code { example … }` | functions and their tests | [access](reference/access.md) |
+| `rule f(x: T) -> U = … { example … }` | functions and their tests | [access](reference/access.md) |
 | `test T { given … when … then … }`, `then reactions` | model tests | [tests](reference/tests.md) |
 | `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do | [tasks](reference/tasks.md) |
-| `calendar C { week Mon..Fri … }` | working days | [calendars](reference/calendars.md) |
+| `calendar C { week … }` | working days | [calendars](reference/calendars.md) |
 | `finding c about A x when …` | reports | [findings](reference/findings.md) |
-| `searchable title a, b weight C` | search | [search](reference/search.md) |
+| `searchable title a, b` | search | [search](reference/search.md) |
 | `screen S { … figures }`, `navigation order`, view `title` | UI | [screens](reference/screens.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today` | conditions | [expressions](reference/expressions.md) |
-| diagnostics of `tarol check` | mistakes, messages | [mistakes](reference/mistakes.md) |
+| diagnostics | mistakes, messages | [mistakes](reference/mistakes.md) |
 | not expressible yet | what to do | [cannot-say](reference/cannot-say.md) |
 
 ## Example
@@ -97,9 +97,11 @@ test ReturnInTime {
 ## Workflow
 
 ```bash
-npx tarol check .              # diagnostics
-npx tarol generate .           # C#, tests, UI, skill
-npx tarol generate . --check   # CI
+npm run tarol -- check .              # diagnostics
+npm run tarol -- generate .           # C#, tests, UI
+npm run tarol -- generate . --check   # CI
 ```
 
-`@clorat/tarol` has the version of the project's `TarolVersion` (lockstep); `tarol check` refuses another.
+Not found: `npm ci`; no script: `npm pkg set scripts.tarol=tarol`. Never npx (a stranger's `tarol`).
+
+`@clorat/tarol` has the version of `TarolVersion` (lockstep).

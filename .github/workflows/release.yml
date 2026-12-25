@@ -172,6 +172,6 @@ jobs:
           cd "$app"
           npm init -y > /dev/null
           npm install --save-dev --save-exact --ignore-scripts "@clorat/tarol@$VERSION"
-          test "$(npx tarol --version)" = "$VERSION"
-          npx tarol check .
-          npx tarol generate . --check
+          test "$(node_modules/.bin/tarol --version)" = "$VERSION"
+          node_modules/.bin/tarol check .
+          node_modules/.bin/tarol generate . --check

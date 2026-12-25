@@ -63,9 +63,11 @@ It is also checked against the frameworks:
 (`@clorat/tarol@X` generates code for Tarol-Net `X`, and `tarol check` refuses another `TarolVersion`).
 
 ```bash
-npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.4   # .npmrc: @clorat:registry=https://npm.pkg.github.com
-npx tarol generate .                                                  # also writes .claude/skills/tarol-model (tarol.json "skills")
-npx tarol generate . --check                                          # in CI
+npm config set --location=project @clorat:registry=https://npm.pkg.github.com   # .npmrc, first: else npm asks npmjs.org
+npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.4
+npm pkg set scripts.tarol=tarol
+npm run tarol -- generate .              # also writes .claude/skills/tarol-model (tarol.json "skills")
+npm run tarol -- generate . --check      # in CI
 ```
 
 See [packages/tarol/README.md](packages/tarol/README.md).

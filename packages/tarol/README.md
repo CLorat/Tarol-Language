@@ -7,12 +7,18 @@ write for [Tarol-Net](https://github.com/CLorat/Tarol-Net) and [Tarol-Svelte](ht
 `tarol check` refuses another.
 
 ```bash
-npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.4   # from GitHub Packages (@clorat:registry in .npmrc)
-npx tarol check .                     # the folder with tarol.json
-npx tarol generate .                  # C#, tests, UI files and the agents' skill; refuses to overwrite hand edits
-npx tarol generate . --check          # in CI: fails on any difference
-npx tarol import <src> Type… -c Context -o model/imported.tarol   # needs the .NET SDK 11
+npm config set --location=project @clorat:registry=https://npm.pkg.github.com   # .npmrc, first: else npm asks npmjs.org
+npm install --save-dev --save-exact @clorat/tarol@0.8.0-beta.4
+npm pkg set scripts.tarol=tarol
+npm run tarol -- check .                     # the folder with tarol.json
+npm run tarol -- generate .                  # C#, tests, UI files and the agents' skill; refuses to overwrite hand edits
+npm run tarol -- generate . --check          # in CI: fails on any difference
+npm run tarol -- import <src> Type… -c Context -o model/imported.tarol   # needs the .NET SDK 11
 ```
+
+**Run it through the script, not through npx.** Where the package isn't installed (a fresh clone, the wrong folder), npx fetches
+the npm package that has the command's name, `tarol`, which is not this one, and without a terminal runs it unasked. The
+script runs what is installed, or fails.
 
 `tarol.json`:
 

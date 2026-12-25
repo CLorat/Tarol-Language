@@ -5,6 +5,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+Four places where a model said less access or a limit and the generated code did not keep to it, and a documented command that
+could run somebody else's package. Upgrade: run `tarol check` (it refuses more, below) and `tarol generate`, call
+`services.Add<Context>Rules()` in every host whose model has a `where`, and replace `npx` before `tarol` in scripts and CI.
+
+### Security
+
+- The documents, the skill and the release notes no longer say `npx` before `tarol`: where `@clorat/tarol` is not installed, npx
+  fetches the npm package named `tarol`, which is not ours, and runs it, without a question where there is no terminal. Add the script
+  once (`npm pkg set scripts.tarol=tarol`) and run `npm run tarol -- check .`; set `@clorat:registry` in `.npmrc` before the
+  first install, or npm asks npmjs.org for the scope.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

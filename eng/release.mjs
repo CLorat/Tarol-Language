@@ -89,7 +89,8 @@ export function notes(root, version, { dryRun = false } = {}) {
         '',
         '```bash',
         `npm install --save-dev --save-exact @clorat/tarol@${version}`,
-        'npx tarol generate .',
+        'npm pkg set scripts.tarol=tarol',
+        'npm run tarol -- generate .',
         '```',
         '',
     ].join('\n');
