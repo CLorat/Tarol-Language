@@ -48,10 +48,11 @@ before you search for syntax or work around a gap.
 | `calendar C { week … }` | working days | [calendars](reference/calendars.md) |
 | `finding c about A x when …` | reports | [findings](reference/findings.md) |
 | `searchable title a, b` | search | [search](reference/search.md) |
-| `screen S { … figures }`, `navigation order`, view `title` | UI | [screens](reference/screens.md) |
+| `screen S { … }`, view `title` | UI | [screens](reference/screens.md) |
+| `navigation` | menu | [navigation](reference/navigation.md) |
 | expressions: `any`, `all`, `count`, `sum`, `map`, `if … then … else`, `now`, `today` | conditions | [expressions](reference/expressions.md) |
 | diagnostics | mistakes, messages | [mistakes](reference/mistakes.md) |
-| not expressible yet | what to do | [cannot-say](reference/cannot-say.md) |
+| not sayable yet | what to do | [cannot-say](reference/cannot-say.md) |
 
 ## Example
 
@@ -97,11 +98,11 @@ test ReturnInTime {
 ## Workflow
 
 ```bash
-npm run tarol -- check .              # diagnostics
-npm run tarol -- generate .           # C#, tests, UI
-npm run tarol -- generate . --check   # CI
+npm run tarol -- check .  # diagnostics
+npm run tarol -- generate .  # C#, tests, UI
+npm run tarol -- generate . --check  # CI
 ```
 
-Not found: `npm ci`; no script: `npm pkg set scripts.tarol=tarol`. Never npx (a stranger's `tarol`).
+Not found: `npm ci`; else `npm pkg set scripts.tarol=tarol`. Never npx (a stranger's `tarol`).
 
 `@clorat/tarol` has the version of `TarolVersion` (lockstep).

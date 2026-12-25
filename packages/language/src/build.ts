@@ -580,9 +580,12 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 navigation: {
                     hidden: s.members.filter(ast.isScreenNavigation).some(n => n.hidden),
                     group: s.members.filter(ast.isScreenNavigation).map(n => n.group).filter(g => g).map(g => unquote(g!))[0],
+                    ...(s.members.some(n => ast.isScreenNavigation(n) && n.under)
+                        ? { under: s.members.filter(ast.isScreenNavigation).map(n => n.under).filter(u => u).map(u => u!.ref?.name ?? u!.$refText)[0]! } : {}),
                     ...(s.members.some(n => ast.isScreenNavigation(n) && n.labels)
                         ? { labels: labels(s.members.filter(ast.isScreenNavigation).find(n => n.labels)?.labels) } : {})
                 },
+                ...(s.code ? { code: true as const } : {}),
                 ...(s.members.some(ast.isScreenIcon) ? { icon: unquote(s.members.find(ast.isScreenIcon)!.icon) } : {}),
                 docs: docs(s.docs)
             })),
@@ -599,7 +602,9 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     castTests(contexts, files, d);
     checkAcross(contexts, files, d);
     checkReactionMappings(contexts, files, d);
+    checkScreensUnder(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
+    checkScreensInCode(contexts, files, d);
     checkScreenIcons(files, d);
     checkScans(files, d);
     checkConstraints(files, d);
@@ -753,6 +758,42 @@ function tabValueFits(contexts: ir.ContextIR[], c: ir.ContextIR, l: ir.ListIR, t
     }
 }
 
+
+/**
+ * A screen under another one (`navigation under FleetScreen`, D-81) is a tab of that screen's page: one level, below a screen
+ * that is in the menu, and in that screen's group, which the screens under it take here.
+ */
+function checkScreensUnder(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const all = contexts.flatMap(c => c.screens.map(s => ({ context: c.name, s })));
+    for (const node of files.flatMap(f => f.declarations).filter(ast.isScreenDecl)) {
+        const lines = node.members.filter(ast.isScreenNavigation);
+        const line = lines.find(n => n.under);
+        if (!line) continue;
+        if (lines.length > 1) d.error(line, `${node.name}: a screen under another one takes its group and is a tab, not an entry; keep one navigation line`);
+        const target = line.under!.ref;
+        if (!target) continue;
+        const screen = all.find(x => x.s.name === node.name && x.context === contextOf(node))?.s;
+        const parent = all.find(x => x.s.name === target.name && x.context === contextOf(target))?.s;
+        if (!screen || !parent) continue;
+        if (parent === screen) d.error(line, `${node.name}: a screen isn't under itself`);
+        else if (parent.navigation.under) d.error(line, `${node.name}: ${parent.name} is itself under ${parent.navigation.under}; name ${parent.navigation.under}, tabs have one level`);
+        else if (parent.navigation.hidden) d.error(line, `${node.name}: ${parent.name} is hidden from the navigation, so its tabs would be too`);
+        else if (parent.navigation.group) screen.navigation.group = parent.navigation.group;
+    }
+}
+
+/**
+ * A screen `implemented in code` (D-82) is a page the app writes: the generator makes no list or detail of what it `shows`,
+ * which only says who may open it, so tabs, figures and actions have no page to stand on.
+ */
+function checkScreensInCode(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    for (const c of contexts) for (const s of c.screens.filter(x => x.code)) {
+        const at = files.flatMap(f => f.declarations).find(x => ast.isScreenDecl(x) && x.name === s.name && contextOf(x) === c.name) ?? files[0]!;
+        if (!s.shows.length) d.error(at, `${s.name} is implemented in code: say with \`shows\` what its page reads; who may read one of them may open it`);
+        for (const [what, has] of [['actions', s.actions.length], ['tab', s.tabs.length], ['figures', s.figures.length]] as const)
+            if (has) d.error(at, `${s.name} is implemented in code: its page offers its own ${what === 'tab' ? 'tabs' : what}; remove \`${what}\``);
+    }
+}
 
 /**
  * A navigation group's heading (`nav.<group>`) has one text per language, wherever its screens give it. The groups' order
@@ -2578,7 +2619,7 @@ function checkRowActions(c: ir.ContextIR, v: ir.ViewIR, a: ir.AggregateIR, at: A
                     d.error(at, `${where}: ${record.name}.${m} doesn't fit ${r.command}.${input}`);
             }
         }
-        const screens = c.screens.filter(s => s.shows.some(x => x.kind === 'view' && x.name === v.name));
+        const screens = c.screens.filter(s => !s.code && s.shows.some(x => x.kind === 'view' && x.name === v.name));
         for (const s of screens.filter(s => !s.actions.includes(r.command)))
             d.error(screen(s.name), `${s.name} shows ${v.name}, whose ${r.field} offers ${r.command}: add it to the screen's actions`);
     }

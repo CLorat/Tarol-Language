@@ -6,10 +6,9 @@ screen MyRentalsScreen {
   title en "My rentals" de "Meine Ausleihen"
   shows MyRentals, RentalDetails
   actions StartRental, ReturnBike
-  navigation group "Admin" en "Administration" de "Verwaltung"   // or: navigation hidden
+  navigation group "Admin"        // the menu, tabs, own pages: navigation.md
   icon "bike"                     // a kebab-case key the app maps to a picture
 }
-navigation order "Desk", "Admin"   // once per model, every group: the menu's order
 ```
 
 The UI generator writes to the folder `ui` in `tarol.json`:

@@ -13,6 +13,11 @@ Needs the Tarol-Net of the same version (lockstep) for a test that runs reaction
   generated access: `then error "Auth.Forbidden"`, or the grant's own error (D-83). Once a model declares a person, `tarol check`
   refuses a `by` that names nobody; `by system` stays unchecked.
 - `then waits IssueInvoice` says a reaction is due and has not run, `then runs IssueInvoice` runs that one alone (D-84).
+- `navigation under ProcessesScreen` (D-81): a screen is a tab of another one's page instead of a menu entry of its own; the
+  manifest's `screens[].navigation` has `under`, and the group of that screen.
+- `screen MapScreen implemented in code { route … title … shows … navigation … }` (D-82): a page the app writes stands in the
+  model's menu; the manifest has it with `code: true` and no reads. Both need the ScreenApp of the same version of
+  Tarol-Svelte. A model that uses neither generates the same files.
 
 `person`, `waits` and `runs` are words of the language now. They stay usable as the name of a field or column; a binding (`-> person`)
 or a parameter of that name needs another.

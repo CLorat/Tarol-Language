@@ -469,8 +469,13 @@ export interface ScreenIR {
      * `by` per value of one of its filters (Tarol-Net's facets). `key` is the kebab-case of `name` (`figure.<Screen>.<key>`).
      */
     figures: { key: string, name: string, list: string, where: { field: string, literal?: LiteralIR, name?: string }[], by?: string, labels: Labels }[];
-    /** `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least. */
-    navigation: { hidden: boolean, group?: string, labels?: Labels };
+    /**
+     * `group`: the navigation group's name; `labels`: its heading's texts (`nav.<group>`), on one of its screens at least.
+     * `under`: the screen whose page it is a tab of; `group` is then that screen's.
+     */
+    navigation: { hidden: boolean, group?: string, labels?: Labels, under?: string };
+    /** `implemented in code`: the app writes the page; what it `shows` only says who may open it. */
+    code?: true;
     /** The navigation entry's icon (`icon "server"`): a kebab-case name the app maps to a picture. */
     icon?: string;
     docs: string[];

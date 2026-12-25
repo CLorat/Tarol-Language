@@ -1090,6 +1090,40 @@ The generated `screens` are then sorted by it: those without a group first, then
 within a group. `tarol check` refuses a name no screen's group has, a name given twice, a group it leaves out, and a second
 `navigation order`.
 
+A screen may be a tab of another one's page instead of an entry of its own (D-81), and a page the app writes may stand in the
+model like any other screen (D-82):
+
+```tarol
+screen ProcessesScreen {
+  route "/processes"
+  title en "Processes" de "Prozesse"
+  shows BusinessProcesses, BusinessProcessDetails
+  navigation group "Business"
+}
+screen ProcessFlowsScreen {
+  route "/process-flows"
+  title en "Inputs and outputs" de "Ein- und Ausgaben"
+  shows ProcessFlows, ProcessFlowDetails
+  navigation under ProcessesScreen
+}
+screen LandscapeScreen implemented in code {
+  route "/landscape"
+  title en "Landscape" de "Landkarte"
+  shows BusinessProcesses, BusinessAreas
+  navigation under ProcessesScreen
+}
+```
+
+- `navigation under S`: the menu has one entry, `S`; its page and those under it show one row of tabs, `S` first, then the
+  others as the generated `screens` list them, each named by its `title`. Each keeps its route, so an address stays valid. The
+  screen takes `S`'s group (`navigation: { group, under }` in the manifest). A caller who may not open `S` sees the first of
+  its tabs they may open as the entry. `tarol check` refuses a screen under itself, under a screen that is itself under another
+  (one level), under a hidden one, and a second navigation line beside it.
+- `implemented in code`: the app writes the page (Tarol-Svelte's `ScreenApp` renders the app's `routes` entry for its route, or
+  its `screens` entry). The model says its route, title, icon and place in the menu; `shows` says what the page reads, and who may
+  read one of those may open it. The manifest has it with `code: true` and no reads. `tarol check` refuses one that shows
+  nothing, and `actions`, tabs and figures on it.
+
 A view may offer a command on each row of a list of records it shows (D-43):
 
 ```tarol

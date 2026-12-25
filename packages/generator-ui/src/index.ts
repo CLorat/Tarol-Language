@@ -191,7 +191,9 @@ export interface ScreenManifest {
     actions: ScreenAction[];
     /** Roles that may open the screen: those that may read one of its reads or figures' lists or run one of its actions. */
     roles: string[];
-    navigation: { hidden: boolean, group?: string };
+    navigation: { hidden: boolean, group?: string, under?: string };
+    /** The app writes the page (`implemented in code`, D-82): the screen has no reads, its route is the app's. */
+    code?: true;
     /** The navigation entry's icon, a kebab-case name the app maps to a picture (absent when the model names none). */
     icon?: string;
     /**
@@ -283,7 +285,7 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
             (x.kind === 'view' ? c.views.find(v => v.name === x.name) : c.lists.find(l => l.name === x.name))?.aggregate ?? '';
         return {
             name: s.name, context: c.name, route: s.route, title: `screen.${s.name}`,
-            reads: s.shows.map(x => {
+            reads: (s.code ? [] : s.shows).map(x => {
                 const tabs = s.tabs.filter(t => x.kind === 'list' && t.list === x.name).map(t => ({
                     key: t.key, label: `tab.${s.name}.${t.key}`, query: tabQuery(c, x.name, t.where)
                 }));
@@ -293,7 +295,8 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
                 const cmd = c.commands.find(x => x.name === a)!;
                 return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd) };
             }),
-            roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}) },
+            roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}), ...(s.navigation.under ? { under: s.navigation.under } : {}) },
+            ...(s.code ? { code: true as const } : {}),
             ...(s.icon ? { icon: s.icon } : {}),
             ...(s.figures.length ? { figures: s.figures.map(f => figureOf(c, s.name, f)) } : {})
         };
@@ -307,7 +310,7 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
 function figureOf(c: ContextIR, screen: string, f: ScreenIR['figures'][number]): ScreenFigure {
     const query = tabQuery(c, f.list, f.where);
     const same = (q: Record<string, unknown>) => JSON.stringify(sorted(q)) === JSON.stringify(sorted(query));
-    const page = c.screens.find(s => s.shows.some(x => x.kind === 'list' && x.name === f.list));
+    const page = c.screens.find(s => !s.code && s.shows.some(x => x.kind === 'list' && x.name === f.list));
     const tab = f.where.length ? page?.tabs.find(t => t.list === f.list && same(tabQuery(c, f.list, t.where))) : undefined;
     return {
         key: f.key, label: `figure.${screen}.${f.key}`, request: camel(f.list),
