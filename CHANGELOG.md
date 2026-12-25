@@ -11,6 +11,9 @@ could run somebody else's package. Upgrade: run `tarol check` (it refuses more, 
 
 ### Security
 
+- `tarol check` refuses a grant of another context's declaration (`can read Billing.Invoice` in a role of `Rentals`). The
+  generated map used the name alone, so it granted `Rentals`' own `Invoice`, or did not compile. Write a role with the same
+  `claim` in the other context.
 - Constraints of a record's fields are generated (`record Contact { phone: String (length 3..20) }` → `[Length(3, 20)]`) and
   checked with the input that holds the record; before, they were accepted and dropped. Inputs that broke them are refused with
   400 now, and a reaction that carries such a record from an old event into its command is refused too: check stored values

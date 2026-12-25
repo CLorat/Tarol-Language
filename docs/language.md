@@ -880,6 +880,7 @@ role Rider claim "rider" en "Rider" {
 
 - **The role map.** A role becomes `roles.Role("rider").May<StartRental>()…` in `<Context>Security.Map`. `can read Rental` becomes `May<Read<Rental>>()`, and `can read <View or List>` becomes `MayRead<A, V>()`. The claim defaults to the role's name in kebab case.
 - **Row rules.** A `where` becomes a row rule `ChangeHandler<ReturnBike, Rental>`. It denies with the `raises` error (`Auth.Forbidden` without one) unless one of two things holds: the caller holds a role that grants the command without condition, or the caller holds a role whose condition holds. The rules are registered by `services.Add<Context>Rules()`.
+- **Its own context.** A role grants what its own context declares; `can read Billing.Invoice` in another context is refused. Write a role with the same `claim` in that context.
 - **What a `where` may read.** It reads the aggregate's fields and `currentUser`. It reads no input and no clock.
 - **Ungranted entries.** `tarol check` reports a command with an HTTP entry that no role may run, and a read no role may read. Tarol-Net would refuse to start such a host in Development.
 

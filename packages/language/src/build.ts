@@ -345,13 +345,28 @@ function testValues(input: ast.TestInput | undefined) {
 }
 
 /**
+ * A grant's targets that its own context declares. Another context's is refused, and no grant: the generated role map names the
+ * context's own types, so `can read Beta.Summary` would grant this context's Summary, or nothing that exists.
+ */
+function ownTargets(r: ast.RoleDecl, g: ast.Grant, d: Diagnostics) {
+    const own = contextOf(r);
+    return g.targets.filter(t => {
+        const context = t.ref ? contextOf(t.ref) : own;
+        if (context === own) return true;
+        const claim = r.claim ? unquote(r.claim) : kebab(r.name);
+        d.error(g, `${r.name}: can ${g.action} ${t.$refText}: a role grants what its own context declares; grant it in a role of ${context} with the same claim (role ${r.name} claim "${claim}")`);
+        return false;
+    });
+}
+
+/**
  * `can work ManagerReview` (D-65): the task's outcome commands and the task itself, where the caller is its assignee:
  * `can execute <outcomes> where assignee != null and assignee == currentUser raises NotYour<Task>` and `can read <Task>`
  * on the same condition.
  */
-function workGrants(g: ast.Grant, d: Diagnostics): ir.GrantIR[] {
+function workGrants(r: ast.RoleDecl, g: ast.Grant, d: Diagnostics): ir.GrantIR[] {
     if (g.condition) d.error(g, 'can work takes no where: the task\'s assignee is the condition');
-    return g.targets.flatMap((t): ir.GrantIR[] => {
+    return ownTargets(r, g, d).flatMap((t): ir.GrantIR[] => {
         const task = t.ref;
         if (!ast.isTaskDecl(task)) { d.error(g, `can work ${t.$refText}: ${t.$refText} is no task (can work names a task, can execute its commands)`); return []; }
         const context = AstUtils.getContainerOfType(task, ast.isFile)!.context;
@@ -520,9 +535,9 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             })),
             roles: of(ast.isRoleDecl).map(r => ({
                 name: r.name, claim: r.claim ? unquote(r.claim) : kebab(r.name), labels: labels(r.labels), docs: docs(r.docs),
-                grants: r.grants.flatMap(g => g.action === 'work' ? workGrants(g, d) : [{
+                grants: r.grants.flatMap(g => g.action === 'work' ? workGrants(r, g, d) : [{
                     action: g.action as 'execute' | 'read',
-                    targets: g.targets.map(t => {
+                    targets: ownTargets(r, g, d).map(t => {
                         const n = t.ref;
                         const kind = ast.isCommandDecl(n) ? 'command' : ast.isAggregateDecl(n) ? 'aggregate'
                             : ast.isViewDecl(n) ? 'view' : ast.isListDecl(n) ? 'list' : ast.isOperationDecl(n) ? 'operation' : undefined;

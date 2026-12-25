@@ -15,6 +15,7 @@ role Rider claim "rider" en "Rider" {
 - `can read A` grants the aggregate's views and lists. `can read <View or List>` grants one.
 - `where` is a row rule. It denies with its error (`Auth.Forbidden` without one) unless a role grants without a condition, or a
   role's condition holds. It reads the aggregate's fields and `currentUser`, never the input or the clock.
+- A role grants its own context's declarations. For another context's, write a role with the same claim there.
 - `tarol check` refuses a command with an HTTP entry that no role may run (grant it, or make it `internal`), and a read no role
   may read.
 - The model's tests run without a principal: access isn't tested there yet.
