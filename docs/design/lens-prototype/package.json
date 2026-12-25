@@ -1,0 +1,13 @@
+{
+  "name": "tarol-lens-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": { "data": "tsx tools/data.mts", "build": "vite build", "dev": "vite --port 4791" },
+  "devDependencies": {
+    "@fontsource-variable/ibm-plex-sans": "5.2.8",
+    "@fontsource/ibm-plex-mono": "5.2.7",
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "svelte": "5.59.2",
+    "vite": "8.4.0"
+  }
+}
