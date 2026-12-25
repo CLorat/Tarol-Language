@@ -100,5 +100,6 @@ The product needs:
   the refused pull request, a person's commit and a failed `regenerate` were each run once.
 - **[verified]** The three SBOMs pass the CycloneDX schema; one with a wrong hash algorithm fails it. OSV-Scanner reads all three and
   finds a vulnerable version planted in the NuGet and in the npm one.
-- **[unverified]** The workflows on GitHub's runners, until the first release with an SBOM; and that GitHub Packages serves the
+- **[verified]** The SBOM step on GitHub's runners, in a dry run of each `release.yml`.
+- **[unverified]** `roll-forward.yml` on GitHub's runners, until a product calls it; and that GitHub Packages serves the
   same bytes that were pushed, so that a downloaded package has the SBOM's hash.
