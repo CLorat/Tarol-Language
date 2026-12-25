@@ -138,7 +138,7 @@ test OverdueCarriesTheFee {
 /// A rental still out is not invoiced.
 test NoInvoiceWhileOut {
   given StartRental { bike <- "B-1" } by rita at 2026-11-02T10:00 -> ride
-  when IssueInvoice { rental <- ride  amount <- 6 } by rita at 2026-11-02T10:30
+  when IssueInvoice { rental <- ride  amount <- 6 } by staff at 2026-11-02T10:30
   then error RentalNotReturned
 }
 
@@ -372,4 +372,34 @@ test TakingTheClaimTwiceChangesNothing {
   given TakeWarrantyClaim { warrantyCase <- wc } by sam
   when TakeWarrantyClaim { warrantyCase <- wc } by sam
   then emits nothing
+}
+
+/// A rider returns their own bike only; staff at the station may take any back.
+test ARiderReturnsOnlyTheirOwnBike {
+  given StartRental { bike <- "B-11" } by rita at 2026-11-02T10:00 -> ride
+  when ReturnBike on ride by rolf at 2026-11-02T11:00
+  then error Rental.NotYourRental
+  when ReturnBike on ride by staff at 2026-11-02T11:05
+  then ok
+}
+
+/// Money is the station's: a rider neither writes nor settles an invoice.
+test ARiderDoesNotSettleAnInvoice {
+  given StartRental { bike <- "B-12" } by rita at 2026-11-02T10:00 -> ride
+  given ReturnBike on ride by rita at 2026-11-02T12:00
+  given IssueInvoice { rental <- ride  amount <- 6 } by staff -> invoice
+  when SettleInvoice on invoice by rita
+  then error "Auth.Forbidden"
+  then state Open of invoice
+}
+
+/// The invoice of a returned bike waits for its reaction; until then there is nothing to pay.
+test TheInvoiceFollowsTheReturn {
+  given StartRental { bike <- "B-13" } by rita at 2026-11-02T10:00 -> ride
+  given ReturnBike on ride by rita at 2026-11-02T12:00
+  then waits IssueInvoice
+  then list Invoices count 0
+  then runs IssueInvoice
+  then emits Issued { rental <- ride  amount <- 6 }
+  then list Invoices where state == Open count 1
 }

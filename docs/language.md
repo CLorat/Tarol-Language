@@ -914,7 +914,7 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | Part | Meaning |
 |---|---|
 | `on <binding>` | the aggregate to act on; the latest created one of that type when left out |
-| `by <user>` | the actor `Actor.User(…)` |
+| `by <person>` | who runs it, with what their roles grant (below); `by system`, or no `by`: nobody's access is asked |
 | `at <time>` | the clock |
 | `-> <binding>` | names the created aggregate |
 | `{ field <- value }` | the input; a literal, an enum member, a binding, or a list of them (`roles <- [Maker, Support]`, `installedOn <- [web]`, `tags <- []`) |
@@ -928,6 +928,8 @@ A test becomes an xUnit test in `<Context>.Tests/<Context>.Model.Tests.cs`. It r
 | `then error "<code>"` | it answered that code (for the framework's own codes, such as `"RentalState.NotAllowed"`) |
 | `then emits <Event> { field <- value }` | exactly one such event, with these values. The event is one of the aggregate the command before acts on (two aggregates may share an event's name); `X.Event` names one of its entities' events, or the aggregate itself. `tarol check` refuses an event or field that isn't there |
 | `then state <State> [of <binding>]` | the aggregate's state |
+| `then waits <Command>` | the reaction is due and has not run |
+| `then runs <Command>` | its due rows run, nothing else does, and each succeeds |
 | `then finding <code> [on <binding>] [at <time>]` | the finding holds for the item (the latest created one of the finding's aggregate when `on` is left out), read with today and now at `at`, else at the last step's time (§14) |
 | `then no finding <code> [on <binding>] [at <time>]` | it doesn't; without `on`, for no item at all |
 | `then list <List> row <binding> { column <- value }` | the list's row of that aggregate holds these values (D-61) |
@@ -1004,7 +1006,57 @@ any aggregate (`Aggregate.Event` when two have an event of that name), and `then
 that runs reactions where a command asks a list or a reaction fans out over a list's rows: `ReactionTest`'s pipeline has no
 services to read a list with yet (Tarol-Net N-46).
 
-The tests don't check access yet: the pipeline runs without a principal.
+**The order of reactions (D-82).** `then waits <Command>` says a reaction is due and has not run; `then runs <Command>` runs
+that one alone, and what the others and its own changes cause keeps waiting. So a test can say what somebody sees, or does,
+between two reactions:
+
+```tarol
+test TheInvoiceFollowsTheReturn {
+  given StartRental { bike <- "B-13" } by rita at 2026-11-02T10:00 -> ride
+  given ReturnBike on ride by rita at 2026-11-02T12:00
+  then waits IssueInvoice
+  then list Invoices count 0
+  then runs IssueInvoice
+  then emits Issued { rental <- ride  amount <- 6 }
+  then list Invoices where state == Open count 1
+}
+```
+
+After `then runs`, `then emits` reads what that reaction committed, as after `then reactions`. A reaction whose time hasn't
+come (`after field`) doesn't wait yet: move the clock with the `at` of a step, or with `later`, which also runs everything
+due. It fails the test when the reaction has nothing due. `tarol check` refuses a command that reacts to no event, and one of
+another context: a test runs the reactions of its own. It runs on `ReactionTest`'s `Waiting()` and `Run(…)` (Tarol-Net N-52).
+
+**People and access (D-81).** `person <name>: <Role>[, <Role>]` declares somebody who plays in the tests:
+
+```tarol
+/// Rents bikes.
+person rita: Rider
+person rolf: Rider
+person staff: StationStaff
+
+test ARiderReturnsOnlyTheirOwnBike {
+  given StartRental { bike <- "B-11" } by rita at 2026-11-02T10:00 -> ride
+  when ReturnBike on ride by rolf at 2026-11-02T11:00
+  then error Rental.NotYourRental
+  when ReturnBike on ride by staff at 2026-11-02T11:05
+  then ok
+}
+```
+
+A step `by` a person runs with the claims of their roles, and the generated `<Context>Security.Map` and row rules decide it as
+the host does. What no role grants answers `then error "Auth.Forbidden"`; a grant's own error (`raises NotYourRental`) is that
+error; a refused `given` fails the test. Their name is the user (`currentUser`, an assignee).
+
+- A person is one in the whole model, whatever context declares them: a test of another context may name them, and there the
+  roles with the same claim count. Tools that show the model use the same people (Tarol Lens signs them in side by side).
+- Once the model declares a person, `by` names a declared one or `system`; `tarol check` refuses any other name, so a misspelt
+  one isn't a step whose access nobody checks. A model without people keeps its tests as they were: unchecked.
+- `by system`, a step without `by`, and every reaction run unchecked, as in the product.
+- `tarol check` refuses a person by name twice, one called `system`, and a step `by` a person in a `partial` context or in one
+  without roles.
+- Nothing of a person reaches the product: they are test data, not users.
+- Not said yet: what a person reads (`then list` counts every row, whoever ran the last step).
 
 ## 10. Screens
 
@@ -1643,7 +1695,7 @@ Planned, in the order of `docs/roadmap.md`:
 - notifications and effects;
 - external systems;
 - event versions with upcasts checked against the last released model;
-- access in the model's tests;
+- what a person may read, in the model's tests (a list or view as somebody sees it; commands are said, §9);
 - reading another aggregate's fields in expressions (`child.status`);
 - per-tenant time zones (`localNow`).
 - more than one photo in a field (`List<Photo>`), a photo of an entity, documents other than photos (PDF), and a photo in a

@@ -933,3 +933,20 @@ read. The hole must be in the context's project, so the PDF writer became an int
   registry.npmjs.org besides GitHub Packages, by trusted publishing, once the owner has set it up
   ([roll-forward.md](roll-forward.md)). It changes the registry part of D-37 only; licence and lockstep stay. Tarol-Net does the
   same with nuget.org (RL-11), Tarol-Svelte with npm (SV-52).
+- **D-81 `person rita: Rider`: who plays in the tests, and access decided for them** (2026-12-25, owner: "add what you think is
+  needed", for scenarios of several people in Tarol Lens). A step `by rita` runs through the generated role map and row rules,
+  so a test can say "a rider may not": until now a test's pipeline had no principal, and `by` was only a name.
+  - *One declaration, three uses*: the generated .NET test, `tarol-lens test` on the running product (which had to guess the
+    roles from the grants), and the people somebody sees side by side in Tarol Lens.
+  - *`by` a name nobody has is refused once the model declares people.* The alternative, running it unchecked as before, would
+    turn a misspelt name into a test that checks less than it says. A model adopts people as a whole; one without them keeps
+    its tests unchanged.
+  - *By claim, not by role*: a person's claims count in every context, as a token's do.
+  - *Not chosen*: roles on the step (`by rita as Rider`), which every step would repeat; the people in a file of Tarol Lens,
+    which the .NET tests couldn't read.
+- **D-82 `then waits X` and `then runs X`: the order of reactions in a test** (2026-12-25, with D-81). A scenario is what happens
+  between two reactions: the bike is back and the invoice isn't written. `then reactions` runs all of them, so that moment
+  couldn't be said. Tarol-Net's `ReactionTest` gets `Waiting()`, `Run(reaction)` and an authorization for D-81 (N-52).
+- **D-83 A scenario is a `test`** (2026-12-25, owner: "let a scenario be a test"). What Tarol Lens records and plays is a test of
+  the model, with the words of a test; there is no second construct. What a scenario needs and a test can't say is added to the
+  test, as D-81 and D-82 do.

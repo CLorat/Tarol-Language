@@ -22,7 +22,7 @@ role Rider claim "rider" en "Rider" {
 - A role grants its own context's declarations. For another context's, write a role with the same claim there.
 - `tarol check` refuses a command with an HTTP entry that no role may run (grant it, or make it `internal`), and a read no role
   may read.
-- The model's tests run without a principal: access isn't tested there yet.
+- Test it: `person rita: Rider`, and a step `by rita` ([tests](tests.md)).
 
 ## Rules
 

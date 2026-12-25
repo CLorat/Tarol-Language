@@ -390,6 +390,9 @@ function workGrants(r: ast.RoleDecl, g: ast.Grant, d: Diagnostics): ir.GrantIR[]
     });
 }
 
+/** A step that needs the reactions of the test's store: it runs them, or looks at the ones that wait. */
+export const runsReactions = (s: ir.TestStepIR) => s.kind === 'reactions' || s.kind === 'later' || s.kind === 'waits' || s.kind === 'runs';
+
 function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isGivenStep(s) || ast.isWhenStep(s)) {
         return {
@@ -404,6 +407,8 @@ function testStep(s: ast.TestStep, d: Diagnostics): ir.TestStepIR {
     if (ast.isThenError(s)) return { kind: 'error', error: s.error ? errorRef(s.error, s, d) : undefined, code: s.code ? unquote(s.code) : undefined };
     if (ast.isThenNothing(s)) return { kind: 'nothing' };
     if (ast.isThenReactions(s)) return { kind: 'reactions' };
+    if (ast.isThenWaits(s)) return { kind: 'waits', command: s.command.ref?.name ?? s.command.$refText };
+    if (ast.isThenRuns(s)) return { kind: 'runs', command: s.command.ref?.name ?? s.command.$refText };
     if (ast.isLaterStep(s)) return { kind: 'later', ms: durationMs(s.duration), text: s.duration };
     if (ast.isThenState(s)) return { kind: 'state', state: s.state, target: s.target };
     if (ast.isThenFinding(s)) return { kind: 'finding', code: s.code, no: s.no, target: s.target, time: s.time };
@@ -549,6 +554,11 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                     error: g.error ? errorRef(g.error, g, d) : undefined
                 }])
             })),
+            people: of(ast.isPersonDecl).map(p => ({
+                name: p.name, docs: docs(p.docs),
+                roles: p.roles.map(r => r.ref && contextOf(r.ref) !== contextOf(p) ? `${contextOf(r.ref)}.${r.ref.name}` : r.ref?.name ?? r.$refText),
+                claims: [...new Set(p.roles.flatMap(r => r.ref ? [r.ref.claim ? unquote(r.ref.claim) : kebab(r.ref.name)] : []))]
+            })),
             rules: of(ast.isRuleDecl).map(r => rule(r, d)),
             screens: of(ast.isScreenDecl).map(s => ({
                 name: s.name,
@@ -586,6 +596,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     }
     // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
     for (const [context, group] of built) { elementNames(context); check(context, group, d); }
+    castTests(contexts, files, d);
     checkAcross(contexts, files, d);
     checkReactionMappings(contexts, files, d);
     checkNavigationGroups(contexts, files, d);
@@ -608,6 +619,32 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
 // ---- checks ----
 
 /** L-7: a reaction to another context's event names a published event of a declared context. */
+/**
+ * People (D-81): a name is one person across the model, whatever context declares it. A test's step by a declared person gets the
+ * claims of their roles; once a model declares people, `by` names one of them or the system, so a misspelt name isn't a step
+ * whose access nobody checks.
+ */
+function castTests(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const people = new Map<string, ir.PersonIR>();
+    for (const p of files.flatMap(f => f.declarations).filter(ast.isPersonDecl)) {
+        const person = contexts.find(c => c.name === contextOf(p))!.people.find(x => x.name === p.name)!;
+        if (p.name === 'system') d.error(p, 'person system: the system is nobody\'s name; `by system` runs unchecked, as reactions do');
+        if (people.has(p.name)) d.error(p, `person ${p.name} is declared twice; a name is one person in the whole model`);
+        for (const r of new Set(person.roles.filter((x, i) => person.roles.indexOf(x) !== i))) d.error(p, `person ${p.name} has the role ${r} twice`);
+        people.set(p.name, person);
+    }
+    if (people.size === 0) return;
+    for (const c of contexts) for (const t of c.tests) for (const s of t.steps) {
+        if ((s.kind !== 'given' && s.kind !== 'when') || !s.user || s.user === 'system') continue;
+        const person = people.get(s.user);
+        const at = files.flatMap(f => f.declarations).find(x => ast.isTestDecl(x) && x.name === t.name && contextOf(x) === c.name)!;
+        if (!person) { d.error(at, `${t.name}: ${s.command} by ${s.user}: the model declares people, and ${s.user} is none of them (person ${s.user}: <Role>, or by system for a step nobody's access decides)`); continue; }
+        if (c.partial) d.error(at, `${t.name}: ${s.command} by ${s.user}: ${c.name} is partial, its access is written by hand, and a generated test can't decide it (by system runs the step unchecked)`);
+        else if (c.roles.length === 0) d.error(at, `${t.name}: ${s.command} by ${s.user}: ${c.name} declares no role, so nobody may run its commands (role … { can execute ${s.command} }, or by system)`);
+        s.claims = person.claims;
+    }
+}
+
 function checkAcross(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
     for (const c of contexts) for (const cmd of c.commands) {
         const r = cmd.reactsTo;
@@ -1554,6 +1591,13 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         let drained = false;
         for (const s of t.steps) {
             if (s.kind === 'given' || s.kind === 'when') { started = true; drained = false; continue; }
+            if (s.kind === 'waits' || s.kind === 'runs') {
+                const reaction = c.commands.find(x => x.name === s.command);
+                if (!reaction) d.error(at, `${t.name}: then ${s.kind} ${s.command}: a test runs the reactions of ${c.name}, and ${s.command} is another context's`);
+                else if (!reaction.reactsTo) d.error(at, `${t.name}: then ${s.kind} ${s.command}: ${s.command} reacts to no event (reactsTo …); run it with when ${s.command}`);
+                if (s.kind === 'runs') drained = true;
+                continue;
+            }
             if (s.kind !== 'reactions' && s.kind !== 'later') {
                 if (drained && s.kind === 'error') d.error(at, `${t.name}: then error after the reactions ran: a reaction that fails fails the test already; test the refusal with its command (when …)`);
                 continue;
@@ -1562,9 +1606,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (s.kind === 'later' && s.ms <= 0) d.error(at, `${t.name}: later ${s.text}: the clock moves forward only`);
             drained = true;
         }
-        if (t.steps.some(s => s.kind === 'reactions' || s.kind === 'later')) {
+        if (t.steps.some(runsReactions)) {
             const asks = t.steps.find(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
-            if (asks && (asks.kind === 'given' || asks.kind === 'when')) d.error(at, `${t.name}: ${asks.command} asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without then reactions or later`);
+            if (asks && (asks.kind === 'given' || asks.kind === 'when')) d.error(at, `${t.name}: ${asks.command} asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without its reactions`);
             if (readingReaction) d.error(at, `${t.name}: ${readingReaction.name} fans out over a list's rows, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); run its steps with given and when`);
         }
     }
@@ -1574,7 +1618,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         let current: string | undefined;
         let drained = false;
         for (const s of t.steps) {
-            if (s.kind === 'reactions' || s.kind === 'later') { drained = true; continue; }
+            if (s.kind === 'reactions' || s.kind === 'later' || s.kind === 'runs') { drained = true; continue; }
             if (s.kind === 'emits' && drained) {
                 const found = drainedEvent(c, s.event, s.entity);
                 if ('error' in found) { d.error(node(ast.isTestDecl, t.name), `${t.name}: then emits ${found.error}`); continue; }

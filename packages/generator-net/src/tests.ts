@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, drainedEvent, eventAlias, listColumn, refusingAt, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, listColumn, refusingAt, runsReactions, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -74,6 +74,7 @@ function modelTests(c: ContextIR, ns: string): string {
     w.line(HEADER);
     w.line('#pragma warning disable TVAL006 // test data: value objects built without their rules');
     w.line(`using ${c.namespace};`);
+    if (c.tests.some(cast)) w.line('using Microsoft.Extensions.DependencyInjection;');
     w.line('using Tarol.Changes;');
     w.line('using Tarol.Kernel;');
     w.line('using Tarol.Options;');
@@ -83,6 +84,7 @@ function modelTests(c: ContextIR, ns: string): string {
     if (c.tests.some(t => t.steps.some(s => s.kind === 'finding' || s.kind === 'list') || counts(t))) w.line('using Tarol.Queries;');
     w.line('using Tarol.Results;');
     if (c.tests.some(reacts)) w.line('using Tarol.Sagas;');
+    if (c.tests.some(cast)) w.line('using Tarol.Security;');
     w.line('using Tarol.StronglyTypedId;');
     w.line('using Tarol.Validations;');
     w.line();
@@ -91,6 +93,15 @@ function modelTests(c: ContextIR, ns: string): string {
     w.line(`/// <summary>The tests of ${c.name}'s model, through the change pipeline on an in-memory store.</summary>`);
     w.open(`public sealed class ${c.name}ModelTests`);
     w.line(`private static readonly System.Text.Json.JsonSerializerOptions Json = ValueObjectJson.Options(${c.name}Json.Default);`);
+    if (c.tests.some(cast)) {
+        w.line();
+        w.line('/// <summary>Who may do what, as the host decides it: the roles\' grants and their row rules.</summary>');
+        w.line(`private static readonly IChangeAuthorization Access = new ServiceCollection().AddTarolSecurity(${c.name}Security.Map).Add${c.name}Rules()`);
+        w.line('    .BuildServiceProvider().GetRequiredService<IChangeAuthorization>();');
+        w.line();
+        w.line('/// <summary>A step by a person of the model: the pipeline asks whether their roles allow it.</summary>');
+        w.line('private static ChangeOptions As(string name, params string[] roles) => new() { Principal = SystemPrincipal.For(Actor.User(name), roles) };');
+    }
     for (const t of c.tests) {
         w.line();
         if (t.docs.length > 0) w.line(`/// <summary>${t.docs.join(' ')}</summary>`);
@@ -108,8 +119,10 @@ function modelTests(c: ContextIR, ns: string): string {
     return w.out.join('\n') + '\n';
 }
 
-/** A test that runs reactions (`then reactions`, `later`, D-66): it runs on Tarol-Net's ReactionTest instead of ChangeTest. */
-const reacts = (t: TestIR) => t.steps.some(s => s.kind === 'reactions' || s.kind === 'later');
+/** A test that runs reactions (`then reactions`, `later`, D-66) or looks at them (D-82): it runs on Tarol-Net's ReactionTest instead of ChangeTest. */
+const reacts = (t: TestIR) => t.steps.some(runsReactions);
+/** A test with a step by a declared person (D-81): the change pipeline asks the context's access. */
+const cast = (t: TestIR) => t.steps.some(s => (s.kind === 'given' || s.kind === 'when') && !!s.claims);
 
 function testBody(w: Lines, c: ContextIR, t: TestIR) {
     const first = t.steps.find((s): s is Extract<TestStepIR, { kind: 'given' | 'when' }> => (s.kind === 'given' || s.kind === 'when') && !!s.time);
@@ -117,7 +130,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     // a step's time; a date alone (then finding … at 2026-02-01) is the start of that day, so today is that date
     const timeOf = (time: string) => literal({ kind: 'datetime', value: time.includes('T') ? time : `${time}T00:00` });
     // a test that runs reactions: the assembly's reactions (GeneratedReactions, written by Tarol-Net in the assembly's namespace)
-    const runner = reacts(t) ? `ReactionTest.At(${start}, global::${c.namespace}.GeneratedReactions.Set, Json)` : `ChangeTest.At(${start}, Json)`;
+    const runner = reacts(t) ? `ReactionTest.At(${start}, global::${c.namespace}.GeneratedReactions.Set, ${cast(t) ? 'new ReactionTestOptions { StateOptions = Json, Authorization = Access }' : 'Json'})` : `ChangeTest.At(${start}, Json${cast(t) ? ', Access' : ''})`;
     if (t.steps.some(s => s.kind === 'finding' || s.kind === 'list')) {
         w.line('var tenant = Id<ITenant>.New();');
         w.line(`var test = ${runner}.InTenant(tenant);`);
@@ -140,8 +153,15 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
     let currentAggregate = '';
     let drained = '';   // the events the last `then reactions` or `later` committed, while no step ran after it
     let drains = 0;
+    let waits = 0;
     for (const s of t.steps) {
-        if (s.kind === 'reactions' || s.kind === 'later') {
+        if (s.kind === 'waits') {
+            const n = ++waits;
+            w.line(`var waiting${n} = (await test.Waiting()).Select(row => row.Reaction);`);
+            w.line(`Assert.Contains("${s.command}", waiting${n});`);
+            continue;
+        }
+        if (s.kind === 'reactions' || s.kind === 'later' || s.kind === 'runs') {
             if (!current) throw new Error(`${t.name}: ${s.kind} before any given or when`);
             const n = ++drains;
             if (s.kind === 'later') {
@@ -150,7 +170,8 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             }
             // every due reaction runs, and the ones their changes cause; each must succeed (a retry or a dead letter fails the test)
             w.line(`var recorded${n} = test.Store.Recorded.Count;`);
-            w.line(`var attempts${n} = await test.Drain();`);
+            w.line(`var attempts${n} = await test.${s.kind === 'runs' ? `Run("${s.command}")` : 'Drain()'};`);
+            if (s.kind === 'runs') w.line(`Assert.True(attempts${n}.Count > 0, "${s.command} does not wait: nothing it reacts to is due");`);
             w.line(`Assert.All(attempts${n}, a => Assert.True(a.Verdict == Verdict.Done, $"reaction {a.Row.Reaction}: {a.Verdict} {a.Reason}"));`);
             w.line(`var reacted${n} = test.Store.Recorded.Skip(recorded${n}).Select(r => r.Event.Event).ToArray();`);
             drained = `reacted${n}`;
@@ -167,7 +188,7 @@ function testBody(w: Lines, c: ContextIR, t: TestIR) {
             const target = cmd.kind === 'create' || a.perTenant || cmd.key ? undefined : s.target ?? latest.get(a.name);
             if (cmd.kind !== 'create' && !a.perTenant && !cmd.key && !target) throw new Error(`${t.name}: ${s.command} needs a ${a.name} (on <binding>)`);
             const args = changeArgs(cmd, a, target, s.values, bound, c, t.name);
-            const actor = `Actor.User("${s.user ?? 'user'}")`;
+            const actor = `Actor.User("${s.user ?? 'user'}")${s.claims ? `, As(${[s.user!, ...s.claims].map(x => JSON.stringify(x)).join(', ')})` : ''}`;
             const name = `outcome${++outcome}`;
             w.line(`var ${name} = await test.When(new ${cmd.name}(${args.join(', ')}), ${actor});`);
             if (s.kind === 'given') w.line(`Assert.True(${name}.Result.IsSuccess, $"given ${cmd.name}: {${name}.Result}");`);

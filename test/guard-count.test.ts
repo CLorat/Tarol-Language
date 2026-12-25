@@ -155,6 +155,6 @@ list Interfaces of Interface { columns system }`)
 describe('a test that runs reactions (D-66)', () => {
     it('refuses a command that asks a list: ReactionTest has no services to read one with yet (N-46)', async () => {
         expect(await errorsOf('  then state Retired of shop\n', '  then state Retired of shop\n  then reactions\n')).toEqual([
-            "RetiredOnceDecommissioned: RetireSystem asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without then reactions or later"]);
+            "RetiredOnceDecommissioned: RetireSystem asks a list, and a test that runs reactions has no services to read one with yet (Tarol-Net N-46); test it without its reactions"]);
     });
 });
