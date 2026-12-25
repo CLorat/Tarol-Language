@@ -11,6 +11,12 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.3: the security release of Tarol-Net
+
+Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.3`, which closes five security findings of high severity in
+Tarol-Net: read its changelog before upgrading. To upgrade from `0.8.0-beta.2`: change the version of all three, run
+`tarol generate` and rebuild. The language and the generated code did not change.
+
 ### In 0.8.0-beta.2: the ecosystem review (upcasts of every version, a counted search index version)
 
 Generates code for Tarol-Net and Tarol-Svelte `0.8.0-beta.2`. To upgrade from `0.8.0-beta.1`: change the version of all
