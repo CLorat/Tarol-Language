@@ -104,3 +104,12 @@ describe('a test starts where another ended (D-87)', () => {
 it('refuses two tests of one name: their generated tests would not compile', async () => {
     expect(await errorsOf(`${closed}${closed}`)).toEqual(['test Closing is declared twice in Desk; the generated test needs a name of its own']);
 });
+
+it('compares a yes or no the way the test projects accept', async () => {
+    const model = (type: string, value: string) => `context Desk\naggregate Ticket {\n  event Opened { urgent: ${type} }\n}\ncommand OpenTicket creates Ticket { urgent: ${type}  emits Opened from input }\nrole Agent { can execute OpenTicket  can read Ticket }\n`
+        + `test Opening {\n  when OpenTicket { urgent <- ${value} }\n  then emits Opened { urgent <- ${value} }\n}`;
+    const text = async (type: string, value: string) => { const r = await load(model(type, value)); expect(r.errors).toEqual([]); return generateNet(r.model).get('Desk')!.tests.get('Desk.Model.Tests.cs')!; };
+    expect(await text('Bool', 'true')).toContain('Assert.True(opened1.Urgent);');
+    expect(await text('Bool', 'false')).toContain('Assert.False(opened1.Urgent);');
+    expect(await text('Bool?', 'true')).toContain('Assert.True(opened1.Urgent.GetValueOrThrow());');
+});

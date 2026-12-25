@@ -408,6 +408,7 @@ test TheInvoiceFollowsTheReturn {
 test TheWrittenInvoiceIsPaidOnce {
   from TheInvoiceFollowsTheReturn
   given SettleInvoice on bill by staff at 2026-11-02T12:20
+  then emits Settled { paid <- true }
   then state Paid of bill
   when SettleInvoice on bill by staff
   then error "InvoiceState.NotAllowed"

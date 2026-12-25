@@ -35,6 +35,7 @@ or a parameter of that name needs another.
 #### Fixed
 
 - `tarol check` refuses two tests of one name in a context, and a name given twice in a test: the generated tests didn't compile.
+- `then emits Settled { paid <- true }` generates `Assert.True`; `Assert.Equal(true, …)` is an error in a project with xUnit's analyzers.
 - A creation in a `when` is named although a later step of the test expects an error; only a refused one has nothing to name.
 
 ### In 0.8.0-beta.8: a lockstep release
