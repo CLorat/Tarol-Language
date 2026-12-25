@@ -1036,6 +1036,8 @@ public sealed class RentalsModelTests
         test.At(new DateTimeOffset(2026, 11, 2, 12, 20, 0, TimeSpan.Zero));
         var outcome3 = await test.When(new SettleInvoice(bill), Actor.User("staff"), As("staff", "staff"));
         Assert.True(outcome3.Result.IsSuccess, $"given SettleInvoice: {outcome3.Result}");
+        var settled3 = Assert.Single(outcome3.Events.OfType<Invoice.Settled>());
+        Assert.True(settled3.Paid);
         Assert.Equal(InvoiceState.Paid, test.Load(bill).State);
         var outcome4 = await test.When(new SettleInvoice(bill), Actor.User("staff"), As("staff", "staff"));
         Assert.True(outcome4.Result.TryGetValue(out Violation? violation4), "expected the error InvoiceState.NotAllowed");

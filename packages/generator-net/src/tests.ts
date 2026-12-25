@@ -298,7 +298,9 @@ function assertField(w: Lines, actual: string, f: FieldIR, x: TestValueIR, bound
         return;
     }
     const e = expected(x.literal!, f.type);
-    w.line(`Assert.Equal(${e.left}, ${e.right(actual)});`);
+    // Assert.Equal(true, …) is an error of the test projects' analyzer (xUnit2004)
+    if (x.literal!.kind === 'bool') w.line(`Assert.${x.literal!.value ? 'True' : 'False'}(${e.right(actual)});`);
+    else w.line(`Assert.Equal(${e.left}, ${e.right(actual)});`);
 }
 
 /** A test value as a list row holds it (a value object as its base value, an aggregate's id as its Guid): a C# expression. */
