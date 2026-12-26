@@ -979,3 +979,15 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *Not chosen*: a word to deliver an event a second time. A generated reaction is keyed by its event, so the second delivery
     records nothing, always; a line that can't fail checks nothing.
   - *Later*: the outside systems of a scenario (who sends which webhook), once a second product needs them.
+- **D-88 `signIn within 5 min with secondFactor`: a command for which the person signs in again** (2026-12-26, owner: "this is something for
+  Tarol: a reauthentication, best case with 2 factor", for releasing a checklist version in Tarol Workbook). Built as Tarol-Net's
+  `FreshSignIn` (N-53) and Tarol-Svelte's "Sign in again" (S-24).
+  - *On the command, not on the grant*: the act is sensitive whoever does it; on `can execute` a second role would forget it.
+  - *The second factor is said in the model*, the values that prove one are the host's (`roles.SignIn.SecondFactors`), as they depend on the
+    identity provider.
+  - *A command may name its factors* (`with hwk, mfa`; owner, same day: "per command what is fine, what we expect"). `pwd` is refused, as a
+    password is no second factor.
+  - *`email`* (owner, same day: "tarol should provide a default way via email"): Tarol-Net's one-time code by e-mail (N-54). Never part of
+    `secondFactor`'s default: whoever has the person's open browser often has their mailbox too.
+  - *Not chosen*: a password field in the form. The application would see passwords, and Entra ID's second factor can't be asked that way.
+  - *Limit*: the sign-in proves who is there, not that they agreed to this one change; within the time it holds for the next one too.

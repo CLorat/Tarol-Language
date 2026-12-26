@@ -229,6 +229,8 @@ export interface CommandIR {
     internal: boolean;
     /** The command runs in the aggregate's frozen states (frozen … raises …). */
     unfreezes: boolean;
+    /** Who runs it signed in at most `maxAgeMs` ago (`signIn within …`), with a second factor or one of `factors` (`amr` values). */
+    signIn?: { maxAgeMs: number, secondFactor: boolean, factors: string[] };
     inputs: FieldIR[];
     route?: RouteIR;
     reads: ReadIR[];
