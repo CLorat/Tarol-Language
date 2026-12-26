@@ -5,18 +5,22 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-Needs the Tarol-Net of the same version (lockstep) for a model that says `signIn`.
-
-### Added
-
-- `signIn within 5 min [with secondFactor]` in a command, or `with hwk, mfa, email` for the factors it accepts (`email`: a one-time code Tarol-Net sends): whoever runs it signed in at most that long ago, else they sign in again first
-  (D-88). A model without it generates what it did.
-
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
+
+### In 0.8.0-beta.13: signing in again for a command
+
+Needs the Tarol-Net of the same version (lockstep) for a model that says `signIn`.
+
+#### Added
+
+- `signIn within 5 min [with secondFactor]` in a command, or `with hwk, mfa, email` for the factors it accepts (`email`: a one-time code Tarol-Net sends): whoever runs it signed in at most that long ago, else they sign in again first
+  (D-88). A model without it generates what it did.
+
+Tarol-Svelte `0.8.0-beta.13` shows the sign-in and the code in its forms, and has a page for the technical settings of Tarol-Net `0.8.0-beta.13`.
 
 ### In 0.8.0-beta.12: a lockstep release
 
