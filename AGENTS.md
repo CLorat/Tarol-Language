@@ -36,7 +36,7 @@ After a generator change, follow these steps:
   6 KB, reference 4 KB) or a link breaks; `test/docs.test.ts` checks every page's complete model. A decision that is the owner's goes into `docs/decisions.md` with its date.
 - **Licence.** AGPL-3.0-only plus the owner's commercial licence, like Tarol-Net and Tarol-Svelte (`LICENSE`, `NOTICE`, `CONTRIBUTING.md` with the CLA; D-37). Do not change them, add no licence headers or other legal claims.
 - **Releases.** `@clorat/tarol` goes to GitHub Packages and, once set up, the public npm registry (D-80), only through `release.yml`, in lockstep with Tarol-Net's version. Never create tags or publish; the owner runs the Tag workflow. A change for users goes into `CHANGELOG.md` under `[Unreleased]`.
-- **Commits** are small, with an imperative subject; the body explains why. Work on the session branch. The owner merges; only Dependabot's green minor and patch updates merge themselves (D-88).
+- **Commits** are small, with an imperative subject; the body explains why. Work on the session branch. The owner merges; only Dependabot's green minor and patch updates merge themselves (D-89).
 
 ## Where things are
 
