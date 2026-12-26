@@ -165,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release # part of the trusted publisher on npmjs.com
     permissions:
-      id-token: write # trusted publishing: no token is stored anywhere; npm also signs the provenance with it
+      id-token: write # trusted publishing: no token is stored anywhere; it also signs the provenance
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -181,17 +181,22 @@ jobs:
       - name: npm
         run: npm install --global --ignore-scripts npm@11.21.3
 
-      # the flag wins over publishConfig.registry in the package, which names GitHub Packages
+      # `latest` is what an install without a version gets. While a package has had only pre-releases, the newest one is `latest`;
+      # after its first stable version, a pre-release gets `next`. --provenance: without the flag npm left it out silently.
+      # The registry flag wins over publishConfig.registry in the package, which names GitHub Packages
       - name: Publish to npmjs.org
         env:
           VERSION: ${{ needs.pack.outputs.version }}
-          TAG: ${{ needs.pack.outputs.prerelease == 'true' && 'next' || 'latest' }}
+          PRERELEASE: ${{ needs.pack.outputs.prerelease }}
           REGISTRY: https://registry.npmjs.org
         run: |
           for tgz in release/packages/*.tgz; do
             name=$(tar -xOzf "$tgz" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).name")
             if npm view "$name@$VERSION" version "--@clorat:registry=$REGISTRY" > /dev/null 2>&1; then echo "$name@$VERSION is published already"; continue; fi
-            npm publish "$tgz" --access public --tag "$TAG" "--@clorat:registry=$REGISTRY"
+            latest=$(npm view "$name" dist-tags.latest "--@clorat:registry=$REGISTRY" || true)
+            tag=latest
+            if [ "$PRERELEASE" = true ] && [[ "$latest" != *-* ]]; then tag=next; fi
+            npm publish "$tgz" --access public --tag "$tag" --provenance "--@clorat:registry=$REGISTRY"
           done
 
   # install what was just published, as an app does, and use it on the example
