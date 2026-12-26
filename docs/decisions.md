@@ -802,7 +802,7 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   Not chosen: Dependabot, which can't move NuGet and npm together, nor run `tarol generate`; an SBOM tool per ecosystem, since
   none of them sees what esbuild bundled, or ties the packed files' hashes to the packages.
 
-- **D-88 Dependabot, whose updates merge themselves** (2026-12-26, owner: yes, if the dependencies are trustworthy and the pipelines
+- **D-89 Dependabot, whose updates merge themselves** (2026-12-26, owner: yes, if the dependencies are trustworthy and the pipelines
   green; minor updates always, also of container images; a major needs an accept). This repository had no Dependabot. `dependabot-merge.yml` runs every 30 minutes and merges at most one pull request: the oldest
   whose checks are all green, and only while CI is green on `main`'s head; it then starts CI and CodeQL on `main`.
   `eng/dependabot-merge.mjs`, the same file as in Tarol-Net (RL-12) and Tarol-Svelte (SV-57), decides, and the run's summary says why.

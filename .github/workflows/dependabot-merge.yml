@@ -1,6 +1,6 @@
 name: Dependabot merge
 
-# Merges Dependabot's minor and patch updates once every check is green (docs/decisions.md, D-88).
+# Merges Dependabot's minor and patch updates once every check is green (docs/decisions.md, D-89).
 # eng/dependabot-merge.mjs decides and says why for each pull request (the run's summary). A person merges majors,
 # pre-releases and updates of actions. To stop it: Actions → Dependabot merge → Disable workflow.
 # On a schedule, not on `workflow_run`: this job has a write token, so nothing a pull request does starts it, and it runs
