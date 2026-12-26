@@ -805,7 +805,7 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
 - **D-88 Dependabot, whose updates merge themselves** (2026-12-26, owner: yes, if the dependencies are trustworthy and the pipelines
   green; minor updates always, also of container images; a major needs an accept). This repository had no Dependabot. `dependabot-merge.yml` runs every 30 minutes and merges at most one pull request: the oldest
   whose checks are all green, and only while CI is green on `main`'s head; it then starts CI and CodeQL on `main`.
-  `eng/dependabot-merge.mjs`, the same file as in Tarol-Net (RL-12) and Tarol-Svelte (SV-56), decides, and the run's summary says why.
+  `eng/dependabot-merge.mjs`, the same file as in Tarol-Net (RL-12) and Tarol-Svelte (SV-57), decides, and the run's summary says why.
   - *Taken*: npm minor and patch updates, one day after their release (security updates at once; 7 days were
     proposed first, the owner wants updates as fast as possible). `langium`, which the package
     bundles, and `esbuild`, `vitest` and `tsx` publish with provenance; `typescript` doesn't, and is Microsoft's.
