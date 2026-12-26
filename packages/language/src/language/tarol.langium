@@ -228,9 +228,9 @@ CommandMember:
     Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl
     | ImplementsDecl | LoadsDecl | DoesDecl | LetDecl | SignInDecl;
 
-// signIn within 5 min [with secondFactor | with hwk, mfa]: the person signed in at most that long ago, else they sign in again first (D-88)
+// signIn within 5 min [with secondFactor | with hwk, email]: the person signed in at most that long ago, else they sign in again first (D-88)
 SignInDecl:
-    'signIn' 'within' maxAge=DURATION ('with' (secondFactor?='secondFactor' | factors+=ID (',' factors+=ID)*))?;
+    'signIn' 'within' maxAge=DURATION ('with' (secondFactor?='secondFactor' | factors+=(ID | 'email') (',' factors+=(ID | 'email'))*))?;
 
 // implements IAttendanceChange: interfaces the hand-written code hooks into (row rules on an interface)
 ImplementsDecl:

@@ -259,8 +259,8 @@ function read(r: ast.ReadDecl): ir.ReadIR {
 }
 
 // the values of `amr` (RFC 8176) that say more than a password: a hardware or software key, several factors, a one-time password,
-// a code by text message, a smart card, a fingerprint, a face
-const SIGN_IN_FACTORS = ['hwk', 'swk', 'mfa', 'otp', 'sms', 'sc', 'fpt', 'face'];
+// a code by text message, a smart card, a fingerprint, a face; and Tarol-Net's own: a code by e-mail
+const SIGN_IN_FACTORS = ['hwk', 'swk', 'mfa', 'otp', 'sms', 'sc', 'fpt', 'face', 'email'];
 
 function signIn(c: ast.CommandDecl, d: Diagnostics): Pick<ir.CommandIR, 'signIn'> {
     const [first, second] = c.members.filter(ast.isSignInDecl);

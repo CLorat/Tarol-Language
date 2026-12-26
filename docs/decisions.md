@@ -987,5 +987,7 @@ read. The hole must be in the context's project, so the PDF writer became an int
     identity provider.
   - *A command may name its factors* (`with hwk, mfa`; owner, same day: "per command what is fine, what we expect"). `pwd` is refused, as a
     password is no second factor.
+  - *`email`* (owner, same day: "tarol should provide a default way via email"): Tarol-Net's one-time code by e-mail (N-54). Never part of
+    `secondFactor`'s default: whoever has the person's open browser often has their mailbox too.
   - *Not chosen*: a password field in the form. The application would see passwords, and Entra ID's second factor can't be asked that way.
   - *Limit*: the sign-in proves who is there, not that they agreed to this one change; within the time it holds for the next one too.

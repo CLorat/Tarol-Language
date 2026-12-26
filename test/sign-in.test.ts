@@ -44,8 +44,9 @@ describe('a fresh sign-in', () => {
         const { errors, security } = await generate(model.replace('with secondFactor', 'with hwk, mfa'));
         expect(errors).toEqual([]);
         expect(security).toContain('roles.FreshSignIn<ReleaseChecklist>(TimeSpan.FromSeconds(300), "hwk", "mfa");');
+        expect((await generate(model.replace('with secondFactor', 'with hwk, email'))).security).toContain('TimeSpan.FromSeconds(300), "hwk", "email");');
         expect((await generate(model.replace('with secondFactor', 'with pwd'))).errors).toEqual([
-            "ReleaseChecklist: pwd is no factor of a sign-in; write some of hwk, swk, mfa, otp, sms, sc, fpt, face, or secondFactor for the application's own choice"]);
+            "ReleaseChecklist: pwd is no factor of a sign-in; write some of hwk, swk, mfa, otp, sms, sc, fpt, face, email, or secondFactor for the application's own choice"]);
     });
 
     it.each(['0 s', '500 ms', '2 d'])('refuses %s', async (age) => {

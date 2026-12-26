@@ -28,7 +28,8 @@ role Rider claim "rider" en "Rider" {
 
 `signIn within 5 min` in a command (a release, a payout): whoever runs it signed in at most that long ago, else the form offers to sign in
 again (401 `Auth.SignInAgain`). `signIn within 5 min with secondFactor` also wants a second factor (`Auth.SecondFactor`): the ones the host
-accepts (`mfa`, `otp`). `with hwk, mfa` names them for this command (`hwk`: a security key or passkey). It grants nothing; write the
+accepts (`mfa`, `otp`). `with hwk, mfa` names them for this command (`hwk`: a security key or passkey; `email`: a code
+Tarol sends, the weakest; the host sets up mail). It grants nothing; write the
 role too. Not on `internal`. It becomes `roles.FreshSignIn<C>(…)`. The identity provider must put `auth_time` and `amr` into the access token.
 A test's `by rita` isn't asked for it.
 
