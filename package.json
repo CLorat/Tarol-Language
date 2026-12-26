@@ -33,7 +33,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "esbuild": "0.28.2",
-    "langium-cli": "~4.4.0",
+    "langium-cli": "~4.5.0",
     "tsx": "^4.20.6",
     "typescript": "~5.9.3",
     "vitest": "~4.1.12"
