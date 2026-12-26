@@ -17,6 +17,11 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.14: a lockstep release
+
+The same generator as `0.8.0-beta.13`. Tarol-Net `0.8.0-beta.14` fixes projections with rollups that start for the first time at the same
+moment; the components of Tarol-Svelte `0.8.0-beta.14` compile without deprecation warnings on Svelte 5.63.
+
 ### In 0.8.0-beta.13: signing in again for a command
 
 Needs the Tarol-Net of the same version (lockstep) for a model that says `signIn`.
