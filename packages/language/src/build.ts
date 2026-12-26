@@ -258,6 +258,10 @@ function read(r: ast.ReadDecl): ir.ReadIR {
     };
 }
 
+// the values of `amr` (RFC 8176) that say more than a password: a hardware or software key, several factors, a one-time password,
+// a code by text message, a smart card, a fingerprint, a face
+const SIGN_IN_FACTORS = ['hwk', 'swk', 'mfa', 'otp', 'sms', 'sc', 'fpt', 'face'];
+
 function signIn(c: ast.CommandDecl, d: Diagnostics): Pick<ir.CommandIR, 'signIn'> {
     const [first, second] = c.members.filter(ast.isSignInDecl);
     if (!first) return {};
@@ -266,7 +270,9 @@ function signIn(c: ast.CommandDecl, d: Diagnostics): Pick<ir.CommandIR, 'signIn'
     // what Tarol-Net's ChangeRoles.FreshSignIn takes; auth_time is in whole seconds
     if (maxAgeMs < 1000 || maxAgeMs > 86_400_000 || maxAgeMs % 1000 !== 0) d.error(first, `${c.name}: signIn within takes whole seconds from 1 s to 1 d`);
     if (c.internal) d.error(first, `${c.name} is internal: nobody signs in for it; put signIn on the command a person runs`);
-    return { signIn: { maxAgeMs, secondFactor: first.secondFactor } };
+    for (const f of first.factors.filter(x => !SIGN_IN_FACTORS.includes(x)))
+        d.error(first, `${c.name}: ${f} is no factor of a sign-in; write some of ${SIGN_IN_FACTORS.join(', ')}, or secondFactor for the application's own choice`);
+    return { signIn: { maxAgeMs, secondFactor: first.secondFactor, factors: [...new Set(first.factors)] } };
 }
 
 function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {

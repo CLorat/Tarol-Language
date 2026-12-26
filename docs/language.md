@@ -894,7 +894,9 @@ command ReleaseVersion on Checklist {
 }
 ```
 
-Whoever runs the command signed in at most that long ago (whole seconds, `1 s` to `1 d`), and `with secondFactor` with a second factor. The rule
+Whoever runs the command signed in at most that long ago (whole seconds, `1 s` to `1 d`), and `with secondFactor` with a second factor, one of those the
+host accepts (`mfa` and `otp` by default). `with hwk, mfa` names the factors this command accepts instead: `hwk` a security key or passkey,
+`swk`, `mfa`, `otp`, `sms`, `sc` a smart card, `fpt`, `face` (`amr` values, RFC 8176). The rule
 belongs to the command, whatever role grants it, and is asked after the grant. It generates
 `roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromSeconds(300), secondFactor: true);` in `<Context>Security.Map`. A person whose sign-in is too old
 gets 401 with a challenge; Tarol-Svelte's forms then show "Sign in again". `tarol check` refuses it twice on a command, and on an

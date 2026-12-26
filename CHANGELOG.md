@@ -9,7 +9,7 @@ Needs the Tarol-Net of the same version (lockstep) for a model that says `signIn
 
 ### Added
 
-- `signIn within 5 min [with secondFactor]` in a command: whoever runs it signed in at most that long ago, else they sign in again first
+- `signIn within 5 min [with secondFactor]` in a command, or `with hwk, mfa` for the factors it accepts: whoever runs it signed in at most that long ago, else they sign in again first
   (D-88). A model without it generates what it did.
 
 ## [0.8.0]
