@@ -803,13 +803,15 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   none of them sees what esbuild bundled, or ties the packed files' hashes to the packages.
 
 - **D-88 Dependabot, whose updates merge themselves** (2026-12-26, owner: yes, if the dependencies are trustworthy and the pipelines
-  green). This repository had no Dependabot. `dependabot-merge.yml` runs every 30 minutes and merges at most one pull request: the oldest
+  green; minor updates always, also of container images; a major needs an accept). This repository had no Dependabot. `dependabot-merge.yml` runs every 30 minutes and merges at most one pull request: the oldest
   whose checks are all green, and only while CI is green on `main`'s head; it then starts CI and CodeQL on `main`.
   `eng/dependabot-merge.mjs`, the same file as in Tarol-Net (RL-12) and Tarol-Svelte (SV-56), decides, and the run's summary says why.
   - *Taken*: npm minor and patch updates, one day after their release (security updates at once; 7 days were
     proposed first, the owner wants updates as fast as possible). `langium`, which the package
     bundles, and `esbuild`, `vitest` and `tsx` publish with provenance; `typescript` doesn't, and is Microsoft's.
-  - *Left to a person*: majors, minors before 1.0 (`esbuild`), pre-releases, updates of actions (workflows hold the rights to
+  - *Images too*: `eng/images/Dockerfile` lists those of the workflows (`eng/image.sh`); one is merged once the jobs that run it are
+    green as well.
+  - *Left to a person*: majors, pre-releases, updates of actions (workflows hold the rights to
     publish, and `GITHUB_TOKEN` may not change them), and any pull request with more than Dependabot's one signed commit.
   - *Not covered*: `tools/import`'s Roslyn, raised by hand, and `examples/`, which `tarol generate` and the framework's releases move.
   - The limits were chosen while building, open to the owner's change. **[unverified]** until the first merge: that `GITHUB_TOKEN`
