@@ -60,6 +60,7 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-53 | A change for which the person signed in just now, with a second factor or without: `ChangeRoles.FreshSignIn<T>(maxAge, secondFactor)`, refused with RFC 9470's challenge | D-88; Tarol Workbook's release of a version | **done** on branch `claude/blissful-goodall-f9auut`, not released |
 | N-54 | A one-time code by e-mail as a factor of such a change (`"email"`, `AddSignInCodes`, `AddSmtpMail`) | D-88 | **done** on branch `claude/blissful-goodall-f9auut`, not released |
 | N-55 | The users directory keeps user name, e-mail address, first and last name, sealed, for the callers of a policy, and forgets users not seen for a year | Tarol Workbook's audit trail | **done** on branch `claude/blissful-goodall-f9auut`, not released |
+| N-56 | Technical settings an administrator changes in the application: when users are forgotten, the mail server with a test e-mail (`AddAdminSettings`, `{prefix}/settings`); the configuration gives the defaults | Tarol Workbook (WS-42) | **done** on branch `claude/blissful-goodall-f9auut`, not released |
 
 ## Tarol-Language
 
@@ -102,3 +103,4 @@ What an app asked of the language itself; the frameworks need nothing for these.
 | S-23 | ScreenApp shows a screen `under` another one as a tab of its page, takes a `code` screen's entry from the manifest and renders the app's page, and folds the navigation's groups (`navFold`) | D-81, D-82; Tarol Atlas's menu had 76 entries, 17 of them written by hand | built, not merged: docs/migration/menu-tabs.md in Tarol-Svelte |
 | S-24 | A refusal with that challenge reaches the form, which offers to sign in again (`TokenProvider.signInAgain`, `form.signIn`) | D-88 | **done** on branch `claude/blissful-goodall-f9auut`, not released |
 | S-25 | The form sends for that code and takes it (`form.signInCode`, `ChangeForm`) | D-88 | **done** on branch `claude/blissful-goodall-f9auut`, not released |
+| S-26 | A page for these settings in tarol-admin's `AdminApp` | N-56; Tarol Workbook (WS-42) | **done** on branch `claude/blissful-goodall-f9auut`, not released |
