@@ -1,0 +1,44 @@
+version: 2
+updates:
+  # examples/ is not here: `tarol generate` and the framework's releases move it
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+    # as fast as possible (the owner), but not in a release's first day: many compromised ones are found in it. Unset means 3 days
+    cooldown:
+      default-days: 1
+    # a major update gets a pull request of its own, so it does not hold up its group (dependabot-merge.yml)
+    groups:
+      langium:
+        patterns: ['langium', 'langium-cli']
+        update-types: [minor, patch]
+      development:
+        patterns: ['typescript', 'tsx', 'vitest', '@types/node']
+        update-types: [minor, patch]
+    ignore:
+      # Node 22 is the runtime (.nvmrc, engines): its types follow its major, not the latest Node's
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    # as fast as possible (the owner), but not in a release's first day: many compromised ones are found in it. Unset means 3 days
+    cooldown:
+      default-days: 1
+    groups:
+      actions:
+        patterns: ['*']
+
+  # eng/images/Dockerfile lists the images of the workflows and tests
+  - package-ecosystem: docker
+    directory: /eng/images
+    schedule:
+      interval: daily
+    # as fast as possible (the owner), but not in a release's first day: many compromised ones are found in it. Unset means 3 days
+    cooldown:
+      default-days: 1
+    open-pull-requests-limit: 10

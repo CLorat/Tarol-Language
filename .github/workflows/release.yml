@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - eng/images/** # the SBOM's validator
       - .github/workflows/ci.yml
       - .github/workflows/tag.yml
       - eng/release.mjs
@@ -89,7 +90,7 @@ jobs:
         run: |
           node eng/sbom.mjs artifacts/packages/*.tgz "$VERSION" > "artifacts/tarol-language-$VERSION.cdx.json"
           docker run --rm -v "$PWD/artifacts:/sbom:ro" \
-            cyclonedx/cyclonedx-cli@sha256:f025573a1dcc12971d711badf32bff1e030192a051a3a4987204fc6b79f91b6c \
+            "$(eng/image.sh cyclonedx-cli)" \
             validate --input-file "/sbom/tarol-language-$VERSION.cdx.json" --input-version v1_6 --fail-on-errors
 
       - name: Release notes

@@ -35,6 +35,7 @@ jobs:
       - run: npm run langium:generate
       - run: npm run typecheck
       - run: npm test
+      - run: node --test eng/tests/dependabot-merge.test.mjs
       - run: npm run examples:check
       - run: npm run pack
 
