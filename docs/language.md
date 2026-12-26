@@ -885,6 +885,22 @@ role Rider claim "rider" en "Rider" {
 - **What a `where` may read.** It reads the aggregate's fields and `currentUser`. It reads no input and no clock.
 - **Ungranted entries.** `tarol check` reports a command with an HTTP entry that no role may run, and a read no role may read. Tarol-Net would refuse to start such a host in Development.
 
+### A fresh sign-in (D-88)
+
+```text
+command ReleaseVersion on Checklist {
+  signIn within 5 min with secondFactor
+  …
+}
+```
+
+Whoever runs the command signed in at most that long ago (whole seconds, `1 s` to `1 d`), and `with secondFactor` with a second factor. The rule
+belongs to the command, whatever role grants it, and is asked after the grant. It generates
+`roles.FreshSignIn<ReleaseVersion>(TimeSpan.FromSeconds(300), secondFactor: true);` in `<Context>Security.Map`. A person whose sign-in is too old
+gets 401 with a challenge; Tarol-Svelte's forms then show "Sign in again". `tarol check` refuses it twice on a command, and on an
+`internal` one. The generated tests don't ask for it: a step `by rita` has no sign-in time. The identity provider must put `auth_time` and
+`amr` into the access token (Tarol.Security's README), else the command is 403 `Auth.NoSignInTime`.
+
 ## 8. Rules
 
 ```tarol

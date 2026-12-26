@@ -5,6 +5,13 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+Needs the Tarol-Net of the same version (lockstep) for a model that says `signIn`.
+
+### Added
+
+- `signIn within 5 min [with secondFactor]` in a command: whoever runs it signed in at most that long ago, else they sign in again first
+  (D-88). A model without it generates what it did.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

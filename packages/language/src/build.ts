@@ -258,6 +258,17 @@ function read(r: ast.ReadDecl): ir.ReadIR {
     };
 }
 
+function signIn(c: ast.CommandDecl, d: Diagnostics): Pick<ir.CommandIR, 'signIn'> {
+    const [first, second] = c.members.filter(ast.isSignInDecl);
+    if (!first) return {};
+    if (second) d.error(second, `${c.name} says signIn twice`);
+    const maxAgeMs = durationMs(first.maxAge);
+    // what Tarol-Net's ChangeRoles.FreshSignIn takes; auth_time is in whole seconds
+    if (maxAgeMs < 1000 || maxAgeMs > 86_400_000 || maxAgeMs % 1000 !== 0) d.error(first, `${c.name}: signIn within takes whole seconds from 1 s to 1 d`);
+    if (c.internal) d.error(first, `${c.name} is internal: nobody signs in for it; put signIn on the command a person runs`);
+    return { signIn: { maxAgeMs, secondFactor: first.secondFactor } };
+}
+
 function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     const transitions = c.members.find(ast.isTransitionsDecl);
     const reacts = c.members.find(ast.isReactsToDecl);
@@ -265,6 +276,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
     return {
         name: c.name, source: d.source(c), aggregate: c.aggregate.ref?.name ?? c.aggregate.$refText,
         kind: c.creates ? 'create' : c.orStart ? 'orStart' : 'change', inCode: c.code, internal: c.internal, unfreezes: c.unfreezes,
+        ...signIn(c, d),
         inputs: c.members.filter(ast.isField).map(f => field(f, d)),
         route: route(c.members.find(ast.isRouteDecl)),
         reads: c.members.filter(ast.isReadDecl).map(r => read(r)),

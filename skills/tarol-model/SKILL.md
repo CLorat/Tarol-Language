@@ -26,7 +26,7 @@ before you search for syntax or work around a gap.
 |---|---|---|
 | `context X { tenancy … namespace … routePrefix … partial  seed  term …  setting … }` | options, seed | [files-and-types](reference/files-and-types.md) |
 | `value`, `enum`, `record`, `extern …`, `uses`, `tarol import`, `scan` | types, also of C# | [files-and-types](reference/files-and-types.md) |
-| `aggregate X [perTenant] { fields  states  event … }` | state, lifecycle, events | [aggregates](reference/aggregates.md) |
+| `aggregate X [perTenant] { fields  states  event … }` | state, events | [aggregates](reference/aggregates.md) |
 | `unique (a, b) ignoring case raises E released in S` | a key claimed in the commit | [aggregates](reference/aggregates.md) |
 | `frozen in S raises E` / `command … unfreezes` | refuse S first, with exceptions | [aggregates](reference/aggregates.md) |
 | `apply`, `add`/`update`/`remove` lists, `version n` + `upcast` | list changes, stored versions | [aggregates](reference/aggregates.md) |
@@ -41,7 +41,7 @@ before you search for syntax or work around a gap.
 | `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
 | `Photo?` | uploaded image | [photos](reference/photos.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, rollups | [lists](reference/lists.md) |
-| `role R { can execute … where … raises E  can read … }` | role map, row rules | [access](reference/access.md) |
+| `role R { can execute … where … raises E  can read … }`, `signIn` | role map, row rules | [access](reference/access.md) |
 | `rule f(x: T) -> U = … { example … }` | functions and their tests | [access](reference/access.md) |
 | `test T { given … when … then … }`, `then reactions` | model tests | [tests](reference/tests.md) |
 | `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do | [tasks](reference/tasks.md) |

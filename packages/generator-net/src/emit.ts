@@ -1448,6 +1448,9 @@ export class NetGenerator {
             }
             lines.push(`roles.Role("${r.claim}")${grants.map(x => '.' + x).join('')};`);
         }
+        for (const cmd of c.commands) {
+            if (cmd.signIn) lines.push(`roles.FreshSignIn<${cmd.name}>(TimeSpan.FromSeconds(${cmd.signIn.maxAgeMs / 1000})${cmd.signIn.secondFactor ? ', secondFactor: true' : ''});`);
+        }
         // a rule only where some role's grant has a condition
         const conditional = [...rules.values()].filter(x => x.branches.some(b => b.condition));
         this.add(`${c.name}.Security.cs`, this.file(w => {
