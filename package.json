@@ -31,10 +31,10 @@
     "pack": "node eng/pack.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
+    "@types/node": "^22.20.8",
     "esbuild": "0.28.2",
     "langium-cli": "~4.5.0",
-    "tsx": "^4.20.6",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.3",
     "vitest": "~4.1.12"
   }
