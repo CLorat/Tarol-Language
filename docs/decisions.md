@@ -802,6 +802,21 @@ The next four come from Tarol Workbook's suggestions (WS-1, WS-2, WS-7, WS-9, WS
   Not chosen: Dependabot, which can't move NuGet and npm together, nor run `tarol generate`; an SBOM tool per ecosystem, since
   none of them sees what esbuild bundled, or ties the packed files' hashes to the packages.
 
+- **D-88 Dependabot, whose updates merge themselves** (2026-12-26, owner: yes, if the dependencies are trustworthy and the pipelines
+  green). This repository had no Dependabot. `dependabot-merge.yml` runs every 30 minutes and merges at most one pull request: the oldest
+  whose checks are all green, and only while CI is green on `main`'s head; it then starts CI and CodeQL on `main`.
+  `eng/dependabot-merge.mjs`, the same file as in Tarol-Net (RL-12) and Tarol-Svelte (SV-56), decides, and the run's summary says why.
+  - *Taken*: npm minor and patch updates, one day after their release (security updates at once; 7 days were
+    proposed first, the owner wants updates as fast as possible). `langium`, which the package
+    bundles, and `esbuild`, `vitest` and `tsx` publish with provenance; `typescript` doesn't, and is Microsoft's.
+  - *Left to a person*: majors, minors before 1.0 (`esbuild`), pre-releases, updates of actions (workflows hold the rights to
+    publish, and `GITHUB_TOKEN` may not change them), and any pull request with more than Dependabot's one signed commit.
+  - *Not covered*: `tools/import`'s Roslyn, raised by hand, and `examples/`, which `tarol generate` and the framework's releases move.
+  - The limits were chosen while building, open to the owner's change. **[unverified]** until the first merge: that `GITHUB_TOKEN`
+    may merge and start the workflows here. D-79 stays: products roll forward with `roll-forward.yml`, which never merges.
+  - *Not chosen*: GitHub's own auto-merge, which needs branch protection with required checks; a trigger on `workflow_run`, which would
+    let a pull request's run start a job with a write token.
+
 ## Proposals: operations and computed values (Dec 24, 2026)
 
 **Accepted by the owner on 2026-12-24, with the four answers below as proposed; `let` is built, `operation` is not yet.** Asked for by the owner on 2026-12-24 ("should the language still define the commands for custom and mark in
