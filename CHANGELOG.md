@@ -11,6 +11,11 @@ Tarol is in beta: used by real applications, and the language and what it genera
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
 
+### In 0.8.0-beta.11: a lockstep release
+
+The same generator as `0.8.0-beta.10`. Tarol-Svelte `0.8.0-beta.11` can show parts of a page in browser windows of their own and has a movable
+divider, for the pages an app writes itself; Tarol-Net `0.8.0-beta.11` is unchanged.
+
 ### In 0.8.0-beta.10: rolling forward with Tarol Lens
 
 The same generator as `0.8.0-beta.9`. Tarol-Net `0.8.0-beta.10` keeps a service that does not answer from holding up a host's other
