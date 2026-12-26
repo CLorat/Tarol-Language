@@ -5,12 +5,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
-### Changed
-
-- On npmjs.org a beta is now `latest`, so `npm install` without a version gets the newest one; it got `0.8.0-beta.7` until now.
-  `next` stays at `0.8.0-beta.13` there. GitHub Packages is unchanged.
-- The packages on npmjs.org are published with provenance: npm shows the commit and the workflow run they were built from.
-
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
@@ -21,6 +15,12 @@ pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net
 
 The same generator as `0.8.0-beta.13`. Tarol-Net `0.8.0-beta.14` fixes projections with rollups that start for the first time at the same
 moment; the components of Tarol-Svelte `0.8.0-beta.14` compile without deprecation warnings on Svelte 5.63.
+
+#### Changed
+
+- On npmjs.org a beta is now `latest`, so `npm install` without a version gets the newest one; it got `0.8.0-beta.7` until now.
+  `next` stays at `0.8.0-beta.13` there. GitHub Packages is unchanged.
+- The packages on npmjs.org are published with provenance: npm shows the commit and the workflow run they were built from.
 
 ### In 0.8.0-beta.13: signing in again for a command
 
