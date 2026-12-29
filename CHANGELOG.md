@@ -10,6 +10,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - The generated JSON context lists the type inside every option (`Date?`, an enum, a record). One that stood only inside an option, as a
   member of a record, had no metadata: the OpenAPI document answered 500, and a command with such a value too. A JSON context in the
   host that only bridged this can go.
+- Two contexts may have an aggregate of the same name and one refer to the other's: `System.Text.Json` called the metadata of both ids alike,
+  and the C# didn't compile (SYSLIB1031). Another context's id is listed with a name of its own (`IdShop_Order`), and so is an enum, a
+  value or a record called like an event's metadata (`OrderPlaced` beside the event `Placed` of `Order`).
 - The generated C# passes `dotnet format` with Tarol-Net's `.editorconfig`: a guard's `return` stands on a line of its own, and usings that
   a model doesn't need are allowed where they are generated. An application no longer has to leave the generated files out.
 - `loads x: T by "F.Of"` on a command that finds its aggregate by id: it generated C# that didn't compile. `tarol check` refuses it on a

@@ -37,15 +37,24 @@ async function files(text = model) {
     return generateNet(r.model).get('Probe')!.files;
 }
 
-/** Types that stand in one option only: of a derived member, a command's input, an operation's input or its result. No record: the
- * context lists every record of the model anyway. */
+/** Types that stand in one option only: of a derived member, a command's input, an operation's input or its result, an entity's field or
+ * its event's. No record: the context lists every record of the model anyway. */
 const once = model
     .replace('aggregate Thing {', `enum Level: Low en "Low", High en "High"
 enum Answer: Yes en "Yes", No en "No"
+enum Shade: Light en "Light", Dark en "Dark"
+enum Reason: Asked en "Asked", Planned en "Planned"
 value Width: Int (min 1)
 value City: Text (length 1..100)
 aggregate Thing {`)
-    .replace('  event Made', '  derived grade: Level? = if name == "" then Low else High\n  event Made')
+    .replace('  event Made', `  derived grade: Level? = if name == "" then Low else High
+  entity Label in labels {
+    text: String
+    shade: Shade?
+    event Stuck creates { text: String  reason: Reason? }
+    event Reworded { text: String }
+  }
+  event Made`)
     .replace('  count: Long?', '  count: Long?\n  width: Width?')
     .replace('view ThingDetails', `operation Suggest implemented in code {
   route POST "/api/suggest"
@@ -61,7 +70,8 @@ describe('the JSON context', () => {
         for (const type of ['DateOnly', 'Kind', 'Inner', 'TimeOnly', 'Mood', 'Way']) expect(json).toContain(`[JsonSerializable(typeof(${type}))]`);
     });
 
-    it.each([['a derived member', 'Level'], ["a command's input", 'Width'], ["an operation's input", 'City'], ["an operation's result", 'Answer']])(
+    it.each([['a derived member', 'Level'], ["a command's input", 'Width'], ["an operation's input", 'City'], ["an operation's result", 'Answer'],
+        ["an entity's field", 'Shade'], ["an entity's event", 'Reason']])(
         'lists a type that stands only in the option of %s', async (_, type) => {
             expect((await files(once)).get('Probe.Json.cs')).toContain(`[JsonSerializable(typeof(${type}))]`);
         });
@@ -71,5 +81,54 @@ describe('the JSON context', () => {
         const types = [...json.matchAll(/typeof\(([^\n]*?)\)[,)]/g)].map(m => m[1]);
         expect(types.filter((t, i) => types.indexOf(t) !== i)).toEqual([]);
         expect(json).not.toContain('typeof(long)');
+    });
+});
+
+/** What is listed: the type and the name of its metadata, if it has one of its own. */
+const listed = (json: string) => new Map([...json.matchAll(/typeof\((.*?)\)(?:, TypeInfoPropertyName = "(\w+)")?\)]/g)].map(m => [m[1]!, m[2]]));
+
+// System.Text.Json names metadata without the namespace: Shop's Id<Order> and Care's were both IdOrder, which doesn't compile (SYSLIB1031)
+describe('the names of the metadata', () => {
+    const shop = `context Shop { namespace "Acme.Shop" }
+aggregate Order { title: String  event Placed { title: String } }
+command PlaceOrder creates Order { title: String  emits Placed from input }
+role Seller { can execute PlaceOrder  can read Order }`;
+    const care = (type: string, declared = '') => `context Care { namespace "Acme.Care"  routePrefix "/care" }
+${declared}
+aggregate Order {
+  origin: ${type}
+  event Opened { origin: ${type} }
+}
+command OpenOrder creates Order { origin: ${type}  emits Opened from input }
+view OrderDetails of Order { shows all }
+role Nurse { can execute OpenOrder  can read Order }`;
+    async function names(type: string, declared?: string) {
+        const r = await loadTexts([{ path: 'shop.tarol', text: shop }, { path: 'care.tarol', text: care(type, declared) }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
+        return listed(generateNet(r.model).get('Care')!.files.get('Care.Json.cs')!);
+    }
+    const id = 'Id<global::Acme.Shop.Order>', name = 'IdAcme_Shop_Order';
+
+    it.each([
+        ['optional', 'Shop.Order?', { [id]: name, [`Option<${id}>`]: `Option${name}` }],
+        ['required', 'Shop.Order', { [id]: name }],
+        ['in a list', 'List<Shop.Order>', { [id]: name, [`IReadOnlyList<${id}>`]: `IReadOnlyList${name}` }]
+    ])("have the namespace for another context's id: %s", async (_, type, expected) => {
+        const all = await names(type);
+        expect(Object.fromEntries([...all].filter(([t]) => t.includes('global::')))).toEqual(expected);
+    });
+
+    it("leave an own aggregate's id to System.Text.Json", async () => {
+        expect((await names('Order?')).has('Id<Order>')).toBe(true);
+        expect((await names('Order?')).get('Id<Order>')).toBeUndefined();
+    });
+
+    it.each([
+        ['an enum', 'OrderOpened?', 'enum OrderOpened: Yes, No'], ['a required enum', 'OrderOpened', 'enum OrderOpened: Yes, No'],
+        ['a value', 'OrderOpened?', 'value OrderOpened: Int (min 1)'], ['a record', 'OrderOpened?', 'record OrderOpened { size: Int }']
+    ])("have the namespace for %s called like an event's metadata", async (_, type, declared) => {
+        const all = await names(type, declared);
+        expect(all.get('Order.Opened')).toBe('OrderOpened');
+        expect(all.get('OrderOpened')).toBe('Acme_Care_OrderOpened');
     });
 });

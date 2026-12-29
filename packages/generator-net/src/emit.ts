@@ -1753,12 +1753,12 @@ export class NetGenerator {
             // metadata ({"value":"x"}), past ValueObjectJson's resolver, while reading goes through it and wants "x".
             if (!this.c.partial) w.line('[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]');
             const seen = new Set<string>();
-            for (const j of this.json) {
+            for (const j of [...this.json, ...[...this.stateTypes(), ...this.optionTypes()].map(type => ({ type, name: undefined }))]) {
                 if (seen.has(j.type)) continue;
                 seen.add(j.type);
-                w.line(`[JsonSerializable(typeof(${j.type})${j.name ? `, TypeInfoPropertyName = "${j.name}"` : ''})]`);
+                const name = j.name ?? this.metadataName(j.type);
+                w.line(`[JsonSerializable(typeof(${j.type})${name ? `, TypeInfoPropertyName = "${name}"` : ''})]`);
             }
-            for (const t of new Set([...this.stateTypes(), ...this.optionTypes()])) if (!seen.has(t)) w.line(`[JsonSerializable(typeof(${t}))]`);
             w.line(`public sealed partial class ${this.c.name}Json : JsonSerializerContext;`);
         }));
     }
@@ -1770,12 +1770,25 @@ export class NetGenerator {
     }
 
     /**
+     * The name of a type's metadata where System.Text.Json's own won't do. It leaves out the namespace, and two types of one name don't
+     * compile (SYSLIB1031): another context's id is named with its namespace, as an aggregate of ours may have the same name, and so
+     * is a type of ours that is called like an event's or a view item's metadata (an enum OrderPlaced beside the event Order.Placed).
+     */
+    private metadataName(type: string): string | undefined {
+        if (type.includes('global::')) return type.replace(/global::|[<>]/g, '').replaceAll('.', '_');
+        return this.json.some(j => j.name === type) ? `${this.ns.replaceAll('.', '_')}_${type}` : undefined;
+    }
+
+    /**
      * The types inside the options of records, events, state, inputs and views. Option<T>'s converter asks the JSON options for T,
      * and System.Text.Json's source generator doesn't look inside a type with a converter: a T used nowhere else has no metadata.
+     * And every type with a name of its own (metadataName), which it has only when it is listed, also where nothing is optional.
      */
     private optionTypes(): string[] {
         const out = new Set<string>();
         const add = (t: TypeIR, input = false) => {
+            const written = csType(t, 'event', false);
+            if (this.metadataName(written)) out.add(written);
             if (t.optional && !isPhoto(t) && !(input && (t.kind === 'builtin' || t.kind === 'enum'))) out.add(baseType(t));
             if (t.kind === 'list') add(t.element);
         };
