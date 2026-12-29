@@ -117,8 +117,7 @@ A `value` becomes `readonly partial record struct BikeCode([Length(1, 20)] strin
 | `pattern "^[0-9]{5}$"` (a string has no `\d`: write the class out) | `[Pattern(...)]` |
 | `email`, `notEmpty` | `[Email]`, `[NotEmpty]` |
 
-An `enum` becomes a C# enum written and read as its names (`<Context>EnumConverter`, a `JsonStringEnumConverter` that refuses a
-number). The texts after a member are its labels (§10).
+An `enum` becomes a C# enum written as its names (`JsonStringEnumConverter`). The texts after a member are its labels (§10).
 
 **Scanned inputs** (D-68). `scan` after a `String` value's constraints makes every command input of that value a field that is
 typed or scanned; on one command input it covers that input alone:

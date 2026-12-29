@@ -10,9 +10,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - The generated JSON context lists the type inside every option (`Date?`, an enum, a record). One that stood only inside an option, as a
   member of a record, had no metadata: the OpenAPI document answered 500, and a command with such a value too. A JSON context in the
   host that only bridged this can go.
-- An enum of the model is read by the names of its members only. A number (`"kind": 99`, also as text) was accepted and stored, though no
-  member has it; it is refused now, as a wrong name is. A number that was stored this way before can't be read any more: look for one
-  before you update an application others already use.
 - The generated C# passes `dotnet format` with Tarol-Net's `.editorconfig`: a guard's `return` stands on a line of its own, and usings that
   a model doesn't need are allowed where they are generated. An application no longer has to leave the generated files out.
 - `loads x: T by "F.Of"` on a command that finds its aggregate by id: it generated C# that didn't compile. `tarol check` refuses it on a

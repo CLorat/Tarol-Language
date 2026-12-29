@@ -50,16 +50,3 @@ describe('the JSON context', () => {
         expect(json).not.toContain('typeof(long)');
     });
 });
-
-describe('the JSON of an enum', () => {
-    it('is a name, never a number: a number no member has was stored', async () => {
-        const values = (await files()).get('Shared/Probe.Values.cs')!;
-        expect(values).toContain('public sealed class ProbeEnumConverter<TEnum>() : JsonStringEnumConverter<TEnum>(namingPolicy: null, allowIntegerValues: false) where TEnum : struct, Enum;');
-        expect(values).toContain('[JsonConverter(typeof(ProbeEnumConverter<Kind>))]\npublic enum Kind { Small, Large }');
-    });
-
-    it('needs no converter where the model has no enum', async () => {
-        const values = (await files('context Probe\naggregate Thing { name: String  event Made { name: String } }')).get('Shared/Probe.Values.cs');
-        expect(values ?? '').not.toContain('EnumConverter');
-    });
-});
