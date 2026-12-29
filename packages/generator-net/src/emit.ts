@@ -1740,7 +1740,7 @@ export class NetGenerator {
                 seen.add(j.type);
                 w.line(`[JsonSerializable(typeof(${j.type})${j.name ? `, TypeInfoPropertyName = "${j.name}"` : ''})]`);
             }
-            for (const t of this.stateTypes()) w.line(`[JsonSerializable(typeof(${t}))]`);
+            for (const t of new Set([...this.stateTypes(), ...this.optionTypes()])) if (!seen.has(t)) w.line(`[JsonSerializable(typeof(${t}))]`);
             w.line(`public sealed partial class ${this.c.name}Json : JsonSerializerContext;`);
         }));
     }
@@ -1749,6 +1749,24 @@ export class NetGenerator {
     private seed() {
         this.add(`${this.c.name}.Seed.cs`, this.file(w => { for (const l of seedLoader(this.c)) w.line(l); }));
         this.add(`${this.c.name}.seed.schema.json`, seedSchema(this.c));
+    }
+
+    /**
+     * The types inside the options of records, events, state, inputs and views. Option<T>'s converter asks the JSON options for T,
+     * and System.Text.Json's source generator doesn't look inside a type with a converter: a T used nowhere else has no metadata.
+     */
+    private optionTypes(): string[] {
+        const out = new Set<string>();
+        const add = (t: TypeIR, input = false) => {
+            if (t.optional && !isPhoto(t) && !(input && (t.kind === 'builtin' || t.kind === 'enum'))) out.add(baseType(t));
+            if (t.kind === 'list') add(t.element);
+        };
+        for (const r of this.c.records.filter(x => !x.extern)) for (const f of r.fields) add(f.type);
+        for (const a of this.c.aggregates.filter(x => !x.extern))
+            for (const part of [a, ...a.entities]) for (const f of [...part.fields.filter(x => !x.extern), ...part.derived, ...part.events.flatMap(e => e.fields)]) add(f.type);
+        for (const f of [...this.c.commands, ...this.c.operations].flatMap(x => x.inputs)) add(f.type, true);
+        for (const o of this.c.operations) if (o.returns?.kind === 'value') add(o.returns.type);
+        return [...out].sort();
     }
 
     /** Member types of the stored state beyond primitives and ids: they go through the JSON options. */

@@ -5,6 +5,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Fixed
+
+- The generated JSON context lists the type inside every option (`Date?`, an enum, a record). One that stood only inside an option, as a
+  member of a record, had no metadata: the OpenAPI document answered 500, and a command with such a value too. A bridging context in the
+  host can go.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
