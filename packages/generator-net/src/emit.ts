@@ -318,11 +318,19 @@ export class NetGenerator {
     }
 
     private enums() {
+        const converter = `${this.c.name}EnumConverter`;
         this.add(`Shared/${this.c.name}.Values.cs`, this.file(w => {
+            if (this.c.enums.some(e => !e.extern)) {
+                // JsonStringEnumConverter alone also reads a number, and stores one that no member has
+                w.line('/// <summary>The JSON of an enum: the name of a member, never a number.</summary>');
+                w.line('/// <typeparam name="TEnum">The enum.</typeparam>');
+                w.line(`public sealed class ${converter}<TEnum>() : JsonStringEnumConverter<TEnum>(namingPolicy: null, allowIntegerValues: false) where TEnum : struct, Enum;`);
+                w.line();
+            }
             this.c.enums.filter(e => !e.extern).forEach((e, i) => {
                 if (i > 0) w.line();
                 w.docs(e.docs);
-                w.line(`[JsonConverter(typeof(JsonStringEnumConverter<${e.name}>))]`);
+                w.line(`[JsonConverter(typeof(${converter}<${e.name}>))]`);
                 w.line(`public enum ${e.name} { ${e.members.map(m => m.name).join(', ')} }`);
             });
             this.c.records.filter(r => !r.extern).forEach((r, i) => {

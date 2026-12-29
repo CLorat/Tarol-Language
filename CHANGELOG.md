@@ -10,6 +10,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - The generated JSON context lists the type inside every option (`Date?`, an enum, a record). One that stood only inside an option, as a
   member of a record, had no metadata: the OpenAPI document answered 500, and a command with such a value too. A bridging context in the
   host can go.
+- An enum of the model is read by the names of its members only. A number (`"kind": 99`, also as text) was accepted and stored, though no
+  member has it; it is refused now, as a wrong name is. A number that was stored this way before can't be read any more: look for one
+  before you update an application others already use.
 
 ## [0.8.0]
 
