@@ -1,6 +1,5 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
-using Rentals;
 using Tarol.Changes;
 using Tarol.Kernel;
 using Tarol.Queries;

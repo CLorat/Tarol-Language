@@ -8,8 +8,10 @@ public sealed class TakeWarrantyClaimRule : ChangeHandler<TakeWarrantyClaim, War
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && warrantyClaim.Candidates.Any(c => c == actor)) context.Succeed(requirement);
-        else Deny(context, WarrantyClaimErrors.NotYourWarrantyClaim);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && warrantyClaim.Candidates.Any(c => c == actor))
+            context.Succeed(requirement);
+        else
+            Deny(context, WarrantyClaimErrors.NotYourWarrantyClaim);
         return Task.CompletedTask;
     }
 }

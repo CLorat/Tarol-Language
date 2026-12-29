@@ -131,6 +131,6 @@ role Editor { can execute CreateNode, AssessNode  can read Node }
         expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
         const root = generateNet(r.model).get('Map')!.files.get('Nodes/Node.Aggregate.cs')!;
         expect(root).toContain('public Result AssessNode(Level? level, string? note)');
-        expect(root).toContain('if (!(level is null || note is not null)) return Invalid.Field("note", NodeErrors.NoteMissing);');
+        expect(root).toContain('if (!(level is null || note is not null))\n            return Invalid.Field("note", NodeErrors.NoteMissing);');
     });
 });

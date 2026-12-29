@@ -20,8 +20,10 @@ public sealed class ReadWarrantyClaimRule : ChangeHandler<Read<WarrantyClaim>, W
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
         var rowHolds = user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && (warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor || warrantyClaim.Candidates.Any(c => c == actor));
-        if (!rowHolds) Deny(context, "Auth.Forbidden");
-        else if (requirement.View is not { Restricted: true }) context.Succeed(requirement);
+        if (!rowHolds)
+            Deny(context, "Auth.Forbidden");
+        else if (requirement.View is not { Restricted: true })
+            context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

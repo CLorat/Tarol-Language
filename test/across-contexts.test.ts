@@ -74,6 +74,10 @@ describe('contexts that share one project', () => {
         const usings = shared.files.get('Plant.Usings.cs')!.split('\n').filter(l => l.startsWith('global using'));
         expect(new Set(usings).size).toBe(usings.length);
         expect(usings).toContain('global using Plant.Sensors;');
+        // the order dotnet format wants: System first, then by name
+        expect(usings[0]).toBe('global using System.Text.Json.Serialization;');
+        const others = usings.slice(1).map(u => u.slice(0, -1));
+        expect(others).toEqual([...others].sort());
     });
 });
 

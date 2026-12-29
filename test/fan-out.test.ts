@@ -62,7 +62,7 @@ describe('fan-out (for each)', () => {
 }`);
         expect(r.errors).toEqual([]);
         const files = [...generateNet(r.model).get('Fleet')!.files.values()].join('\n');
-        expect(files).toContain('if (w.Found.IsNone) continue;');
+        expect(files).toContain('if (w.Found.IsNone)\n                continue;');
         expect(files).toContain('yield return new(w.Found.GetValueOrThrow());');
     });
 

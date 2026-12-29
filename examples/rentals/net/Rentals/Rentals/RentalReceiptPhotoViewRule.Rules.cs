@@ -9,7 +9,8 @@ public sealed class RentalReceiptPhotoViewRule : ViewHandler<RentalReceiptPhoto,
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole("rider") && rental.Rider == actor) context.Succeed(requirement);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("rider") && rental.Rider == actor)
+            context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

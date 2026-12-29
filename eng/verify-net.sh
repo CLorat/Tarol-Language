@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the generated C# of an example against Tarol-Net (warnings are errors) and runs its tests.
+# Builds the generated C# of an example against Tarol-Net (warnings are errors), checks its format and runs its tests.
 #   eng/verify-net.sh <example> [feed]
 # feed: a folder of Tarol*.nupkg (`dotnet pack Tarol.slnx -c Release -p:MinVerVersionOverride=<version> -o <feed>` in a
 # Tarol-Net checkout), for environments without access to the GitHub Packages feed. Without it, nuget.config's feeds apply.
@@ -29,6 +29,10 @@ for proj in $(find . -name '*.csproj' -not -path '*/obj/*' | sort); do
 done
 for proj in $(find . -name '*.csproj' -not -path '*/obj/*' | sort); do
   dotnet build "$proj" --no-restore -v q -nologo -clp:NoSummary
+done
+# an application's CI runs this over the generated files too; after the build, as it needs the analyzers' and generators' output
+for proj in $(find . -name '*.csproj' -not -path '*/obj/*' | sort); do
+  dotnet format "$proj" --no-restore --verify-no-changes
 done
 for proj in $(find . -name '*.Tests.csproj' -not -path '*/obj/*' | sort); do
   dotnet test --project "$proj" --no-build

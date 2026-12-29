@@ -13,6 +13,9 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - An enum of the model is read by the names of its members only. A number (`"kind": 99`, also as text) was accepted and stored, though no
   member has it; it is refused now, as a wrong name is. A number that was stored this way before can't be read any more: look for one
   before you update an application others already use.
+- The generated C# passes `dotnet format` with Tarol-Net's `.editorconfig`: a guard's `return` stands on a line of its own, and usings that
+  a model doesn't need are allowed where they are generated. An application no longer has to leave the generated files out.
+- A comment on a guard is a plain comment in C#: with a documentation file (`GenerateDocumentationFile`) the build failed (CS1587).
 
 ## [0.8.0]
 

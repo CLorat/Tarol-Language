@@ -8,8 +8,10 @@ public sealed class FileClaimRule : ChangeHandler<FileClaim, WarrantyClaim>
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor) context.Succeed(requirement);
-        else Deny(context, WarrantyClaimErrors.NotYourWarrantyClaim);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("staff") && warrantyClaim.Assignee.IsSome && warrantyClaim.Assignee.GetValueOrThrow() == actor)
+            context.Succeed(requirement);
+        else
+            Deny(context, WarrantyClaimErrors.NotYourWarrantyClaim);
         return Task.CompletedTask;
     }
 }

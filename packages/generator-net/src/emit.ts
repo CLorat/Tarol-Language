@@ -47,6 +47,8 @@ class Writer {
     private depth = 0;
     line(text = '') { this.lines.push(text === '' ? '' : '    '.repeat(this.depth) + text); return this; }
     open(text: string) { this.line(text); this.line('{'); this.depth++; return this; }
+    /** A statement under its condition, on a line of its own as `dotnet format` wants it: `head` is an `if (…)` or `else`. */
+    under(head: string, statement: string) { return this.line(head).line(`    ${statement}`); }
     close(suffix = '') { this.depth--; this.line('}' + suffix); return this; }
     docs(docs: string[]) {
         if (docs.length === 0) return this;
@@ -58,10 +60,20 @@ class Writer {
     text() { return this.lines.join('\n') + '\n'; }
 }
 
+/** The usings are the same for every model, so a change of it never takes one away from code written by hand; some may be unused. */
+const UNUSED_USINGS = '#pragma warning disable IDE0005 // the same usings for every model, for the hand-written code too';
+
+/** Namespaces in the order `dotnet format` wants them: System first, then by name. */
+const inOrder = (namespaces: Iterable<string>) => [...new Set(namespaces)].sort((a, b) => {
+    const [x, y] = [a, b].map(n => `${/^System(\.|$)/.test(n) ? 0 : 1}${n.toLowerCase()}`) as [string, string];
+    return x < y ? -1 : x > y ? 1 : 0;
+});
+
 const file = (namespace: string, body: (w: Writer) => void, usings: string[] = []) => {
     const w = new Writer();
     w.line(HEADER);
-    for (const u of usings) w.line(`using ${u};`);
+    if (usings.length > 0) w.line(UNUSED_USINGS);
+    for (const u of inOrder(usings)) w.line(`using ${u};`);
     if (usings.length > 0) w.line();
     w.line(`namespace ${namespace};`).line();
     body(w);
@@ -297,7 +309,8 @@ export class NetGenerator {
     private usings() {
         const w = new Writer();
         w.line(HEADER);
-        for (const u of [...this.usingList(), ...this.c.uses]) w.line(`global using ${u};`);
+        w.line(UNUSED_USINGS);
+        for (const u of inOrder([...this.usingList(), ...this.c.uses])) w.line(`global using ${u};`);
         this.add(`${this.c.name}.Usings.cs`, w.text());
     }
 
@@ -348,7 +361,7 @@ export class NetGenerator {
                         w.line('// a rule across the record\'s fields, after their own rules (Tarol.Validations)');
                         w.open(`private static void Validate(${r.name} value, ref ValidationErrors errors)`);
                         const vctx = this.ctx(scope, { self: 'value' });
-                        for (const k of r.checks) w.line(`if (${negate(k.condition, vctx)}) errors.AddAt("${pascal(k.field)}", ${this.errorCode(k.error)});`);
+                        for (const k of r.checks) w.under(`if (${negate(k.condition, vctx)})`, `errors.AddAt("${pascal(k.field)}", ${this.errorCode(k.error)});`);
                         w.close();
                     }
                     w.close();
@@ -693,17 +706,17 @@ export class NetGenerator {
         // frozen in S raises E: refused first, before a skip or a transition says anything (unless the command unfreezes)
         if (!creating && a.frozen && !cmd.unfreezes) {
             const states = a.frozen.states.map(st => `${a.name}State.${st}`);
-            w.line(`if (State is ${states.length > 1 ? `(${states.join(' or ')})` : states[0]}) return ${this.raise(a.frozen.error)};`);
+            w.under(`if (State is ${states.length > 1 ? `(${states.join(' or ')})` : states[0]})`, `return ${this.raise(a.frozen.error)};`);
         }
-        for (const sk of cmd.skips) w.line(`if (${expr(sk, ctx0)}) return Result.Success();`);
+        for (const sk of cmd.skips) w.under(`if (${expr(sk, ctx0)})`, 'return Result.Success();');
         if (cmd.transitions) {
             const into = cmd.transitions.to.join(', ');
             const predecessors = [...this.edges(a)].filter(([, to]) => to.includes(into)).map(([from]) => from);
             if (cmd.transitions.to.length === 1 && predecessors.length === cmd.transitions.from.length && cmd.transitions.from.every(s => predecessors.includes(s))) {
-                w.line(`if (State.RequireTransitionTo(${a.name}State.${into}).TryGetValue(out Violation? notAllowed)) return notAllowed;`);
+                w.under(`if (State.RequireTransitionTo(${a.name}State.${into}).TryGetValue(out Violation? notAllowed))`, 'return notAllowed;');
             } else {
                 const from = cmd.transitions.from.map(s => `${a.name}State.${s}`);
-                w.line(`if (State is not ${from.length > 1 ? `(${from.join(' or ')})` : from[0]}) return Error.Conflict("${a.name}State.NotAllowed", $"{State} -> ${into}");`);
+                w.under(`if (State is not ${from.length > 1 ? `(${from.join(' or ')})` : from[0]})`, `return Error.Conflict("${a.name}State.NotAllowed", $"{State} -> ${into}");`);
             }
         }
         for (const [i, l] of cmd.lets.entries()) {
@@ -715,12 +728,13 @@ export class NetGenerator {
             w.line(`${type} ${letNames.get(l.name)} = ${expr(l.value, lctx)}${option};`);
         }
         for (const [i, g] of cmd.guards.entries()) {
-            w.docs(g.docs);
+            // a plain comment: a documentation comment on a statement doesn't compile with a documentation file (CS1587)
+            for (const line of g.docs) w.line(`// ${line}`);
             const err = this.error(g.error);
             const failing = g.inCode ? `!${pascal(g.name)}(${this.behaviourParams(a, cmd).filter(p => !p.decl.endsWith('Confirmed')).map(p => p.decl.split(' ').at(-1)).join(', ')})`
                 : negate(cmd.count ? counting(g.condition!, cmd.count.name) : g.condition!, after(i));
-            if (err.kind === 'confirm') w.line(`if (${failing} && !${local(g.name)}Confirmed) return ${this.raise(g.error)};`);
-            else w.line(`if (${failing}) return ${this.raise(g.error, '', g.field)};`);
+            if (err.kind === 'confirm') w.under(`if (${failing} && !${local(g.name)}Confirmed)`, `return ${this.raise(g.error)};`);
+            else w.under(`if (${failing})`, `return ${this.raise(g.error, '', g.field)};`);
         }
         const created = local(a.name);
         if (creating) w.line(`var ${created} = new ${a.name}(Id<${a.name}>.New(now));`);
@@ -739,7 +753,7 @@ export class NetGenerator {
             if (e.when || e.otherwise) {
                 const pre = conditional[i]!.pre;
                 const branch = e.when ? `if (${expr(e.when, ctx)})` : 'else';
-                if (pre.length === 0) w.line(`${branch} ${r};`);
+                if (pre.length === 0) w.under(branch, `${r};`);
                 else { w.open(branch); for (const p of pre) w.line(p); w.line(`${r};`); w.close(); }
                 return;
             }
@@ -820,7 +834,7 @@ export class NetGenerator {
         if (target.type.kind === 'value' && from.kind !== 'value') {
             const name = local(target.name);
             pre.push(`var ${name} = ${target.type.name}.Create(${text});`);
-            pre.push(`if (${name}.TryGetValue(out Violation? ${name}Invalid)) return ${name}Invalid;`);
+            pre.push(`if (${name}.TryGetValue(out Violation? ${name}Invalid))`, `    return ${name}Invalid;`);
             return `${name}.GetValueOrThrow()`;
         }
         // another context's aggregate in full: its name may also be a namespace (LogisticsFlow.LogisticsFlow)
@@ -1094,7 +1108,7 @@ export class NetGenerator {
         w.open(`public static IEnumerable<${cmd.name}> From(${eventType} e, RecordedEvent recorded)`);
         if (f.number) w.line(`var ${local(f.number)} = 0;`);
         w.open(`foreach (var ${local(f.item)} in ${expr(f.list, listCtx, 7)})`);
-        if (f.where) w.line(`if (${negate(f.where, itemCtx)}) continue;`);
+        if (f.where) w.under(`if (${negate(f.where, itemCtx)})`, 'continue;');
         const body = (ww: Writer) => {
             if (f.number) ww.line(`${local(f.number)}++;`);
             ww.line(yieldNew);
@@ -1510,13 +1524,13 @@ export class NetGenerator {
                 if (JSON.stringify(r.branches).includes('"head":"currentUser"')) w.line('var actor = user.FindFirst("sub")?.Value;');
                 const deny = `Deny(context, ${errors[0]});`;
                 if (!read) {
-                    w.line(`if (${bound}) context.Succeed(requirement);`);
-                    w.line(`else ${free.length > 0 ? `if (${not(free)}) ` : ''}${deny}`);
+                    w.under(`if (${bound})`, 'context.Succeed(requirement);');
+                    w.under(`else${free.length > 0 ? ` if (${not(free)})` : ''}`, deny);
                 } else {
                     w.line(`var rowHolds = ${bound};`);
-                    w.line(`if (${not(['rowHolds', ...free])}) ${deny}`);
+                    w.under(`if (${not(['rowHolds', ...free])})`, deny);
                     // a restricted view needs a grant of its own: the map's, or its ViewHandler's
-                    w.line(`else if (${free.length > 0 ? 'rowHolds && ' : ''}requirement.View is not { Restricted: true }) context.Succeed(requirement);`);
+                    w.under(`else if (${free.length > 0 ? 'rowHolds && ' : ''}requirement.View is not { Restricted: true })`, 'context.Succeed(requirement);');
                 }
                 w.line('return Task.CompletedTask;');
                 w.close();
@@ -1533,7 +1547,7 @@ export class NetGenerator {
                 w.open(`protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, ${a.name} ${local(a.name)})`);
                 w.line('var user = context.User;');
                 if (JSON.stringify(branches).includes('"head":"currentUser"')) w.line('var actor = user.FindFirst("sub")?.Value;');
-                w.line(`if (${this.rowHolds(a, branches)}) context.Succeed(requirement);`);
+                w.under(`if (${this.rowHolds(a, branches)})`, 'context.Succeed(requirement);');
                 w.line('return Task.CompletedTask;');
                 w.close();
                 w.close();
@@ -1822,16 +1836,16 @@ export function generateNet(model: ModelIR, searchVersions: Record<string, numbe
 export function shareProject(name: string, outputs: [string, NetOutput][], namespaces: string[] = []): NetOutput {
     const files = new Map<string, string>(), tests = new Map<string, string>(), usings = new Set<string>();
     // each context names the others' enums, values and records by their name: the project imports every context's namespace
-    for (const ns of namespaces) usings.add(`global using ${ns};`);
+    for (const ns of namespaces) usings.add(ns);
     for (const [context, out] of outputs) {
         for (const [path, text] of out.files) {
             if (path === `${context}.Module.cs`) continue;
-            if (path === `${context}.Usings.cs`) { for (const l of text.split('\n')) if (l.startsWith('global using ')) usings.add(l); continue; }
+            if (path === `${context}.Usings.cs`) { for (const l of text.split('\n')) if (l.startsWith('global using ')) usings.add(l.slice('global using '.length, -1)); continue; }
             files.set(`${context}/${path}`, text);
         }
         for (const [path, text] of out.tests) tests.set(`${context}/${path}`, text);
     }
-    if (usings.size > 0) files.set(`${name}.Usings.cs`, [HEADER, ...[...usings].sort()].join('\n') + '\n');
+    if (usings.size > 0) files.set(`${name}.Usings.cs`, [HEADER, UNUSED_USINGS, ...inOrder(usings).map(u => `global using ${u};`)].join('\n') + '\n');
     files.set(`${name}.Module.cs`, `${HEADER}\n[assembly: Tarol.Changes.GenerateTarolModule("${name}")]\n`);
     return { files, tests, holes: outputs.flatMap(([context, o]) => o.holes.map(h => ({ ...h, file: `${context}/${h.file}` }))) };
 }

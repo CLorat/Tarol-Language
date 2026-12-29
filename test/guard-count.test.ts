@@ -77,7 +77,7 @@ describe('a guard that asks a list', () => {
         expect(change).toContain('public Result Execute(SoftwareSystem softwareSystem, long data, ChangeContext context) => softwareSystem.RetireSystem(data);');
         const aggregate = out.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
         expect(aggregate).toContain('public Result RetireSystem(long componentsCount)');
-        expect(aggregate).toContain('if (componentsCount > 0) return Error.Conflict(SoftwareSystemErrors.HasComponents);');
+        expect(aggregate).toContain('if (componentsCount > 0)\n            return Error.Conflict(SoftwareSystemErrors.HasComponents);');
         expect(out.files.get('Components/ComponentsRow.Projection.cs')).toContain(
             '/// <summary>Whether the row counts in the guard RetireSystem.noActiveComponents (a rollup over Components): state == Active.</summary>\n'
             + '    public bool RetireSystemNoActiveComponentsWhere => State == ComponentState.Active;');
@@ -93,9 +93,9 @@ describe('a guard that asks a list', () => {
         const at = (g: string) => model.replace(guard, g);
         const behaviour = async (g: string) => generateNet((await load(at(g))).model).get('Catalogue')!.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
         expect(await behaviour('guard g: count(Components where system == this) < 3 or name == "x" raises HasComponents'))
-            .toContain('if (!(componentsCount < 3 || Name == "x")) return Error.Conflict(SoftwareSystemErrors.HasComponents);');
+            .toContain('if (!(componentsCount < 3 || Name == "x"))\n            return Error.Conflict(SoftwareSystemErrors.HasComponents);');
         expect(await behaviour('guard g: any(Components where system == this) raises HasComponents'))
-            .toContain('if (componentsCount <= 0) return Error.Conflict(SoftwareSystemErrors.HasComponents);');
+            .toContain('if (componentsCount <= 0)\n            return Error.Conflict(SoftwareSystemErrors.HasComponents);');
         // no condition beyond the reference: no Bool column, only the reference's filter
         const change = generateNet((await load(at('guard g: not any(Components where system == this) raises HasComponents'))).model).get('Catalogue')!.files.get('SoftwareSystems/RetireSystem.Change.cs')!;
         expect(change).toContain('reader.Count<ComponentsRow>([new ColumnFilter("system", softwareSystem.Id.Value)], cancellationToken);');

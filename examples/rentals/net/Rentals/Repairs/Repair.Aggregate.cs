@@ -20,39 +20,48 @@ public partial class Repair : AggregateRoot<Repair>
     /// <summary>The bike is fine after all.</summary>
     public Result WithdrawRepair()
     {
-        if (State.RequireTransitionTo(RepairState.Withdrawn).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State.RequireTransitionTo(RepairState.Withdrawn).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Withdrawn());
     }
 
     /// <summary>RepairWork ended Unfixable: Repair follows with WrittenOff, if it is still in Open (task RepairWork)</summary>
     public Result OnRepairWorkUnfixable(Description reason)
     {
-        if (State != RepairState.Open) return Result.Success();
-        if (State.RequireTransitionTo(RepairState.Scrapped).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairState.Scrapped).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new WrittenOff(reason));
     }
 
     /// <summary>SafetyCheck ended Failed: Repair follows with SentToMaker when input.underWarranty, if it is still in Open (task SafetyCheck)</summary>
     public Result OnSafetyCheckFailedSentToMaker(bool underWarranty)
     {
-        if (State != RepairState.Open || !underWarranty) return Result.Success();
-        if (State.RequireTransitionTo(RepairState.AtMaker).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairState.Open || !underWarranty)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairState.AtMaker).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new SentToMaker());
     }
 
     /// <summary>SafetyCheck ended Failed: Repair follows with WrittenOff otherwise, if it is still in Open (task SafetyCheck)</summary>
     public Result OnSafetyCheckFailedWrittenOff(bool underWarranty, Description reason)
     {
-        if (State != RepairState.Open || underWarranty) return Result.Success();
-        if (State.RequireTransitionTo(RepairState.Scrapped).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairState.Open || underWarranty)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairState.Scrapped).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new WrittenOff(reason));
     }
 
     /// <summary>Every task of Repair in Open has joined: Repair follows with Fixed, if it is still in Open</summary>
     public Result OnRepairOpenJoin()
     {
-        if (State != RepairState.Open) return Result.Success();
-        if (State.RequireTransitionTo(RepairState.Repaired).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairState.Repaired).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Fixed());
     }
 }

@@ -19,16 +19,20 @@ public partial class WarrantyCase : AggregateRoot<WarrantyCase>
     /// <summary>WarrantyClaim ended Filed: WarrantyCase follows with Filed, if it is still in Open (task WarrantyClaim)</summary>
     public Result OnWarrantyClaimFiled()
     {
-        if (State != WarrantyCaseState.Open) return Result.Success();
-        if (State.RequireTransitionTo(WarrantyCaseState.Filed).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != WarrantyCaseState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(WarrantyCaseState.Filed).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Filed());
     }
 
     /// <summary>WarrantyClaim ended Dropped: WarrantyCase follows with Dropped, if it is still in Open (task WarrantyClaim)</summary>
     public Result OnWarrantyClaimDropped(Description reason)
     {
-        if (State != WarrantyCaseState.Open) return Result.Success();
-        if (State.RequireTransitionTo(WarrantyCaseState.Dropped).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != WarrantyCaseState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(WarrantyCaseState.Dropped).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Dropped(reason));
     }
 }

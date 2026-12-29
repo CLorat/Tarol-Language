@@ -47,7 +47,7 @@ describe('optional values in C#', () => {
     });
 
     it('unwraps a narrowed Option on the right of and', async () => {
-        expect((await files()).get('Sensors/Sensor.Aggregate.cs')).toContain('if (LastAt.IsSome && LastAt.GetValueOrThrow() >= at) return Result.Success();');
+        expect((await files()).get('Sensors/Sensor.Aggregate.cs')).toContain('if (LastAt.IsSome && LastAt.GetValueOrThrow() >= at)\n            return Result.Success();');
     });
 
     it("converts an applied value into a row's column by the value's own type", async () => {
@@ -57,7 +57,7 @@ describe('optional values in C#', () => {
     it('names a read of the aggregate being created apart from the new one', async () => {
         const root = (await files()).get('Assets/Asset.Aggregate.cs')!;
         expect(root).toContain('Asset assetAggregate');
-        expect(root).toContain('if (assetAggregate.Name == "") return Error.Conflict(AssetErrors.NoName);');
+        expect(root).toContain('if (assetAggregate.Name == "")\n            return Error.Conflict(AssetErrors.NoName);');
     });
 
     it("compares a record's member in a finding's row as an Option", async () => {

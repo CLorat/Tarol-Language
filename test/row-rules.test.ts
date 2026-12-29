@@ -41,18 +41,20 @@ describe('row rules fail closed', () => {
         expect(map).toContain('roles.Role("nurse").May<MovePatient>().May<NotePatient>().May<Read<Patient>>()');
         const note = files.get('Patients/NotePatientRule.Rules.cs')!;
         expect(note).toContain(`        var actor = user.FindFirst("sub")?.Value;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole("doctor") && patient.Doctor == actor) context.Succeed(requirement);
-        else if (!user.IsInRole("nurse")) Deny(context, PatientErrors.NotYours);`);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("doctor") && patient.Doctor == actor)
+            context.Succeed(requirement);
+        else if (!user.IsInRole("nurse"))
+            Deny(context, PatientErrors.NotYours);`);
     });
 
     it('denies whoever does not hold the condition where no role holds the grant without one', async () => {
         const { files } = await clinic(model.replace('can execute MovePatient, NotePatient', 'can execute MovePatient'));
-        expect(files.get('Patients/NotePatientRule.Rules.cs')).toContain('        else Deny(context, PatientErrors.NotYours);');
+        expect(files.get('Patients/NotePatientRule.Rules.cs')).toContain('        else\n            Deny(context, PatientErrors.NotYours);');
     });
 
     it('leaves a restricted view to its own grant, and grants the read without a row that findings and search ask', async () => {
         const read = (await clinic()).files.get('Patients/ReadPatientRule.Rules.cs')!;
-        expect(read).toContain('else if (rowHolds && requirement.View is not { Restricted: true }) context.Succeed(requirement);');
+        expect(read).toContain('else if (rowHolds && requirement.View is not { Restricted: true })\n            context.Succeed(requirement);');
         expect(read).toContain('public override Task HandleAsync(AuthorizationHandlerContext context)');
         expect(read).toContain('if (context.Resource is null && context.User.Identity?.IsAuthenticated == true && (context.User.IsInRole("doctor")))');
         expect((await clinic()).files.get('Patients/NotePatientRule.Rules.cs')).not.toContain('HandleAsync');
@@ -71,14 +73,14 @@ describe('row rules fail closed', () => {
         const rule = files.get('Patients/PatientCardViewRule.Rules.cs')!;
         expect(rule).toContain('public sealed class PatientCardViewRule : ViewHandler<PatientCard, Patient>');
         expect(rule).toContain('protected override Task HandleView(AuthorizationHandlerContext context, ChangeRequirement requirement, Patient patient)');
-        expect(rule).toContain('if (user.Identity?.IsAuthenticated == true && user.IsInRole("doctor") && patient.Doctor == actor) context.Succeed(requirement);');
+        expect(rule).toContain('if (user.Identity?.IsAuthenticated == true && user.IsInRole("doctor") && patient.Doctor == actor)\n            context.Succeed(requirement);');
     });
 
     it('asks each role for a condition of its own: a colleague\'s does not open the view', async () => {
         const { files } = await clinic(own.replace('  name: String\n  doctor: User\n', '  name: String\n  doctor: User\n  carer: User?\n')
             + 'role Carer { can read Patient where carer != null and carer == currentUser  can read PatientCard }\nrole Porter { can read Patient where carer != null and carer == currentUser }\n');
         expect(files.get('Patients/PatientCardViewRule.Rules.cs')).toContain(
-            '((user.IsInRole("doctor") && patient.Doctor == actor) || (user.IsInRole("carer") && patient.Carer.IsSome && patient.Carer.GetValueOrThrow() == actor))) context.Succeed(requirement);');
+            '((user.IsInRole("doctor") && patient.Doctor == actor) || (user.IsInRole("carer") && patient.Carer.IsSome && patient.Carer.GetValueOrThrow() == actor)))\n            context.Succeed(requirement);');
     });
 
     it('has a rule for each photo of such a view, and none for a view that is not restricted', async () => {

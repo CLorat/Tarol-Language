@@ -70,18 +70,20 @@ app.Run();
 /// The development sign-in: <c>Authorization: Bearer dev:&lt;user&gt;:&lt;role&gt;[,&lt;role&gt;]</c> is that user with those roles
 /// in one fixed tenant. Registered in the Development environment only.
 /// </summary>
-sealed class DevSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+internal sealed class DevSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Name = "Dev";
-    static readonly string Tenant = "0193f5a0-0000-7000-8000-000000000001";
+    private static readonly string Tenant = "0193f5a0-0000-7000-8000-000000000001";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization.ToString();
-        if (!header.StartsWith("Bearer dev:", StringComparison.Ordinal)) return Task.FromResult(AuthenticateResult.NoResult());
+        if (!header.StartsWith("Bearer dev:", StringComparison.Ordinal))
+            return Task.FromResult(AuthenticateResult.NoResult());
         var parts = header["Bearer dev:".Length..].Split(':');
-        if (parts is not [var user, var roles] || user.Length == 0) return Task.FromResult(AuthenticateResult.Fail("dev:<user>:<roles>"));
+        if (parts is not [var user, var roles] || user.Length == 0)
+            return Task.FromResult(AuthenticateResult.Fail("dev:<user>:<roles>"));
         var claims = new List<Claim> { new("sub", user), new("tenant", Tenant) };
         claims.AddRange(roles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("role", r)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Name, "sub", "role"));

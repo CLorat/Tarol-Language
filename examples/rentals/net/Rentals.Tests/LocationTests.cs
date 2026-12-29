@@ -1,4 +1,3 @@
-using Rentals;
 using Tarol.Results;
 using Tarol.Validations;
 

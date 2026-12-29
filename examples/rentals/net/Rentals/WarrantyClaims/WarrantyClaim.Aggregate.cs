@@ -23,31 +23,40 @@ public partial class WarrantyClaim : AggregateRoot<WarrantyClaim>
     /// <summary>WarrantyCase entered Open: open the task, or reopen it for the next round (task WarrantyClaim)</summary>
     public Result OpenWarrantyClaim(WarrantyCase warrantyCase)
     {
-        if (State.RequireTransitionTo(WarrantyClaimState.Open).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State.RequireTransitionTo(WarrantyClaimState.Open).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Opened(warrantyCase.Handlers, Option.None));
     }
 
     /// <summary>One of the candidates takes the open task; it is then theirs (task WarrantyClaim)</summary>
     public Result TakeWarrantyClaim(string actor)
     {
-        if (State is (WarrantyClaimState.Filed or WarrantyClaimState.Dropped)) return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
-        if (Assignee.IsSome && Assignee.GetValueOrThrow() == actor) return Result.Success();
-        if (State != WarrantyClaimState.Open) return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
-        if (Assignee.IsSome) return Error.Conflict(WarrantyClaimErrors.WarrantyClaimTaken);
+        if (State is (WarrantyClaimState.Filed or WarrantyClaimState.Dropped))
+            return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
+        if (Assignee.IsSome && Assignee.GetValueOrThrow() == actor)
+            return Result.Success();
+        if (State != WarrantyClaimState.Open)
+            return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
+        if (Assignee.IsSome)
+            return Error.Conflict(WarrantyClaimErrors.WarrantyClaimTaken);
         return Raise(new Taken(actor));
     }
 
     public Result FileClaim(Id<WarrantyCase> warrantyCase)
     {
-        if (State is (WarrantyClaimState.Filed or WarrantyClaimState.Dropped)) return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
-        if (State.RequireTransitionTo(WarrantyClaimState.Filed).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State is (WarrantyClaimState.Filed or WarrantyClaimState.Dropped))
+            return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
+        if (State.RequireTransitionTo(WarrantyClaimState.Filed).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Filed(warrantyCase));
     }
 
     public Result DropClaim(Id<WarrantyCase> warrantyCase, Description reason)
     {
-        if (State is (WarrantyClaimState.Filed or WarrantyClaimState.Dropped)) return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
-        if (State.RequireTransitionTo(WarrantyClaimState.Dropped).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State is (WarrantyClaimState.Filed or WarrantyClaimState.Dropped))
+            return Error.Conflict(WarrantyClaimErrors.WarrantyClaimClosed);
+        if (State.RequireTransitionTo(WarrantyClaimState.Dropped).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Dropped(warrantyCase, reason));
     }
 }

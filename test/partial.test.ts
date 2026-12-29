@@ -59,7 +59,7 @@ view SettingsView`));
         const aggregate = out!.files.get('Settings/Settings.Aggregate.cs')!;
         console.log(aggregate);
         expect(aggregate).toContain('public Mode Mode { get; private set; } = Mode.Digital;');
-        expect(aggregate).toContain('if (Active == active) return Result.Success();');
+        expect(aggregate).toContain('if (Active == active)\n            return Result.Success();');
         expect(out!.files.get('Settings/Settings.Events.cs')).toContain('private void On(ModeSet e) => Mode = e.Value;');
     });
 
@@ -94,6 +94,6 @@ view SettingsView`));
 view SettingsView`));
         const aggregate = out!.files.get('Settings/Settings.Aggregate.cs')!;
         expect(aggregate).toContain('public Result Note(bool active, bool quiet)');
-        expect(aggregate).toContain('if (quiet) return Result.Success();');
+        expect(aggregate).toContain('if (quiet)\n            return Result.Success();');
     });
 });

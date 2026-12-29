@@ -38,9 +38,9 @@ describe('frozen states', () => {
         expect(errors).toEqual([]);
         const root = out!.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
         const rename = root.slice(root.indexOf('public Result RenameSystem'), root.indexOf('public Result RetireSystem'));
-        const refused = 'if (State is SoftwareSystemState.Retired) return Error.Conflict(SoftwareSystemErrors.SystemRetired);';
+        const refused = 'if (State is SoftwareSystemState.Retired)\n            return Error.Conflict(SoftwareSystemErrors.SystemRetired);';
         expect(rename).toContain(refused);
-        expect(rename.indexOf(refused)).toBeLessThan(rename.indexOf('if (Name == name) return Result.Success();'));
+        expect(rename.indexOf(refused)).toBeLessThan(rename.indexOf('if (Name == name)\n            return Result.Success();'));
         expect(root.slice(root.indexOf('public Result RetireSystem'), root.indexOf('public Result ReviveSystem'))).toContain(refused);
         expect(root.slice(root.indexOf('public Result ReviveSystem'))).not.toContain(refused);
         expect(root.slice(root.indexOf('public static Result<SoftwareSystem> AddSystem'), root.indexOf('public Result RenameSystem'))).not.toContain(refused);
@@ -53,7 +53,7 @@ describe('frozen states', () => {
             .replace('command ReviveSystem', 'command ArchiveSystem on SoftwareSystem internal { transitions Active -> Archived  emits Archived { } }\ncommand ReviveSystem');
         const g2 = await generate(two); expect(g2.errors).toEqual([]);
         const root = g2.out!.files.get('SoftwareSystems/SoftwareSystem.Aggregate.cs')!;
-        expect(root).toContain('if (State is (SoftwareSystemState.Retired or SoftwareSystemState.Archived)) return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
+        expect(root).toContain('if (State is (SoftwareSystemState.Retired or SoftwareSystemState.Archived))\n            return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
     });
 
     it('refuses a command that leaves a frozen state without unfreezes', async () => {

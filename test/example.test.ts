@@ -22,6 +22,20 @@ describe('examples/rentals', async () => {
         expect(out.holes.map(h => h.signature)).toEqual(['RentalsRules.RidePrice(TimeSpan duration) -> decimal']);
     });
 
+    // eng/verify-net.sh runs `dotnet format` over the example; here without .NET, what it found (Tarol-Meridian)
+    it('writes C# that dotnet format leaves as it is', () => {
+        const out = generateNet(loaded.model).get('Rentals')!;
+        for (const [path, text] of [...out.files, ...out.tests].filter(([p]) => p.endsWith('.cs'))) {
+            expect(text.split('\n').filter(l => /^\s*(if \(|else\b|foreach \(|for \().*;$/.test(l)), path).toEqual([]);
+            expect(text.split('\n').filter((l, i, all) => /^\s*\/\/\/ /.test(l) && /^\s*(if|return|var) /.test(all[i + 1] ?? '')), path).toEqual([]);
+        }
+        // some generated usings may be unused: which ones depends on the model, and on the code written by hand beside it
+        expect(out.files.get('Rentals.Usings.cs')).toMatch(/^\/\/ .*\n#pragma warning disable IDE0005 /);
+        expect(out.tests.get('Rentals.Model.Tests.cs')).toMatch(/\n#pragma warning disable IDE0005 .*\nusing /);
+        // its own namespace encloses the tests'
+        expect(out.tests.get('Rentals.Model.Tests.cs')).not.toContain('using Rentals;');
+    });
+
     it('generates the committed UI files', () => {
         for (const [path, text] of generateUi(loaded.model)) expect(readFileSync(join(root, 'ui', 'src', 'lib', 'tarol', path), 'utf8'), path).toBe(text);
     });

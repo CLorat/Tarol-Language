@@ -17,7 +17,8 @@ public sealed partial record Location([Length(1, 60), Pattern("^[^ ]")] string S
     // a rule across the record's fields, after their own rules (Tarol.Validations)
     private static void Validate(Location value, ref ValidationErrors errors)
     {
-        if (value.Dock < 1) errors.AddAt("Dock", RentalsErrors.DockUnknown);
+        if (value.Dock < 1)
+            errors.AddAt("Dock", RentalsErrors.DockUnknown);
     }
 }
 
