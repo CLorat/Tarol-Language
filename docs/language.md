@@ -182,6 +182,8 @@ compiled or run. It needs the .NET SDK 11.
 
 `extern enum Mode: None, Digital` is an enum the project already has in C#. The model uses its members; the generator doesn't
 write it.
+An optional member with the name of an extern enum, or of another context's, hides it from the C# written beside it
+(`mode: Mode?` and `Mode.Digital`: CS1061), and the generator doesn't know the enum's namespace: name such a member otherwise.
 
 ## 3. Aggregates
 
