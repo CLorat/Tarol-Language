@@ -44,6 +44,7 @@ const once = model
 enum Answer: Yes en "Yes", No en "No"
 enum Shade: Light en "Light", Dark en "Dark"
 enum Reason: Asked en "Asked", Planned en "Planned"
+enum Size: Little en "Little", Big en "Big"
 value Width: Int (min 1)
 value City: Text (length 1..100)
 aggregate Thing {`)
@@ -55,6 +56,7 @@ aggregate Thing {`)
     event Reworded { text: String }
   }
   event Made`)
+    .replace('  slots: List<Time?>', '  slots: List<Time?>\n  derived class: Size? = if day == null then Little else Big')
     .replace('  count: Long?', '  count: Long?\n  width: Width?')
     .replace('view ThingDetails', `operation Suggest implemented in code {
   route POST "/api/suggest"
@@ -70,7 +72,7 @@ describe('the JSON context', () => {
         for (const type of ['DateOnly', 'Kind', 'Inner', 'TimeOnly', 'Mood', 'Way']) expect(json).toContain(`[JsonSerializable(typeof(${type}))]`);
     });
 
-    it.each([['a derived member', 'Level'], ["a command's input", 'Width'], ["an operation's input", 'City'], ["an operation's result", 'Answer'],
+    it.each([['a derived member', 'Level'], ["a record's derived member", 'Size'], ["a command's input", 'Width'], ["an operation's input", 'City'], ["an operation's result", 'Answer'],
         ["an entity's field", 'Shade'], ["an entity's event", 'Reason']])(
         'lists a type that stands only in the option of %s', async (_, type) => {
             expect((await files(once)).get('Probe.Json.cs')).toContain(`[JsonSerializable(typeof(${type}))]`);

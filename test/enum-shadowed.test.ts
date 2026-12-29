@@ -78,8 +78,22 @@ role Admin { can execute Open  can read Account }`;
         expect(values).toContain('Top => Level.IsSome && Level.GetValueOrThrow() == global::Ids.Level.High;');
         expect(values).toContain('value.Level.GetValueOrThrow() != global::Ids.Level.High');
         expect(await generated(levels(`floor: Level = High  ${derived('Level?')}`), 'Accounts/Account.Aggregate.cs')).toContain('= global::Ids.Level.High;');
+        const entity = `entity Note in notes { name: String  floor: Level = High  ${derived('Level?')}  event Added creates { name: String }  event Edited { name: String } }`;
+        expect(await generated(levels(entity), 'Accounts/Note.Entity.cs')).toContain('Floor { get; private set; } = global::Ids.Level.High;');
         // an optional field's: it was Option<Level>.High
         expect(await generated(levels('floor: Level? = High'), 'Accounts/Account.Aggregate.cs')).toContain('Option<Level> Floor { get; private set; } = Level.High;');
+    });
+
+    it('is written with its namespace in a list\'s row, whose column has the enum\'s name', async () => {
+        const row = async (member: string) => (await generated(`${levels(`floor: Level  ${member}`)}
+list Accounts of Account { columns name sort default, floor, level }`, 'Accounts/AccountsRow.Projection.cs')).replace(/^ *\/\/\/.*\n/gm, '');
+        // CS0120 for the default, and CS0411 for a value that is never missing: it was `… : Level.High.ToNullable()`
+        const optional = await row(derived('Level?'));
+        expect(optional).toContain('new(r.StreamId, "", global::Ids.Level.Low)');
+        expect(optional).toContain('public Level? Level => Name == "" ? global::Ids.Level.Low : global::Ids.Level.High;');
+        expect(await row('level: Level?')).toContain('new(r.StreamId, "", global::Ids.Level.Low, null)');
+        // the enum itself: C# resolves it
+        expect(await row('level: Level')).toContain('new(r.StreamId, "", Level.Low, Level.Low)');
     });
 
     it('stays short for a derived member where the enum is extern: its namespace isn\'t known', async () => {

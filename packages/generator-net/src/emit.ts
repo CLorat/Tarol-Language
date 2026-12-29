@@ -1297,10 +1297,16 @@ export class NetGenerator {
             const { type, pii } = typeOfColumn(c.name);
             return `${pii ? '[property: PersonalData] ' : ''}${c.sort ? '[Sort] ' : ''}${csType(type, 'row', pii)} ${pascal(c.name)}`;
         })];
+        // another column with the enum's name hides it in the row, as a member does in the aggregate (enumQualifier)
+        const hidden = (name: string) => this.c.enums.some(e => e.name === name && !e.extern) && l.columns.some(c => {
+            const t = pascal(c.name) === name ? columnType(this.c, l, c.name)?.type : undefined;
+            return t && !(t.kind === 'enum' && t.name === name && !t.optional);
+        });
         const empty = ['r.StreamId', ...columns.map(c => {
             if (c.name === 'state') return `${a.name}State.${a.states.find(s => s.initial)!.name}`;
             const { type, pii } = typeOfColumn(c.name);
-            return defaultValue(type, 'row', pii, this.c);
+            const value = defaultValue(type, 'row', pii, this.c);
+            return type.kind === 'enum' && !type.optional && !pii && hidden(type.name) ? `global::${this.c.namespace}.${value}` : value;
         })];
         /** A list as the row's column: an array of base values (an array column), or the list itself (JSON only). */
         const rowList = (t: TypeIR, source: string) => {
@@ -1351,9 +1357,12 @@ export class NetGenerator {
         const computed = derived.map(x => {
             const t = csType(x.type, 'row', false);
             const values = x.type.kind === 'list' && (x.type.element.kind === 'value' || x.type.element.kind === 'id') && listColumn(x.type) !== 'json';
+            // an optional member's value may be there always (if … then Low else High): only an option is turned into a nullable
+            const vt = typeOf(x.value, rowCtx.scope);
+            const type = { ...x.type, optional: x.type.optional && !('error' in vt) && vt.type.optional };
             const value = x.value.kind === 'call' && x.value.fn === 'map'
                 ? `[.. ${mapped(x.value, rowCtx)}${values ? '.Select(static v => v.Value)' : ''}]`
-                : rowValue({ name: x.name, type: x.type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
+                : rowValue({ name: x.name, type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
         });
         // a condition may read the list's copied columns (D-59): members of the row, as the aggregate's fields are
@@ -1794,7 +1803,7 @@ export class NetGenerator {
             if (t.optional && !isPhoto(t) && !(input && (t.kind === 'builtin' || t.kind === 'enum'))) out.add(baseType(t));
             if (t.kind === 'list') add(t.element);
         };
-        for (const r of this.c.records.filter(x => !x.extern)) for (const f of r.fields) add(f.type);
+        for (const r of this.c.records.filter(x => !x.extern)) for (const f of [...r.fields, ...r.derived]) add(f.type);
         for (const a of this.c.aggregates.filter(x => !x.extern))
             for (const part of [a, ...a.entities]) for (const f of [...part.fields.filter(x => !x.extern), ...part.derived, ...part.events.flatMap(e => e.fields)]) add(f.type);
         for (const f of [...this.c.commands, ...this.c.operations].flatMap(x => x.inputs)) add(f.type, true);
