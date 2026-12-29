@@ -28,18 +28,26 @@ const enc = encodeURIComponent;
 
 export type Accessory = string;
 
+/**
+ * The accessories lent, with the state of their rental: copied from the station's list of rentals and kept in step with it,
+ * so a loan of a returned rental no longer counts as out. A loan shows the open invoices of its ride: the invoices whose rental
+ * is the loan's rental, matched on that column instead of the loan's id (D-64).
+ */
 export interface AccessoryLoansRow {
   id: string;
   rental: string;
   accessory: string;
   tag: string;
+  /** Whether the row counts in StationRentals.accessoriesOut (a rollup over AccessoryLoans): rentalState != Returned. */
   stationRentalsAccessoriesOutWhere: boolean;
   rentalState?: RentalState;
   rentalOpenInvoices?: number;
 }
 
+/** The code on the bike's sticker: typed, or scanned from its QR code or barcode (D-68). */
 export type BikeCode = string;
 
+/** A bike's day, headed by its summary: `shows all` shows the derived title too. */
 export interface BikeDayView {
   id: string;
   bike: BikeCode;
@@ -49,6 +57,10 @@ export interface BikeDayView {
   summary: string;
 }
 
+/**
+ * The rider changes the note and may add or replace the photo; an edit form sent without a new photo keeps the stored one
+ * (D-70).
+ */
 export interface ChangeRentalNote {
   note: string | null;
 }
@@ -58,12 +70,21 @@ export interface ChangeRentalSettings {
   damageWindow: string;
 }
 
+/**
+ * The notes the staff have read are cleared, once none of the rental's invoices is open: until it is paid, they stay as they
+ * are. The guard asks the list of invoices (a count of its rows that refer to the rental, read before the change decides).
+ */
 export type ClearSeenRentalNotes = object;
 
+/**
+ * The ride continues another one (the rider swapped bikes on the way), or none any more. Optional: a required reference to
+ * the command's own aggregate would be a second Id&lt;Rental&gt; of the change, which Tarol-Net refuses (TCHG001).
+ */
 export interface ContinueRental {
   follows: IdOfRental | null;
 }
 
+/** Counts a ride of a bike on a day; the first ride of the day starts the day. */
 export interface CountRide {
   bike: BikeCode;
   day: string;
@@ -108,6 +129,7 @@ export type IdOfRepair = RepairId;
 
 export type IdOfWarrantyCase = WarrantyCaseId;
 
+/** An invoice, headed by its rental: a form's invoice picker names an invoice as the rental picker names its rental (S-19). */
 export interface InvoiceDetails {
   id: string;
   rental: IdOfRental;
@@ -116,31 +138,46 @@ export interface InvoiceDetails {
   state: InvoiceState;
 }
 
+/** The states of Invoice; the edges are the commands' transitions. */
 export type InvoiceState = "Open" | "Paid";
 
+/**
+ * The invoices, with the bike of their rental: copied from the station's list of rentals and kept in step with it. Version 2:
+ * the row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of
+ * ClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals' largest open invoice. Version 5: and
+ * in the journey's (D-63).
+ */
 export interface InvoicesRow {
   id: string;
   rental: string;
   amount: number;
   state: InvoiceState;
+  /** Whether the row counts in StationRentals.openInvoices (a rollup over Invoices): state == Open. */
   stationRentalsOpenInvoicesWhere: boolean;
+  /** Whether the row counts in StationRentals.largestOpenInvoice (a rollup over Invoices): state == Open. */
   stationRentalsLargestOpenInvoiceWhere: boolean;
+  /** Whether the row counts in StationRentals.journeyLargestOpenInvoice (a rollup over Invoices): state == Open. */
   stationRentalsJourneyLargestOpenInvoiceWhere: boolean;
+  /** Whether the row counts in AccessoryLoans.rentalOpenInvoices (a rollup over Invoices): state == Open. */
   accessoryLoansRentalOpenInvoicesWhere: boolean;
+  /** Whether the row counts in the guard ClearSeenRentalNotes.settled (a rollup over Invoices): state == Open. */
   clearSeenRentalNotesSettledWhere: boolean;
   rentalBike?: string;
 }
 
+/** Every returned rental is invoiced; the station staff may issue one by hand too. */
 export interface IssueInvoice {
   rental: IdOfRental;
   amount: Euro;
 }
 
+/** Where a bike stands. A station's name doesn't begin with a blank. */
 export interface Location {
   station: string;
   dock: number;
 }
 
+/** The caller's own rentals, newest first. */
 export interface MyRentalsRow {
   id: string;
   rider: string;
@@ -152,6 +189,7 @@ export interface MyRentalsRow {
   state: RentalState;
 }
 
+/** The caller's RepairWork tasks (task RepairWork) */
 export interface MyRepairWorksRow {
   id: string;
   repair: string;
@@ -160,6 +198,7 @@ export interface MyRepairWorksRow {
   state: RepairWorkState;
 }
 
+/** The caller's SafetyCheck tasks (task SafetyCheck) */
 export interface MySafetyChecksRow {
   id: string;
   repair: string;
@@ -167,6 +206,7 @@ export interface MySafetyChecksRow {
   state: SafetyCheckState;
 }
 
+/** The caller's WarrantyClaim tasks (task WarrantyClaim) */
 export interface MyWarrantyClaimsRow {
   id: string;
   warrantyCase: string;
@@ -178,8 +218,10 @@ export interface PassSafetyCheck {
   repair: IdOfRepair;
 }
 
+/** The rider removes the photo (`photo &lt;- null`: leaving a photo out keeps it). */
 export type RemoveRentalPhoto = object;
 
+/** The rental with its damages, for its rider and the station staff, and its invoices for those who may read them. */
 export interface RentalDetails {
   id: string;
   rider: string;
@@ -196,12 +238,17 @@ export interface RentalDetails {
   damages: DamageItem[];
 }
 
+/** A line of a rental's history. */
 export interface RentalNote {
   at: string;
   text: string;
   seen: boolean;
 }
 
+/**
+ * The rider's receipt, with the bike's photo. Restricted: only a role that names it reads it, so the staff's `can read Rental`
+ * doesn't open it, and the rider reads those of their own rentals.
+ */
 export interface RentalReceipt {
   id: string;
   bike: BikeCode;
@@ -216,23 +263,29 @@ export interface RentalSettingsView {
   damageWindow: string;
 }
 
+/** The states of Rental; the edges are the commands' transitions. */
 export type RentalState = "Active" | "Overdue" | "Returned";
 
+/** The states of RepairWork; the edges are the commands' transitions. */
 export type RepairWorkState = "Waiting" | "Open" | "Done" | "Unfixable" | "Cancelled";
 
+/** The rider reports a damage while the bike is out. */
 export interface ReportDamage {
   kind: DamageKind;
   description: Description | null;
 }
 
+/** The station staff sends a bike to the workshop, to a mechanic. */
 export interface RequestRepair {
   bike: BikeCode;
   mechanic: string;
   workshopLead: string;
 }
 
+/** The rider docks the bike; the ride is priced. */
 export type ReturnBike = object;
 
+/** The states of SafetyCheck; the edges are the commands' transitions. */
 export type SafetyCheckState = "Waiting" | "Open" | "Passed" | "Failed" | "Cancelled";
 
 export interface ScrapBike {
@@ -240,20 +293,32 @@ export interface ScrapBike {
   reason: Description;
 }
 
+/** The staff have read the rental's notes. */
 export type SeeRentalNotes = object;
 
 export type SettleInvoice = object;
 
+/** A rider takes a bike. */
 export interface StartRental {
   bike: BikeCode;
   note: string | null;
 }
 
+/** The station staff opens a warranty case and names who may handle it. */
 export interface StartWarrantyCase {
   bike: BikeCode;
   handlers: string[];
 }
 
+/**
+ * Every rental of the tenant, for station staff, with what the rider took along and what happened; a form's rental picker
+ * searches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices' list
+ * (rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice
+ * (a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and
+ * the accessories still out, counted by the rental's state that the loans copy (a rollup whose condition reads a copy).
+ * Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
+ * any depth (a max within the rides' hierarchy, D-63).
+ */
 export interface StationRentalsRow {
   id: string;
   rider: string;
@@ -263,7 +328,9 @@ export interface StationRentalsRow {
   accessories: string[];
   history: RentalNote[];
   follows: string | null;
+  /** The texts of the history's notes ("overdue", "returned"), for a list to find rentals by. */
   noteTexts: string[];
+  /** Whether the row is entered below another in StationRentals.journeyLargestOpenInvoice (a max or min within the hierarchy): state == Returned. */
   stationRentalsJourneyLargestOpenInvoiceWithin: boolean;
   openInvoices?: number;
   invoices?: string[];
@@ -273,14 +340,20 @@ export interface StationRentalsRow {
   journeyLargestOpenInvoice?: number | null;
 }
 
+/**
+ * The rider takes accessories along; the list replaces the one before. The same list again changes nothing: two lists are
+ * equal when they hold equal elements in the same order.
+ */
 export interface TakeAccessories {
   accessories: Accessory[];
 }
 
+/** One of the candidates takes the open task; it is then theirs (task WarrantyClaim) */
 export interface TakeWarrantyClaim {
   warrantyCase: IdOfWarrantyCase;
 }
 
+/** The WarrantyClaim tasks offered to the caller, taken or not (task WarrantyClaim) */
 export interface WarrantyClaimInboxRow {
   id: string;
   candidates: string[];
@@ -289,8 +362,10 @@ export interface WarrantyClaimInboxRow {
   state: WarrantyClaimState;
 }
 
+/** The states of WarrantyClaim; the edges are the commands' transitions. */
 export type WarrantyClaimState = "Waiting" | "Open" | "Filed" | "Dropped";
 
+/** The bike is fine after all. */
 export type WithdrawRepair = object;
 
 /** The codes AccessoryLoans answers with, as the backend declares them (x-tarol-errors). */
