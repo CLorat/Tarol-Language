@@ -60,8 +60,12 @@ class Writer {
     text() { return this.lines.join('\n') + '\n'; }
 }
 
-/** The usings are the same for every model, so a change of it never takes one away from code written by hand; some may be unused. */
-const UNUSED_USINGS = '#pragma warning disable IDE0005 // the same usings for every model, for the hand-written code too';
+/**
+ * Generated usings may be unused, so IDE0005 is off for them. The global ones serve the code written by hand too: were they only what the
+ * generated files need, a change of the model could take one away from it. A partial context's files have their own, the same list in each.
+ */
+const GLOBAL_USINGS = '#pragma warning disable IDE0005 // code written by hand uses them too, so some may be unused here';
+const FILE_USINGS = '#pragma warning disable IDE0005 // every generated file has the same usings, so some may be unused here';
 
 /** Namespaces in the order `dotnet format` wants them: System first, then by name. */
 const inOrder = (namespaces: Iterable<string>) => [...new Set(namespaces)].sort((a, b) => {
@@ -72,7 +76,7 @@ const inOrder = (namespaces: Iterable<string>) => [...new Set(namespaces)].sort(
 const file = (namespace: string, body: (w: Writer) => void, usings: string[] = []) => {
     const w = new Writer();
     w.line(HEADER);
-    if (usings.length > 0) w.line(UNUSED_USINGS);
+    if (usings.length > 0) w.line(FILE_USINGS);
     for (const u of inOrder(usings)) w.line(`using ${u};`);
     if (usings.length > 0) w.line();
     w.line(`namespace ${namespace};`).line();
@@ -309,7 +313,7 @@ export class NetGenerator {
     private usings() {
         const w = new Writer();
         w.line(HEADER);
-        w.line(UNUSED_USINGS);
+        w.line(GLOBAL_USINGS);
         for (const u of inOrder([...this.usingList(), ...this.c.uses])) w.line(`global using ${u};`);
         this.add(`${this.c.name}.Usings.cs`, w.text());
     }
@@ -1837,7 +1841,7 @@ export function shareProject(name: string, outputs: [string, NetOutput][], names
         }
         for (const [path, text] of out.tests) tests.set(`${context}/${path}`, text);
     }
-    if (usings.size > 0) files.set(`${name}.Usings.cs`, [HEADER, UNUSED_USINGS, ...inOrder(usings).map(u => `global using ${u};`)].join('\n') + '\n');
+    if (usings.size > 0) files.set(`${name}.Usings.cs`, [HEADER, GLOBAL_USINGS, ...inOrder(usings).map(u => `global using ${u};`)].join('\n') + '\n');
     files.set(`${name}.Module.cs`, `${HEADER}\n[assembly: Tarol.Changes.GenerateTarolModule("${name}")]\n`);
     return { files, tests, holes: outputs.flatMap(([context, o]) => o.holes.map(h => ({ ...h, file: `${context}/${h.file}` }))) };
 }

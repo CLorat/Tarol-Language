@@ -48,6 +48,18 @@ describe('a partial context', () => {
         expect(out!.files.get('Settings/Settings.Aggregate.cs')).toContain('using Tarol.Primitives;');
     });
 
+    // `dotnet format` wants them in this order, and IDE0005 is off because one list serves every file
+    it('sorts the usings of its files, those of uses among them, and says why some may be unused', async () => {
+        const { out } = await generate(model.replace('  partial\n', '  partial\n  uses "Zeta.Shared"\n  uses "Acme.Shared"\n'));
+        for (const [path, text] of out!.files) {
+            const lines = text.split('\n');
+            expect(lines[1], path).toBe('#pragma warning disable IDE0005 // every generated file has the same usings, so some may be unused here');
+            expect(lines.filter(l => l.startsWith('using ')), path).toEqual(['System.Text.Json.Serialization', 'Acme.Shared', 'Microsoft.AspNetCore.Authorization',
+                'Microsoft.Extensions.DependencyInjection', 'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives',
+                'Tarol.Queries', 'Tarol.Results', 'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations', 'Zeta.Shared'].map(n => `using ${n};`));
+        }
+    });
+
     it('starts a field with its default, applies a field of another name and skips an unchanged command', async () => {
         const { out } = await generate(model.replace('view SettingsView', `command Note on Settings orStart {
   active: Bool
