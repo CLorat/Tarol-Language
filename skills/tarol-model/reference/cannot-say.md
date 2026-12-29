@@ -1,18 +1,20 @@
 # What the model can't say yet
 
 Before you search for syntax, check this list. Never work around a gap in generated code or in the UI: write a hole
-(`implemented in code`) or hand-written code beside the model, and name the request that will remove it. Framework requests are numbered
-in `docs/framework-changes.md` (N-…); a language feature becomes a decision in `docs/decisions.md`.
+(`implemented in code`) or code beside the model, and name the request that will remove it
+(`docs/framework-changes.md`, N-… and L…).
 
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
-| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, transitive over links (all a component needs; a tree of the row's own aggregate is `within`), or the nearest row above with a value (a part covered by its whole) | copy the column into the counted list and read the copy (`targetState`), filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59), N-43 |
+| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, transitive over links (a tree of the row's own aggregate is `within`), or the nearest row above with a value | copy the column into the counted list and read the copy, filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59), N-43 |
 | a reverse question by a list of references (`any(Systems where supportBy == v)`) | a list's rollup (`count Systems by supportBy`), or the finding `implemented in code` | N-23 (D-50) |
 | a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports what slipped through | not filed |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
 | one finding code about two aggregates | two codes, or `implemented in code` | N-27 |
 | a form or screen over an `operation`, a file sent to one, one without sign-in | call `api.operations.x(…)` in your component; a `Photo` on a command; an endpoint in the host | not filed |
 | calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
+| a command's permission rule in code | a `ChangeHandler`, registered in one call with the role map | L7 |
+| a row action that shows the row's values for editing | a form of your own | L8 |
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
 | a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |
 | `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
@@ -25,6 +27,6 @@ in `docs/framework-changes.md` (N-…); a language feature becomes a decision in
 | a task for a group named by a claim, several targets after a task join | `candidates <-` a `List<User>` of the case; one joined event | D-65, N-44, N-45 |
 | what a person sees in the model's tests (`then list` counts every row) | a test over HTTP in the host | `docs/roadmap.md` |
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
-| reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy of what you need in your context, kept by its published events | not filed |
+| reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy in your context, kept by its published events | not filed |
 
 A gap you find that isn't listed: say so to the person, and add it to the right request file instead of inventing syntax.
