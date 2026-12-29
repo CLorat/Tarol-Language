@@ -511,7 +511,8 @@ no id input.
 
 **Data from the load.** `loads role: EntryRole by "EntryRoles.Of"` reads a value for the decision with a hand-written function
 `(IAggregateReader, ChangeContext, CancellationToken) -> ValueTask<T>`. The change becomes `ILoads<T, TData>`, and the behaviour
-gets the value as `role`.
+gets the value as `role`; guards, `let` and mappings read it. The command finds its aggregate by id or by `key`: `tarol check`
+refuses `loads` on a creating command and on a `perTenant` aggregate.
 
 **Interfaces.** `implements IAttendanceChange` adds an interface that hand-written code hooks into, such as row rules on an
 interface.

@@ -1379,6 +1379,9 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (cmd.reactsTo && a.frozen && !cmd.unfreezes && cmd.kind !== 'create')
             d.warning(at, `${cmd.name} reacts to ${cmd.reactsTo.aggregate}.${cmd.reactsTo.event}, but ${a.name} may be frozen (${a.frozen.states.join(', ')}) by then: the reaction would answer ${a.frozen.error.name}, be retried and end as a dead letter; write unfreezes and skip when state in (${a.frozen.states.join(', ')})`);
         if (cmd.kind === 'orStart' && !a.perTenant && !cmd.key) d.error(at, `${cmd.name}: orStart needs a perTenant aggregate or a key (on ${a.name} key (…) orStart)`);
+        // the change loads its data with the aggregate it changes (Tarol-Net's ILoads<T, TData>), by the id or the key it is given
+        if (cmd.loads && (cmd.kind === 'create' || (a.perTenant && !cmd.key)))
+            d.error(at, `${cmd.name} loads ${cmd.loads.name}, but ${cmd.kind === 'create' ? `it creates ${a.name}` : `${a.name} is perTenant`}: data is loaded with an aggregate found by its id or key; read an aggregate instead (reads X at input.x), or write what needs it as an operation`);
         if (cmd.unfreezes && !a.frozen) d.error(at, `${cmd.name} unfreezes, but ${a.name} is frozen in no state (frozen in S raises E)`);
         else if (cmd.unfreezes && cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}; a new stream is in no frozen state, drop unfreezes`);
         if (a.frozen && !cmd.unfreezes && cmd.kind !== 'create') {
@@ -1460,7 +1463,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         const lets = checkLets(c, cmd, a, { ...scope, reads: cmd.reads, loads: cmd.loads }, at, d);
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
         // a guard may also ask a list about the command's aggregate (D-58): any(Components where system == this …)
-        const guardScope: Scope = { ...scope, reads: cmd.reads, self: a, lets };
+        const guardScope: Scope = { ...scope, reads: cmd.reads, loads: cmd.loads, self: a, lets };
         for (const [i, g] of cmd.guards.entries()) {
             if (g.condition) {
                 const t = typeOf(g.condition, { ...guardScope, narrowed: presentLets(c, cmd, i) });

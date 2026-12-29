@@ -983,8 +983,8 @@ export class NetGenerator {
             const attrs = isPhoto(f.type) ? [PHOTO_FILE] : constraintAttributes(f);
             members.push(`${attrs.length > 0 ? `[${attrs.join(', ')}] ` : ''}${csType(f.type, 'input', false)} ${pascal(f.name)}`);
         }
-        // a target by key: loaded or started by the change (ILoads), or loaded by the pipeline (IChange with Target)
-        const loads = !!cmd.key && (cmd.kind === 'orStart' || !!cmd.loads);
+        // loaded by the pipeline (IChange), or by the change itself (ILoads): with data beside it, or started by its key
+        const loads = !!cmd.loads || (!!cmd.key && cmd.kind === 'orStart');
         const data = cmd.loads ? csType(cmd.loads.type, 'state', false) : undefined;
         const interfaces = loads ? [data ? `ILoads<${a.name}, ${data}>` : `ILoads<${a.name}>`]
             : cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`]
@@ -1018,7 +1018,7 @@ export class NetGenerator {
                 const loadName = 'Load';
                 w.open(`public async ValueTask<Result<${data ? `Loaded<${a.name}, ${data}>` : a.name}>> ${loadName}(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)`);
                 if (cmd.loads) w.line(`var data = await ${cmd.loads.function}(reader, context, cancellationToken);`);
-                w.line(`var found = await reader.Load(${a.name}.IdOf(${keyArgs}), context.Operation, cancellationToken);`);
+                w.line(`var found = await reader.Load(${cmd.key ? `${a.name}.IdOf(${keyArgs})` : a.name}, context.Operation, cancellationToken);`);
                 const beginArgs = [keyArgs, ...startedExtras(a).map(f => pascal(f.name))].filter(x => x).join(', ');
                 const fallback = cmd.kind === 'orStart' ? `${a.name}.Begin(${beginArgs})` : `Error.NotFound("${a.name}.NotFound")`;
                 if (data) {

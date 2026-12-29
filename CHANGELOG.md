@@ -15,6 +15,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   before you update an application others already use.
 - The generated C# passes `dotnet format` with Tarol-Net's `.editorconfig`: a guard's `return` stands on a line of its own, and usings that
   a model doesn't need are allowed where they are generated. An application no longer has to leave the generated files out.
+- `loads x: T by "F.Of"` on a command that finds its aggregate by id: it generated C# that didn't compile. `tarol check` refuses it on a
+  creating command and on a `perTenant` aggregate. Guards and mappings may read the loaded value; only `let` and `does` could.
 - A comment on a guard is a plain comment in C#: with a documentation file (`GenerateDocumentationFile`) the build failed (CS1587).
 
 ## [0.8.0]
