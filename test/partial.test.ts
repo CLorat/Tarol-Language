@@ -60,6 +60,14 @@ describe('a partial context', () => {
         }
     });
 
+    it('sorts the global usings of a whole context the same way, those of uses among them', async () => {
+        const text = model.replace('  partial\n', '  uses "Zeta.Shared"\n  uses "Acme.Shared"\n') + 'role Staff { can execute SetOn, SetMode  can read Settings }\n';
+        const usings = (await generate(text)).out!.files.get('Care.Usings.cs')!.split('\n').filter(l => l.startsWith('global using '));
+        expect(usings).toEqual(['System.Text.Json.Serialization', 'Acme.Shared', 'Microsoft.AspNetCore.Authorization',
+            'Microsoft.Extensions.DependencyInjection', 'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives',
+            'Tarol.Queries', 'Tarol.Results', 'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations', 'Zeta.Shared'].map(n => `global using ${n};`));
+    });
+
     it('starts a field with its default, applies a field of another name and skips an unchanged command', async () => {
         const { out } = await generate(model.replace('view SettingsView', `command Note on Settings orStart {
   active: Bool
