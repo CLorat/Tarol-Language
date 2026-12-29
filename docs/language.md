@@ -748,6 +748,8 @@ Columns in a row:
   and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
 - `filter` on an array column is a set filter: the query member is a nullable array (`string[]? NoteTexts`) that Tarol-Net
   reads from the repeated key (N-19, Tarol-Net 0.1.0-preview.13). A list of records can't be filtered.
+- A filter is the query parameter of its name. Every list endpoint reads `sort`, `limit`, `after`, `offset`, `count` and `facets`
+  itself, so `tarol check` refuses a filter with one of these names; a column may have it.
 - A column may be **copied** from the row of the referenced aggregate's list (D-34): with `system: SoftwareSystem` among the
   columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
   nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and

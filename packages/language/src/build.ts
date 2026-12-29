@@ -2297,6 +2297,9 @@ function resolveCopies(c: ir.ContextIR, l: ir.ListIR) {
     }
 }
 
+/** What every list endpoint reads from the query beside its filters (Tarol-Net's QueryEndpoints.Paging and ListFacets.FacetsKey). */
+const LIST_QUERY = new Map([['sort', 'order'], ['limit', 'page size'], ['after', 'next page'], ['offset', 'rows to skip'], ['count', 'total'], ['facets', 'counts per value']]);
+
 /** A list's row: its copies, columns, filters, sorts and caller column (a finding's row too, FD-1). */
 function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics, row = l.name) {
     for (const col of l.columns.filter(x => x.copy)) {
@@ -2335,6 +2338,9 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
     }
     rowColumnChecks(d, at, a, l.name, columns);
     for (const f of l.filters) {
+        // ASP.NET compares the names of a query without their case
+        const parameter = f.toLowerCase(), reads = LIST_QUERY.get(parameter);
+        if (reads) d.error(at, `${l.name}: filter ${f}: every list reads ?${parameter}= for its ${reads}; name it differently (e.g. ${lowerFirst(a.name)}${upperFirst(f)}), or don't filter by it`);
         const type = columnType(c, l, f)?.type;
         const kind = type && listColumn(type);
         if (!columns.includes(f) && !l.columns.some(x => (x.copy || x.rollup) && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);

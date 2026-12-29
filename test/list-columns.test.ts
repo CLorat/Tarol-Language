@@ -138,3 +138,24 @@ describe('list columns in tarol.lock.json', () => {
         expect(compareLock(old, await lock(model(undefined, 'Long').replace('(length 1..20)', '').replace('list Components of Component {', 'list Components of Component version 2 {')))).toEqual([]);
     });
 });
+
+describe('a filter named like a parameter every list reads', () => {
+    // ?limit=5 would be the page size and the filter (Tarol-Net reads both), without a word (Tarol-Meridian)
+    const text = (name: string, clause: string) => `context Fleet
+aggregate Truck { ${name}: Int  event Added { ${name}: Int } }
+command AddTruck creates Truck { ${name}: Int  emits Added from input }
+list Trucks of Truck { columns ${name}  ${clause} }
+role Clerk { can execute AddTruck  can read Truck }
+`;
+
+    it('is refused, whatever its case', async () => {
+        for (const name of ['sort', 'limit', 'after', 'offset', 'count', 'facets', 'offSet'])
+            expect(await errors(text(name, `filter ${name}`))).toEqual([expect.stringContaining(`Trucks: filter ${name}: every list reads ?${name.toLowerCase()}= for its `)]);
+        expect(await errors(text('limit', 'filter limit'))).toEqual(["Trucks: filter limit: every list reads ?limit= for its page size; name it differently (e.g. truckLimit), or don't filter by it"]);
+    });
+
+    it('is fine as a column, and another name as a filter', async () => {
+        expect(await errors(text('limit', ''))).toEqual([]);
+        expect(await errors(text('axleLimit', 'filter axleLimit'))).toEqual([]);
+    });
+});
