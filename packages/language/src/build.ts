@@ -83,9 +83,10 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
         d.error(t, `unknown type ${t.ref?.$refText}`);
         return { kind: 'builtin', name: 'String', optional };
     }
-    if (ast.isValueDecl(target)) return { kind: 'value', name: target.name, base: target.base as ir.Builtin, optional };
-    if (ast.isRecordDecl(target)) return { kind: 'record', name: target.name, optional };
-    if (ast.isEnumDecl(target)) return { kind: 'enum', name: target.name, optional };
+    const foreign = contextOf(target) === contextOf(t) ? {} : { context: contextOf(target) };
+    if (ast.isValueDecl(target)) return { kind: 'value', name: target.name, base: target.base as ir.Builtin, optional, ...foreign };
+    if (ast.isRecordDecl(target)) return { kind: 'record', name: target.name, optional, ...foreign };
+    if (ast.isEnumDecl(target)) return { kind: 'enum', name: target.name, optional, ...foreign };
     if (ast.isAggregateDecl(target)) return { kind: 'id', aggregate: target.name, context: contextOf(target), optional };
     d.error(t, `${target.name} is an entity: refer to it through its aggregate`);
     return { kind: 'builtin', name: 'Guid', optional };
@@ -652,6 +653,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkScans(files, d);
     checkConstraints(files, d);
     checkPhotos(contexts, files, d);
+    checkStarts(contexts, files, d);
     checkOperations(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
     // a code is the client's key of the finding's message and a filter of GET /findings: one finding per code
@@ -1008,6 +1010,66 @@ function personalMember(c: ir.ContextIR, t: ir.TypeIR, seen = new Set<string>())
         if (found) return found;
     }
     return undefined;
+}
+
+/**
+ * What a state, a record in it and a list's row hold before any event sets it. The generator makes a record that is always
+ * there from its members' starting values, so it must know them and come to an end. A value object is made by its rules, so its
+ * `= value` keeps them: C# would throw each time the aggregate is made.
+ */
+function checkStarts(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {
+    const nodes = new Map(files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isField).toArray())
+        .map((f): [string, AstNode] => [`${contextOf(f)}/${(f.$container as { name?: string }).name}.${f.name}`, f]));
+    const report = (c: ir.ContextIR, field: string, why: string) => d.error(nodes.get(`${c.name}/${field}`) ?? files[0]!, `${field} ${why}`);
+
+    /** Why the record at `path` can't be made, or undefined. */
+    const unmade = (f: ir.FieldIR, c: ir.ContextIR, path: string, within: ir.RecordIR[]): string | undefined => {
+        if (f.type.kind !== 'record' || f.type.optional || f.initial) return undefined;
+        const name = f.type.name, owner = ir.declaredIn(f.type, c, contexts);
+        const r = owner.records.find(x => x.name === name);
+        if (r && within.includes(r)) return `${path} is another ${name}, which never ends; make it optional (${name}?) or a list`;
+        if (r?.extern) return `${path} is ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}, an extern record: the model doesn't know what one starts with; make it optional (${name}?)`;
+        return r?.fields.map(m => unmade(m, owner, `${path}.${m.name}`, [...within, r])).find(x => x);
+    };
+    /** The rule a value object's starting value breaks (`length 2..5`), or undefined; a pattern and an email are for C# to read. */
+    const broken = (f: ir.FieldIR, c: ir.ContextIR): string | undefined => {
+        const t = f.type, start = f.initial;
+        if (t.kind !== 'value' || !start || start.kind === 'name' || start.kind === 'null') return undefined;
+        const text = String(start.value), n = Number(start.value);
+        for (const k of ir.declaredIn(t, c, contexts).values.find(v => v.name === t.name)?.constraints ?? []) {
+            if (k.kind === 'length' && (text.length < (k.min ?? 0) || text.length > k.max)) return `length ${k.min ?? 0}..${k.max}`;
+            if (k.kind === 'notEmpty' && text.trim() === '') return 'notEmpty';
+            if (k.kind === 'min' && n < Number(k.value)) return `min ${k.value}`;
+            if (k.kind === 'max' && n > Number(k.value)) return `max ${k.value}`;
+            if (k.kind === 'range' && (n < Number(k.min) || n > Number(k.max))) return `range ${k.min}..${k.max}`;
+            // C# rounds and compares: 1.500 has one decimal
+            if (k.kind === 'scale' && (text.split('.')[1] ?? '').replace(/0+$/, '').length > k.digits) return `scale ${k.digits}`;
+        }
+        return undefined;
+    };
+    for (const c of contexts) {
+        const keep = (owner: string, fields: ir.FieldIR[]) => {
+            for (const f of fields) {
+                const rule = broken(f, c);
+                if (rule) report(c, `${owner}.${f.name}`, `starts with ${exprText({ kind: 'literal', literal: f.initial as ir.LiteralIR })}, which ${(f.type as { name: string }).name} refuses (${rule})`);
+            }
+        };
+        for (const r of c.records.filter(x => !x.extern)) keep(r.name, r.fields);
+        for (const a of c.aggregates) {
+            // a hand-written state makes its own; a list's row of it is generated
+            const rows = [...c.lists.filter(l => l.aggregate === a.name).map(l => l.columns), ...c.findings.filter(x => x.aggregate === a.name).map(x => x.plan?.columns ?? [])];
+            const inRow = (f: ir.FieldIR) => rows.some(r => r.some(x => x.name === f.name && !x.copy && !x.rollup));
+            const own = a.fields.filter(f => !a.extern && !f.extern);
+            for (const [owner, fields] of [[a.name, a.fields.filter(f => own.includes(f) || inRow(f))], ...a.extern ? [] : a.entities.map(e => [e.name, e.fields])] as [string, ir.FieldIR[]][]) {
+                for (const f of fields) {
+                    const why = unmade(f, c, f.name, []);
+                    if (why) report(c, `${owner}.${f.name}`, `holds a value before any event sets it, and ${why}`);
+                }
+            }
+            keep(a.name, own);
+            for (const e of a.extern ? [] : a.entities) keep(e.name, e.fields);
+        }
+    }
 }
 
 /**

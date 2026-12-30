@@ -23,6 +23,20 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - `tarol check` refuses a filter named like a parameter every list endpoint reads itself (`sort`, `limit`, `after`, `offset`, `count`,
   `facets`): one value meant both, silently.
 - A comment on a guard is a plain comment in C#: with a documentation file (`GenerateDocumentationFile`) the build failed (CS1587).
+- A list's row starts with the model's `= value`, as the state does: `active: Bool = true` was `false` in the list until an event set it.
+  `tarol.lock.json` records such a start (`start`). **Such a list needs its next version**, and `tarol generate` says so; a list whose
+  starts are its types' own (`= false`, `= 0`, `= ""`) needs none. A finding's row likewise.
+- A required record in the state, an entity or a list's row starts with its members' starting values, which may be given in the record
+  (`open: Bool = true`). It was null, and the C# didn't compile (CS8618, CS8625). `tarol check` refuses one that holds an `extern record`
+  or another of itself. It may be another context's record: an enum or a value object in it is that context's, also where this one has
+  its own of that name (`global::Lines.Kind.Tram`; CS0117), and the JSON context names the two apart (SYSLIB1031).
+- `code: Code = "A1"`, a starting value of a value object, compiles (CS0029), with rules and without (`new Colour("red")`). `tarol check`
+  refuses one that breaks its `length`, `notEmpty`, `min`, `max`, `range` or `scale`.
+- An enum or a value object called like something every aggregate or entity has (`Version`, `State`, `Root`) is written with its namespace
+  (CS0236).
+- A required record of another context that only the state holds is in the JSON context (TPRM035).
+- `read` and `execute` may be names, as other keywords may: a field, an input, a column, a filter. A change with such an input implements
+  the method of that name for its interface only (`Result IChange<Area>.Execute(…)`), as the property has the name.
 
 ## [0.8.0]
 

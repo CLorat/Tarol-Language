@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, rowColumnType, typeOf } from '@tarol/language';
+import { declaredIn, eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, rowColumnType, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -67,16 +67,40 @@ export function csType(t: TypeIR, position: Position, pii: boolean): string {
 
 export const isReference = (t: TypeIR) => referenceTypes.has(baseType(t)) || t.kind === 'list';
 
-/** The value a required member starts with before its first event. */
-export function defaultValue(t: TypeIR, position: Position, pii: boolean, context: ContextIR): string {
-    if (t.optional || pii) return position === 'row' || pii ? 'null' : 'Option.None';
+/** Where a starting value is written: the context that declares the member, the model's contexts, and how to write a type's name there. */
+export interface StartContext {
+    context: ContextIR;
+    contexts: ContextIR[];
+    /** `owner` declares the type, `declaring` the member; `create` is `new Name(…)`, where no member can hide the name. */
+    typeName: (name: string, owner: ContextIR, declaring: ContextIR, create: boolean) => string;
+}
+
+/**
+ * The value a member holds before an event sets it: the model's `= value`, else its type's. A record that is always there is
+ * made of its members' starting values (tarol check refuses one whose members it doesn't know). startText (tarol.lock.json)
+ * says the same in the model's words.
+ */
+export function startValue(f: Pick<FieldIR, 'type' | 'pii' | 'initial'>, position: Position, c: StartContext): string {
+    const t = f.type, start = f.initial, owner = declaredIn(t, c.context, c.contexts);
+    const typeName = (create = false) => c.typeName(baseType(t), owner, c.context, create);
+    if (start?.kind === 'name') return `${typeName()}.${start.name}`;
+    // a row holds a value object's base value
+    const value = t.kind === 'value' && position !== 'row' ? owner.values.find(v => v.name === t.name) : undefined;
+    if (start && start.kind !== 'null') {
+        if (!value) return literal(start);
+        // tarol check holds the value to the rules; without any, Tarol.Validations writes no Create
+        return value.extern || value.constraints.length > 0 ? `${typeName()}.Create(${literal(start)}).GetValueOrThrow()` : `new ${typeName(true)}(${literal(start)})`;
+    }
+    if (t.optional || nullable(f)) return position === 'row' || nullable(f) ? 'null' : 'Option.None';
     if (t.kind === 'list') return '[]';
     if (t.kind === 'builtin' && (t.name === 'String' || t.name === 'Text' || t.name === 'User')) return '""';
     if (position === 'row' && t.kind === 'value' && (t.base === 'String' || t.base === 'Text')) return '""';
     if (t.kind === 'enum') {
-        const e = context.enums.find(x => x.name === t.name);
-        if (e) return `${t.name}.${e.members[0]!.name}`;
+        const e = owner === c.context ? owner.enums.find(x => x.name === t.name) : undefined;
+        if (e) return `${typeName()}.${e.members[0]!.name}`;
     }
+    const record = t.kind === 'record' ? owner.records.find(r => r.name === t.name) : undefined;
+    if (record && !record.extern) return `new ${typeName(true)}(${record.fields.map(m => startValue(m, 'event', { ...c, context: owner })).join(', ')})`;
     return 'default';
 }
 
@@ -169,20 +193,27 @@ const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=
 
 const isNull = (e: ExprIR) => e.kind === 'literal' && e.literal.kind === 'null';
 
+/** What every aggregate and entity has by itself (Tarol.Primitives' AggregateRoot and Entity). */
+const inherited = { aggregate: ['Id', 'Version', 'IsBroken', 'UncommittedChanges'], entity: ['Id', 'Root'] };
+
 /**
- * `global::Namespace.` where a member of the aggregate, entity or record the code stands in has the enum's name and another type:
- * inside `Account`, `Credential.Certificate` would read the property `Option<Credential> Credential`. C#'s "Color Color" rule
- * only resolves it when the property's type is the enum itself, so an optional field or another type needs the namespace.
+ * `global::Namespace.` where a member of the aggregate, entity or record the code stands in, also an inherited one (`Version`),
+ * has the name of an enum or a value object and another type: inside `Account`, `Credential.Certificate` would read the property
+ * `Option<Credential> Credential`.
+ * C#'s "Color Color" rule only resolves it when the property's type is the type itself, so an optional field or another type
+ * needs the namespace.
  */
-export function enumQualifier(enumName: string, scope: Scope, self = ''): string {
+export function typeQualifier(name: string, scope: Scope, self = ''): string {
     // read through a variable, the code stands outside the aggregate; a record's check reads its value, but stands in the record
     if (self && !scope.record) return '';
     // a finding's row holds its item's fields (Authentication? Authentication in a link's row)
     const holders = [scope.entity, scope.aggregate, scope.about?.aggregate];
     // a change's code has the aggregate too, but stands outside it: the namespace is written only where it is surely this one
-    const own = scope.context.enums.some(e => e.name === enumName && !e.extern);
+    const own = [...scope.context.enums, ...scope.context.values].some(e => e.name === name && !e.extern);
     const members = [...holders.flatMap(h => [...h?.fields ?? [], ...own ? h?.derived ?? [] : []]), ...scope.record?.fields ?? [], ...scope.record?.derived ?? []];
-    const clash = members.some(f => pascal(f.name) === enumName && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional));
+    const clash = (scope.entity ? inherited.entity : scope.aggregate ? inherited.aggregate : []).includes(name)
+        || (!scope.entity && name === 'State' && (scope.aggregate?.states.length ?? 0) > 0)
+        || members.some(f => pascal(f.name) === name && !((f.type.kind === 'enum' || f.type.kind === 'value') && f.type.name === name && !f.type.optional));
     return clash ? `global::${scope.context.namespace}.` : '';
 }
 
@@ -211,7 +242,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'currentUser': return c.actor;
                 case 'state': return at('state');
                 case 'stateName': return `${t.aggregate ?? c.scope.aggregate!.name}State.${t.name}`;
-                case 'enumMember': return `${enumQualifier(t.enumName, c.scope, c.self)}${t.enumName}.${t.member}`;
+                case 'enumMember': return `${typeQualifier(t.enumName, c.scope, c.self)}${t.enumName}.${t.member}`;
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';
