@@ -48,6 +48,26 @@ describe('a partial context', () => {
         expect(out!.files.get('Settings/Settings.Aggregate.cs')).toContain('using Tarol.Primitives;');
     });
 
+    // `dotnet format` wants them in this order, and IDE0005 is off because one list serves every file
+    it('sorts the usings of its files, those of uses among them, and says why some may be unused', async () => {
+        const { out } = await generate(model.replace('  partial\n', '  partial\n  uses "Zeta.Shared"\n  uses "Acme.Shared"\n'));
+        for (const [path, text] of out!.files) {
+            const lines = text.split('\n');
+            expect(lines[1], path).toBe('#pragma warning disable IDE0005 // every generated file has the same usings, so some may be unused here');
+            expect(lines.filter(l => l.startsWith('using ')), path).toEqual(['System.Text.Json.Serialization', 'Acme.Shared', 'Microsoft.AspNetCore.Authorization',
+                'Microsoft.Extensions.DependencyInjection', 'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives',
+                'Tarol.Queries', 'Tarol.Results', 'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations', 'Zeta.Shared'].map(n => `using ${n};`));
+        }
+    });
+
+    it('sorts the global usings of a whole context the same way, those of uses among them', async () => {
+        const text = model.replace('  partial\n', '  uses "Zeta.Shared"\n  uses "Acme.Shared"\n') + 'role Staff { can execute SetOn, SetMode  can read Settings }\n';
+        const usings = (await generate(text)).out!.files.get('Care.Usings.cs')!.split('\n').filter(l => l.startsWith('global using '));
+        expect(usings).toEqual(['System.Text.Json.Serialization', 'Acme.Shared', 'Microsoft.AspNetCore.Authorization',
+            'Microsoft.Extensions.DependencyInjection', 'Tarol.Changes', 'Tarol.Changes.AspNetCore', 'Tarol.Options', 'Tarol.Persistence', 'Tarol.Primitives',
+            'Tarol.Queries', 'Tarol.Results', 'Tarol.Security', 'Tarol.StronglyTypedId', 'Tarol.Validations', 'Zeta.Shared'].map(n => `global using ${n};`));
+    });
+
     it('starts a field with its default, applies a field of another name and skips an unchanged command', async () => {
         const { out } = await generate(model.replace('view SettingsView', `command Note on Settings orStart {
   active: Bool
@@ -59,7 +79,7 @@ view SettingsView`));
         const aggregate = out!.files.get('Settings/Settings.Aggregate.cs')!;
         console.log(aggregate);
         expect(aggregate).toContain('public Mode Mode { get; private set; } = Mode.Digital;');
-        expect(aggregate).toContain('if (Active == active) return Result.Success();');
+        expect(aggregate).toContain('if (Active == active)\n            return Result.Success();');
         expect(out!.files.get('Settings/Settings.Events.cs')).toContain('private void On(ModeSet e) => Mode = e.Value;');
     });
 
@@ -94,6 +114,6 @@ view SettingsView`));
 view SettingsView`));
         const aggregate = out!.files.get('Settings/Settings.Aggregate.cs')!;
         expect(aggregate).toContain('public Result Note(bool active, bool quiet)');
-        expect(aggregate).toContain('if (quiet) return Result.Success();');
+        expect(aggregate).toContain('if (quiet)\n            return Result.Success();');
     });
 });

@@ -40,10 +40,10 @@ describe('two lists compared', () => {
         const r = await load();
         expect(r.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
         const file = generateNet(r.model).get('Notes')!.files.get('Notes/Note.Aggregate.cs')!;
-        expect(file).toContain('if (Tags.SequenceEqual(tags)) return Result.Success();');
+        expect(file).toContain('if (Tags.SequenceEqual(tags))\n            return Result.Success();');
         // a guard fails on the negated condition
-        expect(file).toContain('if (Tags.SequenceEqual(tags)) return Error.Conflict(NoteErrors.Same);');
-        expect(file).toContain('if (!Tags.Where(t => t != "").ToList().SequenceEqual(tags)) return Result.Success();');
+        expect(file).toContain('if (Tags.SequenceEqual(tags))\n            return Error.Conflict(NoteErrors.Same);');
+        expect(file).toContain('if (!Tags.Where(t => t != "").ToList().SequenceEqual(tags))\n            return Result.Success();');
         // fails with the output before: a reference comparison of the state's list and the input's
         expect(file).not.toMatch(/Tags [!=]= tags/);
     });

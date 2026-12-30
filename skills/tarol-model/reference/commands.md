@@ -24,8 +24,8 @@
 | `reads X at input.x` | `[Read] Id<X>`: X must exist (`X.NotFound`); guards and mappings read `X.field`, `X.state` |
 | `reads X at input.x optional` | X may be missing; no fields |
 | `reads X at input.x` with `x: X?` | none reads nothing, an id must exist; no fields |
-| `loads role: EntryRole by "EntryRoles.Of"` | a loader's value |
-| `guard g: not any(L where c == this [and …]) raises E` | counts L's rows whose `c` is this one, then decides (D-58). One per command; not with `creates`, `orStart`, `loads` |
+| `loads role: EntryRole by "EntryRoles.Of"` | a loader's value; needs an id or key |
+| `guard g: not any(L where c == this [and …]) raises E` | counts L's rows whose `c` is this one. One per command; not with `creates`, `orStart`, `loads` |
 | `does Unlock(input.confirmed, currentUser, now)` | an `extern`/`partial` aggregate's behaviour |
 | `implements IX` | an interface of the change |
 | `command C on A implemented in code` | `public partial Result C(…)`, in your `*.Code.cs`; a moving event needs `{ transitions … }` |

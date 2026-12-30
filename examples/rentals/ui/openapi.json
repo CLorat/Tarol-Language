@@ -9465,7 +9465,8 @@
             "type": "string"
           },
           "stationRentalsAccessoriesOutWhere": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row counts in StationRentals.accessoriesOut (a rollup over AccessoryLoans): rentalState != Returned."
           },
           "rentalState": {
             "$ref": "#/components/schemas/RentalState"
@@ -9474,12 +9475,14 @@
             "type": "integer",
             "format": "int32"
           }
-        }
+        },
+        "description": "The accessories lent, with the state of their rental: copied from the station\u0027s list of rentals and kept in step with it,\nso a loan of a returned rental no longer counts as out. A loan shows the open invoices of its ride: the invoices whose rental\nis the loan\u0027s rental, matched on that column instead of the loan\u0027s id (D-64)."
       },
       "BikeCode": {
         "maxLength": 20,
         "minLength": 1,
         "type": "string",
+        "description": "The code on the bike\u0027s sticker: typed, or scanned from its QR code or barcode (D-68).",
         "x-tarol-rules": [
           {
             "rule": "Length",
@@ -9528,7 +9531,8 @@
           "summary": {
             "type": "string"
           }
-        }
+        },
+        "description": "A bike\u0027s day, headed by its summary: \u0060shows all\u0060 shows the derived title too."
       },
       "ChangeRentalNote": {
         "required": [
@@ -9542,7 +9546,8 @@
               "string"
             ]
           }
-        }
+        },
+        "description": "The rider changes the note and may add or replace the photo; an edit form sent without a new photo keeps the stored one\n(D-70)."
       },
       "ChangeRentalSettings": {
         "required": [
@@ -9562,7 +9567,8 @@
         }
       },
       "ClearSeenRentalNotes": {
-        "type": "object"
+        "type": "object",
+        "description": "The notes the staff have read are cleared, once none of the rental\u0027s invoices is open: until it is paid, they stay as they\nare. The guard asks the list of invoices (a count of its rows that refer to the rental, read before the change decides)."
       },
       "ContinueRental": {
         "required": [
@@ -9580,7 +9586,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "The ride continues another one (the rider swapped bikes on the way), or none any more. Optional: a required reference to\nthe command\u0027s own aggregate would be a second Id\u0026lt;Rental\u0026gt; of the change, which Tarol-Net refuses (TCHG001)."
       },
       "CountRide": {
         "required": [
@@ -9607,7 +9614,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "Counts a ride of a bike on a day; the first ride of the day starts the day."
       },
       "DamageItem": {
         "required": [
@@ -9776,14 +9784,16 @@
           "state": {
             "$ref": "#/components/schemas/InvoiceState"
           }
-        }
+        },
+        "description": "An invoice, headed by its rental: a form\u0027s invoice picker names an invoice as the rental picker names its rental (S-19)."
       },
       "InvoiceState": {
         "enum": [
           "Open",
           "Paid"
         ],
-        "type": "string"
+        "type": "string",
+        "description": "The states of Invoice; the edges are the commands\u0027 transitions."
       },
       "InvoicesRow": {
         "required": [
@@ -9815,24 +9825,30 @@
             "$ref": "#/components/schemas/InvoiceState"
           },
           "stationRentalsOpenInvoicesWhere": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row counts in StationRentals.openInvoices (a rollup over Invoices): state == Open."
           },
           "stationRentalsLargestOpenInvoiceWhere": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row counts in StationRentals.largestOpenInvoice (a rollup over Invoices): state == Open."
           },
           "stationRentalsJourneyLargestOpenInvoiceWhere": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row counts in StationRentals.journeyLargestOpenInvoice (a rollup over Invoices): state == Open."
           },
           "accessoryLoansRentalOpenInvoicesWhere": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row counts in AccessoryLoans.rentalOpenInvoices (a rollup over Invoices): state == Open."
           },
           "clearSeenRentalNotesSettledWhere": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row counts in the guard ClearSeenRentalNotes.settled (a rollup over Invoices): state == Open."
           },
           "rentalBike": {
             "type": "string"
           }
-        }
+        },
+        "description": "The invoices, with the bike of their rental: copied from the station\u0027s list of rentals and kept in step with it. Version 2:\nthe row holds whether an invoice is open, which StationRentals counts by. Version 3: the row holds it for the guard of\nClearSeenRentalNotes too. Version 4: the row holds whether it counts in StationRentals\u0027 largest open invoice. Version 5: and\nin the journey\u0027s (D-63)."
       },
       "IssueInvoice": {
         "required": [
@@ -9847,7 +9863,8 @@
           "amount": {
             "$ref": "#/components/schemas/Euro"
           }
-        }
+        },
+        "description": "Every returned rental is invoiced; the station staff may issue one by hand too."
       },
       "Location": {
         "required": [
@@ -9879,7 +9896,8 @@
             "type": "integer",
             "format": "int32"
           }
-        }
+        },
+        "description": "Where a bike stands. A station\u0027s name doesn\u0027t begin with a blank."
       },
       "MyRentalsRow": {
         "required": [
@@ -9929,7 +9947,8 @@
           "state": {
             "$ref": "#/components/schemas/RentalState"
           }
-        }
+        },
+        "description": "The caller\u0027s own rentals, newest first."
       },
       "MyRepairWorksRow": {
         "required": [
@@ -9965,7 +9984,8 @@
           "state": {
             "$ref": "#/components/schemas/RepairWorkState"
           }
-        }
+        },
+        "description": "The caller\u0027s RepairWork tasks (task RepairWork)"
       },
       "MySafetyChecksRow": {
         "required": [
@@ -9993,7 +10013,8 @@
           "state": {
             "$ref": "#/components/schemas/SafetyCheckState"
           }
-        }
+        },
+        "description": "The caller\u0027s SafetyCheck tasks (task SafetyCheck)"
       },
       "MyWarrantyClaimsRow": {
         "required": [
@@ -10021,7 +10042,8 @@
           "state": {
             "$ref": "#/components/schemas/WarrantyClaimState"
           }
-        }
+        },
+        "description": "The caller\u0027s WarrantyClaim tasks (task WarrantyClaim)"
       },
       "PassSafetyCheck": {
         "required": [
@@ -10035,7 +10057,8 @@
         }
       },
       "RemoveRentalPhoto": {
-        "type": "object"
+        "type": "object",
+        "description": "The rider removes the photo (\u0060photo \u0026lt;- null\u0060: leaving a photo out keeps it)."
       },
       "RentalDetails": {
         "required": [
@@ -10127,7 +10150,8 @@
               "$ref": "#/components/schemas/DamageItem"
             }
           }
-        }
+        },
+        "description": "The rental with its damages, for its rider and the station staff, and its invoices for those who may read them."
       },
       "RentalNote": {
         "required": [
@@ -10147,7 +10171,8 @@
           "seen": {
             "type": "boolean"
           }
-        }
+        },
+        "description": "A line of a rental\u0027s history."
       },
       "RentalReceipt": {
         "required": [
@@ -10187,7 +10212,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "The rider\u0027s receipt, with the bike\u0027s photo. Restricted: only a role that names it reads it, so the staff\u0027s \u0060can read Rental\u0060\ndoesn\u0027t open it, and the rider reads those of their own rentals."
       },
       "RentalSettingsView": {
         "required": [
@@ -10217,7 +10243,8 @@
           "Overdue",
           "Returned"
         ],
-        "type": "string"
+        "type": "string",
+        "description": "The states of Rental; the edges are the commands\u0027 transitions."
       },
       "RepairWorkState": {
         "enum": [
@@ -10227,7 +10254,8 @@
           "Unfixable",
           "Cancelled"
         ],
-        "type": "string"
+        "type": "string",
+        "description": "The states of RepairWork; the edges are the commands\u0027 transitions."
       },
       "ReportDamage": {
         "required": [
@@ -10249,7 +10277,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "The rider reports a damage while the bike is out."
       },
       "RequestRepair": {
         "required": [
@@ -10268,10 +10297,12 @@
           "workshopLead": {
             "type": "string"
           }
-        }
+        },
+        "description": "The station staff sends a bike to the workshop, to a mechanic."
       },
       "ReturnBike": {
-        "type": "object"
+        "type": "object",
+        "description": "The rider docks the bike; the ride is priced."
       },
       "SafetyCheckState": {
         "enum": [
@@ -10281,7 +10312,8 @@
           "Failed",
           "Cancelled"
         ],
-        "type": "string"
+        "type": "string",
+        "description": "The states of SafetyCheck; the edges are the commands\u0027 transitions."
       },
       "ScrapBike": {
         "required": [
@@ -10299,7 +10331,8 @@
         }
       },
       "SeeRentalNotes": {
-        "type": "object"
+        "type": "object",
+        "description": "The staff have read the rental\u0027s notes."
       },
       "SettleInvoice": {
         "type": "object"
@@ -10320,7 +10353,8 @@
               "string"
             ]
           }
-        }
+        },
+        "description": "A rider takes a bike."
       },
       "StartWarrantyCase": {
         "required": [
@@ -10338,7 +10372,8 @@
               "type": "string"
             }
           }
-        }
+        },
+        "description": "The station staff opens a warranty case and names who may handle it."
       },
       "StationRentalsRow": {
         "required": [
@@ -10395,10 +10430,12 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The texts of the history\u0027s notes (\u0022overdue\u0022, \u0022returned\u0022), for a list to find rentals by."
           },
           "stationRentalsJourneyLargestOpenInvoiceWithin": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the row is entered below another in StationRentals.journeyLargestOpenInvoice (a max or min within the hierarchy): state == Returned."
           },
           "openInvoices": {
             "type": "integer",
@@ -10439,7 +10476,8 @@
             ],
             "format": "double"
           }
-        }
+        },
+        "description": "Every rental of the tenant, for station staff, with what the rider took along and what happened; a form\u0027s rental picker\nsearches it (MyRentals lists Rental too). Its open invoices are counted and its invoices collected from the invoices\u0027 list\n(rollups, kept in step by Tarol-Net), so the staff sort by what is still to be paid. Version 4: the largest open invoice\n(a max, absent when none is open), the state of the earliest invoice by declaration (a min: Open while any is open), and\nthe accessories still out, counted by the rental\u0027s state that the loans copy (a rollup whose condition reads a copy).\nVersion 5: the largest open invoice of the journey, the ride\u0027s own and those of the returned rides that continue it, to\nany depth (a max within the rides\u0027 hierarchy, D-63)."
       },
       "TakeAccessories": {
         "required": [
@@ -10453,7 +10491,8 @@
               "$ref": "#/components/schemas/Accessory"
             }
           }
-        }
+        },
+        "description": "The rider takes accessories along; the list replaces the one before. The same list again changes nothing: two lists are\nequal when they hold equal elements in the same order."
       },
       "TakeWarrantyClaim": {
         "required": [
@@ -10464,7 +10503,8 @@
           "warrantyCase": {
             "$ref": "#/components/schemas/IdOfWarrantyCase"
           }
-        }
+        },
+        "description": "One of the candidates takes the open task; it is then theirs (task WarrantyClaim)"
       },
       "TarolProblem": {
         "required": [
@@ -10592,7 +10632,8 @@
           "state": {
             "$ref": "#/components/schemas/WarrantyClaimState"
           }
-        }
+        },
+        "description": "The WarrantyClaim tasks offered to the caller, taken or not (task WarrantyClaim)"
       },
       "WarrantyClaimState": {
         "enum": [
@@ -10601,10 +10642,12 @@
           "Filed",
           "Dropped"
         ],
-        "type": "string"
+        "type": "string",
+        "description": "The states of WarrantyClaim; the edges are the commands\u0027 transitions."
       },
       "WithdrawRepair": {
-        "type": "object"
+        "type": "object",
+        "description": "The bike is fine after all."
       }
     }
   },

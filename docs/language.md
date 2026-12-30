@@ -182,6 +182,8 @@ compiled or run. It needs the .NET SDK 11.
 
 `extern enum Mode: None, Digital` is an enum the project already has in C#. The model uses its members; the generator doesn't
 write it.
+An optional member with the name of an extern enum, or of another context's, hides it from the C# written beside it
+(`mode: Mode?` and `Mode.Digital`: CS1061), and the generator doesn't know the enum's namespace: name such a member otherwise.
 
 ## 3. Aggregates
 
@@ -510,7 +512,8 @@ no id input.
 
 **Data from the load.** `loads role: EntryRole by "EntryRoles.Of"` reads a value for the decision with a hand-written function
 `(IAggregateReader, ChangeContext, CancellationToken) -> ValueTask<T>`. The change becomes `ILoads<T, TData>`, and the behaviour
-gets the value as `role`.
+gets the value as `role`; guards, `let` and mappings read it. The command finds its aggregate by id or by `key`: `tarol check`
+refuses `loads` on a creating command and on a `perTenant` aggregate.
 
 **Interfaces.** `implements IAttendanceChange` adds an interface that hand-written code hooks into, such as row rules on an
 interface.
@@ -746,6 +749,8 @@ Columns in a row:
   and is never a sort. Its value is recorded in the lock: changing it needs `version n`.
 - `filter` on an array column is a set filter: the query member is a nullable array (`string[]? NoteTexts`) that Tarol-Net
   reads from the repeated key (N-19, Tarol-Net 0.1.0-preview.13). A list of records can't be filtered.
+- A filter is the query parameter of its name. Every list endpoint reads `sort`, `limit`, `after`, `offset`, `count` and `facets`
+  itself, so `tarol check` refuses a filter with one of these names; a column may have it.
 - A column may be **copied** from the row of the referenced aggregate's list (D-34): with `system: SoftwareSystem` among the
   columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
   nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and

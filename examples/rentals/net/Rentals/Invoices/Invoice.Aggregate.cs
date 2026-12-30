@@ -12,7 +12,8 @@ public partial class Invoice : AggregateRoot<Invoice>
     /// <summary>Every returned rental is invoiced; the station staff may issue one by hand too.</summary>
     public static Result<Invoice> IssueInvoice(Id<Rental> rental, Euro amount, Rental rentalAggregate, DateTimeOffset now)
     {
-        if (rentalAggregate.State != RentalState.Returned) return Error.Conflict(InvoiceErrors.RentalNotReturned);
+        if (rentalAggregate.State != RentalState.Returned)
+            return Error.Conflict(InvoiceErrors.RentalNotReturned);
         var invoice = new Invoice(Id<Invoice>.New(now));
         invoice.Raise(new Issued(rental, amount));
         return invoice;
@@ -20,7 +21,8 @@ public partial class Invoice : AggregateRoot<Invoice>
 
     public Result SettleInvoice()
     {
-        if (State.RequireTransitionTo(InvoiceState.Paid).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State.RequireTransitionTo(InvoiceState.Paid).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Settled(true));
     }
 }

@@ -170,17 +170,20 @@ const negated: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=
 const isNull = (e: ExprIR) => e.kind === 'literal' && e.literal.kind === 'null';
 
 /**
- * `global::Namespace.` where a member of the aggregate (or entity) the code stands in has the enum's name and another type:
+ * `global::Namespace.` where a member of the aggregate, entity or record the code stands in has the enum's name and another type:
  * inside `Account`, `Credential.Certificate` would read the property `Option<Credential> Credential`. C#'s "Color Color" rule
  * only resolves it when the property's type is the enum itself, so an optional field or another type needs the namespace.
  */
-function enumQualifier(enumName: string, c: ExprContext): string {
-    if (c.self) return '';
+export function enumQualifier(enumName: string, scope: Scope, self = ''): string {
+    // read through a variable, the code stands outside the aggregate; a record's check reads its value, but stands in the record
+    if (self && !scope.record) return '';
     // a finding's row holds its item's fields (Authentication? Authentication in a link's row)
-    const holders = [c.scope.entity, c.scope.aggregate, c.scope.about?.aggregate];
-    const clash = holders.some(h => h?.fields.some(f => pascal(f.name) === enumName
-        && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional)));
-    return clash ? `global::${c.scope.context.namespace}.` : '';
+    const holders = [scope.entity, scope.aggregate, scope.about?.aggregate];
+    // a change's code has the aggregate too, but stands outside it: the namespace is written only where it is surely this one
+    const own = scope.context.enums.some(e => e.name === enumName && !e.extern);
+    const members = [...holders.flatMap(h => [...h?.fields ?? [], ...own ? h?.derived ?? [] : []]), ...scope.record?.fields ?? [], ...scope.record?.derived ?? []];
+    const clash = members.some(f => pascal(f.name) === enumName && !(f.type.kind === 'enum' && f.type.name === enumName && !f.type.optional));
+    return clash ? `global::${scope.context.namespace}.` : '';
 }
 
 export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
@@ -208,7 +211,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'currentUser': return c.actor;
                 case 'state': return at('state');
                 case 'stateName': return `${t.aggregate ?? c.scope.aggregate!.name}State.${t.name}`;
-                case 'enumMember': return `${enumQualifier(t.enumName, c)}${t.enumName}.${t.member}`;
+                case 'enumMember': return `${enumQualifier(t.enumName, c.scope, c.self)}${t.enumName}.${t.member}`;
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';

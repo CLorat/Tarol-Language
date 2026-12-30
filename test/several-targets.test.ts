@@ -46,9 +46,9 @@ describe('several targets (D-67)', () => {
         const files = [...generateNet(m).values()][0]!.files;
         expect(files.get('Requests/RequestState.Lifecycle.cs')).toContain('[To(Finance, Ordered)] Waiting,');
         const root = files.get('Requests/Request.Aggregate.cs')!;
-        expect(root).toContain('if (State is not RequestState.Waiting) return Error.Conflict("RequestState.NotAllowed", $"{State} -> Ordered, Finance");');
-        expect(root).toContain('if (Amount > 10000) Raise(new SentToFinance());');
-        expect(root).toContain('if (Amount <= 10000) Raise(new Ordered());');
+        expect(root).toContain('if (State is not RequestState.Waiting)\n            return Error.Conflict("RequestState.NotAllowed", $"{State} -> Ordered, Finance");');
+        expect(root).toContain('if (Amount > 10000)\n            Raise(new SentToFinance());');
+        expect(root).toContain('if (Amount <= 10000)\n            Raise(new Ordered());');
     });
 
     it('takes a step that stays in its state: no edge, which Tarol-Net refuses, but a from-state check (D-73)', async () => {
@@ -72,11 +72,11 @@ role Admin { can execute Draft, Publish, Retire${more ? ', Release' : ''}  can r
         const lifecycle = files.get('Checklists/ChecklistState.Lifecycle.cs')!;
         expect(lifecycle).toContain('[To(Published)] Draft,');
         expect(lifecycle).toContain('[To(Retired)] Published,');
-        expect(files.get('Checklists/Checklist.Aggregate.cs')).toContain('if (State is not (ChecklistState.Draft or ChecklistState.Published)) return Error.Conflict(');
+        expect(files.get('Checklists/Checklist.Aggregate.cs')).toContain('if (State is not (ChecklistState.Draft or ChecklistState.Published))\n            return Error.Conflict(');
         // only the step that stays, beside another command's edge: RequireTransitionTo would refuse it, and allow Draft
         const only = await load(stay('Published', 'command Release on Checklist { text: String  transitions Draft -> Published  emits Published from input }'));
         expect(only.errors).toEqual([]);
-        expect([...generateNet(only.model).values()][0]!.files.get('Checklists/Checklist.Aggregate.cs')).toContain('if (State is not ChecklistState.Published) return Error.Conflict(');
+        expect([...generateNet(only.model).values()][0]!.files.get('Checklists/Checklist.Aggregate.cs')).toContain('if (State is not ChecklistState.Published)\n            return Error.Conflict(');
     });
 
     it('refuses a target no event moves to, an event that moves to no target, and a target twice', async () => {

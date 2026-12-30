@@ -22,18 +22,22 @@ public partial class RepairOpenJoin : AggregateRoot<RepairOpenJoin>
     /// <summary>RepairWork ended Done: it has joined; the last task to join completes the step (task RepairWork)</summary>
     public Result JoinRepairWorkDone()
     {
-        if (RepairWorkDone) return Result.Success();
+        if (RepairWorkDone)
+            return Result.Success();
         Raise(new RepairWorkJoined(true));
-        if (RepairWorkDone && SafetyCheckDone) Raise(new AllJoined(Repair));
+        if (RepairWorkDone && SafetyCheckDone)
+            Raise(new AllJoined(Repair));
         return Result.Success();
     }
 
     /// <summary>SafetyCheck ended Passed: it has joined; the last task to join completes the step (task SafetyCheck)</summary>
     public Result JoinSafetyCheckPassed()
     {
-        if (SafetyCheckDone) return Result.Success();
+        if (SafetyCheckDone)
+            return Result.Success();
         Raise(new SafetyCheckJoined(true));
-        if (RepairWorkDone && SafetyCheckDone) Raise(new AllJoined(Repair));
+        if (RepairWorkDone && SafetyCheckDone)
+            Raise(new AllJoined(Repair));
         return Result.Success();
     }
 

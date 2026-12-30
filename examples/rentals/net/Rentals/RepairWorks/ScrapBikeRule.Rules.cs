@@ -8,8 +8,10 @@ public sealed class ScrapBikeRule : ChangeHandler<ScrapBike, RepairWork>
     {
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
-        if (user.Identity?.IsAuthenticated == true && user.IsInRole("mechanic") && repairWork.Assignee.IsSome && repairWork.Assignee.GetValueOrThrow() == actor) context.Succeed(requirement);
-        else Deny(context, RepairWorkErrors.NotYourRepairWork);
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("mechanic") && repairWork.Assignee.IsSome && repairWork.Assignee.GetValueOrThrow() == actor)
+            context.Succeed(requirement);
+        else
+            Deny(context, RepairWorkErrors.NotYourRepairWork);
         return Task.CompletedTask;
     }
 }

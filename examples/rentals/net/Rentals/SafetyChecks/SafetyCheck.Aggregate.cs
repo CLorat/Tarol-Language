@@ -25,37 +25,46 @@ public partial class SafetyCheck : AggregateRoot<SafetyCheck>
     /// <summary>Repair entered Open: open the task, or reopen it for the next round (task SafetyCheck)</summary>
     public Result OpenSafetyCheck(Repair repair)
     {
-        if (State.RequireTransitionTo(SafetyCheckState.Open).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State.RequireTransitionTo(SafetyCheckState.Open).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Opened(repair.WorkshopLead));
     }
 
     public Result PassSafetyCheck(Id<Repair> repair)
     {
-        if (State is (SafetyCheckState.Passed or SafetyCheckState.Failed or SafetyCheckState.Cancelled)) return Error.Conflict(SafetyCheckErrors.SafetyCheckClosed);
-        if (State.RequireTransitionTo(SafetyCheckState.Passed).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State is (SafetyCheckState.Passed or SafetyCheckState.Failed or SafetyCheckState.Cancelled))
+            return Error.Conflict(SafetyCheckErrors.SafetyCheckClosed);
+        if (State.RequireTransitionTo(SafetyCheckState.Passed).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Passed(repair));
     }
 
     public Result FailSafetyCheck(Id<Repair> repair, bool underWarranty, Description reason)
     {
-        if (State is (SafetyCheckState.Passed or SafetyCheckState.Failed or SafetyCheckState.Cancelled)) return Error.Conflict(SafetyCheckErrors.SafetyCheckClosed);
-        if (State.RequireTransitionTo(SafetyCheckState.Failed).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State is (SafetyCheckState.Passed or SafetyCheckState.Failed or SafetyCheckState.Cancelled))
+            return Error.Conflict(SafetyCheckErrors.SafetyCheckClosed);
+        if (State.RequireTransitionTo(SafetyCheckState.Failed).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Failed(repair, underWarranty, reason));
     }
 
     /// <summary>Repair left Open (Withdrawn): an open task is cancelled (task SafetyCheck)</summary>
     public Result CancelSafetyCheckOnWithdrawn()
     {
-        if (State != SafetyCheckState.Open) return Result.Success();
-        if (State.RequireTransitionTo(SafetyCheckState.Cancelled).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != SafetyCheckState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(SafetyCheckState.Cancelled).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Cancelled());
     }
 
     /// <summary>Repair left Open (WrittenOff): an open task is cancelled (task SafetyCheck)</summary>
     public Result CancelSafetyCheckOnWrittenOff()
     {
-        if (State != SafetyCheckState.Open) return Result.Success();
-        if (State.RequireTransitionTo(SafetyCheckState.Cancelled).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != SafetyCheckState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(SafetyCheckState.Cancelled).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Cancelled());
     }
 }

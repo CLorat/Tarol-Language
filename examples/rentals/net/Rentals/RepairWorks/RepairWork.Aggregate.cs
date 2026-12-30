@@ -27,52 +27,64 @@ public partial class RepairWork : AggregateRoot<RepairWork>
     /// <summary>Repair entered Open: open the task, or reopen it for the next round (task RepairWork)</summary>
     public Result OpenRepairWork(Repair repair, DateTimeOffset now)
     {
-        if (State.RequireTransitionTo(RepairWorkState.Open).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State.RequireTransitionTo(RepairWorkState.Open).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Opened(repair.Mechanic, repair.WorkshopLead, now + TimeSpan.FromDays(2)));
     }
 
     /// <summary>Past its due time an open task goes to the deputy; a timer of an earlier round finds another due time (task RepairWork)</summary>
     public Result EscalateRepairWork(DateTimeOffset dueAt, string deputy)
     {
-        if (State != RepairWorkState.Open || DueAt.IsNone || DueAt.GetValueOrThrow() != dueAt) return Result.Success();
+        if (State != RepairWorkState.Open || DueAt.IsNone || DueAt.GetValueOrThrow() != dueAt)
+            return Result.Success();
         return Raise(new Escalated(deputy));
     }
 
     public Result FinishRepair(Id<Repair> repair)
     {
-        if (State is (RepairWorkState.Done or RepairWorkState.Unfixable or RepairWorkState.Cancelled)) return Error.Conflict(RepairWorkErrors.RepairWorkClosed);
-        if (State.RequireTransitionTo(RepairWorkState.Done).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State is (RepairWorkState.Done or RepairWorkState.Unfixable or RepairWorkState.Cancelled))
+            return Error.Conflict(RepairWorkErrors.RepairWorkClosed);
+        if (State.RequireTransitionTo(RepairWorkState.Done).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Done(repair));
     }
 
     public Result ScrapBike(Id<Repair> repair, Description reason)
     {
-        if (State is (RepairWorkState.Done or RepairWorkState.Unfixable or RepairWorkState.Cancelled)) return Error.Conflict(RepairWorkErrors.RepairWorkClosed);
-        if (State.RequireTransitionTo(RepairWorkState.Unfixable).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State is (RepairWorkState.Done or RepairWorkState.Unfixable or RepairWorkState.Cancelled))
+            return Error.Conflict(RepairWorkErrors.RepairWorkClosed);
+        if (State.RequireTransitionTo(RepairWorkState.Unfixable).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Unfixable(repair, reason));
     }
 
     /// <summary>Repair left Open (Withdrawn): an open task is cancelled (task RepairWork)</summary>
     public Result CancelRepairWorkOnWithdrawn()
     {
-        if (State != RepairWorkState.Open) return Result.Success();
-        if (State.RequireTransitionTo(RepairWorkState.Cancelled).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairWorkState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairWorkState.Cancelled).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Cancelled());
     }
 
     /// <summary>Repair left Open (SentToMaker): an open task is cancelled (task RepairWork)</summary>
     public Result CancelRepairWorkOnSentToMaker()
     {
-        if (State != RepairWorkState.Open) return Result.Success();
-        if (State.RequireTransitionTo(RepairWorkState.Cancelled).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairWorkState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairWorkState.Cancelled).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Cancelled());
     }
 
     /// <summary>Repair left Open (WrittenOff): an open task is cancelled (task RepairWork)</summary>
     public Result CancelRepairWorkOnWrittenOff()
     {
-        if (State != RepairWorkState.Open) return Result.Success();
-        if (State.RequireTransitionTo(RepairWorkState.Cancelled).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State != RepairWorkState.Open)
+            return Result.Success();
+        if (State.RequireTransitionTo(RepairWorkState.Cancelled).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         return Raise(new Cancelled());
     }
 }

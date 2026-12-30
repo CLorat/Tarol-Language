@@ -53,7 +53,7 @@ describe('let in a command (D-76)', () => {
         const code = await behaviour(publish);
         expect(code.match(/ListsRules\.Parse\(/g)).toHaveLength(1);
         expect(code.indexOf('State is not')).toBeLessThan(code.indexOf('var parsed = ListsRules.Parse(Draft);'));
-        expect(code.indexOf('var parsed')).toBeLessThan(code.indexOf('if (parsed.Definition.IsNone) return'));
+        expect(code.indexOf('var parsed')).toBeLessThan(code.indexOf('if (parsed.Definition.IsNone)\n            return'));
         expect(code).toContain('new Published(parsed.Definition.GetValueOrThrow(), parsed.Items)');
     });
 
@@ -62,7 +62,7 @@ describe('let in a command (D-76)', () => {
   let parsed = parse(draft)
   let n = parsed.items
   emits Published { definition <- "x"  itemCount <- n }`);
-        expect(code.indexOf('var n = parsed.Items;')).toBeLessThan(code.indexOf('if (n <= 0) return'));
+        expect(code.indexOf('var n = parsed.Items;')).toBeLessThan(code.indexOf('if (n <= 0)\n            return'));
     });
 
     it('writes an optional value as Option, personal data as nullable, and an input that may be absent as Option', async () => {

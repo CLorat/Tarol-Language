@@ -23,7 +23,8 @@ public partial class BikeDay : AggregateRoot<BikeDay>
     /// <summary>Counts a ride of a bike on a day; the first ride of the day starts the day.</summary>
     public Result CountRide(DateOnly day, Option<Location> at, DateTimeOffset now)
     {
-        if (day > DateOnly.FromDateTime(now.UtcDateTime)) return Invalid.Field("day", RentalsErrors.DayInFuture);
+        if (day > DateOnly.FromDateTime(now.UtcDateTime))
+            return Invalid.Field("day", RentalsErrors.DayInFuture);
         return Raise(new RideCounted(Rides + 1, at));
     }
 

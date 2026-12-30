@@ -33,7 +33,8 @@ describe('conditional emits', () => {
         expect(r.errors).toEqual([]);
         const files = [...generateNet(r.model).get('Budgets')!.files.values()].join('\n');
         expect(files).toContain(`        Raise(new Spent(used));
-        if (Exceeded && !Proposed) Raise(new Overrun(Used));
+        if (Exceeded && !Proposed)
+            Raise(new Overrun(Used));
         return Result.Success();`);
     });
 
@@ -52,10 +53,12 @@ command UseTwice on Budget internal {
 }`);
         expect(r.errors).toEqual([]);
         const root = generateNet(r.model).get('Budgets')!.files.get('Budgets/Budget.Aggregate.cs')!;
-        expect(root).toContain(`        if (used > Limit) Raise(new Overrun(used));
-        else Raise(new Spent(used));
+        expect(root).toContain(`        if (used > Limit)
+            Raise(new Overrun(used));
+        else
+            Raise(new Spent(used));
         return Result.Success();`);
-        expect(root).toContain('else Raise(new Spent(0));');
+        expect(root).toContain('else\n            Raise(new Spent(0));');
     });
 
     it.each([

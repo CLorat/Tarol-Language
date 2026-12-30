@@ -56,6 +56,43 @@ describe('extern aggregates and keys', () => {
         expect(close).toContain('month.Close(Capture.Default, context.Now)');
     });
 
+    // it became an IChange<Asset> whose Execute took the data: C# that did not compile (Tarol-Meridian)
+    it('loads data for a command that finds its aggregate by id', async () => {
+        const own = `context Shop
+enum Level: Low en "Low", High en "High"
+aggregate Asset {
+  name: String
+  event Added { name: String }
+  event Renamed { name: String }
+  error TooLow conflict en "Too low."
+}
+aggregate Desk perTenant { name: String  event Named { name: String } }
+command RenameAsset on Asset {
+  loads level: Level by "Levels.Of"
+  name: String
+  guard allowed: level == High raises TooLow
+  emits Renamed from input
+}
+command AddAsset creates Asset { name: String  emits Added from input }
+command NameDesk on Desk { name: String  emits Named from input }
+role Staff { can execute RenameAsset, AddAsset, NameDesk }
+`;
+        const { diagnostics, out } = await check(own);
+        expect(diagnostics).toEqual([]);
+        const rename = out!.files.get('Assets/RenameAsset.Change.cs')!;
+        expect(rename).toContain('record RenameAsset(Id<Asset> Asset, string Name) : ILoads<Asset, Level>, IValidatable');
+        expect(rename).toContain('var data = await Levels.Of(reader, context, cancellationToken);');
+        expect(rename).toContain('var found = await reader.Load(Asset, context.Operation, cancellationToken);');
+        expect(rename).toContain('new Loaded<Asset, Level>(existing, data) : Error.NotFound("Asset.NotFound");');
+        expect(rename).toContain('public Result Execute(Asset asset, Level data, ChangeContext context) => asset.RenameAsset(Name, data);');
+
+        const loads = '  loads level: Level by "Levels.Of"\n';
+        expect((await check(own.replace('creates Asset { ', `creates Asset {\n${loads}  `))).diagnostics)
+            .toEqual([expect.stringContaining('AddAsset loads level, but it creates Asset: data is loaded with an aggregate found by its id or key')]);
+        expect((await check(own.replace('on Desk { ', `on Desk {\n${loads}  `))).diagnostics)
+            .toEqual([expect.stringContaining('NameDesk loads level, but Desk is perTenant: data is loaded with an aggregate found by its id or key')]);
+    });
+
     it('reports a key of the wrong length or type', async () => {
         expect((await check(model.replace('on Month key (input.child, input.day) {', 'on Month key (input.child) {'))).diagnostics)
             .toEqual([expect.stringContaining("Month's key takes 2 values")]);

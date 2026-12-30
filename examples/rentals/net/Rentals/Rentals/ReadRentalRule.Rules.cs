@@ -20,8 +20,10 @@ public sealed class ReadRentalRule : ChangeHandler<Read<Rental>, Rental>
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
         var rowHolds = user.Identity?.IsAuthenticated == true && user.IsInRole("rider") && rental.Rider == actor;
-        if (!(rowHolds || user.IsInRole("staff"))) Deny(context, RentalErrors.NotYourRental);
-        else if (rowHolds && requirement.View is not { Restricted: true }) context.Succeed(requirement);
+        if (!(rowHolds || user.IsInRole("staff")))
+            Deny(context, RentalErrors.NotYourRental);
+        else if (rowHolds && requirement.View is not { Restricted: true })
+            context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

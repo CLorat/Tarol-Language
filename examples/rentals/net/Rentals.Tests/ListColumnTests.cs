@@ -1,10 +1,7 @@
 #pragma warning disable TVAL006 // test data: value objects built without their rules
-using Rentals;
 using Tarol.Changes;
 using Tarol.Kernel;
-using Tarol.Primitives;
 using Tarol.Queries;
-using Tarol.Results;
 using Tarol.StronglyTypedId;
 using Tarol.Validations;
 

@@ -73,7 +73,7 @@ function modelTests(c: ContextIR, ns: string): string {
     const w = new Lines();
     w.line(HEADER);
     w.line('#pragma warning disable TVAL006 // test data: value objects built without their rules');
-    w.line(`using ${c.namespace};`);
+    w.line('#pragma warning disable IDE0005 // which of these usings the tests need depends on the model');
     if (c.tests.some(cast)) w.line('using Microsoft.Extensions.DependencyInjection;');
     w.line('using Tarol.Changes;');
     w.line('using Tarol.Kernel;');

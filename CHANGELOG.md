@@ -5,6 +5,25 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Fixed
+
+- The generated JSON context lists the type inside every option (`Date?`, an enum, a record). One that stood only inside an option, as a
+  member of a record, had no metadata: the OpenAPI document answered 500, and a command with such a value too. A JSON context in the
+  host that only bridged this can go.
+- Two contexts may have an aggregate of the same name and one refer to the other's: `System.Text.Json` called the metadata of both ids alike,
+  and the C# didn't compile (SYSLIB1031). Another context's id is listed with a name of its own (`IdShop_Order`), and so is an enum, a
+  value or a record called like an event's metadata (`OrderPlaced` beside the event `Placed` of `Order`).
+- An optional derived member with the name of its enum (`derived level: Level? = if … then Low else High`), such a member of a record, and an
+  initial value beside one: the C# didn't compile (CS1061, CS0236). The same goes for an optional field with an initial value, and for a list
+  with such a column (CS0120) or with an optional derived column whose value is never missing (CS0411).
+- The generated C# passes `dotnet format` with Tarol-Net's `.editorconfig`: a guard's `return` stands on a line of its own, and usings that
+  a model doesn't need are allowed where they are generated. An application no longer has to leave the generated files out.
+- `loads x: T by "F.Of"` on a command that finds its aggregate by id: it generated C# that didn't compile. `tarol check` refuses it on a
+  creating command and on a `perTenant` aggregate. Guards and mappings may read the loaded value; only `let` and `does` could.
+- `tarol check` refuses a filter named like a parameter every list endpoint reads itself (`sort`, `limit`, `after`, `offset`, `count`,
+  `facets`): one value meant both, silently.
+- A comment on a guard is a plain comment in C#: with a documentation file (`GenerateDocumentationFile`) the build failed (CS1587).
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

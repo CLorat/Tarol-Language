@@ -61,10 +61,11 @@ Found by generating against Tarol-Net and Tarol-Svelte and running the result (t
 | N-54 | A one-time code by e-mail as a factor of such a change (`"email"`, `AddSignInCodes`, `AddSmtpMail`) | D-88 | **done** on branch `claude/blissful-goodall-f9auut`, not released |
 | N-55 | The users directory keeps user name, e-mail address, first and last name, sealed, for the callers of a policy, and forgets users not seen for a year | Tarol Workbook's audit trail | **done** on branch `claude/blissful-goodall-f9auut`, not released |
 | N-56 | Technical settings an administrator changes in the application: when users are forgotten, the mail server with a test e-mail (`AddAdminSettings`, `{prefix}/settings`); the configuration gives the defaults | Tarol Workbook (WS-42) | **done** on branch `claude/blissful-goodall-f9auut`, not released |
+| N-57 | A command's input and a value object refuse an enum value without a member (`"kind": 99`, `"99"`), wherever it stands: 400 with the code `Format` | Tarol-Meridian: `JsonStringEnumConverter` reads a number too, so 99 was stored. The check comes from Tarol-Net's next version, and the generator needs nothing: a build against it is enough. A converter that refuses numbers was tried here and taken out: events and rows are read by the same converter, so one number stored before made its whole list answer 500 and stopped its projection. A number or a list of names that gives a member (`1`, `"1"`) is still read | **done** on branch `claude/busy-mendel-bte16y`, not released |
 
 ## Tarol-Language
 
-What an app asked of the language itself; the frameworks need nothing for these.
+What an app asked of the language itself; the frameworks need nothing for these unless the row says so.
 
 | # | Change | Why | Status |
 |---|---|---|---|
@@ -72,6 +73,8 @@ What an app asked of the language itself; the frameworks need nothing for these.
 | L4 | The navigation groups in an order the model says: `navigation order "Monitoring", "Reports", "Assets", "Configuration"`, once per model | ThermoSphere's gap 72: W-013 puts Monitoring first; the groups followed the order of the contexts and screens (Assets first). ScreenApp shows the groups in the order of their first screen, so ordering the generated `screens` is enough | done on branch `ccr-03a08602-d0lbq7` (D-53), not released |
 | L5 | `searchable` takes a list of a value type (`List<PlacementReference>`) and indexes each value's text | `tarol check` refuses it, so ThermoSphere derives a list of strings from its placements (gap 50); needs N-35 if Tarol.Search can't index the values itself | **done**, released in 0.1.0-preview.23: `searchable` takes a list of a text value or of an enum (N-35) |
 | L6 | A view's `title` takes a derived member, or `shows all` shows derived members | ThermoSphere's sensor is named by `device + " · " + channel`, a derived member; `title name` is refused because the view doesn't show it, so a sensor's page has no title (gap 74) | **done**, released in 0.1.0-preview.23 (D-56): a derived title is shown by `shows all` and read into the view record |
+| L7 | A command says that its permission rule is written in code, on the grant (`can execute SetFacetValues where implemented in code`): `Add<Context>Rules()` requires the handler, and the host doesn't start without it | Tarol-Meridian: a facet names the roles that may change it, so the rule of the commands `implemented in code` is a `ChangeHandler` by hand. The grant in the model opens the command to every editor and only the rule takes that back: a host that forgets to register it lets them all in, without a warning. `tarol check` refuses the command without a grant. Meridian registers the role map and the rules in one call. May need a check in Tarol-Net that a change has its handler | open |
+| L8 | A command on a row of a record list shows a value of the row for editing (`on fields: ChangeField { key <- row.key  edit label <- row.label }`) | Tarol-Meridian: `<-` fills an input and hides it, `choose` offers fixed choices (D-43), so "change this row" sends the old values without showing them. Needs a third kind of value in the UI manifest, and Tarol-Svelte's form to start with it | open |
 
 ## Tarol-Svelte
 

@@ -40,25 +40,33 @@ public partial class Rental : AggregateRoot<Rental>
     /// <summary>The rider docks the bike; the ride is priced.</summary>
     public Result ReturnBike(DateTimeOffset now)
     {
-        if (State.RequireTransitionTo(RentalState.Returned).TryGetValue(out Violation? notAllowed)) return notAllowed;
+        if (State.RequireTransitionTo(RentalState.Returned).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
         // How long the ride took, computed once (let, D-76).
         var duration = now - StartedAt;
-        if (duration <= TimeSpan.FromMinutes(1)) return Error.Conflict(RentalErrors.ReturnTooEarly);
+        if (duration <= TimeSpan.FromMinutes(1))
+            return Error.Conflict(RentalErrors.ReturnTooEarly);
         var amountDue = Euro.Create(RentalsRules.RidePrice(duration));
-        if (amountDue.TryGetValue(out Violation? amountDueInvalid)) return amountDueInvalid;
+        if (amountDue.TryGetValue(out Violation? amountDueInvalid))
+            return amountDueInvalid;
         Raise(new Returned(now, amountDue.GetValueOrThrow()));
-        if (RentalsRules.IsLongRide(duration)) Raise(new RodeLong(now));
-        else Raise(new RodeShort(now));
+        if (RentalsRules.IsLongRide(duration))
+            Raise(new RodeLong(now));
+        else
+            Raise(new RodeShort(now));
         return Result.Success();
     }
 
     /// <summary>The rider reports a damage while the bike is out.</summary>
     public Result ReportDamage(DamageKind kind, Option<Description> description, bool specificConfirmed, DateTimeOffset now)
     {
-        if (Damages.Any(d => d.Kind == kind)) return Result.Success();
-        if (State is not (RentalState.Active or RentalState.Overdue)) return Error.Conflict(RentalErrors.DamageAfterReturn);
-        /// <summary>"Other" is asked once more: the rider confirms that no listed kind fits.</summary>
-        if (kind == DamageKind.Other && !specificConfirmed) return Error.ConfirmationRequired(RentalErrors.UnspecificDamage, new Dictionary<string, string>());
+        if (Damages.Any(d => d.Kind == kind))
+            return Result.Success();
+        if (State is not (RentalState.Active or RentalState.Overdue))
+            return Error.Conflict(RentalErrors.DamageAfterReturn);
+        // "Other" is asked once more: the rider confirms that no listed kind fits.
+        if (kind == DamageKind.Other && !specificConfirmed)
+            return Error.ConfirmationRequired(RentalErrors.UnspecificDamage, new Dictionary<string, string>());
         Raise(new Damage.Reported(kind, description.ToNullable(), now));
         return Result.Success();
     }
@@ -69,7 +77,8 @@ public partial class Rental : AggregateRoot<Rental>
     /// </summary>
     public Result ChangeRentalNote(string? note, FileRef? photo)
     {
-        if (State is not (RentalState.Active or RentalState.Overdue)) return Error.Conflict(RentalErrors.NoteAfterReturn);
+        if (State is not (RentalState.Active or RentalState.Overdue))
+            return Error.Conflict(RentalErrors.NoteAfterReturn);
         return Raise(new NoteChanged(note, photo ?? Photo));
     }
 
@@ -85,16 +94,20 @@ public partial class Rental : AggregateRoot<Rental>
     /// </summary>
     public Result MarkRentalOverdue(DateTimeOffset now)
     {
-        if (State != RentalState.Active) return Result.Success();
-        if (State.RequireTransitionTo(RentalState.Overdue).TryGetValue(out Violation? notAllowed)) return notAllowed;
-        if (now < StartedAt + TimeSpan.FromDays(1)) return Error.Conflict(RentalErrors.NotYetOverdue);
+        if (State != RentalState.Active)
+            return Result.Success();
+        if (State.RequireTransitionTo(RentalState.Overdue).TryGetValue(out Violation? notAllowed))
+            return notAllowed;
+        if (now < StartedAt + TimeSpan.FromDays(1))
+            return Error.Conflict(RentalErrors.NotYetOverdue);
         return Raise(new MarkedOverdue(50, now));
     }
 
     /// <summary>The staff have read the rental's notes.</summary>
     public Result SeeRentalNotes(DateTimeOffset now)
     {
-        if (!History.Any(n => !n.Seen)) return Result.Success();
+        if (!History.Any(n => !n.Seen))
+            return Result.Success();
         return Raise(new NotesSeen(now));
     }
 
@@ -104,7 +117,8 @@ public partial class Rental : AggregateRoot<Rental>
     /// </summary>
     public Result ClearSeenRentalNotes(long invoicesCount, DateTimeOffset now)
     {
-        if (invoicesCount > 0) return Error.Conflict(RentalErrors.RentalNotSettled);
+        if (invoicesCount > 0)
+            return Error.Conflict(RentalErrors.RentalNotSettled);
         return Raise(new SeenNotesCleared(now));
     }
 
@@ -123,7 +137,8 @@ public partial class Rental : AggregateRoot<Rental>
     /// </summary>
     public Result TakeAccessories(IReadOnlyList<Accessory> accessories)
     {
-        if (Accessories.SequenceEqual(accessories)) return Result.Success();
+        if (Accessories.SequenceEqual(accessories))
+            return Result.Success();
         return Raise(new AccessoriesTaken(accessories));
     }
 

@@ -20,8 +20,10 @@ public sealed class ReadRepairWorkRule : ChangeHandler<Read<RepairWork>, RepairW
         var user = context.User;
         var actor = user.FindFirst("sub")?.Value;
         var rowHolds = user.Identity?.IsAuthenticated == true && user.IsInRole("mechanic") && repairWork.Assignee.IsSome && repairWork.Assignee.GetValueOrThrow() == actor;
-        if (!rowHolds) Deny(context, "Auth.Forbidden");
-        else if (requirement.View is not { Restricted: true }) context.Succeed(requirement);
+        if (!rowHolds)
+            Deny(context, "Auth.Forbidden");
+        else if (requirement.View is not { Restricted: true })
+            context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

@@ -51,14 +51,14 @@ describe('a guard reads a read aggregate', () => {
         const out = (await generate()).out!;
         const root = out.files.get('Components/Component.Aggregate.cs')!;
         expect(root).toContain('public static Result<Component> AddComponent(Id<SoftwareSystem> system, string name, SoftwareSystem softwareSystem, DateTimeOffset now)');
-        expect(root).toContain('if (softwareSystem.State == SoftwareSystemState.Retired) return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
+        expect(root).toContain('if (softwareSystem.State == SoftwareSystemState.Retired)\n            return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
         expect(out.files.get('Components/AddComponent.Change.cs')).toContain('Component.AddComponent(System, Name, context.Read<SoftwareSystem>(), context.Now)');
     });
 
     it('reads a field, and a state named by its aggregate', async () => {
         const out = (await generate(model.replace(guard, 'guard g: SoftwareSystem.name != input.name and SoftwareSystem.state == SoftwareSystem.Active raises SoftwareSystem.SystemRetired'))).out!;
         expect(out.files.get('Components/Component.Aggregate.cs'))
-            .toContain('if (!(softwareSystem.Name != name && softwareSystem.State == SoftwareSystemState.Active)) return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
+            .toContain('if (!(softwareSystem.Name != name && softwareSystem.State == SoftwareSystemState.Active))\n            return Error.Conflict(SoftwareSystemErrors.SystemRetired);');
     });
 
     it('binds no id of a creation the test expects to fail', async () => {

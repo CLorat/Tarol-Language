@@ -1,11 +1,8 @@
 #pragma warning disable TVAL006 // test data: value objects built without their rules
 using System.Security.Claims;
 using Microsoft.Extensions.DependencyInjection;
-using Rentals;
 using Tarol.Changes;
 using Tarol.Kernel;
-using Tarol.Primitives;
-using Tarol.Results;
 using Tarol.Security;
 using Tarol.StronglyTypedId;
 using Tarol.Validations;

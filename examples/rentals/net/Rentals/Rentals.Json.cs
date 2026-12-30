@@ -129,4 +129,7 @@ namespace Rentals;
 [JsonSerializable(typeof(Option<Id<Rental>>))]
 [JsonSerializable(typeof(Option<Location>))]
 [JsonSerializable(typeof(Option<string>))]
+[JsonSerializable(typeof(DateTimeOffset))]
+[JsonSerializable(typeof(Id<Rental>))]
+[JsonSerializable(typeof(string))]
 public sealed partial class RentalsJson : JsonSerializerContext;
