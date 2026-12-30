@@ -4,13 +4,14 @@
 export type Builtin = 'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 'Date' | 'DateTime' | 'Time' | 'Duration'
     | 'Guid' | 'User' | 'Photo';
 
+/** `context` of a value object, an enum or a record: the context that declares it, where that isn't the one that names it. */
 export type TypeIR =
     | { kind: 'builtin', name: Builtin, optional: boolean }
-    | { kind: 'value', name: string, base: Builtin, optional: boolean }
-    | { kind: 'enum', name: string, optional: boolean }
+    | { kind: 'value', name: string, base: Builtin, optional: boolean, context?: string }
+    | { kind: 'enum', name: string, optional: boolean, context?: string }
     | { kind: 'id', aggregate: string, context: string, optional: boolean }
     | { kind: 'list', element: TypeIR, optional: boolean }
-    | { kind: 'record', name: string, optional: boolean };
+    | { kind: 'record', name: string, optional: boolean, context?: string };
 
 export type Labels = Record<string, string>;
 
@@ -36,7 +37,7 @@ export interface FieldIR {
     constraints: ConstraintIR[];
     labels: Labels;
     docs: string[];
-    /** The value a state field starts with (a literal, or an enum member's name). */
+    /** The value a state field, or a record's field in a state that starts with the record, starts with (a literal, or an enum member's name). */
     initial?: LiteralIR | { kind: 'name', name: string };
     /** `scan`: a command input that is typed or scanned; the barcode formats the camera reads, [] for every one (D-68). */
     scan?: string[];
@@ -725,6 +726,39 @@ export function callerRowsOnly(condition: ExprIR, column: string): boolean {
     };
     const implied = (x: ExprIR): boolean => own(x) || (x.kind === 'binary' && x.op === '!=' && isPath(x.left, column) && x.right.kind === 'literal' && x.right.literal.kind === 'null');
     return own(condition);
+}
+
+/** The context that declares a type that stands in `c`: what its name means there, as two contexts may use one name. */
+export const declaredIn = (t: TypeIR, c: ContextIR, contexts: ContextIR[]): ContextIR =>
+    (t.kind === 'value' || t.kind === 'enum' || t.kind === 'record') && t.context !== undefined ? contexts.find(x => x.name === t.context) ?? c : c;
+
+/**
+ * What a member that is always there starts with, where that isn't its type's own start (no text, 0, false, an enum's first
+ * member, an empty list): the model's `= value`, or a record with such members (`Area { open = true }`). tarol.lock.json records it.
+ */
+export function startText(f: { type: TypeIR, initial?: FieldIR['initial'] }, c: ContextIR, contexts: ContextIR[], within: RecordIR[] = []): string | undefined {
+    const t = f.type, start = f.initial, owner = declaredIn(t, c, contexts);
+    if (start && start.kind !== 'null') {
+        const text = start.kind === 'name' ? start.name : exprText({ kind: 'literal', literal: start });
+        if (t.optional) return text;
+        switch (start.kind) {
+            case 'name': return owner.enums.find(e => t.kind === 'enum' && e.name === t.name)?.members[0]?.name === start.name ? undefined : text;
+            case 'bool': return start.value ? text : undefined;
+            case 'int': case 'decimal': return Number(start.value) === 0 ? undefined : text;
+            case 'string': return start.value === '' ? undefined : text;
+            case 'duration': return start.ms === 0 ? undefined : text;
+            default: return text;
+        }
+    }
+    if (t.optional || t.kind !== 'record') return undefined;
+    const record = owner.records.find(r => r.name === t.name);
+    if (record && within.includes(record)) return undefined;
+    const members = record?.fields.flatMap(m => {
+        const text = startText(m, owner, contexts, [...within, record]);
+        // a record inside that starts as its type says adds nothing
+        return text === undefined || (m.type.kind === 'record' && !m.initial && text === m.type.name) ? [] : [`${m.name} = ${text}`];
+    }) ?? [];
+    return members.length > 0 ? `${t.name} { ${members.join(', ')} }` : t.name;
 }
 
 export const isOptional = (t: TypeIR) => t.optional;

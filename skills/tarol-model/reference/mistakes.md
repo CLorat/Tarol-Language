@@ -25,7 +25,7 @@
 | `let n = …` with a field's or input's name, or that nothing reads | `let n: n is a field of A already; …`, `… nothing reads it …` |
 | `skip when` reading a `let` | `skip when reads n, which let computes after it; …` |
 | a sort column that is optional or `pii` | `sort column … must be required and not personal data` |
-| a list's columns changed without `version n` | the lock refuses it; raise the list's version |
+| a list's columns or their start changed without `version n` | the lock refuses it; raise the list's version |
 | a stored event's field changed or removed | the lock refuses it; `version n`, add `upcast from n-1 { … }` |
 | an older `upcast` deleted at the next version | `version 1 is stored too; keep how it reads as version 2 (upcast from 1 { … })` |
 | a guard over a list to keep a name unique | not an error, but wrong under concurrency: use `unique` |

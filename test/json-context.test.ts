@@ -120,6 +120,26 @@ role Nurse { can execute OpenOrder  can read Order }`;
         expect(Object.fromEntries([...all].filter(([t]) => t.includes('global::')))).toEqual(expected);
     });
 
+    it("have the namespace for what another context's record holds under a name of ours", async () => {
+        const lines = `context Lines { namespace "Acme.Lines" }
+enum Kind: Bus, Tram
+enum Speed: Slow, Fast
+record Place { nr: Int }
+value Code: String (length 1..5)
+enum Grade: Good, Bad
+record Stop { kind: Kind  other: Kind?  kinds: List<Kind>  speed: Speed  next: Stop?  inner: Inner  derived grade: Grade = if speed == Fast then Good else Bad }
+record Inner { codes: List<Code>?  place: Place }`;
+        const r = await loadTexts([{ path: 'lines.tarol', text: lines }, { path: 'care.tarol', text: care('Lines.Stop', 'enum Kind: Big, Small\nenum Grade: One, Two\nvalue Code: Int (min 1)\nrecord Place { name: String }') }]);
+        expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]);
+        const all = listed(generateNet(r.model).get('Care')!.files.get('Care.Json.cs')!);
+        const kind = 'global::Acme.Lines.Kind', codes = 'IReadOnlyList<global::Acme.Lines.Code>';
+        expect(Object.fromEntries([...all].filter(([t]) => t.includes('global::')))).toEqual({
+            [kind]: 'Acme_Lines_Kind', [`Option<${kind}>`]: 'OptionAcme_Lines_Kind', [`IReadOnlyList<${kind}>`]: 'IReadOnlyListAcme_Lines_Kind',
+            'global::Acme.Lines.Code': 'Acme_Lines_Code', [codes]: 'IReadOnlyListAcme_Lines_Code', [`Option<${codes}>`]: 'OptionIReadOnlyListAcme_Lines_Code',
+            'global::Acme.Lines.Place': 'Acme_Lines_Place', 'global::Acme.Lines.Grade': 'Acme_Lines_Grade'
+        });
+    });
+
     it("leave an own aggregate's id to System.Text.Json", async () => {
         expect((await names('Order?')).has('Id<Order>')).toBe(true);
         expect((await names('Order?')).get('Id<Order>')).toBeUndefined();
