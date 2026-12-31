@@ -1,8 +1,8 @@
 # What the model can't say yet
 
-Before you search for syntax, check this list. Never work around a gap in generated code or in the UI: write a hole
-(`implemented in code`) or code beside the model, and name the request that will remove it
-(`docs/framework-changes.md`, N-… and L…).
+Never work around a gap in generated code or in the UI: write a hole
+(`implemented in code`) or code beside the model, and name the request
+(`docs/framework-changes.md`).
 
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
@@ -11,7 +11,7 @@ Before you search for syntax, check this list. Never work around a gap in genera
 | a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports the rest | not filed |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
 | one finding code about two aggregates | two codes, or `implemented in code` | N-27 |
-| a form or screen over an `operation`, a file sent to one, one without sign-in | call `api.operations.x(…)`; a `Photo` on a command; an endpoint in the host | not filed |
+| a form or screen over an `operation`, a file sent to one | call `api.operations.x(…)`; a `Photo` on a command | not filed |
 | calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
 | a command's permission rule in code | a `ChangeHandler`, registered in one call with the role map | L7 |
 | a row action that edits the row's values | a form of your own | L8 |
@@ -21,6 +21,7 @@ Before you search for syntax, check this list. Never work around a gap in genera
 | a seed step at a time of its own (a day later), a reference inside a record input, naming items the seed didn't create | hand-written steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by another read condition than an owner field, search of an optional field, the index version of a hand-marked `[Searchable]` class | `[SearchAudience]` by hand; a required derived text; `s.Version += 1` in the host | N-34, D-54 |
 | several photos in one field, a photo of an entity, a PDF, a photo in a model test or a seed | one `Photo?` field per photo on the aggregate; tests with a `FileRef` | D-69 |
+| a formatted text as `pii` or `searchable`, naming things on a creation | [formatted-text](formatted-text.md) | D-93, N-59, N-60 |
 | an aggregate or entity renamed | keep its name (an event: `upcast from Old 1`) | D-92 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |

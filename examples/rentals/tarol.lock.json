@@ -305,6 +305,26 @@
         }
       ]
     },
+    "Rentals/repair_guide.added": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "title",
+          "type": "String",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/repair_guide.text_written": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "text",
+          "type": "FormattedText",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/repair_open_join.all_joined": {
       "version": 1,
       "fields": [
@@ -811,6 +831,16 @@
         {
           "name": "state",
           "type": "WarrantyClaimState",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/RepairGuides": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "title",
+          "type": "String",
           "pii": false
         }
       ]

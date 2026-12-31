@@ -9,6 +9,7 @@ using Tarol.Persistence;
 using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Results;
+using Tarol.RichText;
 using Tarol.Sagas;
 using Tarol.Security;
 using Tarol.StronglyTypedId;
@@ -64,6 +65,19 @@ public sealed class RentalsModelTests
         Assert.Equal("FA", introduced1.Badge);
         Assert.Equal("FA", introduced1.Sign);
         Assert.Equal(Shift.Day, introduced1.Shift);
+    }
+
+    /// <summary>A test gives a text as its words, one plain paragraph.</summary>
+    [Fact]
+    public async Task TheTextIsWrittenOnce()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json, Access).InTenant(Id<ITenant>.New());
+        var outcome1 = await test.When(new AddRepairGuide("Change a tube"), Actor.User("mo"), As("mo", "mechanic"));
+        Assert.True(outcome1.Result.IsSuccess, $"given AddRepairGuide: {outcome1.Result}");
+        var guide = (Id<RepairGuide>)outcome1.Result.GetValueOrThrow().StreamId;
+        var outcome2 = await test.When(new WriteRepairGuide(guide, FormattedText.Create([new TextPart { Kind = TextPartKinds.Paragraph, Runs = [new TextRun { Text = "Take the wheel off." }] }]), "of another text"), Actor.User("mo"), As("mo", "mechanic"));
+        Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error TextChanged");
+        Assert.Equal(RepairGuideErrors.TextChanged, Assert.IsType<Error>(violation2).Code);
     }
 
     /// <summary>A returned ride is priced by its duration.</summary>

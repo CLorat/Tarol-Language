@@ -22,9 +22,16 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   way to another one. `tarol.lock.json` takes a gone event only with such a block, and remembers it (`was`). A test reads the payload
   under its old name, and the change history finds the event's text under it (`event.Facet.Defined` in `messages.ts`, D-92).
 - `upcast from 1 implemented in code`, for what no step can say: a `partial` class whose method you write (D-92).
+- `FormattedText`: a text with headings, lists, tables, links, pictures and styles (Tarol.RichText; D-93). What it allows stands at the field that stores
+  it (`text: FormattedText (headings 1..2, lists, bold, max 5000)`), or `(rules in code)` where the application defines it. A command that the model writes
+  checks a new text against the stored one and answers 400 at the part; what a text names is looked up by a method you write (`KnownTargets`).
+  The project references `Tarol.RichText`. The manifest has the hint `formatted`, `texts` with the rules, and `texts` at a read; the default form
+  doesn't show the editor yet. The editor supports current Chrome and Edge, on desktop and Android; others are not yet tested.
+- `mark(text)`: a `String` that changes with a formatted text, for a guard that refuses to save over somebody else's text (D-93).
 
 #### Changed
 
+- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-93).
 - `tarol check` compares the upcasts with the fields the last release stored: a `rename` of personal data to a field that isn't `pii` is
   refused, as such a copy is, and so is a field that keeps its name in the next version and is no longer `pii`. Where the mark was a
   mistake, write that block in code (`upcast from 1 implemented in code`).

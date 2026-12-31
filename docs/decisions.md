@@ -1049,3 +1049,23 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *The history keeps the old name's text*: an audit row holds the alias of its day, so `messages.ts` has the new event's text under both.
   - *Not built*: renaming an aggregate or an entity (its stream type is in the store), an event that moves to another aggregate, dropping an event
     without a successor, and a check that a released block's steps stay as they were (D-77 left that open too).
+- **D-93 A formatted text is a type: `FormattedText`, and what it allows stands at the field that stores it** (2026-12-31, on the owner's standing
+  instruction to follow our recommendations; the owner decided the same day that Tarol gets its own editor and format, Tarol-Net's
+  `Tarol.RichText` and Tarol-Svelte's `@clorat/tarol-richtext`). Without it a model named the type by `extern record`, and nothing said what a
+  field allows, nor that a command checks it.
+  - *A builtin, like `Photo`*: the value checks its own shape in JSON, so the model needs its name and no members. A required text starts empty and
+    an optional one absent, both without `Option`: the package's converter sits on the class.
+  - *The rules in the parentheses where other constraints stand* (`text: FormattedText (headings 1..2, lists, max 5000)`), once, at the stored
+    field. Two commands that write one field can't differ then, and the form gets the same rules through the manifest. The words are read by the check, not
+    the grammar, so none of them becomes a keyword that a field can no longer be called.
+  - *`(rules in code)`* for an application whose administrators define the field. The smallest thing that says it: the model names no rules it doesn't
+    know, and a command that writes the field is code. A model that says nothing is refused: a text would be stored unchecked.
+  - *The generated command checks against the stored text*, as only what is new is judged. So it is offered where the model finds that text: a field of the
+    aggregate, or a new entity. An existing entity's text is code.
+  - *What a text names is looked up by a hole* (`KnownTargets`), with a reader and no services. Whether a thing is there for this person is the
+    application's knowledge. Not generated from `targets "guide"`: the word is the application's, not an aggregate's name, and rights hang on it.
+  - *`mark(text)`* is a function, not a rule of the type: whether two people may overwrite each other is the application's decision, and a guard says it
+    with a text of its own. `If-Match` would refuse because of any other change to the aggregate.
+  - *Not chosen*: rules at the command or the event (said twice, and they drift), new keywords, targets as references to aggregates (one kind of
+    target may be several aggregates, or none), a file with the rules beside the model.
+  - *The rules aren't in `tarol.lock.json`*: a stored text is never refused because of them.

@@ -23,7 +23,8 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .UseInMemoryStore()
     .UseInMemoryReadModels()
     .AddSecurity(roles => { })
-    .AddEndpoints()
+    // a repair guide's text with its tables and links is more than the 64 KiB a command may have (Tarol.RichText takes 400,000 bytes)
+    .AddEndpoints(o => o.MaxBody = 512 * 1024)
     .AddFindings(f => f.Add(RentalsFindings.Rules))
     // global search over the model's searchable aggregates (RentalsSearch); in memory here, UseNpgsqlSearch() in production
     .AddSearch(s => s.AddRentals())

@@ -23,6 +23,8 @@ export type RentalId = Id<'Rental'>;
 export type RentalSettingsId = Id<'RentalSettings'>;
 /** The id of a Repair (a UUID string). */
 export type RepairId = Id<'Repair'>;
+/** The id of a RepairGuide (a UUID string). */
+export type RepairGuideId = Id<'RepairGuide'>;
 /** The id of a WarrantyCase (a UUID string). */
 export type WarrantyCaseId = Id<'WarrantyCase'>;
 
@@ -44,6 +46,11 @@ export interface AccessoryLoansRow {
   stationRentalsAccessoriesOutWhere: boolean;
   rentalState?: RentalState;
   rentalOpenInvoices?: number;
+}
+
+/** A guide starts without a text: a text may name other guides, which are looked up when it is saved. */
+export interface AddRepairGuide {
+  title: string;
 }
 
 /** The code on the bike's sticker: typed, or scanned from its QR code or barcode (D-68). */
@@ -126,6 +133,8 @@ export interface FileClaim {
 export interface FinishRepair {
   repair: IdOfRepair;
 }
+
+export type FormattedText = object;
 
 export type IdOfRental = RentalId;
 
@@ -282,6 +291,18 @@ export interface RentalSettingsView {
 /** The states of Rental; the edges are the commands' transitions. */
 export type RentalState = "Active" | "Overdue" | "Returned";
 
+export interface RepairGuideDetails {
+  id: string;
+  title: string;
+  text: FormattedText;
+  textMark: string;
+}
+
+export interface RepairGuidesRow {
+  id: string;
+  title: string;
+}
+
 /** The states of RepairWork; the edges are the commands' transitions. */
 export type RepairWorkState = "Waiting" | "Open" | "Done" | "Unfixable" | "Cancelled";
 
@@ -386,6 +407,12 @@ export type WarrantyClaimState = "Waiting" | "Open" | "Filed" | "Dropped";
 /** The bike is fine after all. */
 export type WithdrawRepair = object;
 
+/** The text as it is now. The same text again changes nothing. */
+export interface WriteRepairGuide {
+  text: FormattedText;
+  startedFrom: string;
+}
+
 /** The codes AccessoryLoans answers with, as the backend declares them (x-tarol-errors). */
 export type AccessoryLoansCode = "Auth.Forbidden" | "Projection.Building";
 
@@ -426,6 +453,12 @@ export type AccessoryLoansFacets = {
   count: number;
 })[];
 };
+
+/** The codes AddRepairGuide answers with, as the backend declares them (x-tarol-errors). */
+export type AddRepairGuideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of AddRepairGuide. */
+export type AddRepairGuideInput = AddRepairGuide;
 
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
 export type BikeDayViewCode = "Auth.Forbidden" | "BikeDay.NotFound";
@@ -687,6 +720,24 @@ export type RentalReceiptPhotoCode = "Auth.Forbidden" | "File.NotFound" | "Renta
 /** The codes RentalSettingsView answers with, as the backend declares them (x-tarol-errors). */
 export type RentalSettingsViewCode = "Auth.Forbidden" | "RentalSettings.NotFound" | "Tenant.Required";
 
+/** The codes RepairGuideDetails answers with, as the backend declares them (x-tarol-errors). */
+export type RepairGuideDetailsCode = "Auth.Forbidden" | "RepairGuide.NotFound";
+
+/** The codes RepairGuides answers with, as the backend declares them (x-tarol-errors). */
+export type RepairGuidesCode = "Auth.Forbidden" | "Projection.Building";
+
+/** The query-string parameters of RepairGuides. */
+export type RepairGuidesQuery = {
+  /** The order (default Title); the id breaks ties */
+  readonly sort?: "Title" | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (default and maximum: the endpoint options) */
+  readonly limit?: number | undefined;
+  /** Also count every row of the filters (total) */
+  readonly count?: boolean | undefined;
+};
+
 /** The codes ReportDamage answers with, as the backend declares them (x-tarol-errors). */
 export type ReportDamageCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.DamageAfterReturn" | "Rental.NotFound" | "Rental.NotYourRental" | "Rental.UnspecificDamage" | "Stream.VersionConflict";
 
@@ -901,6 +952,12 @@ export type WithdrawRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" |
 /** The input of WithdrawRepair. */
 export type WithdrawRepairInput = { readonly repair: RepairId } & WithdrawRepair;
 
+/** The codes WriteRepairGuide answers with, as the backend declares them (x-tarol-errors). */
+export type WriteRepairGuideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "RepairGuide.NotFound" | "RepairGuide.TextChanged" | "Stream.VersionConflict";
+
+/** The input of WriteRepairGuide. */
+export type WriteRepairGuideInput = { readonly repairGuide: RepairGuideId } & WriteRepairGuide;
+
 /**
  * The shapes of the inputs and reads as data, for default screens and forms (`ScreenApp`, `CommandForm` of
  * `@clorat/tarol-components`): per change its path values and body fields, per view, row and list its fields, a list's
@@ -917,6 +974,15 @@ export const shapes = {
     WarrantyClaimState: ["Waiting", "Open", "Filed", "Dropped"],
   },
   changes: {
+    addRepairGuide: {
+      kind: "creation",
+      params: {},
+      fields: {
+        title: {
+          type: "text",
+        },
+      },
+    },
     changeRentalNote: {
       kind: "change",
       params: {
@@ -1254,6 +1320,23 @@ export const shapes = {
         },
       },
       fields: {},
+    },
+    writeRepairGuide: {
+      kind: "change",
+      params: {
+        repairGuide: {
+          type: "id",
+          id: "RepairGuide",
+        },
+      },
+      fields: {
+        text: {
+          type: "unknown",
+        },
+        startedFrom: {
+          type: "text",
+        },
+      },
     },
   },
   reads: {
@@ -1716,6 +1799,43 @@ export const shapes = {
         },
       },
     },
+    repairGuideDetails: {
+      kind: "view",
+      params: {
+        repairGuide: {
+          type: "id",
+          id: "RepairGuide",
+        },
+      },
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        title: {
+          type: "text",
+        },
+        text: {
+          type: "unknown",
+        },
+        textMark: {
+          type: "text",
+        },
+      },
+    },
+    repairGuides: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        title: {
+          type: "text",
+        },
+      },
+      filters: {},
+      sort: ["Title"],
+    },
     stationRentals: {
       kind: "list",
       params: {},
@@ -1951,6 +2071,8 @@ export const shapes = {
 export const requests = {
   /** GET /accessory-loans */
   accessoryLoans: (query: AccessoryLoansQuery = {}): ReadRequest => ({ path: `/accessory-loans`, query }),
+  /** POST /repair-guides */
+  addRepairGuide: (body: AddRepairGuideInput): ChangeRequest<Created<RepairGuideId>> => ({ method: 'POST', path: `/repair-guides`, body }),
   /** GET /bike-days/{bikeDay} */
   bikeDayView: ({ bikeDay }: { readonly bikeDay: BikeDayId }): ReadRequest => ({ path: `/bike-days/${enc(bikeDay)}`, subject: bikeDay, stream: "BikeDay" }),
   /** POST /rentals/{rental}/change-rental-note */
@@ -2001,6 +2123,10 @@ export const requests = {
   rentalReceiptPhoto: ({ rental }: { readonly rental: RentalId }): ReadRequest => ({ path: `/rentals/${enc(rental)}/rental-receipt/photo` }),
   /** GET /settings/rentals */
   rentalSettingsView: (): ReadRequest => ({ path: `/settings/rentals` }),
+  /** GET /repair-guides/{repairGuide} */
+  repairGuideDetails: ({ repairGuide }: { readonly repairGuide: RepairGuideId }): ReadRequest => ({ path: `/repair-guides/${enc(repairGuide)}`, subject: repairGuide, stream: "RepairGuide" }),
+  /** GET /repair-guides */
+  repairGuides: (query: RepairGuidesQuery = {}): ReadRequest => ({ path: `/repair-guides`, query }),
   /** POST /rentals/{rental}/report-damage */
   reportDamage: ({ rental, ...body }: ReportDamageInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/report-damage`, body }),
   /** POST /repairs */
@@ -2031,10 +2157,15 @@ export const requests = {
   warrantyClaimInbox: (query: WarrantyClaimInboxQuery = {}): ReadRequest => ({ path: `/warranty-claim-inbox`, query }),
   /** POST /repairs/{repair}/withdraw-repair */
   withdrawRepair: ({ repair, ...body }: WithdrawRepairInput): ChangeRequest => ({ method: 'POST', path: `/repairs/${enc(repair)}/withdraw-repair`, body }),
+  /** POST /repair-guides/{repairGuide}/write-repair-guide */
+  writeRepairGuide: ({ repairGuide, ...body }: WriteRepairGuideInput): ChangeRequest<Created<RepairGuideId> | undefined> => ({ method: 'POST', path: `/repair-guides/${enc(repairGuide)}/write-repair-guide`, body }),
 };
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
 export const rules = {
+  addRepairGuide: {
+    "title": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":200}],
+  },
   changeRentalNote: {
     "photo": [{"rule":"FileSize","code":"File.Empty","min":1}, {"rule":"FileSize","code":"File.TooLarge","max":10485760}, {"rule":"FileType","code":"File.TypeNotAllowed","types":["image/jpeg","image/png","image/webp"]}],
   },
@@ -2104,6 +2235,10 @@ export const rules = {
   takeWarrantyClaim: {
     "warrantyCase": [{"rule":"Required","code":"Required"}],
   },
+  writeRepairGuide: {
+    "text": [{"rule":"Required","code":"Required"}],
+    "startedFrom": [{"rule":"Required","code":"Required"}],
+  },
 } as const;
 
 /** The bounds of each read's query values (minItems, maxItems, minimum, maximum), e.g. `changeHistory(…, { limits: limits.tarolAudit })`. */
@@ -2121,6 +2256,7 @@ export const limits = {
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
 export const errors = {
   accessoryLoans: ["Auth.Forbidden", "Projection.Building"],
+  addRepairGuide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
   changeRentalNote: ["Auth.Forbidden", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Rental.NoteAfterReturn", "Stream.VersionConflict"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
@@ -2146,6 +2282,8 @@ export const errors = {
   rentalReceipt: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalReceiptPhoto: ["Auth.Forbidden", "File.NotFound", "Rental.NotFound", "Rental.NotYourRental"],
   rentalSettingsView: ["Auth.Forbidden", "RentalSettings.NotFound", "Tenant.Required"],
+  repairGuideDetails: ["Auth.Forbidden", "RepairGuide.NotFound"],
+  repairGuides: ["Auth.Forbidden", "Projection.Building"],
   reportDamage: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.DamageAfterReturn", "Rental.NotFound", "Rental.NotYourRental", "Rental.UnspecificDamage", "Stream.VersionConflict"],
   requestRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   returnBike: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Rental.ReturnTooEarly", "RentalState.NotAllowed", "Stream.VersionConflict"],
@@ -2161,12 +2299,16 @@ export const errors = {
   tarolSearch: ["Search.Building", "Auth.Forbidden", "Tenant.NotFound"],
   warrantyClaimInbox: ["Auth.Forbidden", "Projection.Building"],
   withdrawRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Repair.NotFound", "RepairState.NotAllowed", "Stream.VersionConflict"],
+  writeRepairGuide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairGuide.NotFound", "RepairGuide.TextChanged", "Stream.VersionConflict"],
 } as const;
 
 /** Typed calls over a client: `const api = tarol(client); await api.changes.createAuction({ reserve: 100 })`. */
 export function tarol(client: TarolClient) {
   return {
     changes: {
+      /** POST /repair-guides */
+      addRepairGuide: (input: AddRepairGuideInput, options?: ChangeOptions): Promise<Result<Created<RepairGuideId>, AddRepairGuideCode>> =>
+        client.change<Created<RepairGuideId>>(requests.addRepairGuide(input), options) as Promise<Result<Created<RepairGuideId>, AddRepairGuideCode>>,
       /** POST /rentals/{rental}/change-rental-note */
       changeRentalNote: (input: ChangeRentalNoteInput, options?: ChangeOptions): Promise<Result<undefined, ChangeRentalNoteCode>> =>
         client.change(requests.changeRentalNote(input), options) as Promise<Result<undefined, ChangeRentalNoteCode>>,
@@ -2239,6 +2381,9 @@ export function tarol(client: TarolClient) {
       /** POST /repairs/{repair}/withdraw-repair */
       withdrawRepair: (input: WithdrawRepairInput, options?: ChangeOptions): Promise<Result<undefined, WithdrawRepairCode>> =>
         client.change(requests.withdrawRepair(input), options) as Promise<Result<undefined, WithdrawRepairCode>>,
+      /** POST /repair-guides/{repairGuide}/write-repair-guide */
+      writeRepairGuide: (input: WriteRepairGuideInput, options?: ChangeOptions): Promise<Result<Created<RepairGuideId> | undefined, WriteRepairGuideCode>> =>
+        client.change<Created<RepairGuideId> | undefined>(requests.writeRepairGuide(input), options) as Promise<Result<Created<RepairGuideId> | undefined, WriteRepairGuideCode>>,
     },
     queries: {
       /** GET /accessory-loans */
@@ -2295,6 +2440,16 @@ export function tarol(client: TarolClient) {
       rentalSettingsView: (options: Omit<ReadOptions, 'query'> = {}): Promise<Result<RentalSettingsView, RentalSettingsViewCode>> => {
         const r = requests.rentalSettingsView();
         return client.read<RentalSettingsView>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<RentalSettingsView, RentalSettingsViewCode>>;
+      },
+      /** GET /repair-guides/{repairGuide} */
+      repairGuideDetails: (p: { readonly repairGuide: RepairGuideId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<RepairGuideDetails, RepairGuideDetailsCode>> => {
+        const r = requests.repairGuideDetails(p);
+        return client.read<RepairGuideDetails>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<RepairGuideDetails, RepairGuideDetailsCode>>;
+      },
+      /** GET /repair-guides */
+      repairGuides: (query?: RepairGuidesQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<RepairGuidesRow>, RepairGuidesCode>> => {
+        const r = requests.repairGuides(query);
+        return client.read<Page<RepairGuidesRow>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<RepairGuidesRow>, RepairGuidesCode>>;
       },
       /** GET /station-rentals */
       stationRentals: (query?: StationRentalsQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<StationRentalsRow, StationRentalsFacets>, StationRentalsCode>> => {

@@ -36,3 +36,12 @@ screen SettingsScreen {
   actions ChangeRentalSettings
   navigation group "Admin"
 }
+
+/// How repairs are done, read and written by the mechanics.
+screen RepairGuidesScreen {
+  route "/repair-guides"
+  title en "Repair guides" de "Reparaturanleitungen"
+  shows RepairGuides, RepairGuideDetails
+  actions AddRepairGuide, WriteRepairGuide
+  icon "book"
+}

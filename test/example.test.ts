@@ -19,7 +19,8 @@ describe('examples/rentals', async () => {
         const out = generateNet(loaded.model).get('Rentals')!;
         for (const [path, text] of out.files) expect(readFileSync(join(root, 'net', 'Rentals', path), 'utf8'), path).toBe(text);
         for (const [path, text] of out.tests) expect(readFileSync(join(root, 'net', 'Rentals.Tests', path), 'utf8'), path).toBe(text);
-        expect(out.holes.map(h => h.signature)).toEqual(['RentalsRules.RidePrice(TimeSpan duration) -> decimal', 'DutyNamedV1ToIntroduced.Upcast(JsonObject payload)']);
+        expect(out.holes.map(h => h.signature)).toEqual(['RentalsRules.RidePrice(TimeSpan duration) -> decimal', 'DutyNamedV1ToIntroduced.Upcast(JsonObject payload)',
+            'RepairGuide.KnownTargets(string text, IReadOnlySet<TextTarget> targets, IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken) -> ValueTask<IReadOnlySet<TextTarget>>']);
     });
 
     // eng/verify-net.sh runs `dotnet format` over the example; here without .NET, what it found (Tarol-Meridian)

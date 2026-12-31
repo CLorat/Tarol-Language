@@ -258,6 +258,8 @@ function builtinSchema(name: string, constraints: ConstraintIR[]): Schema {
             case 'Time': return { type: 'string', pattern: '^\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?$' };
             case 'Duration': return { type: 'string', pattern: '^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?$' };
             case 'Guid': return { type: 'string', format: 'uuid' };
+            // Tarol.RichText's form; a part, a row or a column without an id gets one
+            case 'FormattedText': return { type: 'object', properties: { v: { const: 1 }, parts: { type: 'array', items: { type: 'object', required: ['kind'] } } }, required: ['v', 'parts'] };
             default: return { type: 'string' };
         }
     })();

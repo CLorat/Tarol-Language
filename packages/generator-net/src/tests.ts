@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, drainedEvent, eventAlias, listColumn, refusedStep, refusingAt, runsReactions, storedEvent, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, isFormatted, listColumn, refusedStep, refusingAt, runsReactions, storedEvent, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -17,6 +17,8 @@ function value(l: LiteralIR, t: TypeIR, c: ContextIR): string {
     const text = literal(l.kind === 'int' && (t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : '') === 'Decimal' ? { kind: 'decimal', value: l.value + '.0' } : l);
     if (l.kind === 'null') return t.optional && (t.kind === 'value' || t.kind === 'record') ? 'Option.None' : 'null';
     if (t.kind === 'value') return `new ${t.name}(${text})`;
+    // a formatted text of one plain paragraph (D-93)
+    if (isFormatted(t)) return `FormattedText.Create([new TextPart { Kind = TextPartKinds.Paragraph, Runs = [new TextRun { Text = ${text} }] }])`;
     if (t.kind === 'id') return `(${baseType(t)})Guid.Parse(${text})`;
     void c;
     return text;
@@ -85,6 +87,9 @@ function modelTests(c: ContextIR, ns: string): string {
     const counts = (t: TestIR) => t.steps.some(s => (s.kind === 'given' || s.kind === 'when') && c.commands.find(x => x.name === s.command)?.count);
     if (c.tests.some(t => t.steps.some(s => s.kind === 'finding' || s.kind === 'list') || counts(t))) w.line('using Tarol.Queries;');
     w.line('using Tarol.Results;');
+    const givesText = (s: TestStepIR) => (s.kind === 'given' || s.kind === 'when')
+        && c.commands.find(x => x.name === s.command)?.inputs.some(f => isFormatted(f.type) && s.values.some(v => v.field === f.name));
+    if (c.tests.some(t => t.steps.some(givesText))) w.line('using Tarol.RichText;');
     if (c.tests.some(reacts)) w.line('using Tarol.Sagas;');
     if (c.tests.some(cast)) w.line('using Tarol.Security;');
     w.line('using Tarol.StronglyTypedId;');
