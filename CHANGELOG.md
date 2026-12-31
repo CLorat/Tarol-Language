@@ -5,6 +5,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.16: a search in a list, the items of a list in the history, and events that change their name
+
+Generate again after the update, and look whether an event got `[AuditItem]`: then the change log needs its next version (below).
+Needs the Tarol-Net of the same version (lockstep).
+
 #### Added
 
 - `isRole(input.key)`: whether a text, or a value over one, is the claim of a role of the model, in any context (D-90). A guard that
@@ -41,12 +52,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - A test that reads or expects personal data in an event (`then reads { note <- "x" }`, `then emits`) compiles: such a field is `T?` in C#
   and no option.
-
-## [0.8.0]
-
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
-(lockstep).
 
 ### In 0.8.0-beta.15: right starting values
 
