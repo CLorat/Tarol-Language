@@ -21,5 +21,8 @@ public sealed partial record Location([Length(1, 60), Pattern("^[^ ]")] string S
     }
 }
 
+/// <summary>A step of a duty, found by its key: its text may change, the key never does.</summary>
+public sealed partial record DutyStep(DutyKey Step, string Text, bool Required) : IValidatable;
+
 /// <summary>A line of a rental's history.</summary>
 public sealed partial record RentalNote(DateTimeOffset At, string Text, bool Seen) : IValidatable;

@@ -10,6 +10,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Tarol" Version="$(TarolVersion)" />
+    <!-- ChangeLogTests: the change log an application adds with AddAudit -->
+    <PackageReference Include="Tarol.Audit" Version="$(TarolVersion)" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.3" />
     <ProjectReference Include="../Rentals/Rentals.csproj" />
     <Using Include="Xunit" />

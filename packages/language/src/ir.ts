@@ -498,6 +498,8 @@ export interface ListIR {
     route?: RouteIR;
     columns: ColumnIR[];
     filters: string[];
+    /** The text columns `?q=` searches by part of a text (`search name, key`, D-94); empty: the list has no search. */
+    search: string[];
     forCaller?: string;
     /** The list a reference picker of a form searches for the aggregate (`picker`), when the aggregate has several. */
     picker: boolean;
@@ -942,6 +944,52 @@ export function rowAggregate(c: ContextIR, list: ListIR): AggregateIR | undefine
 export function copiedStateOwners(c: ContextIR, row: AggregateIR): string[] {
     const enums = new Set(row.fields.flatMap(f => f.type.kind === 'enum' ? [f.type.name] : []));
     return c.aggregates.filter(x => x.name !== row.name && x.states.length > 0 && enums.has(`${x.name}State`)).map(x => x.name);
+}
+
+/**
+ * The member of an event that names the one item of a list the event is about (D-93), as Tarol-Net's change log needs it
+ * ([AuditItem]); `removes`: the event does nothing but take that item out ([AuditRemoved]). A list of records has a key when its
+ * events find items by one member of the record, and by no other: `update` or `remove … where x => x.key == event.key`, also beside
+ * other conditions. An `add` that fills this member from the event names the new item. Undefined for an event about none, several or two
+ * items, for one that deletes its entity, and for personal data (the log keeps an item as plain text). A list has no key when an event about one of its items sets a field
+ * of the object too: the log compares every value of a marked event with the item's last one, which would be wrong for that field.
+ */
+export function auditItem(c: ContextIR, a: AggregateIR, ev: EventIR): { member: string, removes: boolean } | undefined {
+    const owner = ev.entity ? a.entities.find(e => e.name === ev.entity) : a;
+    if (!owner || ev.role === 'deletes') return undefined;
+    const memberOf = (x: ExprIR, head: string) => x.kind === 'path' && x.head === head && x.segments.length === 1 ? x.segments[0] : undefined;
+    /** The members of the record a condition compares with one of the event's, each with that one. */
+    const compared = (e: ExprIR, param: string): { key: string, member: string }[] => {
+        if (e.kind !== 'binary') return [];
+        if (e.op === 'and') return [...compared(e.left, param), ...compared(e.right, param)];
+        const key = memberOf(e.left, param) ?? memberOf(e.right, param), member = memberOf(e.left, 'event') ?? memberOf(e.right, 'event');
+        return e.op === '==' && key !== undefined && member !== undefined ? [{ key, member }] : [];
+    };
+    /** The members of an event that name an item of the list by its key. */
+    const naming = (x: EventIR, list: string, key: string): string[] => x.statements.flatMap(st => {
+        if (st.kind === 'apply' || st.collection !== list) return [];
+        if (st.kind !== 'add') return compared(st.where, st.param).map(m => m.member);
+        return st.forEach ? [] : st.mappings.flatMap(m => m.field === key ? memberOf(m.value, 'event') ?? [] : []);
+    });
+    const setsState = (x: EventIR) => x.fields.some(f => owner.fields.some(s => s.name === f.name))
+        || x.statements.some(st => st.kind === 'apply' && memberOf(st.value, 'event') !== undefined);
+    const personal = (list: string, key: string) => {
+        const t = owner.fields.find(f => f.name === list)?.type;
+        const element = t?.kind === 'list' && t.element.kind === 'record' ? t.element.name : undefined;
+        return c.records.find(r => r.name === element)?.fields.some(f => f.name === key && f.pii) ?? false;
+    };
+    const keyOf = (list: string) => {
+        const keys = new Set(owner.events.flatMap(x => x.statements.flatMap(st => (st.kind === 'update' || st.kind === 'remove') && st.collection === list ? compared(st.where, st.param).map(m => m.key) : [])));
+        const [key] = keys;
+        return keys.size !== 1 || personal(list, key!) || owner.events.some(x => setsState(x) && naming(x, list, key!).length > 0) ? undefined : key;
+    };
+    const lists = new Set(ev.statements.flatMap(st => st.kind === 'apply' ? [] : [st.collection]));
+    const named = new Set([...lists].flatMap(list => { const key = keyOf(list); return key === undefined ? [] : naming(ev, list, key); }));
+    const [member] = named;
+    const field = ev.fields.find(f => f.name === member);
+    if (named.size !== 1 || !field || field.pii) return undefined;
+    const [only] = ev.statements;
+    return { member: field.name, removes: ev.statements.length === 1 && only!.kind === 'remove' && only.where.kind === 'binary' && only.where.op === '==' && ev.fields.length === 1 && !ev.to };
 }
 
 /** Whether a type has an order a max or min keeps (D-59): an enum, a whole number, a decimal, a date or point in time, a text. */

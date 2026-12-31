@@ -363,13 +363,13 @@ RowInput:
 ShowsDecl:
     'shows' (all?='all' | fields+=Name (',' fields+=Name)*);
 
-// list MyRentals of Rental { columns; sort; filter; forCaller; version }
+// list MyRentals of Rental { columns; sort; filter; search; forCaller; version }
 ListDecl:
     docs+=DOC* 'list' name=ID 'of' aggregate=[AggregateDecl:QualifiedName] ('version' version=INT)?
     '{' (members+=ListMember)* '}';
 
 ListMember:
-    RouteDecl | ColumnsDecl | FilterDecl | ForCallerDecl | LabelDecl | PickerDecl;
+    RouteDecl | ColumnsDecl | FilterDecl | ListSearchDecl | ForCallerDecl | LabelDecl | PickerDecl;
 
 ColumnsDecl:
     'columns' columns+=Column (',' columns+=Column)*;
@@ -396,6 +396,10 @@ Column:
 
 FilterDecl:
     'filter' fields+=Name (',' fields+=Name)*;
+
+// search name, key: the rows where one of these texts contains what is typed (?q=, [Contains], D-94)
+ListSearchDecl:
+    'search' fields+=Name (',' fields+=Name)*;
 
 // picker: the list a form's reference picker searches for the aggregate, when it has several lists.
 PickerDecl:
@@ -672,7 +676,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under' | 'signIn' | 'with' | 'secondFactor' | 'read' | 'execute' | 'help';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under' | 'signIn' | 'with' | 'secondFactor' | 'read' | 'execute' | 'help' | 'search';
 
 QualifiedName returns string:
     ID ('.' ID)*;

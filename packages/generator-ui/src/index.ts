@@ -229,6 +229,8 @@ export interface ReadManifest {
      * default list doesn't show (`mayCreate hidden`, D-91) `{ name, hidden: true }`.
      */
     columns?: (string | { name: string, hidden: true })[];
+    /** The columns `?q=` of the list searches by part of a text (`search name, key`, D-94); left out when the list has no search. */
+    search?: string[];
     /** Columns holding an id of another aggregate (`Id<X>`, `List<Id<X>>`): the default links them to its detail. */
     references?: Record<string, string>;
     /** Copied columns (`system.name`) and the reference they follow: the default links the name to the referenced detail. */
@@ -423,6 +425,7 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
         const users = l.columns.map(x => x.name).filter(n => { const t = columnType(c, l, n)?.type; return !!t && isUser(t); });
         out[camel(l.name)] = {
             kind: 'list', aggregate: l.aggregate, columns: l.columns.map(x => x.hidden ? { name: x.name, hidden: true as const } : x.name),
+            ...(l.search.length ? { search: l.search } : {}),
             ...(Object.keys(references).length ? { references: sorted(references) } : {}),
             ...(Object.keys(copies).length ? { copies: sorted(copies) } : {}),
             ...(users.length ? { users } : {})

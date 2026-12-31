@@ -284,6 +284,31 @@ event's statements or a reaction's mappings: the generated code names the event 
 A list field of the record that `add` doesn't set starts empty (`[]`); an optional field it doesn't set is absent. Inside `update`, the
 values read the matched record as it was (`l.confirmations` before this event's `add confirmations`).
 
+**The change log knows the items of a list** (D-93). Where events find the records of a list by one member, it is the list's key, and an
+event that adds, updates or removes a record by it is about that item:
+
+```tarol
+event StepAdded { step: DutyKey  text: String  add steps { step <- event.step  text <- event.text } }
+event StepChanged { step: DutyKey  text: String  update steps where s => s.step == event.step { text <- event.text } }
+event StepDropped { step: DutyKey  remove steps where s => s.step == event.step }
+```
+
+- The event's member becomes `[property: AuditItem] DutyKey Step`. Tarol.Audit then compares a step with itself, not with the step an
+  event was about before, and each row says which one it is about (`item`; `GET …?target=…&item=kit` lists its rows). The member is no
+  field of the log any more: a page that shows the item reads `item`, not the entry's `fields`.
+- An event that does nothing else than remove one item by its key is `[AuditRemoved]` too: the log forgets the item, and the same key
+  used again starts anew. One that says more (a reason, a state) keeps its fields in the log, and the item isn't forgotten.
+- Not marked: a list whose events compare two members or none; an event about several items (`for each`) or about two; and personal data, as
+  the log keeps an item as plain text.
+- Not marked either: every event of a list when one that names an item sets a field of the aggregate too, by its name or with `apply total <-
+  event.newTotal` (`LineAdded { line: LineKey  total: Decimal … }` with a `total` in the state). The log would compare the total with the
+  one that line had last. Give the aggregate's value an event of its own, or work it out (`derived`), and the list is marked.
+- An entity needs none of this: it is an object of its own in the log.
+- An event names one item. Two lists of an aggregate whose keys may be equal share the values of members with the same name: make them
+  entities, or put the list into the key.
+- **After an update that marks events, the host counts the log's version up** (`AddAudit(a => { …; a.Version = 2; })`): the log is
+  built again. Without it the marked events start from no value.
+
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
@@ -763,6 +788,7 @@ list MyRentals of Rental {
 list Invoices of Invoice {
   columns rental, rental.bike from StationRentals sort default, amount, state   // rentalBike: copied, kept in step
   filter state, rentalBike
+  search rentalBike          // ?q=: the rows where the text contains it (D-94)
 }
 ```
 
@@ -823,6 +849,17 @@ Columns in a row:
   reads from the repeated key (N-19, Tarol-Net 0.1.0-preview.13). A list of records can't be filtered.
 - A filter is the query parameter of its name. Every list endpoint reads `sort`, `limit`, `after`, `offset`, `count` and `facets`
   itself, so `tarol check` refuses a filter with one of these names; a column may have it.
+- **`search name, key`** (D-94) lets a person find rows by a part of a text: the list gets the query parameter `q`, and lists the rows where
+  one of these columns contains it, beside its filters, sort and pages. The manifest's read has `"search": ["name", "key"]`, in this
+  order, and the screen a box above the list.
+  - It becomes `[Contains(nameof(ComponentsRow.Name), nameof(ComponentsRow.Key))] string? Q` of the query. Upper and lower case are equal (`É` and
+    `é`, not `é` and `e`), no character is a wildcard, an empty text finds every row, and more than 100 characters are 400.
+  - A column searched is a text (`String`, `Text`, a value of them), also an optional, derived, copied or `hidden` one. `tarol check` refuses
+    a number, an enum or a list (filter it), a reference (copy a text of it: `maker.name`, and search `makerName`), a `User` (the row holds
+    the id, not the name) and personal data (the row keeps it sealed). A list with `search` can't filter by a column `q`.
+  - No new `version` of the list: nothing else is stored. The database reads the tenant's rows one by one, which is fine for some ten
+    thousand. For one box over several aggregates, for more rows, or for results by rank there is global search (§15). In production
+    PostgreSQL must be built with ICU, as the official images are.
 - A column may be **copied** from the row of the referenced aggregate's list (D-34): with `system: SoftwareSystem` among the
   columns, `system.name` is a column `systemName` that Tarol-Net keeps equal to that system's row (`[From<SystemsRow>(nameof(System),
   nameof(SystemsRow.Name))]`; a rename re-copies into every row that references it). It sorts and filters like any column, and
@@ -1365,7 +1402,7 @@ model knows and the document doesn't say:
 | `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail); `states`: the states a change can be called in (D-91), those its `transitions` lead from, else those where the aggregate isn't `frozen` (all when it `unfreezes`); left out when that is every state, or there are none. A page offers the command only there; what a guard asks isn't in it, the command still answers with the guard's error |
-| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
+| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); its `search`: the columns `?q=` searches, as the model names them (D-94; absent when the list has none); `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
 | `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text), `scan` for an input typed or scanned (§2) |
 | `scans` | per command and scanned input: `formats`, the barcode formats sorted, `[]` for every format (`countBin: { sku: { formats: ["code_128", "ean_13"] } }`); absent when the model scans nothing. `screens.ts` exports it and puts it into `app` |
@@ -1884,6 +1921,8 @@ which the model still names; code beside the model comes last. The skill has the
 |---|---|---|
 | something stored changes | `command` with an `event` | code that writes state |
 | read one, read many | `view`, `list` | an endpoint by hand |
+| find a row of a list by part of a text | `search name, key` in the `list` | the rows looked through in the browser |
+| one search box over several aggregates, or by rank | `searchable` | `search` in each list |
 | a calculation, also in several places | `rule` (pure: no clock, services or loads) | the formula repeated |
 | a rule the model can't express (a parser, a price table) | `rule … implemented in code`, with `example`s | the whole command in code |
 | one value for several guards or event fields of a command | `let x = …` in the command | the call repeated, or the command in code |

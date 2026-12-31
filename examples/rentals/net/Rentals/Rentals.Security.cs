@@ -8,7 +8,7 @@ public static class RentalsSecurity
     public static void Map(ChangeRoles roles)
     {
         roles.Role("rider").May<StartRental>().MayRead<Rental, MyRentals>();
-        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<RequestRepair>().May<WithdrawRepair>().May<StartWarrantyCase>().May<NameDuty>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>().May<Read<Repair>>().May<Read<WarrantyCase>>().MayRead<WarrantyClaim, MyWarrantyClaims>().MayRead<WarrantyClaim, WarrantyClaimInbox>();
+        roles.Role("staff").May<ReturnBike>().May<ReportDamage>().May<IssueInvoice>().May<SettleInvoice>().May<ChangeRentalSettings>().May<CountRide>().May<SeeRentalNotes>().May<ClearSeenRentalNotes>().May<ContinueRental>().May<RequestRepair>().May<WithdrawRepair>().May<StartWarrantyCase>().May<NameDuty>().May<AddDutyStep>().May<ChangeDutyStep>().May<DropDutyStep>().May<Read<Rental>>().MayRead<Rental, MyRentals>().MayRead<Rental, StationRentals>().May<Read<Invoice>>().May<Read<RentalSettings>>().May<Read<BikeDay>>().May<Read<AccessoryLoan>>().May<Read<Repair>>().May<Read<WarrantyCase>>().May<Read<Duty>>().MayRead<WarrantyClaim, MyWarrantyClaims>().MayRead<WarrantyClaim, WarrantyClaimInbox>();
         roles.Role("mechanic").MayRead<RepairWork, MyRepairWorks>().MayRead<SafetyCheck, MySafetyChecks>();
     }
 

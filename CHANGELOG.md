@@ -22,6 +22,14 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   way to another one. `tarol.lock.json` takes a gone event only with such a block, and remembers it (`was`). A test reads the payload
   under its old name, and the change history finds the event's text under it (`event.Facet.Defined` in `messages.ts`, D-92).
 - `upcast from 1 implemented in code`, for what no step can say: a `partial` class whose method you write (D-92).
+- The change log knows which item of a list an event is about: where events find a list's records by one member (`update … where f =>
+  f.key == event.key`), that member is `[AuditItem]` in the event, also in the one that adds the item, and an event that does nothing but
+  remove it is `[AuditRemoved]` (D-93). A field was compared with whichever item came before it. Nothing changes in the model. **Count the
+  log's version up** where the generated events change: `AddAudit(a => { …; a.Version = 2; })`, one more than now. **The member is no field
+  of the log any more**: a page that read the item's key from an entry's `fields` finds nothing there and reads the entry's `item`. A list
+  stays as it was when an event about one of its items sets a field of the aggregate too (`total` beside `line`).
+- `search name, key` in a list: its query reads `?q=` and lists the rows where one of these texts contains it, in upper or lower case (D-94).
+  The manifest's read has `"search": ["name", "key"]`, for a box above the list. No new `version` of the list. A list without it stays as it was.
 
 #### Changed
 
