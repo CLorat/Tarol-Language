@@ -13,6 +13,8 @@ export interface ReadRequest {
 
 /** The id of a BikeDay (a UUID string). */
 export type BikeDayId = Id<'BikeDay'>;
+/** The id of a Duty (a UUID string). */
+export type DutyId = Id<'Duty'>;
 /** The id of a Invoice (a UUID string). */
 export type InvoiceId = Id<'Invoice'>;
 /** The id of a Rental (a UUID string). */
@@ -106,6 +108,8 @@ export interface DropClaim {
   warrantyCase: IdOfWarrantyCase;
   reason: Description;
 }
+
+export type DutyKey = string;
 
 export type Euro = number;
 
@@ -212,6 +216,15 @@ export interface MyWarrantyClaimsRow {
   warrantyCase: string;
   assignee: string | null;
   state: WarrantyClaimState;
+}
+
+/**
+ * Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a
+ * role added to the model is in it).
+ */
+export interface NameDuty {
+  key: DutyKey;
+  name: string;
 }
 
 export interface PassSafetyCheck {
@@ -636,6 +649,12 @@ export type MyWarrantyClaimsFacets = {
 })[];
 };
 
+/** The codes NameDuty answers with, as the backend declares them (x-tarol-errors). */
+export type NameDutyCode = "Auth.Forbidden" | "Duty.DutyIsRole" | "Duty.DutyTaken" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of NameDuty. */
+export type NameDutyInput = NameDuty;
+
 /** The codes PassSafetyCheck answers with, as the backend declares them (x-tarol-errors). */
 export type PassSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "SafetyCheck.NotFound" | "SafetyCheck.NotYourSafetyCheck" | "SafetyCheck.SafetyCheckClosed" | "SafetyCheckState.NotAllowed" | "Stream.VersionConflict";
 
@@ -1036,6 +1055,18 @@ export const shapes = {
         },
         amount: {
           type: "number",
+        },
+      },
+    },
+    nameDuty: {
+      kind: "creation",
+      params: {},
+      fields: {
+        key: {
+          type: "text",
+        },
+        name: {
+          type: "text",
         },
       },
     },
@@ -1938,6 +1969,8 @@ export const requests = {
   mySafetyChecks: (query: MySafetyChecksQuery = {}): ReadRequest => ({ path: `/my-safety-checks`, query }),
   /** GET /my-warranty-claims */
   myWarrantyClaims: (query: MyWarrantyClaimsQuery = {}): ReadRequest => ({ path: `/my-warranty-claims`, query }),
+  /** POST /duties */
+  nameDuty: (body: NameDutyInput): ChangeRequest<Created<DutyId>> => ({ method: 'POST', path: `/duties`, body }),
   /** POST /safety-checks/pass-safety-check */
   passSafetyCheck: (body: PassSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/pass-safety-check`, body }),
   /** POST /rentals/{rental}/remove-rental-photo */
@@ -2018,6 +2051,10 @@ export const rules = {
     "rental": [{"rule":"Required","code":"Required"}],
     "amount": [{"rule":"Required","code":"Required"}, {"rule":"Range","code":"Range","min":0}, {"rule":"Scale","code":"Scale","step":0.01}],
   },
+  nameDuty: {
+    "key": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^[a-z][a-z-]{0,39}$"}],
+    "name": [{"rule":"Required","code":"Required"}],
+  },
   passSafetyCheck: {
     "repair": [{"rule":"Required","code":"Required"}],
   },
@@ -2082,6 +2119,7 @@ export const errors = {
   myRepairWorks: ["Auth.Forbidden", "Projection.Building"],
   mySafetyChecks: ["Auth.Forbidden", "Projection.Building"],
   myWarrantyClaims: ["Auth.Forbidden", "Projection.Building"],
+  nameDuty: ["Auth.Forbidden", "Duty.DutyIsRole", "Duty.DutyTaken", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   passSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
   removeRentalPhoto: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
@@ -2140,6 +2178,9 @@ export function tarol(client: TarolClient) {
       /** POST /invoices */
       issueInvoice: (input: IssueInvoiceInput, options?: ChangeOptions): Promise<Result<Created<InvoiceId>, IssueInvoiceCode>> =>
         client.change<Created<InvoiceId>>(requests.issueInvoice(input), options) as Promise<Result<Created<InvoiceId>, IssueInvoiceCode>>,
+      /** POST /duties */
+      nameDuty: (input: NameDutyInput, options?: ChangeOptions): Promise<Result<Created<DutyId>, NameDutyCode>> =>
+        client.change<Created<DutyId>>(requests.nameDuty(input), options) as Promise<Result<Created<DutyId>, NameDutyCode>>,
       /** POST /safety-checks/pass-safety-check */
       passSafetyCheck: (input: PassSafetyCheckInput, options?: ChangeOptions): Promise<Result<undefined, PassSafetyCheckCode>> =>
         client.change(requests.passSafetyCheck(input), options) as Promise<Result<undefined, PassSafetyCheckCode>>,

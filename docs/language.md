@@ -1347,7 +1347,14 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 - **Calls:** `min(a, b)`, `max(a, b)`, `days(n)` (n days as a duration), `addWorkingDays(t, n)` (n working days after the
   `DateTime` t, Monday to Friday, at the same time of day: Friday 10:00 + 1 is Monday 10:00; C#
   `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), `addWorkingDays(t, n, OfficeCalendar)` (in
-  a calendar the command reads with `reads OfficeCalendar optional`, §16), and rules (`ridePrice(d)`).
+  a calendar the command reads with `reads OfficeCalendar optional`, §16), `isRole(x)`, and rules (`ridePrice(d)`).
+- **The model's roles:** `isRole(input.key)` asks whether a text, or a value over one, is the claim of a role of the model, in any
+  context (a claim counts in each, D-83). The claims are written out (`key.Value is "mechanic" or "rider" or "staff"`), sorted, so a
+  role added to the model changes the line. It keeps a name that a tenant gives away (a role or duty of its own) apart from the
+  model's (D-90). Not for an optional text before its null check, nor for `currentUser`: who may do something is said in a `role`.
+  It stands where something is decided: a guard, `skip when`, `let`, `emits` (its `when` and values), a role's `where`, an invariant
+  or a record's `check`. A `derived` member, an event's `apply` or list change, a rollup, a rule and a finding refuse it: their answers are
+  stored or replayed, and would keep the roles of the day they were made. A rule of the model's own called `isRole` stays that rule.
 - **Literals:**
 
   | Literal | Example | C# |

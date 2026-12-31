@@ -28,6 +28,18 @@ public sealed class RentalsModelTests
     /// <summary>A step by a person of the model: the pipeline asks whether their roles allow it.</summary>
     private static ChangeOptions As(string name, params string[] roles) => new() { Principal = SystemPrincipal.For(Actor.User(name), roles) };
 
+    [Fact]
+    public async Task DutyIsNoRole()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json, Access).InTenant(Id<ITenant>.New());
+        var outcome1 = await test.When(new NameDuty(new DutyKey("night-watch"), "Night watch"), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given NameDuty: {outcome1.Result}");
+        var duty = (Id<Duty>)outcome1.Result.GetValueOrThrow().StreamId;
+        var outcome2 = await test.When(new NameDuty(new DutyKey("mechanic"), "Mechanic"), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error DutyIsRole");
+        Assert.Contains(Assert.IsType<Invalid>(violation2).Errors, error => error.Code == DutyErrors.DutyIsRole);
+    }
+
     /// <summary>A returned ride is priced by its duration.</summary>
     [Fact]
     public async Task ReturnPricesTheRide()

@@ -56,6 +56,9 @@ export const access = {
   myWarrantyClaims: {
     staff: "always"
   },
+  nameDuty: {
+    staff: "always"
+  },
   passSafetyCheck: {
     mechanic: "when"
   },

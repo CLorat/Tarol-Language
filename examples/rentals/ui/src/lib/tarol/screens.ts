@@ -511,6 +511,9 @@ export const scans = {
 
 /** The input a coded refusal belongs to (a 409 of a `unique` field the command sets): a form shows the code at that input. */
 export const errorFields = {
+  nameDuty: {
+    "Duty.DutyTaken": "key"
+  },
   startRental: {
     "Rental.BikeOut": "bike"
   }

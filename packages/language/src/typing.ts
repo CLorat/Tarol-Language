@@ -142,6 +142,14 @@ export function registerContexts(context: ir.ContextIR, contexts: ir.ContextIR[]
     peers.set(context, contexts);
 }
 
+/** The claims of the model's roles, in every context (a person's claims count in each, D-83): what isRole compares with. */
+export function roleClaims(s: Scope): string[] {
+    return [...new Set([s.context, ...(s.others ?? peers.get(s.context) ?? [])].flatMap(c => c.roles.map(r => r.claim)))].sort();
+}
+
+/** isRole(x) (D-90), unless the model has a rule of its own of that name. */
+export const asksRole = (e: ir.ExprIR, c: ir.ContextIR): boolean => e.kind === 'call' && e.fn === 'isRole' && !c.rules.some(r => r.name === 'isRole');
+
 /** The aggregate (and its context) that raises the event a reaction reads, found among the model's contexts. */
 export function eventOwner(s: Scope): { aggregate: string, context: string } | undefined {
     if (!s.event) return undefined;
@@ -308,6 +316,16 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 if (baseOf(at) !== 'DateTime') return { error: `addWorkingDays counts from a DateTime, not ${typeText(at)}` };
                 if (baseOf(n) !== 'Int') return { error: `addWorkingDays adds a whole number of days (Int), not ${typeText(n)}` };
                 return { type: b('DateTime') };
+            }
+            // isRole(input.key): whether a text is the claim of a role of the model, in any context (D-90)
+            if (asksRole(e, s.context)) {
+                if (types.length !== 1) return { error: 'isRole takes one text (isRole(input.key))' };
+                const [t] = types as [ir.TypeIR], what = exprText(e.args[0]!);
+                if (!texts(baseOf(t))) return { error: `isRole(${what}): a role's claim is a text, and this is ${typeText(t)}` };
+                if (t.optional) return { error: `isRole(${what}): ${typeText(t)} may be absent; compare it with null first (${what} != null and …)` };
+                if (e.args[0]!.kind === 'literal') return { error: `isRole(${what}): the model says already which roles there are; ask it of a value` };
+                if (roleClaims(s).length === 0) return { error: `isRole(${what}): the model declares no role` };
+                return { type: b('Bool') };
             }
             const rule = s.context.rules.find(r => r.name === e.fn);
             if (!rule) return { error: `unknown rule ${e.fn}` };

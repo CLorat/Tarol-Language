@@ -75,6 +75,41 @@
             "additionalProperties": false
           },
           {
+            "description": "Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a role added to the model is in it).",
+            "type": "object",
+            "properties": {
+              "NameDuty": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z-]{0,39}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "name"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Duty, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "NameDuty"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "Every returned rental is invoiced; the station staff may issue one by hand too.",
             "type": "object",
             "properties": {

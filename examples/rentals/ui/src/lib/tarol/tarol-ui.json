@@ -482,6 +482,9 @@
     }
   },
   "errorFields": {
+    "nameDuty": {
+      "Duty.DutyTaken": "key"
+    },
     "startRental": {
       "Rental.BikeOut": "bike"
     }
@@ -540,6 +543,9 @@
       "mechanic": "always"
     },
     "myWarrantyClaims": {
+      "staff": "always"
+    },
+    "nameDuty": {
       "staff": "always"
     },
     "passSafetyCheck": {

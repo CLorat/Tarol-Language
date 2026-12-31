@@ -5,6 +5,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+#### Added
+
+- `isRole(input.key)`: whether a text, or a value over one, is the claim of a role of the model, in any context (D-90). A guard that
+  listed the roles again to keep a tenant's own names apart from them can go. The C# holds the claims, so a role added to the model
+  changes it. Refused where the answer would be stored or replayed (`derived`, `apply`, rules, rollups, findings).
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

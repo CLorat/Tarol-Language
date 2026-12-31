@@ -50,6 +50,21 @@
         }
       ]
     },
+    "Rentals/duty.named": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "key",
+          "type": "DutyKey",
+          "pii": false
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/invoice.issued": {
       "version": 1,
       "fields": [

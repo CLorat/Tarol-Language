@@ -407,6 +407,19 @@ export function lambdaParams(e: ExprIR): string[] {
     }
 }
 
+/** The calls inside an expression, itself included. */
+export function callsIn(e: ExprIR): Extract<ExprIR, { kind: 'call' }>[] {
+    switch (e.kind) {
+        case 'call': return [e, ...e.args.flatMap(callsIn)];
+        case 'lambda': return callsIn(e.body);
+        case 'binary': return [...callsIn(e.left), ...callsIn(e.right)];
+        case 'not': return callsIn(e.operand);
+        case 'if': return [...callsIn(e.condition), ...callsIn(e.then), ...callsIn(e.else)];
+        case 'across': return callsIn(e.where);
+        case 'path': case 'stateIn': case 'literal': return [];
+    }
+}
+
 /** The names an expression reads that no lambda inside it binds (a path's head). */
 export function freeNames(e: ExprIR, bound: string[] = []): string[] {
     switch (e.kind) {

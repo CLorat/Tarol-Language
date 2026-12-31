@@ -2,10 +2,10 @@
 import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'langium';
 import * as ast from './language/generated/ast.js';
 import * as ir from './ir.js';
-import { barcodeFormats, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, kebab, typeText } from './ir.js';
+import { barcodeFormats, callsIn, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, kebab, typeText } from './ir.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
-import { fanOutScope, letField, presentAfter, presentLets, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
+import { asksRole, fanOutScope, letField, presentAfter, presentLets, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -1697,6 +1697,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     }
     checkRollupChains(c, l => node(ast.isListDecl, l.name), d);
     // picker: the list a form searches for a reference; one per aggregate, and one wherever a command takes a reference
+    checkIsRole(c, node, files, d);
     for (const a of c.aggregates) {
         const marked = c.lists.filter(l => l.aggregate === a.name && l.picker);
         if (marked.length > 1) d.error(node(ast.isListDecl, marked[1]!.name), `${marked.map(l => l.name).join(' and ')} of ${a.name} both say picker; keep it on the list a form searches`);
@@ -1823,6 +1824,32 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         if (s.kind === 'finding' && c.findings.some(f => f.code === s.code && f.inCode)) d.error(node(ast.isTestDecl, t.name), `${t.name}: then finding ${s.code}: ${s.code} is implemented in code; test it where its rule is written`);
     }
     for (const f of c.findings) checkFinding(c, f, findingNode(files, f.code, c.name), d);
+}
+
+/**
+ * isRole (D-90) asks for the roles of the model as it is generated. An answer that is stored (a row's column, a finding's) or worked
+ * out again while events are replayed would keep the roles of its day, and no version says so; a rule may be called from either.
+ */
+function checkIsRole(c: ir.ContextIR, node: (is: (n: unknown) => n is AstNode, name: string) => AstNode, files: ast.File[], d: Diagnostics) {
+    const refuse = (at: AstNode, where: string, ...expressions: (ir.ExprIR | undefined)[]) => {
+        if (expressions.some(e => e && callsIn(e).some(x => asksRole(x, c))))
+            d.error(at, `${where}: isRole stands where something is decided (a guard, skip when, let, emits, a role's where); its answer changes with the model's roles, and this one would be kept or replayed`);
+    };
+    for (const r of c.records) for (const x of r.derived) refuse(node(ast.isRecordDecl, r.name), `${r.name}.${x.name}`, x.value);
+    for (const a of c.aggregates) {
+        const at = node(ast.isAggregateDecl, a.name);
+        for (const x of a.derived) refuse(at, `${a.name}.${x.name}`, x.value);
+        for (const e of a.entities) for (const x of e.derived) refuse(at, `${a.name}.${e.name}.${x.name}`, x.value);
+        for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) refuse(at, `${a.name}.${e.name}`, ...e.statements.flatMap(s => s.kind === 'apply' ? [s.value]
+            : s.kind === 'add' ? [s.forEach?.list, ...s.mappings.map(m => m.value)]
+            : s.kind === 'remove' ? [s.where] : [s.where, ...s.mappings.map(m => m.value), ...s.adds.flatMap(x => x.mappings.map(m => m.value))]));
+    }
+    // a guard's question filters another list's rows by a column of theirs (D-58)
+    for (const x of c.commands) refuse(node(ast.isCommandDecl, x.name), x.name, x.count?.rollup.where);
+    for (const l of c.lists) for (const x of l.columns) refuse(node(ast.isListDecl, l.name), `${l.name}.${x.name}`, x.rollup?.where, x.rollup?.withinWhere);
+    for (const r of c.rules) refuse(node(ast.isRuleDecl, r.name), `rule ${r.name}`, r.formula);
+    const severities = (s: ir.SeverityIR): ir.ExprIR[] => s.kind === 'fixed' ? [] : [s.condition, ...severities(s.then), ...severities(s.else)];
+    for (const f of c.findings) refuse(findingNode(files, f.code, c.name), `finding ${f.code}`, f.condition, ...severities(f.severity), ...f.names.map(n => n.value));
 }
 
 /** The members of an enum of the context, or the states of an aggregate (<Aggregate>State); undefined for one it doesn't know. */

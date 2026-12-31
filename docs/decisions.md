@@ -1008,3 +1008,12 @@ read. The hole must be in the context's project, so the PDF writer became an int
     `secondFactor`'s default: whoever has the person's open browser often has their mailbox too.
   - *Not chosen*: a password field in the form. The application would see passwords, and Entra ID's second factor can't be asked that way.
   - *Limit*: the sign-in proves who is there, not that they agreed to this one change; within the time it holds for the next one too.
+- **D-90 `isRole(x)`: whether a text is one of the model's roles** (2026-12-31, on the owner's standing instruction to follow our
+  recommendations; needed by Tarol Meridian, whose guard listed its roles a second time). Where a tenant names roles or duties of its own,
+  a new one must not take the name of a role the model has: it would be granted what that role may do.
+  - *The claims, written out*: `key.Value is "administrator" or "editor"`, of every context (D-83: a claim counts in each), sorted. The
+    generated line changes when a role is added, which a review sees; there is no list to look up when the application runs.
+  - *Refused where the answer is kept*: a `derived` member, an event's `apply` and list changes, a rollup's `where`, a finding, and a rule, which
+    those may call. A role added later would leave stored rows and replayed state with the old answer, and no version would say so.
+  - *Not chosen*: a constant with the claims (`roles`), which would invite to compute with them; the caller's roles, which are `role … can
+    execute`'s to decide.
