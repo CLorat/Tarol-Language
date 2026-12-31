@@ -125,6 +125,15 @@ export interface DropDutyStep {
   step: DutyKey;
 }
 
+/** The duties by name; a box above the list finds one by a part of its name or its key (`?q=`, D-94). */
+export interface DutiesRow {
+  id: string;
+  name: string;
+  key: string;
+  badge: string;
+  shift: Shift;
+}
+
 export type DutyKey = string;
 
 export type Euro = number;
@@ -499,6 +508,38 @@ export type DropDutyStepCode = "Auth.Forbidden" | "Duty.DutyTaken" | "Duty.NotFo
 
 /** The input of DropDutyStep. */
 export type DropDutyStepInput = { readonly duty: DutyId } & DropDutyStep;
+
+/** The codes Duties answers with, as the backend declares them (x-tarol-errors). */
+export type DutiesCode = "Auth.Forbidden" | "Projection.Building";
+
+/** The query-string parameters of Duties. */
+export type DutiesQuery = {
+  /** The row's name or key contains it, in upper or lower case; absent or empty: any */
+  readonly q?: string | undefined;
+  /** Equal to the row's shift; absent: any */
+  readonly shift?: "Day" | "Night" | undefined;
+  /** The order (default Name); the id breaks ties */
+  readonly sort?: "Name" | undefined;
+  /** The cursor of the previous page (its next) */
+  readonly after?: string | undefined;
+  /** The page size (default and maximum: the endpoint options) */
+  readonly limit?: number | undefined;
+  /** Also count every row of the filters (total) */
+  readonly count?: boolean | undefined;
+  /** Also count the rows of the filters per value of these filters (facets); repeat the key or separate by commas */
+  readonly facets?: readonly "shift"[] | undefined;
+};
+
+/** The facet counts of Duties (`facets: [...]`): per facet the values held, the most frequent first. */
+export type DutiesFacets = {
+  /** The values of shift held by the rows of the filters, the most frequent first (an array column: per element) */
+  shift?: ({
+  /** A value of shift (null: the rows without one) */
+  value: "Day" | "Night" | null;
+  /** The rows that hold the value */
+  count: number;
+})[];
+};
 
 /** The codes FailSafetyCheck answers with, as the backend declares them (x-tarol-errors). */
 export type FailSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "SafetyCheck.NotFound" | "SafetyCheck.NotYourSafetyCheck" | "SafetyCheck.SafetyCheckClosed" | "SafetyCheckState.NotAllowed" | "Stream.VersionConflict";
@@ -1431,6 +1472,41 @@ export const shapes = {
         },
       },
     },
+    duties: {
+      kind: "list",
+      params: {},
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        name: {
+          type: "text",
+        },
+        key: {
+          type: "text",
+        },
+        badge: {
+          type: "text",
+        },
+        shift: {
+          type: "enum",
+          enum: "Shift",
+        },
+      },
+      filters: {
+        q: {
+          type: "text",
+          optional: true,
+        },
+        shift: {
+          type: "enum",
+          values: ["Day", "Night"],
+          optional: true,
+        },
+      },
+      sort: ["Name"],
+      facets: ["shift"],
+    },
     invoiceDetails: {
       kind: "view",
       params: {
@@ -2059,6 +2135,8 @@ export const requests = {
   dropClaim: (body: DropClaimInput): ChangeRequest => ({ method: 'POST', path: `/warranty-claims/drop-claim`, body }),
   /** POST /duties/{duty}/drop-duty-step */
   dropDutyStep: ({ duty, ...body }: DropDutyStepInput): ChangeRequest => ({ method: 'POST', path: `/duties/${enc(duty)}/drop-duty-step`, body }),
+  /** GET /duties */
+  duties: (query: DutiesQuery = {}): ReadRequest => ({ path: `/duties`, query }),
   /** POST /safety-checks/fail-safety-check */
   failSafetyCheck: (body: FailSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/fail-safety-check`, body }),
   /** POST /warranty-claims/file-claim */
@@ -2216,6 +2294,7 @@ export const rules = {
 /** The bounds of each read's query values (minItems, maxItems, minimum, maximum), e.g. `changeHistory(…, { limits: limits.tarolAudit })`. */
 export const limits = {
   accessoryLoans: { facets: { maxItems: 8 } },
+  duties: { facets: { maxItems: 8 } },
   invoices: { facets: { maxItems: 8 } },
   myRentals: { facets: { maxItems: 8 } },
   myRepairWorks: { facets: { maxItems: 8 } },
@@ -2238,6 +2317,7 @@ export const errors = {
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
   dropClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   dropDutyStep: ["Auth.Forbidden", "Duty.DutyTaken", "Duty.NotFound", "Duty.StepUnknown", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
+  duties: ["Auth.Forbidden", "Projection.Building"],
   failSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
   fileClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   finishRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairWork.NotFound", "RepairWork.NotYourRepairWork", "RepairWork.RepairWorkClosed", "RepairWorkState.NotAllowed", "Stream.VersionConflict"],
@@ -2369,6 +2449,11 @@ export function tarol(client: TarolClient) {
       bikeDayView: (p: { readonly bikeDay: BikeDayId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<BikeDayView, BikeDayViewCode>> => {
         const r = requests.bikeDayView(p);
         return client.read<BikeDayView>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<BikeDayView, BikeDayViewCode>>;
+      },
+      /** GET /duties */
+      duties: (query?: DutiesQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<DutiesRow, DutiesFacets>, DutiesCode>> => {
+        const r = requests.duties(query);
+        return client.read<Page<DutiesRow, DutiesFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<DutiesRow, DutiesFacets>, DutiesCode>>;
       },
       /** GET /invoices/{invoice} */
       invoiceDetails: (p: { readonly invoice: InvoiceId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<InvoiceDetails, InvoiceDetailsCode>> => {

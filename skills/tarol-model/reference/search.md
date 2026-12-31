@@ -1,7 +1,8 @@
 # Search
 
 Global search finds an aggregate, or one of its entities, by the text of its members: one search box over every aggregate a
-user may read (Tarol-Net's `GET /search?q=…`, Tarol-Svelte's `SearchBox`). `searchable` names the members, once per
+user may read (Tarol-Net's `GET /search?q=…`, Tarol-Svelte's `SearchBox`). For a box above one list, `search` in the list is
+enough ([lists.md](lists.md)). `searchable` names the members, once per
 aggregate or entity:
 
 ```

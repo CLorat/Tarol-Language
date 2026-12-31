@@ -28,6 +28,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   log's version up** where the generated events change: `AddAudit(a => { …; a.Version = 2; })`, one more than now. **The member is no field
   of the log any more**: a page that read the item's key from an entry's `fields` finds nothing there and reads the entry's `item`. A list
   stays as it was when an event about one of its items sets a field of the aggregate too (`total` beside `line`).
+- `search name, key` in a list: its query reads `?q=` and lists the rows where one of these texts contains it, in upper or lower case (D-94).
+  The manifest's read has `"search": ["name", "key"]`, for a box above the list. No new `version` of the list. A list without it stays as it was.
 
 #### Changed
 

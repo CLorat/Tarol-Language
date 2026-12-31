@@ -704,6 +704,31 @@
         }
       ]
     },
+    "Rentals/Duties": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "key",
+          "type": "DutyKey",
+          "pii": false
+        },
+        {
+          "name": "badge",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "shift",
+          "type": "Shift",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/Invoices": {
       "version": 6,
       "columns": [

@@ -1418,6 +1418,7 @@ export class NetGenerator {
         const scoped = callerScoped(this.c, l);
         const queryMembers = [
             ...(l.forCaller && !scoped ? [`[FromClaim("sub")] string ${pascal(l.forCaller)}`] : []),
+            ...(l.search.length > 0 ? [`[Contains(${l.search.map(f => `nameof(${row}.${pascal(f)})`).join(', ')})] string? Q`] : []),
             ...l.filters.filter(f => f !== l.forCaller).map(f => {
                 const { type } = typeOfColumn(f);
                 const t = csType({ ...type, optional: true }, 'row', false);
@@ -1907,7 +1908,7 @@ const findingHolds = (plan: FindingPlan) => plan.columns.some(x => x.name === 'h
 
 /** A finding's row as the list it is: the item's columns the finding reads, its copies, no route, sort or filter. */
 export const findingRow = (f: FindingIR, plan: FindingPlan): ListIR =>
-    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: f.docs, picker: false });
+    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], search: [], labels: {}, docs: f.docs, picker: false });
 
 /** A duration as System.Text.Json writes a TimeSpan: [d.]hh:mm:ss[.fffffff]. */
 export function isoDuration(ms: number): string {

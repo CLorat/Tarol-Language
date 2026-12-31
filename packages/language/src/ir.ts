@@ -498,6 +498,8 @@ export interface ListIR {
     route?: RouteIR;
     columns: ColumnIR[];
     filters: string[];
+    /** The text columns `?q=` searches by part of a text (`search name, key`, D-94); empty: the list has no search. */
+    search: string[];
     forCaller?: string;
     /** The list a reference picker of a form searches for the aggregate (`picker`), when the aggregate has several. */
     picker: boolean;

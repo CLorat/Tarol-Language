@@ -34,6 +34,9 @@ export const access = {
   dropDutyStep: {
     staff: "always"
   },
+  duties: {
+    staff: "always"
+  },
   failSafetyCheck: {
     mechanic: "when"
   },

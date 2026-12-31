@@ -1062,3 +1062,14 @@ read. The hole must be in the context's project, so the PDF writer became an int
     state). The log compares every value of a marked event with the item's last one, so the total would have a wrong "before", or no row though it
     changed. Then no event of the list is marked: were it that event alone, the others would compare with what the item was before it.
   - *Not checked*: that the member is unique in the list. Where it isn't, `item` names the group the events change together.
+- **D-94 `search name, key` in a list** (2026-12-31, on the owner's standing instruction to follow our recommendations; BC-30 of Tarol-Svelte,
+  needed by Tarol Atlas and Tarol Meridian). A list could be filtered by whole values only, so an app looked through its rows in the browser or set up
+  global search for one box. Built on Tarol-Net's `[Contains]` (N-59).
+  - *One line of the list, one parameter `q`*, not a mark on each column and not a parameter per column: a person types one text into one box, and
+    the row fits when any of the columns has it.
+  - *A word of its own beside `searchable`*: `searchable` puts an aggregate into the global index, with weights and rank; `search` stores
+    nothing and looks into the rows a list has. §18 says which to take.
+  - *The texts of the row only*. An enum or a state would be found by its name in the code, not by its label; a `User` by an id nobody types.
+    Both are refused, with what to do instead.
+  - *Personal data is refused*: the row keeps it sealed, so a part of it is never found.
+  - *Hidden columns may be searched*: the row carries them anyway (D-91).

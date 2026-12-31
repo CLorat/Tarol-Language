@@ -8,6 +8,8 @@ Take the first row that fits. Say it in the model before you write code; a hole 
 |---|---|---|
 | something stored changes | `command` with an `event` | code that writes state |
 | read one, read many | `view`, `list` | an endpoint by hand |
+| find a row of a list by part of a text | `search name, key` in the `list` | the rows looked through in the browser |
+| one search box over several aggregates, or by rank | `searchable` | `search` in each list |
 | a calculation, also in several places | `rule` (pure: no clock, services or loads) | the formula repeated |
 | a rule the model can't express (a parser, a price table) | `rule … implemented in code`, with `example`s | the whole command in code |
 | one value for several guards or event fields of a command | `let x = …` in the command | the call repeated, or the command in code |

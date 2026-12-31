@@ -582,6 +582,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                         ...(c.member ? { copy: { reference: c.name!, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
                     }),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
+                search: l.members.filter(ast.isListSearchDecl).flatMap(s => s.fields),
                 forCaller: l.members.find(ast.isForCallerDecl)?.field,
                 picker: l.members.some(ast.isPickerDecl),
                 labels: labels(l.members.find(ast.isLabelDecl)?.labels), docs: docs(l.docs)
@@ -2384,7 +2385,7 @@ function planFinding(c: ir.ContextIR, f: ir.FindingIR, a: ir.AggregateIR, scope:
     if (owner) { plan.owner = owner; own(owner); }
     if (plan.holds.length === 0 && plan.ranges.length === 0 && plan.counts.length === 0 && d.errors.length === before) refuse(f.condition!, 'reads nothing of the item');
     // the row is a list's row: the same checks of its columns, copies and events
-    const rowList: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: [], picker: false };
+    const rowList: ir.ListIR = { name: what, aggregate: a.name, version: f.version, columns: plan.columns, filters: [], search: [], labels: {}, docs: [], picker: false };
     resolveCopies(c, rowList);
     checkList(c, rowList, a, at, d, row);
     for (const col of plan.columns.filter(x => !x.copy)) {
@@ -2478,6 +2479,21 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         const kind = type && listColumn(type);
         if (!columns.includes(f) && !l.columns.some(x => (x.copy || x.rollup) && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
         else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
+    }
+    if (l.search.length > 0) {
+        const q = (n: string) => n.toLowerCase() === 'q';
+        for (const f of l.filters.filter(q)) d.error(at, `${l.name}: filter ${f}: a list with search reads ?q= for the text; name it differently (e.g. ${lowerFirst(a.name)}${upperFirst(f)}), or don't filter by it`);
+        if (l.forCaller && q(l.forCaller)) d.error(at, `${l.name}: forCaller ${l.forCaller}: the list's query calls the text it searches Q; name the field differently (e.g. ${lowerFirst(a.name)}${upperFirst(l.forCaller)})`);
+    }
+    for (const [i, f] of l.search.entries()) {
+        const what = `${l.name}: search ${f}`;
+        const column = columnType(c, l, f);
+        if (l.search.indexOf(f) < i) d.error(at, `${what}: named twice`);
+        else if (!column || !l.columns.some(x => x.name === f)) d.error(at, `${what}: ${f} is no column; add it (\`${f} hidden\`, if the default list shouldn't show it)`);
+        else if (column.pii) d.error(at, `${what}: ${f} is personal data, which the row keeps sealed: no part of it can be found`);
+        else if (column.type.kind === 'builtin' && column.type.name === 'User') d.error(at, `${what}: ${f} holds a person's id, not the name`);
+        else if (!ir.isText(column.type)) d.error(at, `${what}: ${f} is ${typeText(column.type)}; a search reads texts (String, Text or a value of them)`
+            + (column.type.kind === 'id' ? `. Copy a text of the ${column.type.aggregate} into the list (e.g. ${f}.name) and search that` : listColumn(column.type) === 'json' ? '' : '. Filter it instead'));
     }
     for (const s of l.columns.filter(x => x.sort)) {
         if (s.rollup?.kind === 'collect') { d.error(at, `${l.name}: ${s.name} collects a list; a list column is never a sort`); continue; }

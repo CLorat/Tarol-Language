@@ -113,6 +113,7 @@ namespace Rentals;
 [JsonSerializable(typeof(RentalDetails))]
 [JsonSerializable(typeof(RentalReceipt))]
 [JsonSerializable(typeof(RentalSettingsView))]
+[JsonSerializable(typeof(DutiesRow))]
 [JsonSerializable(typeof(InvoicesRow))]
 [JsonSerializable(typeof(MyRentalsRow))]
 [JsonSerializable(typeof(StationRentalsRow))]

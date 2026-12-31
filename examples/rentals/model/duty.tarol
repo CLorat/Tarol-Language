@@ -57,6 +57,13 @@ aggregate Duty {
   error StepUnknown unprocessable en "The duty has no step with this key." de "Die Aufgabe hat keinen Schritt mit diesem Schlüssel."
 }
 
+/// The duties by name; a box above the list finds one by a part of its name or its key (`?q=`, D-94).
+list Duties of Duty {
+  columns name sort default, key, badge, shift
+  filter shift
+  search name, key
+}
+
 /// Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a
 /// role added to the model is in it).
 command NameDuty creates Duty {
