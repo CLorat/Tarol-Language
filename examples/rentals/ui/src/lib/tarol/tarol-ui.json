@@ -35,7 +35,11 @@
           "request": "returnBike",
           "label": "command.ReturnBike",
           "aggregate": "Rental",
-          "kind": "change"
+          "kind": "change",
+          "states": [
+            "Active",
+            "Overdue"
+          ]
         },
         {
           "operation": "ReportDamage",
@@ -104,7 +108,11 @@
           "request": "returnBike",
           "label": "command.ReturnBike",
           "aggregate": "Rental",
-          "kind": "change"
+          "kind": "change",
+          "states": [
+            "Active",
+            "Overdue"
+          ]
         },
         {
           "operation": "ReportDamage",
@@ -173,7 +181,10 @@
           "request": "settleInvoice",
           "label": "command.SettleInvoice",
           "aggregate": "Invoice",
-          "kind": "change"
+          "kind": "change",
+          "states": [
+            "Open"
+          ]
         }
       ],
       "roles": [
@@ -369,7 +380,10 @@
         "state",
         "accessories",
         "history",
-        "noteTexts",
+        {
+          "name": "noteTexts",
+          "hidden": true
+        },
         "follows",
         "openInvoices",
         "invoices",
@@ -482,6 +496,9 @@
     }
   },
   "errorFields": {
+    "nameDuty": {
+      "Duty.DutyTaken": "key"
+    },
     "startRental": {
       "Rental.BikeOut": "bike"
     }
@@ -540,6 +557,9 @@
       "mechanic": "always"
     },
     "myWarrantyClaims": {
+      "staff": "always"
+    },
+    "nameDuty": {
       "staff": "always"
     },
     "passSafetyCheck": {

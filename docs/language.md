@@ -304,7 +304,7 @@ It refuses a model that the last release's stored streams or read tables can't t
 |---|---|---|
 | an event gains an optional field | allowed (old payloads read null) | — |
 | an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before; the upcasts of the versions before that stay |
-| an event is removed | refused | refused |
+| an event is removed | refused, unless another event reads what it stored (`upcast from Defined 1 { … }`, below) | the same |
 | a list's columns change, how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`), a derived column's value, or what a column starts with | refused | allowed (the projection rebuilds) |
 
 ```tarol
@@ -315,8 +315,26 @@ event MarkedOverdue version 2 {
 }
 ```
 
-An upcast step sets a field to a literal (`fee <- 0`), gives a list the version before lacked an empty list (`tags <- []`), or
-renames a field (`rename when to at`).
+The steps of an upcast, in order:
+
+| Step | Means |
+|---|---|
+| `fee <- 0` | a literal |
+| `level <- High` | a member of the field's enum, stored as its name; `tarol check` refuses one the enum doesn't have |
+| `tags <- []` | an empty list, for a list the version before lacked |
+| `mayRead <- event.changedBy` | a copy of a field of the payload as stored, whatever the steps before did; for a list that the payload lacks, `[]` |
+| `rename when to at` | another name for a field |
+
+A copied field may be read by several steps; when the event no longer has it and no later block reads it, it is removed (D-92).
+Personal data copies only to a `pii` field: Tarol-Net opens a sealed value before the upcasters run. `tarol check` says so where it
+knows the stored fields: those of the last release in `tarol.lock.json`, and of a field the event still has. The same holds for a
+rename, and for a field that no step names and that is no longer `pii`; a mark that goes on purpose is a block in code (below).
+
+For a copy it also refuses a field the release didn't store, a list copied to one value, an optional value copied to a required
+field, and a type that is written in another way: a text, a number, a yes/no and a record don't read as one another
+(`count <- event.name`). It doesn't look at the values, so these are for a test (`when upcast`): a text copied to an enum or a
+date, a decimal copied to a whole number, and a required field that the old event lacked and no step sets (it reads as its type's
+default, an enum's first member).
 
 The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
 `[EventType("rental.marked_overdue", 2)]` on the event.
@@ -341,6 +359,41 @@ blocks from one version, and one from a version the event doesn't read. It check
 event's fields. An older block writes the fields of the version after its own (`at` above), which a later version may have
 renamed or dropped, so it stays as it was written when it was the newest; a model test reads it (`when upcast … from 1`,
 see [tests](#tests)).
+
+**Another event takes its place** (D-92). An event may leave the model, or get another name, when an event of the same aggregate
+(or the same entity) reads what it stored:
+
+```tarol
+event Introduced {
+  name: String
+  mayRead: List<String>
+  mayCreate: List<String>
+  mayChange: List<String>
+  upcast from Defined 1 { mayCreate <- event.changedBy  mayChange <- event.changedBy  mayRead <- [] }
+}
+```
+
+`upcast from Defined 1` reads version 1 of `Defined` as version 2 when there is an `upcast from Defined 2` too, else as **version 1 of
+`Introduced`**, which then goes on through `Introduced`'s own `upcast from 1`, `2`, …. So the block stays as it is when `Introduced`
+gets its next version. It becomes `FacetDefinedV1ToIntroduced`, an `IEventUpcaster` from `("facet.defined", 1)` into
+`("facet.introduced", 1)`. `tarol check` refuses an old name that is still an event, a version left out, and two events that read the
+same one. The lock takes an event that is gone only with such a block, up to the version the release stored, and remembers it (`was`):
+the block stays forever, as those of older versions do. The change history shows rows recorded under the old name with the text of
+the event that reads it (`event.Facet.Defined` in `messages.ts`). A test reads such a payload under its old name (`when upcast Facet.Defined
+from 1 { … }`).
+
+**What no step can say is code** (D-92): `upcast from 1 implemented in code`, `upcast from Named 1 implemented in code`. The generated class is
+`partial`, and its method is yours, in a file of your own; without it the project doesn't build:
+
+```csharp
+public sealed partial class DutyNamedV1ToIntroduced
+{
+    public partial void Upcast(JsonObject payload) { … }   // the payload, changed in place
+}
+```
+
+No check looks into it, so read a stored payload in a test. Fields a block before it copied stay in the payload, as the code may
+read them.
 
 The checks hold this rule together:
 
@@ -453,6 +506,9 @@ command StartRental creates Rental {
 - `on A orStart` becomes `IChange<A>, IOrStart<A>` for a `perTenant` aggregate. It starts the aggregate on its first change: a generated `Start` raises `Started`.
 
 **Fields** are the input, as members of the change record (`IValidatable`). The aggregate's id comes first for `on`.
+
+**Texts:** `label en "Return the bike"` names the command (`command.<Name>` in `messages.ts`), and `help en "The ride is priced at
+once."` says above its form's inputs what running it does (`command.<Name>.help`, D-91). Without `help` there is no such text.
 
 **The behaviour** is generated in this order:
 
@@ -747,6 +803,12 @@ Columns in a row:
   | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
 
   A list column is never a sort and holds no personal data.
+- A column may be **`hidden`** (D-91): `columns name, mayCreate hidden, state`. The row, the endpoint and the filters stay as they
+  are; the manifest says it (`{ "name": "mayCreate", "hidden": true }` instead of the name), and the default list doesn't show the
+  column. It is for what the app reads from the row, e.g. for a cell of its own. **It hides nothing from who reads the list**: the
+  value is in the answer. What a person must not read is kept out of the columns, or the list is for those who may. It needs no
+  `version n`. `tarol check` refuses it on a sort (nobody can sort by what isn't shown), on a copy (made to be shown with its
+  reference), on the column that names the rows in a picker, and on every column of a list.
 - A row is built from events, and holds only its columns. A column's `When` replays the event's statements on its field
   (`OverdueFee = e.Fee`, `[.. History, new RentalNote(e.At, "overdue", false)]`), so they may read the event, the element
   (`n => …`), enum members, constants, and the columns the row holds as the aggregate does: a builtin, an enum or a list of
@@ -1009,7 +1071,7 @@ test OverdueStoredWithoutAFee {
 }
 ```
 
-`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` is the stored payload: literals and lists of them under
+`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` (the event's name when it was stored) is the stored payload: literals and lists of them under
 the field names of version n (an enum member as the string it was stored as, `kind <- "Depot"`; a field the event has lost is
 fine). `then reads { field <- value }` checks the fields of the event read, as `then emits` does: an enum member by its name,
 so an upcast that writes a misspelt member as a string (`protection <- "Internl"`) fails the test instead of the first read
@@ -1271,7 +1333,7 @@ The catalogue keys in `messages.ts`:
 | navigation group | `nav.<group>` (the group's name) |
 | command | `command.<Name>` |
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
-| event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
+| event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue"); the same under each older name it reads (D-92) |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state field (a list's state column, a view's state) | `field.<Aggregate>.state`: the texts after `states`, else "State" / "Status" |
 | state | `state.<Aggregate>.<State>` |
@@ -1302,8 +1364,8 @@ model knows and the document doesn't say:
 |---|---|
 | `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
-| `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
-| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
+| `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail); `states`: the states a change can be called in (D-91), those its `transitions` lead from, else those where the aggregate isn't `frozen` (all when it `unfreezes`); left out when that is every state, or there are none. A page offers the command only there; what a guard asks isn't in it, the command still answers with the guard's error |
+| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
 | `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text), `scan` for an input typed or scanned (§2) |
 | `scans` | per command and scanned input: `formats`, the barcode formats sorted, `[]` for every format (`countBin: { sku: { formats: ["code_128", "ean_13"] } }`); absent when the model scans nothing. `screens.ts` exports it and puts it into `app` |
@@ -1347,7 +1409,14 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 - **Calls:** `min(a, b)`, `max(a, b)`, `days(n)` (n days as a duration), `addWorkingDays(t, n)` (n working days after the
   `DateTime` t, Monday to Friday, at the same time of day: Friday 10:00 + 1 is Monday 10:00; C#
   `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), `addWorkingDays(t, n, OfficeCalendar)` (in
-  a calendar the command reads with `reads OfficeCalendar optional`, §16), and rules (`ridePrice(d)`).
+  a calendar the command reads with `reads OfficeCalendar optional`, §16), `isRole(x)`, and rules (`ridePrice(d)`).
+- **The model's roles:** `isRole(input.key)` asks whether a text, or a value over one, is the claim of a role of the model, in any
+  context (a claim counts in each, D-83). The claims are written out (`key.Value is "mechanic" or "rider" or "staff"`), sorted, so a
+  role added to the model changes the line. It keeps a name that a tenant gives away (a role or duty of its own) apart from the
+  model's (D-90). Not for an optional text before its null check, nor for `currentUser`: who may do something is said in a `role`.
+  It stands where something is decided: a guard, `skip when`, `let`, `emits` (its `when` and values), a role's `where`, an invariant
+  or a record's `check`. A `derived` member, an event's `apply` or list change, a rollup, a rule and a finding refuse it: their answers are
+  stored or replayed, and would keep the roles of the day they were made. A rule of the model's own called `isRole` stays that rule.
 - **Literals:**
 
   | Literal | Example | C# |

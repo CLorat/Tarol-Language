@@ -18,6 +18,8 @@ public static class RentalsSeed
     public static SeedRunner Runner { get; } = new("Rentals", [
         new SeedCommand<CountRide>("CountRide", "BikeDay", Json.GetTypeInfo<CountRide>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["bike", "day", "at"], Required = ["bike", "day"] },
+        new SeedCommand<NameDuty>("NameDuty", "Duty", Json.GetTypeInfo<NameDuty>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["key", "name", "badge", "sign", "shift"], Required = ["key", "name", "badge", "sign", "shift"], Title = "key" },
         new SeedCommand<IssueInvoice>("IssueInvoice", "Invoice", Json.GetTypeInfo<IssueInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental", "amount"], Required = ["rental", "amount"], References = [new("rental", "Rental")] },
         new SeedCommand<SettleInvoice>("SettleInvoice", "Invoice", Json.GetTypeInfo<SettleInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))

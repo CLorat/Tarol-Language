@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { declaredIn, eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, rowColumnType, typeOf } from '@tarol/language';
+import { asksRole, declaredIn, eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, roleClaims, rowColumnType, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -335,6 +335,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 const calendar = cal ? `${cal.head}.WorkingCalendarOf(${c.readAggregate ? c.readAggregate(cal.head) : local(cal.head)})` : 'Tarol.Kernel.WorkingCalendar.MondayToFriday';
                 return `${calendar}.AddWorkingDays(${expr(e.args[0]!, c)}, ${expr(e.args[1]!, c)})`;
             }
+            if (asksRole(e, c.scope.context)) return wrap(isRole(e, c, 'is'), 3);
             const args = e.args.map(a => expr(a, c));
             if (e.fn === 'min' || e.fn === 'max') {
                 const t = typeOf(e.args[0]!, c.scope);
@@ -403,6 +404,14 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
     throw new Error('unreachable');
 }
 
+/** isRole(x) (D-90): the claims are written out, so a role added to the model changes the line. */
+function isRole(e: Extract<ExprIR, { kind: 'call' }>, c: ExprContext, is: 'is' | 'is not'): string {
+    const t = typeOf(e.args[0]!, c.scope);
+    if ('error' in t) throw new Error(t.error);
+    const claims = roleClaims(c.scope).map(r => JSON.stringify(r)).join(' or ');
+    return `${expr(e.args[0]!, { ...c, unwrapNarrowed: t.type.kind === 'value' }, 7)}${t.type.kind === 'value' ? '.Value' : ''} ${is} ${is === 'is not' && claims.includes(' or ') ? `(${claims})` : claims}`;
+}
+
 function piiOf(e: ExprIR, scope: Scope): boolean {
     if (e.kind !== 'path') return false;
     const r = resolvePath(e, scope);
@@ -423,6 +432,7 @@ export function negate(e: ExprIR, c: ExprContext, outer = 0): string {
         const text = `${c.self ? c.self + '.' : ''}State is not ${states.length > 1 ? `(${states.join(' or ')})` : states[0]}`;
         return 3 < outer ? `(${text})` : text;
     }
+    if (e.kind === 'call' && asksRole(e, c.scope.context)) return 3 < outer ? `(${isRole(e, c, 'is not')})` : isRole(e, c, 'is not');
     return `!${expr(e, c, 7)}`;
 }
 

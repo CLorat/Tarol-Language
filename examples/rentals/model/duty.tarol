@@ -1,0 +1,63 @@
+context Rentals
+
+value DutyKey: String (pattern "^[a-z][a-z-]{0,39}$") en "Key" de "Schlüssel"
+
+enum Shift: Day en "Day" de "Tag", Night en "Night" de "Nacht"
+
+/// A duty at a station that the tenant names itself (first aid, night watch), beside the roles of the model.
+aggregate Duty {
+  key: DutyKey
+  name: String en "Name" de "Name"
+  /// The short form on the badge.
+  badge: String en "Badge" de "Abzeichen"
+  /// What the sign at the station says.
+  sign: String en "Sign" de "Schild"
+  shift: Shift en "Shift" de "Schicht"
+
+  unique key raises DutyTaken
+
+  /// At first a duty was `Named`, with its badge in brackets behind the name ("First aid (FA)"): code takes the text apart
+  /// (Duty.Upcasts.Code.cs). Version 1 of this event had no sign, which said what the badge says, and every duty was a day's (D-92).
+  event Introduced version 2 en "Introduced" de "Eingeführt" {
+    key: DutyKey
+    name: String
+    badge: String
+    sign: String
+    shift: Shift
+    upcast from Named 1 implemented in code
+    upcast from 1 { sign <- event.badge  shift <- Day }
+  }
+
+  error DutyTaken conflict en "There is a duty with this key." de "Es gibt schon eine Aufgabe mit diesem Schlüssel."
+  error DutyIsRole invalid en "This is the key of a role." de "Das ist der Schlüssel einer Rolle."
+}
+
+/// Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a
+/// role added to the model is in it).
+command NameDuty creates Duty {
+  label en "Name a duty" de "Aufgabe benennen"
+  key: DutyKey
+  name: String en "Name" de "Name"
+  badge: String
+  sign: String
+  shift: Shift
+  guard free: not isRole(input.key) raises DutyIsRole at key
+  emits Introduced from input
+}
+
+test DutyIsNoRole {
+  given NameDuty { key <- "night-watch"  name <- "Night watch"  badge <- "NW"  sign <- "Night watch"  shift <- Night } by staff
+  when NameDuty { key <- "mechanic"  name <- "Mechanic"  badge <- "M"  sign <- "Workshop"  shift <- Day } by staff
+  then error DutyIsRole
+}
+
+/// What the first releases stored reads as the event of today, through both upcasters.
+test DutyStoredAsNamed {
+  when upcast Duty.Named from 1 { key <- "first-aid"  name <- "First aid (FA)" }
+  then reads { key <- "first-aid"  name <- "First aid"  badge <- "FA"  sign <- "FA"  shift <- Day }
+}
+
+test DutyStoredWithoutASign {
+  when upcast Duty.Introduced from 1 { key <- "first-aid"  name <- "First aid"  badge <- "FA" }
+  then reads { name <- "First aid"  badge <- "FA"  sign <- "FA"  shift <- Day }
+}

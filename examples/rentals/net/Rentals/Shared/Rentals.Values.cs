@@ -4,6 +4,9 @@ namespace Rentals;
 [JsonConverter(typeof(JsonStringEnumConverter<DamageKind>))]
 public enum DamageKind { Flat, Brakes, Other }
 
+[JsonConverter(typeof(JsonStringEnumConverter<Shift>))]
+public enum Shift { Day, Night }
+
 /// <summary>Where a bike stands. A station's name doesn't begin with a blank.</summary>
 public sealed partial record Location([Length(1, 60), Pattern("^[^ ]")] string Station, int Dock) : IValidatable
 {

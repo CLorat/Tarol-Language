@@ -194,11 +194,15 @@ RemoveItems:
 
 // upcast from 1 { reason <- "unknown"  rename name to title }: how a stored payload of version 1 reads as version 2; an event
 // keeps one block per older version (version 3: upcast from 1 and upcast from 2), read one after the other
+// upcast from Defined 1 { mayCreate <- event.changedBy  level <- High }: a stored event that is gone from the model reads as this
+// one, its fields copied (event.x: as stored); upcast from 1 implemented in code: a method of one's own (D-92)
 UpcastDecl:
-    'upcast' 'from' version=INT '{' (steps+=UpcastStep)* '}';
+    'upcast' 'from' (event=ID)? version=INT ('{' (steps+=UpcastStep)* '}' | code?='implemented' 'in' 'code');
 
 UpcastStep:
     {infer UpcastSet} field=Name '<-' value=Literal
+    | {infer UpcastCopy} field=Name '<-' 'event' '.' from=Name
+    | {infer UpcastMember} field=Name '<-' member=ID
     | {infer UpcastEmpty} field=Name '<-' '[' ']'
     | {infer UpcastRename} 'rename' from=Name 'to' to=Name;
 
@@ -226,7 +230,7 @@ CommandDecl:
 
 CommandMember:
     Field | RouteDecl | ReadDecl | TransitionsDecl | GuardDecl | SkipDecl | EmitDecl | ReactsToDecl | ScheduleDecl | LabelDecl
-    | ImplementsDecl | LoadsDecl | DoesDecl | LetDecl | SignInDecl;
+    | ImplementsDecl | LoadsDecl | DoesDecl | LetDecl | SignInDecl | HelpDecl;
 
 // signIn within 5 min [with secondFactor | with hwk, email]: the person signed in at most that long ago, else they sign in again first (D-88)
 SignInDecl:
@@ -304,6 +308,10 @@ ScheduleDecl:
 LabelDecl:
     'label' labels=Labels;
 
+// help en "The rights that name the role stay." : what the command's form says above its inputs (D-91; command.<Name>.help)
+HelpDecl:
+    'help' labels=Labels;
+
 // ---- operations (D-75) --------------------------------------------------------------------------------------
 
 // operation DraftChecklist implemented in code { route POST "…"; inputs; reads Run at input.run; returns DraftResult; raises
@@ -378,12 +386,13 @@ ColumnsDecl:
 // sites on site: the other list's column matched against a column of this row instead of its id, and a second pair that must
 // match too, a list column holding the value (Tarol-Net's On, AndReference, AndOn; D-64). The other list's column may be one of
 // its rollups (a rollup over a rollup, D-64).
+// mayCreate hidden: the row carries the column for the app, the default list doesn't show it (D-91)
 Column:
     rollup=('count' | 'collect' | 'max' | 'min') list=[ListDecl:ID] ('.' member=Name)? 'by' by=Name ('on' on=Name)?
         ('and' andBy=Name 'on' andOn=Name)? ('where' where=Expression)?
         ('within' within=Name ('where' withinWhere=Expression)?)? 'as' alias=Name
-        (sort?='sort' (descending?='descending')? (default?='default')?)? labels=Labels?
-    | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)?;
+        (sort?='sort' (descending?='descending')? (default?='default')?)? (hidden?='hidden')? labels=Labels?
+    | name=Name ('.' member=Name ('as' alias=Name)? ('from' list=[ListDecl:ID])?)? (sort?='sort' (descending?='descending')? (default?='default')?)? (hidden?='hidden')?;
 
 FilterDecl:
     'filter' fields+=Name (',' fields+=Name)*;
@@ -663,7 +672,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under' | 'signIn' | 'with' | 'secondFactor' | 'read' | 'execute';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under' | 'signIn' | 'with' | 'secondFactor' | 'read' | 'execute' | 'help';
 
 QualifiedName returns string:
     ID ('.' ID)*;

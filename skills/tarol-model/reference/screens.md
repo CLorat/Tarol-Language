@@ -20,7 +20,7 @@ The UI generator writes to the folder `ui` in `tarol.json`:
 | `access.ts` | `access[op][role]`: `'always'` or `'when'` (a row condition the server checks); `may(op, roles)` |
 | `messages.ts` | one catalogue per language; `fieldEnums` (`<Owner>.<field>` → enum) for ChangeHistory |
 
-Message keys: an error's code; `screen.<Name>`; `figure.<Screen>.<key>`; `nav.<group>`; `command.<Name>`; `field.<Command or Aggregate>.<field>`;
+Message keys: an error's code; `screen.<Name>`; `figure.<Screen>.<key>`; `nav.<group>`; `command.<Name>[.help]`; `field.<Command or Aggregate>.<field>`;
 `field.<Aggregate>.state`; `state.<Aggregate>.<State>` (also `enum.<Aggregate>State.<State>`); `enum.<Enum>.<Member>`; `role.<Name>`; for the change history `event.<Aggregate>[.<Entity>].<Event>`
 (the stored alias in PascalCase, no label) and `field.<Owner>.<field>` for event fields (the entity
 of an entity event, else the aggregate). Texts: `en "…" de "…"` on values, fields, record members (`field.<Record>.<member>`), enum members, errors, roles,
@@ -42,11 +42,10 @@ list by two columns (`related Links by source …`, `… by target …`) gets a 
 
 `figures { count Sites where state = Open by categories as openSites en "Open sites" }` in a screen: the backend's count of
 the rows (`where` as a tab's), with `by` per value of an enum, state, Bool or reference filter.
-It links to the list's tab with the same values. A screen of figures alone needs no `shows`.
+It links to the list's tab with the same values. Figures alone need no `shows`.
 
-Operations: Tarol-Net's C# type, tarol-codegen's `requests.<camelCase>`.
 A screen shows its first list at its route, its first view at `<route>/:id`. Tarol-Svelte's `ScreenApp` renders `app`;
-the app overrides what differs.
+the app overrides what differs. An action's `states` (from `transitions`, else not `frozen`) say where it is offered.
 
 ```tarol
 context Rentals

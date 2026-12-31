@@ -1008,3 +1008,44 @@ read. The hole must be in the context's project, so the PDF writer became an int
     `secondFactor`'s default: whoever has the person's open browser often has their mailbox too.
   - *Not chosen*: a password field in the form. The application would see passwords, and Entra ID's second factor can't be asked that way.
   - *Limit*: the sign-in proves who is there, not that they agreed to this one change; within the time it holds for the next one too.
+- **D-90 `isRole(x)`: whether a text is one of the model's roles** (2026-12-31, on the owner's standing instruction to follow our
+  recommendations; needed by Tarol Meridian, whose guard listed its roles a second time). Where a tenant names roles or duties of its own,
+  a new one must not take the name of a role the model has: it would be granted what that role may do.
+  - *The claims, written out*: `key.Value is "administrator" or "editor"`, of every context (D-83: a claim counts in each), sorted. The
+    generated line changes when a role is added, which a review sees; there is no list to look up when the application runs.
+  - *Refused where the answer is kept*: a `derived` member, an event's `apply` and list changes, a rollup's `where`, a finding, and a rule, which
+    those may call. A role added later would leave stored rows and replayed state with the old answer, and no version would say so.
+  - *Not chosen*: a constant with the claims (`roles`), which would invite to compute with them; the caller's roles, which are `role … can
+    execute`'s to decide.
+- **D-91 What a screen knows about a column and a command: `hidden`, `states`, `help`** (2026-12-31, on the owner's standing instruction to
+  follow our recommendations; needed by Tarol Meridian, whose app hid columns and buttons by hand).
+  - *`columns name, mayCreate hidden`* changes the manifest only: the column stays in the row, in the endpoint's answer and in its
+    filters, so neither the projection nor the lock changes. **It is no protection**, and the skill says so. In the manifest `columns` stays
+    a list of names, and a hidden one is `{ "name": …, "hidden": true }` there: Tarol-Svelte reads both, and a model without `hidden`
+    keeps its `columns` as they were. Refused where a person needs the column: a sort, a copy, a picker's label, every column of a list.
+  - *`states` of an action* is what the model says for certain: the from-states of `transitions`, else the states not frozen. A guard's
+    `state in (…)` isn't read out of its condition: half of a condition would offer or hide a button wrongly, and the command answers anyway.
+  - *`help en "…"`* is a text beside `label`, with a key beside its label's (`command.<Name>.help`). It is written for the person who runs the
+    command, so the `///` comment, written for who reads the model, doesn't become it.
+- **D-92 Upcasts that copy, that read another event, or that are code** (2026-12-31, on the owner's standing instruction to follow our
+  recommendations; D-77 left it open; Tarol Meridian needed it). An upcast could set literals and rename
+  fields. Meridian split one list of roles into three and gave the event a new name; it wrote both upcasters by hand, and nothing held the model
+  to them.
+  - *`x <- event.old`* reads the payload as stored, not as the steps before left it: the order of the steps then doesn't matter, and two
+    fields can swap. A list the payload lacks is `[]`, as a missing list is nothing to a reader. The source goes when nobody reads it any more.
+  - *`level <- High`* is checked against the enum. The text `"High"` still works: a stored value is a text, and older models have it.
+  - *`upcast from Defined 1 { … }`* stands in the event that takes the place, not at the one that is gone: that one is no longer in the model.
+    Its newest block reads as **version 1** of that event, not as the current one, so the block needs no change when the event
+    gets its next version (the rule of D-77: a block stays as it was written). The lock records what an event read (`was`), or the next
+    release could drop the block and the store would hold events nobody reads.
+  - *`implemented in code`* for one block, not an expression language in the steps: taking a text apart or choosing by a value is a program,
+    and C# has a debugger for it. The generated `partial` method doesn't build until it is written.
+  - *Personal data copies only to personal data.* Tarol-Net opens sealed values before the upcasters, so a copy to a plain field would
+    end up unsealed in state, lists and logs, out of an erasure's reach. The same holds for `rename`, and for a field that
+    keeps its name and loses its mark while no step names it; neither was checked. What the lock doesn't know (a version older than the
+    release's, code) isn't checked, so a field that was marked by mistake loses its mark in a block `implemented in code`.
+  - *A copy's type is compared by how JSON writes it* (text, number, yes/no, record), not by name: a text may well hold an enum's member or
+    a date, and only a test with a stored payload can tell.
+  - *The history keeps the old name's text*: an audit row holds the alias of its day, so `messages.ts` has the new event's text under both.
+  - *Not built*: renaming an aggregate or an entity (its stream type is in the store), an event that moves to another aggregate, dropping an event
+    without a successor, and a check that a released block's steps stay as they were (D-77 left that open too).

@@ -32,10 +32,12 @@ aggregate Rental {
     reportedAt: DateTime
     searchable kind weight C, description exact
 
+    /// At first a damage was `Noted`, in the rider's words alone: a personal text, so it copies to a personal field only (D-92).
     event Reported creates en "Damage reported" de "Schaden gemeldet" {
       kind: DamageKind
       description: Description? pii
       reportedAt: DateTime
+      upcast from Noted 1 { kind <- Other  description <- event.words }
     }
   }
 
@@ -134,6 +136,7 @@ command StartRental creates Rental {
 
 /// The rider docks the bike; the ride is priced.
 command ReturnBike on Rental {
+  help en "The ride ends now and is priced at once." de "Die Fahrt endet jetzt und wird sofort abgerechnet."
   transitions Active, Overdue -> Returned
   /// How long the ride took, computed once (let, D-76).
   let duration = now - startedAt
@@ -220,7 +223,8 @@ list MyRentals of Rental version 2 {
 /// Version 5: the largest open invoice of the journey, the ride's own and those of the returned rides that continue it, to
 /// any depth (a max within the rides' hierarchy, D-63).
 list StationRentals of Rental version 5 {
-  columns rider, bike, startedAt sort default, state, accessories, history, noteTexts, follows,
+  // the texts are in the history already: the row carries them for the filter and the app (hidden, D-91)
+  columns rider, bike, startedAt sort default, state, accessories, history, noteTexts hidden, follows,
     count Invoices by rental where state == Open as openInvoices sort en "Open invoices" de "Offene Rechnungen",
     collect Invoices.id by rental as invoices en "Invoices" de "Rechnungen",
     max Invoices.amount by rental where state == Open as largestOpenInvoice en "Largest open invoice" de "Größte offene Rechnung",

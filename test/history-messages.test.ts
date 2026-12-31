@@ -47,6 +47,15 @@ describe('the change history in messages.ts', () => {
         expect(de['event.Order.Renamed']).toBeUndefined();               // no German text: ChangeHistory's readable fallback
     });
 
+    it('keeps the text of an older name, which the rows of its time still have (D-92)', async () => {
+        const file = await messages(model.replace('{ name: String  colours: List<Colour>  -> Open }', '{ name: String  colours: List<Colour>  upcast from HTTPOpened 1 { }  upcast from HTTPOpened 2 { }  -> Open }')
+            .replace('{ sku: String en "Code" }', '{ sku: String en "Code"  upcast from Put 1 { } }').replace('event Renamed { name: String }', 'event Renamed { name: String  upcast from Called 1 { } }'));
+        const en = catalogue(file, 'en'), de = catalogue(file, 'de');
+        expect([en['event.Order.HttpOpened'], de['event.Order.HttpOpened']]).toEqual(['Placed', 'Aufgegeben']);
+        expect([en['event.Order.Line.Put'], de['event.Order.Line.Put']]).toEqual(['Line added', 'Zeile hinzugefügt']);
+        expect([en['event.Order.Called'], de['event.Order.Called']]).toEqual(['Renamed', undefined]);
+    });
+
     it("labels an event field as its owner: the owner's field of that name, the event field's labels, or its value", async () => {
         const en = catalogue(await messages(), 'en');
         expect(en['field.Order.note']).toBe('Note');                      // the event field's own label

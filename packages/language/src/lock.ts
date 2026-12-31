@@ -1,8 +1,8 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it. It also counts the search index's version
 // (D-78): what global search finds a context's aggregates by, and a version that goes up when that changes.
-import type { ContextIR, EventIR, ListIR, ModelIR, RollupIR, SearchMemberIR, TypeIR } from './ir.js';
-import { columnType, exprText, listColumn, rollupWheres, startText, typeText } from './ir.js';
+import type { Builtin, ContextIR, EventIR, ListIR, ModelIR, RollupIR, SearchMemberIR, TypeIR } from './ir.js';
+import { columnType, exprText, listColumn, rollupWheres, startText, typeText, upcastFields, upcastTarget } from './ir.js';
 
 /**
  * A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value
@@ -10,7 +10,8 @@ import { columnType, exprText, listColumn, rollupWheres, startText, typeText } f
  */
 export interface LockedField { name: string, type: string, pii: boolean, column?: string, start?: string, derived?: string, copied?: string, rollup?: string }
 export interface Lock {
-    events: Record<string, { version: number, fields: LockedField[] }>;
+    /** `was`: the events gone from the model that this one reads, by their stored alias, and up to which version (D-92). */
+    events: Record<string, { version: number, fields: LockedField[], was?: Record<string, number> }>;
     lists: Record<string, { version: number, columns: LockedField[] }>;
     /** A finding's row (FD-1): its columns and what it computes (absent while a model has no finding). */
     findings?: Record<string, { version: number, columns: LockedField[] }>;
@@ -123,7 +124,15 @@ export function lockOf(model: ModelIR, before?: LockFile): Lock {
             const events = [...a.events, ...a.entities.flatMap(e => e.events)];
             if (c.commands.some(x => x.aggregate === a.name && x.kind === 'orStart' && !x.key) && !events.some(e => e.name === 'Started'))
                 lock.events[`${c.name}/${snake(a.name)}.started`] = { version: 1, fields: [] };
-            for (const e of events) lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => field(f.name, f.type, f.pii)) };
+            for (const e of events) {
+                const was: Record<string, number> = {};
+                for (const u of e.upcasts) {
+                    if (u.event === undefined) continue;
+                    const old = `${c.name}/${eventAlias(a.name, { ...e, name: u.event })}`;
+                    was[old] = Math.max(was[old] ?? 0, u.from);
+                }
+                lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => field(f.name, f.type, f.pii)), ...(Object.keys(was).length > 0 ? { was: sortKeys(was) } : {}) };
+            }
         }
         for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = { version: l.version, columns: rowColumns(c, l, model.contexts) };
         for (const f of c.findings) {
@@ -198,13 +207,25 @@ const unstarted = ({ start: _, ...f }: LockedField): LockedField => f;
 /**
  * What a model changes against the lock that a stored stream or a read table can't take. An event may gain optional fields (old
  * payloads read null); any other change of its fields needs the next version with an upcast. A list's columns change with a
- * new version (it rebuilds), and so does how a list column is stored (its array type, or the row's JSON).
+ * new version (it rebuilds), and so does how a list column is stored (its array type, or the row's JSON). An event may leave the
+ * model when another one reads what it stored (`upcast from Defined 1 { … }`, D-92), and that one reads it from then on.
  */
 export function compareLock(locked: Lock, current: Lock): string[] {
     const problems: string[] = [];
+    /** Up to which version the model reads an event that is no longer in it. */
+    const read = (key: string) => Math.max(0, ...Object.values(current.events).map(e => e.was?.[key] ?? 0));
     for (const [key, old] of Object.entries(locked.events)) {
         const now = current.events[key];
-        if (!now) { problems.push(`${key} is stored and gone from the model: an event is forever (keep it, or pin its name with a new one)`); continue; }
+        // what an event of the release read already: by the one that reads it now, or by itself, back under a version it never had
+        for (const [name, version] of Object.entries(old.was ?? {}))
+            if (read(name) < version && (current.events[name]?.version ?? 0) <= version)
+                problems.push(`${key} no longer reads ${name}, which is stored up to version ${version}: keep its upcast (upcast from <its old name> ${version} { … })`);
+        if (!now) {
+            const reads = read(key);
+            if (reads === 0) problems.push(`${key} is stored and gone from the model: an event is forever (keep it, or read it in the event that takes its place: upcast from <its old name> ${old.version} { … })`);
+            else if (reads < old.version) problems.push(`${key} is stored at version ${old.version} and gone from the model, whose upcasts read it up to version ${reads}; add upcast from <its old name> ${old.version} { … }`);
+            continue;
+        }
         if (now.version === old.version) {
             const kept = old.fields.every(f => now.fields.some(g => g.name === f.name && g.type === f.type && g.pii === f.pii));
             const added = now.fields.filter(g => !old.fields.some(f => f.name === g.name));
@@ -226,6 +247,72 @@ export function compareLock(locked: Lock, current: Lock): string[] {
                     : `${name}'s ${kind === 'finding' ? 'row' : 'columns'} changed at version ${old.version}: make it version ${old.version + 1} (the projection rebuilds)`);
             }
             if (now && now.version < old.version) problems.push(`${name} is at version ${old.version}; a version never goes back`);
+        }
+    }
+    return problems;
+}
+
+/** The refusal of a personal value that an upcast would put into a plain field. */
+export const unsealed = (block: string, from: string, to: string) =>
+    `${block}: ${from} is personal data and ${to} isn't: it would be stored and shown unsealed; mark ${to} pii`;
+
+/** How a built-in type stands in a payload (Tarol-Net's JSON): a number is read from a number only, a text from a text only. */
+const builtinJson: Readonly<Record<Builtin, string>> = {
+    String: 'text', Text: 'text', Date: 'text', DateTime: 'text', Time: 'text', Duration: 'text', Guid: 'text', User: 'text',
+    Int: 'number', Long: 'number', Decimal: 'number', Bool: 'bool', Photo: 'object'
+};
+
+/**
+ * How a stored type stands in a payload, by its text in the lock (`String?`, `List<Code>`); undefined for a name that the model
+ * doesn't have, or that means different things in two contexts.
+ */
+function storedJson(type: string, c: ContextIR, contexts: ContextIR[]): string | undefined {
+    const text = type.replace(/\?$/, ''), element = /^List<(.*)>$/.exec(text)?.[1];
+    if (element !== undefined) { const of = storedJson(element, c, contexts); return of && `List<${of}>`; }
+    if (Object.hasOwn(builtinJson, text)) return builtinJson[text as Builtin];
+    const known = (x: ContextIR) => {
+        const value = x.values.find(v => v.name === text);
+        return value ? [builtinJson[value.base]] : x.records.some(r => r.name === text) ? ['object']
+            : x.enums.some(e => e.name === text) || x.aggregates.some(a => a.name === text || `${a.name}State` === text) ? ['text'] : [];
+    };
+    const own = known(c), all = own.length > 0 ? own : [...new Set(contexts.flatMap(known))];
+    return all.length === 1 ? all[0] : undefined;
+}
+
+/** How a field's type stands in a payload. */
+const typeJson = (t: TypeIR): string => t.kind === 'builtin' ? builtinJson[t.name] : t.kind === 'value' ? builtinJson[t.base] : t.kind === 'record' ? 'object'
+    : t.kind === 'list' ? `List<${typeJson(t.element)}>` : 'text';
+
+/**
+ * What an upcast makes of a payload that the last release describes (D-92): `event.x` is a field it stored, and fits the field it goes
+ * to; personal data goes to personal data only (the codec opens it before the upcasters run), also where no step names it. A version
+ * older than the release's isn't in the lock, so it isn't checked: a `when upcast` test reads it.
+ */
+export function compareUpcasts(locked: Lock, model: ModelIR): string[] {
+    const problems: string[] = [];
+    for (const c of model.contexts) for (const a of c.aggregates.filter(x => !x.extern)) for (const e of [...a.events, ...a.entities.flatMap(x => x.events)]) for (const u of e.upcasts) {
+        const stored = locked.events[`${c.name}/${eventAlias(a.name, { ...e, name: u.event ?? e.name })}`];
+        if (stored?.version !== u.from || u.code) continue;
+        const block = `${a.name}.${e.entity ? e.entity + '.' : ''}${e.name}: upcast from ${u.event ? u.event + ' ' : ''}${u.from}`;
+        // a field that no step writes or renames goes on as it is stored
+        for (const f of stored.fields.filter(x => x.pii && !u.steps.some(st => upcastTarget(st) === x.name || (st.kind === 'rename' && st.from === x.name)))) {
+            const open = upcastFields(e, u, f.name).find(x => !x.pii);
+            if (open) problems.push(unsealed(block, f.name, open.name));
+        }
+        for (const st of u.steps) {
+            if (st.kind !== 'copy' && st.kind !== 'rename') continue;
+            const to = upcastTarget(st), what = `${block}: ${to} <- event.${st.from}`;
+            const from = stored.fields.find(f => f.name === st.from), ends = upcastFields(e, u, to), f = ends[0], open = ends.find(x => !x.pii);
+            if (!from) {
+                if (st.kind === 'copy') problems.push(`${what}: what is stored has no field ${st.from} (it has ${stored.fields.map(x => x.name).join(', ') || 'none'})`);
+                continue;
+            }
+            if (!f) continue;
+            if (from.pii && open) { problems.push(unsealed(block, st.from, open.name)); continue; }
+            if (st.kind === 'rename') continue;
+            const optional = from.type.endsWith('?'), list = from.type.startsWith('List<'), json = storedJson(from.type, c, model.contexts);
+            if (list !== (f.type.kind === 'list') || (json !== undefined && json !== typeJson(f.type))) problems.push(`${what}: ${from.type} is stored, and ${to} is ${typeText(f.type)}`);
+            else if (optional && !list && !f.type.optional) problems.push(`${what}: ${from.type} may be absent, and ${to} is required`);
         }
     }
     return problems;

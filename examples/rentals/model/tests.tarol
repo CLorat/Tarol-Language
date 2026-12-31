@@ -206,6 +206,12 @@ test OverdueStoredWithItsTimeAsAt {
   then reads { fee <- 50  markedAt <- 2026-11-02T10:00 }
 }
 
+/// A damage stored as Noted, before the kinds: the rider's words are still personal data, and its kind reads as Other.
+test DamageStoredAsNoted {
+  when upcast Rental.Damage.Noted from 1 { words <- "The bell is loose"  reportedAt <- 2026-11-02T10:00 }
+  then reads { kind <- Other  description <- "The bell is loose"  reportedAt <- 2026-11-02T10:00 }
+}
+
 /// A rental's row in the station's list counts its open invoices and collects its invoices (rollups over Invoices, D-50), kept
 /// in step when an invoice is settled; the staff filter by the count.
 test StationRentalsCountOpenInvoices {

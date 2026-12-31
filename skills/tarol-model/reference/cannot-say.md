@@ -6,21 +6,22 @@ Before you search for syntax, check this list. Never work around a gap in genera
 
 | Missing | Do instead, for now | Filed as |
 |---|---|---|
-| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, transitive over links (a tree of the row's own aggregate is `within`), or the nearest row above with a value | copy the column into the counted list and read the copy, filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59), N-43 |
+| a rollup whose `where` follows a reference (`target.state`), over another context's list, a collect of an enum, decimal or date, a sum, a sort by a `max`/`min`, transitive over links (a tree of the row's own aggregate is `within`), or the nearest row above with a value | copy the column into the counted list, filter a `max` instead of sorting it, or compute it in the client | N-23 (D-50, D-59), N-43 |
 | a reverse question by a list of references (`any(Systems where supportBy == v)`) | a list's rollup (`count Systems by supportBy`), or the finding `implemented in code` | N-23 (D-50) |
-| a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports what slipped through | not filed |
+| a guard asking two lists, a list on a creating or `orStart` command, or a count that sees the change's own commit (the list lags) | one question per command (D-58); a finding reports the rest | not filed |
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
 | one finding code about two aggregates | two codes, or `implemented in code` | N-27 |
-| a form or screen over an `operation`, a file sent to one, one without sign-in | call `api.operations.x(…)` in your component; a `Photo` on a command; an endpoint in the host | not filed |
+| a form or screen over an `operation`, a file sent to one, one without sign-in | call `api.operations.x(…)`; a `Photo` on a command; an endpoint in the host | not filed |
 | calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
 | a command's permission rule in code | a `ChangeHandler`, registered in one call with the role map | L7 |
-| a row action that shows the row's values for editing | a form of your own | L8 |
+| a row action that edits the row's values | a form of your own | L8 |
 | row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
 | a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |
-| `reads X` on a list of ids (`supportBy: List<Vendor>`) | the ids are stored unchecked | not filed |
+| `reads X` on a list of ids (`List<Vendor>`) | the ids stay unchecked | not filed |
 | a seed step at a time of its own (a day later), a reference inside a record input, naming items the seed didn't create | hand-written steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by another read condition than an owner field, search of an optional field, the index version of a hand-marked `[Searchable]` class | `[SearchAudience]` by hand; a required derived text; `s.Version += 1` in the host | N-34, D-54 |
-| several photos in one field, a photo of an entity, a PDF, a photo in a model test or a seed | one `Photo?` field per photo on the aggregate; hand-written tests with a `FileRef` | D-69 |
+| several photos in one field, a photo of an entity, a PDF, a photo in a model test or a seed | one `Photo?` field per photo on the aggregate; tests with a `FileRef` | D-69 |
+| an aggregate or entity renamed | keep its name (an event: `upcast from Old 1`) | D-92 |
 | money with a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context's events, sagas, notifications, external systems (reactions across contexts: `published`) | hand-written code in the host | N-9, N-10, `docs/roadmap.md` |
 | `then reactions` or `later` in a test whose commands ask a list, or whose reactions fan out over rows | test the steps with `given` and `when` | N-46 (D-66) |

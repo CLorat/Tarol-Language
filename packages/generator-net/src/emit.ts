@@ -2,9 +2,9 @@
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
-    MappingIR, ModelIR, OperationIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, ValueIR, ViewIR
+    MappingIR, ModelIR, OperationIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, callerRowsOnly, columnType, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, presentAfter, presentLets, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, valueScopeOf } from '@tarol/language';
+import { assignable, callerRowsOnly, columnType, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, lambdaScope, letField, listColumn, nextUpcast, presentAfter, presentLets, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -39,6 +39,16 @@ const findingScopes = (c: ContextIR): string[] => [...new Set(c.findings.filter(
 
 /** The column that restricts a finding to a role's own items, if one does. */
 const findingOwner = (f: FindingIR): string | undefined => f.owner ?? f.plan?.owner;
+
+/** The fields a block copied from that nothing reads any more: not the event, and no block after it (code may read any). */
+function copiedAway(ev: EventIR, u: UpcastIR): string[] {
+    const later: UpcastIR[] = [];
+    for (let next = nextUpcast(ev, u); next; next = nextUpcast(ev, next)) later.push(next);
+    const written = u.steps.flatMap(st => st.kind === 'rename' ? [st.from, st.to] : [st.field]);
+    const read = later.flatMap(x => x.steps.flatMap(st => st.kind === 'copy' || st.kind === 'rename' ? [st.from] : []));
+    if (later.some(x => x.code)) return [];
+    return [...new Set(u.steps.flatMap(st => st.kind === 'copy' ? [st.from] : []))].filter(x => ![...written, ...read].includes(x) && !ev.fields.some(f => f.name === x));
+}
 
 export interface NetOutput { files: Map<string, string>, tests: Map<string, string>, holes: Hole[] }
 
@@ -554,7 +564,7 @@ export class NetGenerator {
     }
 
     /**
-     * Upcasters of an aggregate's versioned events: one per older version, which reads its stored payload as the next version's.
+     * Upcasters of an aggregate's versioned events and of those it no longer has (D-92): one per older version, which reads its stored payload as the next version's.
      * Tarol-Net's EventCodec runs them one after the other (V1ToV2, then V2ToV3) until the payload is the event's version.
      */
     private upcasters(a: AggregateIR, dir: string) {
@@ -567,19 +577,34 @@ export class NetGenerator {
             events.forEach((ev, i) => {
                 for (const u of ev.upcasts) {
                     if (i > 0 || u !== ev.upcasts[0]) w.line();
-                    const alias = eventAlias(a.name, ev);
-                    w.line(`/// <summary>${xml(`${ev.entity ? ev.entity + '.' : ''}${ev.name}`)} as version ${u.from} stored it, read as version ${u.from + 1}.</summary>`);
+                    const alias = (name: string) => eventAlias(a.name, { ...ev, name });
+                    const from = u.event ?? ev.name, into = upcastInto(ev, u), renamed = into.event !== from;
+                    const type = `${a.name}${ev.entity ?? ''}${from}V${u.from}To${renamed ? into.event : `V${into.version}`}`;
+                    w.line(`/// <summary>${xml(`${ev.entity ? ev.entity + '.' : ''}${from}`)} as version ${u.from} stored it, read as ${renamed ? `<see cref="${ev.entity ?? a.name}.${into.event}"/>` : ''}${renamed && ev.version > 1 ? ' ' : ''}${renamed && ev.version === 1 ? '' : `version ${into.version}`}.</summary>`);
                     w.line(`[Upcasts<${a.name}>]`);
-                    w.open(`public sealed class ${a.name}${ev.entity ?? ''}${ev.name}V${u.from}ToV${u.from + 1} : IEventUpcaster`);
-                    w.line(`public EventType From => new("${alias}", ${u.from});`);
-                    w.line(`public EventType Into => new("${alias}", ${u.from + 1});`);
+                    w.open(`public sealed ${u.code ? 'partial ' : ''}class ${type} : IEventUpcaster`);
+                    w.line(`public EventType From => new("${alias(from)}", ${u.from});`);
+                    w.line(`public EventType Into => new("${alias(into.event)}", ${into.version});`);
                     w.line();
+                    if (u.code) {
+                        w.line('public partial void Upcast(System.Text.Json.Nodes.JsonObject payload);');
+                        this.holes.push({ file: `${dir}/${a.name}.Upcasters.cs`, signature: `${type}.Upcast(JsonObject payload)`, why: `upcast from ${u.event ? u.event + ' ' : ''}${u.from} of ${a.name}.${ev.entity ? ev.entity + '.' : ''}${ev.name} is implemented in code` });
+                        w.close();
+                        continue;
+                    }
                     w.open('public void Upcast(System.Text.Json.Nodes.JsonObject payload)');
+                    // event.x is the payload as stored: kept aside when a step before the copy writes or renames x
+                    const changed = (st: UpcastStepIR) => st.kind === 'rename' ? [st.from, st.to] : [st.field];
+                    const aside = u.steps.some((st, n) => st.kind === 'copy' && u.steps.slice(0, n).some(x => changed(x).includes(st.from)));
+                    if (aside) w.line('var stored = payload.DeepClone().AsObject();');
                     for (const st of u.steps) {
-                        if (st.kind === 'set') w.line(`payload["${camel(st.field)}"] = ${json(st.value).replace('JsonValue.', 'System.Text.Json.Nodes.JsonValue.')};`);
+                        if (st.kind === 'copy') w.line(`payload["${camel(st.field)}"] = ${aside ? 'stored' : 'payload'}["${camel(st.from)}"]?.DeepClone()${upcastFields(ev, u, st.field)[0]?.type.kind === 'list' ? ' ?? new System.Text.Json.Nodes.JsonArray()' : ''};`);
+                        else if (st.kind === 'member') w.line(`payload["${camel(st.field)}"] = System.Text.Json.Nodes.JsonValue.Create("${st.member}");`);
+                        else if (st.kind === 'set') w.line(`payload["${camel(st.field)}"] = ${json(st.value).replace('JsonValue.', 'System.Text.Json.Nodes.JsonValue.')};`);
                         else if (st.kind === 'empty') w.line(`payload["${camel(st.field)}"] = new System.Text.Json.Nodes.JsonArray();`);
                         else { w.line(`payload["${camel(st.to)}"] = payload["${camel(st.from)}"]?.DeepClone();`); w.line(`payload.Remove("${camel(st.from)}");`); }
                     }
+                    for (const gone of copiedAway(ev, u)) w.line(`payload.Remove("${camel(gone)}");`);
                     w.close();
                     w.close();
                 }
