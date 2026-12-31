@@ -507,7 +507,13 @@
     "accessoryLoans": {
       "staff": "always"
     },
+    "addDutyStep": {
+      "staff": "always"
+    },
     "bikeDayView": {
+      "staff": "always"
+    },
+    "changeDutyStep": {
       "staff": "always"
     },
     "changeRentalNote": {
@@ -527,6 +533,9 @@
     },
     "dropClaim": {
       "staff": "when"
+    },
+    "dropDutyStep": {
+      "staff": "always"
     },
     "failSafetyCheck": {
       "mechanic": "when"

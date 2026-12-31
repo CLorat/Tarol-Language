@@ -83,6 +83,56 @@
         "Rentals/duty.named": 1
       }
     },
+    "Rentals/duty.step_added": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "step",
+          "type": "DutyKey",
+          "pii": false
+        },
+        {
+          "name": "text",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "required",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/duty.step_changed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "step",
+          "type": "DutyKey",
+          "pii": false
+        },
+        {
+          "name": "text",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "required",
+          "type": "Bool",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/duty.step_dropped": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "step",
+          "type": "DutyKey",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/invoice.issued": {
       "version": 1,
       "fields": [

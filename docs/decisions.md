@@ -1049,3 +1049,16 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *The history keeps the old name's text*: an audit row holds the alias of its day, so `messages.ts` has the new event's text under both.
   - *Not built*: renaming an aggregate or an entity (its stream type is in the store), an event that moves to another aggregate, dropping an event
     without a successor, and a check that a released block's steps stay as they were (D-77 left that open too).
+- **D-93 The change log knows which item of a list an event is about** (2026-12-31, on the owner's standing instruction to follow our
+  recommendations; needed by Tarol Meridian, whose facets hold a list of fields). The log compared a field with whichever field an event named
+  before it. Tarol-Net's `[AuditItem]` (N-58) tells them apart.
+  - *No syntax*: the events say it already, `… where f => f.key == event.key`. A list's key is the one member its events find records by. Were it a
+    word, a model that forgets it would go on with a wrong "before", and nobody would see that.
+  - *Not guessed where the events don't agree*: two members, or one here and another there, leave the list as it was. An `add` alone says
+    nothing about a key, so notes that are only added stay as they were.
+  - *`[AuditRemoved]` only for an event that says nothing but the key*: the log writes one row for a removal, and a reason in the event would be
+    lost. Such an event keeps its fields, and a key used again after it is compared with the item removed.
+  - *Not where an event about an item says something about the whole object too* (`LineAdded { line, qty, total }` with a `total` in the
+    state). The log compares every value of a marked event with the item's last one, so the total would have a wrong "before", or no row though it
+    changed. Then no event of the list is marked: were it that event alone, the others would compare with what the item was before it.
+  - *Not checked*: that the member is unique in the list. Where it isn't, `item` names the group the events change together.

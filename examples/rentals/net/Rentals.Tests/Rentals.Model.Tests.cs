@@ -29,6 +29,26 @@ public sealed class RentalsModelTests
     private static ChangeOptions As(string name, params string[] roles) => new() { Principal = SystemPrincipal.For(Actor.User(name), roles) };
 
     [Fact]
+    public async Task DutyStepsByKey()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json, Access).InTenant(Id<ITenant>.New());
+        var outcome1 = await test.When(new NameDuty(new DutyKey("first-aid"), "First aid", "FA", "First aid", Shift.Day), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given NameDuty: {outcome1.Result}");
+        var duty = (Id<Duty>)outcome1.Result.GetValueOrThrow().StreamId;
+        var outcome2 = await test.When(new AddDutyStep(duty, new DutyKey("kit"), "Check the kit", true), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome2.Result.IsSuccess, $"given AddDutyStep: {outcome2.Result}");
+        var outcome3 = await test.When(new AddDutyStep(duty, new DutyKey("kit"), "Fill the kit", true), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome3.Result.TryGetValue(out Violation? violation3), "expected the error StepTaken");
+        Assert.Equal(DutyErrors.StepTaken, Assert.IsType<Error>(violation3).Code);
+        var outcome4 = await test.When(new DropDutyStep(duty, new DutyKey("kit")), Actor.User("staff"), As("staff", "staff"));
+        var stepDropped4 = Assert.Single(outcome4.Events.OfType<Duty.StepDropped>());
+        Assert.Equal("kit", stepDropped4.Step.Value);
+        var outcome5 = await test.When(new ChangeDutyStep(duty, new DutyKey("kit"), "Fill the kit", true), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome5.Result.TryGetValue(out Violation? violation5), "expected the error StepUnknown");
+        Assert.Equal(DutyErrors.StepUnknown, Assert.IsType<Error>(violation5).Code);
+    }
+
+    [Fact]
     public async Task DutyIsNoRole()
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json, Access).InTenant(Id<ITenant>.New());

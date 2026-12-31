@@ -4,7 +4,13 @@ export const access = {
   accessoryLoans: {
     staff: "always"
   },
+  addDutyStep: {
+    staff: "always"
+  },
   bikeDayView: {
+    staff: "always"
+  },
+  changeDutyStep: {
     staff: "always"
   },
   changeRentalNote: {
@@ -24,6 +30,9 @@ export const access = {
   },
   dropClaim: {
     staff: "when"
+  },
+  dropDutyStep: {
+    staff: "always"
   },
   failSafetyCheck: {
     mechanic: "when"

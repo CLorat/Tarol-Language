@@ -125,6 +125,130 @@
             "additionalProperties": false
           },
           {
+            "type": "object",
+            "properties": {
+              "AddDutyStep": {
+                "type": "object",
+                "properties": {
+                  "duty": {
+                    "description": "The name of a Duty an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "step": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z-]{0,39}$"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "duty",
+                  "step",
+                  "text",
+                  "required"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Duty, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "AddDutyStep"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ChangeDutyStep": {
+                "type": "object",
+                "properties": {
+                  "duty": {
+                    "description": "The name of a Duty an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "step": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z-]{0,39}$"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "duty",
+                  "step",
+                  "text",
+                  "required"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Duty, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ChangeDutyStep"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "DropDutyStep": {
+                "type": "object",
+                "properties": {
+                  "duty": {
+                    "description": "The name of a Duty an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "step": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z-]{0,39}$"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "duty",
+                  "step"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Duty, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "DropDutyStep"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "Every returned rental is invoiced; the station staff may issue one by hand too.",
             "type": "object",
             "properties": {

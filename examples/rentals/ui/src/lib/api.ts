@@ -46,6 +46,12 @@ export interface AccessoryLoansRow {
   rentalOpenInvoices?: number;
 }
 
+export interface AddDutyStep {
+  step: DutyKey;
+  text: string;
+  required: boolean;
+}
+
 /** The code on the bike's sticker: typed, or scanned from its QR code or barcode (D-68). */
 export type BikeCode = string;
 
@@ -57,6 +63,12 @@ export interface BikeDayView {
   rides: number;
   lastSeenAt: Location | null;
   summary: string;
+}
+
+export interface ChangeDutyStep {
+  step: DutyKey;
+  text: string;
+  required: boolean;
 }
 
 /**
@@ -107,6 +119,10 @@ export type Description = string;
 export interface DropClaim {
   warrantyCase: IdOfWarrantyCase;
   reason: Description;
+}
+
+export interface DropDutyStep {
+  step: DutyKey;
 }
 
 export type DutyKey = string;
@@ -427,8 +443,20 @@ export type AccessoryLoansFacets = {
 })[];
 };
 
+/** The codes AddDutyStep answers with, as the backend declares them (x-tarol-errors). */
+export type AddDutyStepCode = "Auth.Forbidden" | "Duty.DutyTaken" | "Duty.NotFound" | "Duty.StepTaken" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of AddDutyStep. */
+export type AddDutyStepInput = { readonly duty: DutyId } & AddDutyStep;
+
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
 export type BikeDayViewCode = "Auth.Forbidden" | "BikeDay.NotFound";
+
+/** The codes ChangeDutyStep answers with, as the backend declares them (x-tarol-errors). */
+export type ChangeDutyStepCode = "Auth.Forbidden" | "Duty.DutyTaken" | "Duty.NotFound" | "Duty.StepUnknown" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of ChangeDutyStep. */
+export type ChangeDutyStepInput = { readonly duty: DutyId } & ChangeDutyStep;
 
 /** The codes ChangeRentalNote answers with, as the backend declares them (x-tarol-errors). */
 export type ChangeRentalNoteCode = "Auth.Forbidden" | "File.Empty" | "File.TenantErased" | "File.TooLarge" | "File.TypeMismatch" | "File.TypeNotAllowed" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Rental.NotYourRental" | "Rental.NoteAfterReturn" | "Stream.VersionConflict";
@@ -465,6 +493,12 @@ export type DropClaimCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Ide
 
 /** The input of DropClaim. */
 export type DropClaimInput = DropClaim;
+
+/** The codes DropDutyStep answers with, as the backend declares them (x-tarol-errors). */
+export type DropDutyStepCode = "Auth.Forbidden" | "Duty.DutyTaken" | "Duty.NotFound" | "Duty.StepUnknown" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of DropDutyStep. */
+export type DropDutyStepInput = { readonly duty: DutyId } & DropDutyStep;
 
 /** The codes FailSafetyCheck answers with, as the backend declares them (x-tarol-errors). */
 export type FailSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "SafetyCheck.NotFound" | "SafetyCheck.NotYourSafetyCheck" | "SafetyCheck.SafetyCheckClosed" | "SafetyCheckState.NotAllowed" | "Stream.VersionConflict";
@@ -917,6 +951,46 @@ export const shapes = {
     WarrantyClaimState: ["Waiting", "Open", "Filed", "Dropped"],
   },
   changes: {
+    addDutyStep: {
+      kind: "change",
+      params: {
+        duty: {
+          type: "id",
+          id: "Duty",
+        },
+      },
+      fields: {
+        step: {
+          type: "text",
+        },
+        text: {
+          type: "text",
+        },
+        required: {
+          type: "boolean",
+        },
+      },
+    },
+    changeDutyStep: {
+      kind: "change",
+      params: {
+        duty: {
+          type: "id",
+          id: "Duty",
+        },
+      },
+      fields: {
+        step: {
+          type: "text",
+        },
+        text: {
+          type: "text",
+        },
+        required: {
+          type: "boolean",
+        },
+      },
+    },
     changeRentalNote: {
       kind: "change",
       params: {
@@ -1011,6 +1085,20 @@ export const shapes = {
           id: "WarrantyCase",
         },
         reason: {
+          type: "text",
+        },
+      },
+    },
+    dropDutyStep: {
+      kind: "change",
+      params: {
+        duty: {
+          type: "id",
+          id: "Duty",
+        },
+      },
+      fields: {
+        step: {
           type: "text",
         },
       },
@@ -1951,8 +2039,12 @@ export const shapes = {
 export const requests = {
   /** GET /accessory-loans */
   accessoryLoans: (query: AccessoryLoansQuery = {}): ReadRequest => ({ path: `/accessory-loans`, query }),
+  /** POST /duties/{duty}/add-duty-step */
+  addDutyStep: ({ duty, ...body }: AddDutyStepInput): ChangeRequest => ({ method: 'POST', path: `/duties/${enc(duty)}/add-duty-step`, body }),
   /** GET /bike-days/{bikeDay} */
   bikeDayView: ({ bikeDay }: { readonly bikeDay: BikeDayId }): ReadRequest => ({ path: `/bike-days/${enc(bikeDay)}`, subject: bikeDay, stream: "BikeDay" }),
+  /** POST /duties/{duty}/change-duty-step */
+  changeDutyStep: ({ duty, ...body }: ChangeDutyStepInput): ChangeRequest => ({ method: 'POST', path: `/duties/${enc(duty)}/change-duty-step`, body }),
   /** POST /rentals/{rental}/change-rental-note */
   changeRentalNote: ({ rental, photo, ...body }: ChangeRentalNoteInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/change-rental-note`, body, files: { photo } }),
   /** PUT /settings/rentals */
@@ -1965,6 +2057,8 @@ export const requests = {
   countRide: (body: CountRideInput): ChangeRequest<Created<BikeDayId> | undefined> => ({ method: 'POST', path: `/bike-days/count-ride`, body }),
   /** POST /warranty-claims/drop-claim */
   dropClaim: (body: DropClaimInput): ChangeRequest => ({ method: 'POST', path: `/warranty-claims/drop-claim`, body }),
+  /** POST /duties/{duty}/drop-duty-step */
+  dropDutyStep: ({ duty, ...body }: DropDutyStepInput): ChangeRequest => ({ method: 'POST', path: `/duties/${enc(duty)}/drop-duty-step`, body }),
   /** POST /safety-checks/fail-safety-check */
   failSafetyCheck: (body: FailSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/fail-safety-check`, body }),
   /** POST /warranty-claims/file-claim */
@@ -2035,6 +2129,16 @@ export const requests = {
 
 /** Validation rules per change and field path (`lines[].quantity`), with the backend's codes: `changeForm(…, { rules })`. */
 export const rules = {
+  addDutyStep: {
+    "step": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^[a-z][a-z-]{0,39}$"}],
+    "text": [{"rule":"Required","code":"Required"}],
+    "required": [{"rule":"Required","code":"Required"}],
+  },
+  changeDutyStep: {
+    "step": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^[a-z][a-z-]{0,39}$"}],
+    "text": [{"rule":"Required","code":"Required"}],
+    "required": [{"rule":"Required","code":"Required"}],
+  },
   changeRentalNote: {
     "photo": [{"rule":"FileSize","code":"File.Empty","min":1}, {"rule":"FileSize","code":"File.TooLarge","max":10485760}, {"rule":"FileType","code":"File.TypeNotAllowed","types":["image/jpeg","image/png","image/webp"]}],
   },
@@ -2051,6 +2155,9 @@ export const rules = {
   dropClaim: {
     "warrantyCase": [{"rule":"Required","code":"Required"}],
     "reason": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":2000}],
+  },
+  dropDutyStep: {
+    "step": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^[a-z][a-z-]{0,39}$"}],
   },
   failSafetyCheck: {
     "repair": [{"rule":"Required","code":"Required"}],
@@ -2121,13 +2228,16 @@ export const limits = {
 /** The codes each operation answers with (x-tarol-errors), e.g. to check that a message catalogue has them all. */
 export const errors = {
   accessoryLoans: ["Auth.Forbidden", "Projection.Building"],
+  addDutyStep: ["Auth.Forbidden", "Duty.DutyTaken", "Duty.NotFound", "Duty.StepTaken", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
+  changeDutyStep: ["Auth.Forbidden", "Duty.DutyTaken", "Duty.NotFound", "Duty.StepUnknown", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   changeRentalNote: ["Auth.Forbidden", "File.Empty", "File.TenantErased", "File.TooLarge", "File.TypeMismatch", "File.TypeNotAllowed", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Rental.NoteAfterReturn", "Stream.VersionConflict"],
   changeRentalSettings: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "Tenant.Required"],
   clearSeenRentalNotes: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Projection.Building", "Rental.BikeOut", "Rental.NotFound", "Rental.RentalNotSettled", "Stream.VersionConflict"],
   continueRental: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Stream.VersionConflict"],
   countRide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rentals.DayInFuture", "Stream.VersionConflict"],
   dropClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
+  dropDutyStep: ["Auth.Forbidden", "Duty.DutyTaken", "Duty.NotFound", "Duty.StepUnknown", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   failSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
   fileClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   finishRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairWork.NotFound", "RepairWork.NotYourRepairWork", "RepairWork.RepairWorkClosed", "RepairWorkState.NotAllowed", "Stream.VersionConflict"],
@@ -2167,6 +2277,12 @@ export const errors = {
 export function tarol(client: TarolClient) {
   return {
     changes: {
+      /** POST /duties/{duty}/add-duty-step */
+      addDutyStep: (input: AddDutyStepInput, options?: ChangeOptions): Promise<Result<undefined, AddDutyStepCode>> =>
+        client.change(requests.addDutyStep(input), options) as Promise<Result<undefined, AddDutyStepCode>>,
+      /** POST /duties/{duty}/change-duty-step */
+      changeDutyStep: (input: ChangeDutyStepInput, options?: ChangeOptions): Promise<Result<undefined, ChangeDutyStepCode>> =>
+        client.change(requests.changeDutyStep(input), options) as Promise<Result<undefined, ChangeDutyStepCode>>,
       /** POST /rentals/{rental}/change-rental-note */
       changeRentalNote: (input: ChangeRentalNoteInput, options?: ChangeOptions): Promise<Result<undefined, ChangeRentalNoteCode>> =>
         client.change(requests.changeRentalNote(input), options) as Promise<Result<undefined, ChangeRentalNoteCode>>,
@@ -2185,6 +2301,9 @@ export function tarol(client: TarolClient) {
       /** POST /warranty-claims/drop-claim */
       dropClaim: (input: DropClaimInput, options?: ChangeOptions): Promise<Result<undefined, DropClaimCode>> =>
         client.change(requests.dropClaim(input), options) as Promise<Result<undefined, DropClaimCode>>,
+      /** POST /duties/{duty}/drop-duty-step */
+      dropDutyStep: (input: DropDutyStepInput, options?: ChangeOptions): Promise<Result<undefined, DropDutyStepCode>> =>
+        client.change(requests.dropDutyStep(input), options) as Promise<Result<undefined, DropDutyStepCode>>,
       /** POST /safety-checks/fail-safety-check */
       failSafetyCheck: (input: FailSafetyCheckInput, options?: ChangeOptions): Promise<Result<undefined, FailSafetyCheckCode>> =>
         client.change(requests.failSafetyCheck(input), options) as Promise<Result<undefined, FailSafetyCheckCode>>,

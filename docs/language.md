@@ -284,6 +284,31 @@ event's statements or a reaction's mappings: the generated code names the event 
 A list field of the record that `add` doesn't set starts empty (`[]`); an optional field it doesn't set is absent. Inside `update`, the
 values read the matched record as it was (`l.confirmations` before this event's `add confirmations`).
 
+**The change log knows the items of a list** (D-93). Where events find the records of a list by one member, it is the list's key, and an
+event that adds, updates or removes a record by it is about that item:
+
+```tarol
+event StepAdded { step: DutyKey  text: String  add steps { step <- event.step  text <- event.text } }
+event StepChanged { step: DutyKey  text: String  update steps where s => s.step == event.step { text <- event.text } }
+event StepDropped { step: DutyKey  remove steps where s => s.step == event.step }
+```
+
+- The event's member becomes `[property: AuditItem] DutyKey Step`. Tarol.Audit then compares a step with itself, not with the step an
+  event was about before, and each row says which one it is about (`item`; `GET …?target=…&item=kit` lists its rows). The member is no
+  field of the log any more: a page that shows the item reads `item`, not the entry's `fields`.
+- An event that does nothing else than remove one item by its key is `[AuditRemoved]` too: the log forgets the item, and the same key
+  used again starts anew. One that says more (a reason, a state) keeps its fields in the log, and the item isn't forgotten.
+- Not marked: a list whose events compare two members or none; an event about several items (`for each`) or about two; and personal data, as
+  the log keeps an item as plain text.
+- Not marked either: every event of a list when one that names an item sets a field of the aggregate too, by its name or with `apply total <-
+  event.newTotal` (`LineAdded { line: LineKey  total: Decimal … }` with a `total` in the state). The log would compare the total with the
+  one that line had last. Give the aggregate's value an event of its own, or work it out (`derived`), and the list is marked.
+- An entity needs none of this: it is an object of its own in the log.
+- An event names one item. Two lists of an aggregate whose keys may be equal share the values of members with the same name: make them
+  entities, or put the list into the key.
+- **After an update that marks events, the host counts the log's version up** (`AddAudit(a => { …; a.Version = 2; })`): the log is
+  built again. Without it the marked events start from no value.
+
 **Versions.** What is stored is forever. `tarol generate` writes `tarol.lock.json`, with:
 
 - every event's stored alias (`rental.marked_overdue`, as Tarol-Net names it), version and fields;
