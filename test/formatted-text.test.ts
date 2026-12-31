@@ -1,4 +1,4 @@
-// `FormattedText` (D-93): Tarol.RichText's text with headings, lists and links. What a text allows is said once, at the field that
+// `FormattedText` (D-95): Tarol.RichText's text with headings, lists and links. What a text allows is said once, at the field that
 // stores it, or left to code; a command the model writes holds the text to it before it raises the event.
 import { describe, expect, it } from 'vitest';
 import { loadTexts, lockOf } from '@tarol/language';

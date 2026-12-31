@@ -17,7 +17,7 @@ function value(l: LiteralIR, t: TypeIR, c: ContextIR): string {
     const text = literal(l.kind === 'int' && (t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : '') === 'Decimal' ? { kind: 'decimal', value: l.value + '.0' } : l);
     if (l.kind === 'null') return t.optional && (t.kind === 'value' || t.kind === 'record') ? 'Option.None' : 'null';
     if (t.kind === 'value') return `new ${t.name}(${text})`;
-    // a formatted text of one plain paragraph (D-93)
+    // a formatted text of one plain paragraph (D-95)
     if (isFormatted(t)) return `FormattedText.Create([new TextPart { Kind = TextPartKinds.Paragraph, Runs = [new TextRun { Text = ${text} }] }])`;
     if (t.kind === 'id') return `(${baseType(t)})Guid.Parse(${text})`;
     void c;

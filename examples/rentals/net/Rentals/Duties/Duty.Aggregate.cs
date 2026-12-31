@@ -12,6 +12,7 @@ public partial class Duty : AggregateRoot<Duty>
     /// <summary>What the sign at the station says.</summary>
     public string Sign { get; private set; } = "";
     public Shift Shift { get; private set; }
+    public IReadOnlyList<DutyStep> Steps { get; private set; } = [];
 
     /// <summary>
     /// Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a
@@ -24,5 +25,26 @@ public partial class Duty : AggregateRoot<Duty>
         var duty = new Duty(Id<Duty>.New(now));
         duty.Raise(new Introduced(key, name, badge, sign, shift));
         return duty;
+    }
+
+    public Result AddDutyStep(DutyKey step, string text, bool required)
+    {
+        if (Steps.Any(s => s.Step == step))
+            return Error.Conflict(DutyErrors.StepTaken);
+        return Raise(new StepAdded(step, text, required));
+    }
+
+    public Result ChangeDutyStep(DutyKey step, string text, bool required)
+    {
+        if (!Steps.Any(s => s.Step == step))
+            return Error.UnprocessableEntity(DutyErrors.StepUnknown);
+        return Raise(new StepChanged(step, text, required));
+    }
+
+    public Result DropDutyStep(DutyKey step)
+    {
+        if (!Steps.Any(s => s.Step == step))
+            return Error.UnprocessableEntity(DutyErrors.StepUnknown);
+        return Raise(new StepDropped(step));
     }
 }

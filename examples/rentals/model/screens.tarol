@@ -29,6 +29,14 @@ screen InvoicesScreen {
   icon "invoice"
 }
 
+screen DutiesScreen {
+  route "/duties"
+  title en "Duties" de "Aufgaben"
+  shows Duties
+  actions NameDuty
+  navigation group "Admin"
+}
+
 screen SettingsScreen {
   route "/settings"
   title en "Settings" de "Einstellungen"

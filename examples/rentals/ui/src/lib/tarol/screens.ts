@@ -199,6 +199,37 @@ export const screens = [
     icon: "invoice"
   },
   {
+    name: "DutiesScreen",
+    context: "Rentals",
+    route: "/duties",
+    title: "screen.DutiesScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "Duties",
+        request: "duties",
+        aggregate: "Duty",
+        route: "/duties"
+      }
+    ],
+    actions: [
+      {
+        operation: "NameDuty",
+        request: "nameDuty",
+        label: "command.NameDuty",
+        aggregate: "Duty",
+        kind: "create"
+      }
+    ],
+    roles: [
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Admin"
+    }
+  },
+  {
     name: "SettingsScreen",
     context: "Rentals",
     route: "/settings",
@@ -316,6 +347,20 @@ export const reads = {
     kind: "view",
     aggregate: "BikeDay",
     title: "summary"
+  },
+  duties: {
+    kind: "list",
+    aggregate: "Duty",
+    columns: [
+      "name",
+      "key",
+      "badge",
+      "shift"
+    ],
+    search: [
+      "name",
+      "key"
+    ]
   },
   invoiceDetails: {
     kind: "view",
@@ -503,6 +548,10 @@ export const pickers = {
   AccessoryLoan: {
     list: "accessoryLoans",
     label: "accessory"
+  },
+  Duty: {
+    list: "duties",
+    label: "name"
   },
   Invoice: {
     list: "invoices",

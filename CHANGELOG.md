@@ -5,6 +5,17 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.16: a search in a list, the items of a list in the history, and events that change their name
+
+Generate again after the update, and look whether an event got `[AuditItem]`: then the change log needs its next version (below).
+Needs the Tarol-Net of the same version (lockstep).
+
 #### Added
 
 - `isRole(input.key)`: whether a text, or a value over one, is the claim of a role of the model, in any context (D-90). A guard that
@@ -22,16 +33,24 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   way to another one. `tarol.lock.json` takes a gone event only with such a block, and remembers it (`was`). A test reads the payload
   under its old name, and the change history finds the event's text under it (`event.Facet.Defined` in `messages.ts`, D-92).
 - `upcast from 1 implemented in code`, for what no step can say: a `partial` class whose method you write (D-92).
-- `FormattedText`: a text with headings, lists, tables, links, pictures and styles (Tarol.RichText; D-93). What it allows stands at the field that stores
+- The change log knows which item of a list an event is about: where events find a list's records by one member (`update … where f =>
+  f.key == event.key`), that member is `[AuditItem]` in the event, also in the one that adds the item, and an event that does nothing but
+  remove it is `[AuditRemoved]` (D-93). A field was compared with whichever item came before it. Nothing changes in the model. **Count the
+  log's version up** where the generated events change: `AddAudit(a => { …; a.Version = 2; })`, one more than now. **The member is no field
+  of the log any more**: a page that read the item's key from an entry's `fields` finds nothing there and reads the entry's `item`. A list
+  stays as it was when an event about one of its items sets a field of the aggregate too (`total` beside `line`).
+- `search name, key` in a list: its query reads `?q=` and lists the rows where one of these texts contains it, in upper or lower case (D-94).
+  The manifest's read has `"search": ["name", "key"]`, for a box above the list. No new `version` of the list. A list without it stays as it was.
+- `FormattedText`: a text with headings, lists, tables, links, pictures and styles (Tarol.RichText; D-95). What it allows stands at the field that stores
   it (`text: FormattedText (headings 1..2, lists, bold, max 5000)`), or `(rules in code)` where the application defines it. A command that the model writes
   checks a new text against the stored one and answers 400 at the part; what a text names is looked up by a method you write (`KnownTargets`).
   The project references `Tarol.RichText`. The manifest has the hint `formatted`, `texts` with the rules, and `texts` at a read; the default form
   doesn't show the editor yet. The editor supports current Chrome and Edge, on desktop and Android; others are not yet tested.
-- `mark(text)`: a `String` that changes with a formatted text, for a guard that refuses to save over somebody else's text (D-93).
+- `mark(text)`: a `String` that changes with a formatted text, for a guard that refuses to save over somebody else's text (D-95).
 
 #### Changed
 
-- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-93).
+- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-95).
 - `tarol check` compares the upcasts with the fields the last release stored: a `rename` of personal data to a field that isn't `pii` is
   refused, as such a copy is, and so is a field that keeps its name in the next version and is no longer `pii`. Where the mark was a
   mistake, write that block in code (`upcast from 1 implemented in code`).
@@ -40,12 +59,6 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 - A test that reads or expects personal data in an event (`then reads { note <- "x" }`, `then emits`) compiles: such a field is `T?` in C#
   and no option.
-
-## [0.8.0]
-
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
-(lockstep).
 
 ### In 0.8.0-beta.15: right starting values
 

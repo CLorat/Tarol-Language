@@ -1,4 +1,4 @@
-// Formatted text (D-93): what the model says a stored text allows, the checks that keep it where Tarol.RichText can hold it, and
+// Formatted text (D-95): what the model says a stored text allows, the checks that keep it where Tarol.RichText can hold it, and
 // where a command's text ends up, which decides the rules it is held to. The generators read the same answers.
 import { AstUtils, type AstNode } from 'langium';
 import * as ast from './language/generated/ast.js';
@@ -118,7 +118,7 @@ const place = (n: AstNode | undefined): string => ast.isRecordDecl(n) ? `record 
 const allowedAt = 'a formatted text is a field of an aggregate or entity, a member of its event or a command\'s input';
 
 /**
- * A formatted text (D-93): Tarol.RichText's `FormattedText`. It stands where the server checks it against the text stored before, so
+ * A formatted text (D-95): Tarol.RichText's `FormattedText`. It stands where the server checks it against the text stored before, so
  * it is a field of an aggregate or entity, its event's member or a command's input; its rules are said once, at the stored field.
  */
 export function checkFormattedTexts(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics) {

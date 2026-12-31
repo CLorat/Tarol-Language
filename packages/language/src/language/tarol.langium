@@ -83,7 +83,7 @@ Constraint:
     | {infer KeywordConstraint} keyword=('email' | 'notEmpty')
     | TextRule;
 
-// What a stored FormattedText allows (D-93): headings 1..2, lists, bold, targets "machine", max 5000; or `rules in code`. The words are
+// What a stored FormattedText allows (D-95): headings 1..2, lists, bold, targets "machine", max 5000; or `rules in code`. The words are
 // those of Tarol.RichText's TextRules; texts.ts knows them, so that a new one is no keyword here.
 TextRule:
     word=ID (code?='in' 'code' | min=INT ('..' max=INT)? | keys+=STRING (',' keys+=STRING)*)?;
@@ -162,7 +162,7 @@ Field:
     ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? scan=Scan? labels=Labels?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
-// FormattedText: a text with headings, lists, tables, links (Tarol.RichText, D-93); its rules stand where it is stored.
+// FormattedText: a text with headings, lists, tables, links (Tarol.RichText, D-95); its rules stand where it is stored.
 // Photo: an image the server stores, kept as a reference (Tarol.Files' FileRef, D-69); a command's input, or optional in state.
 TypeRef:
     (builtin=BuiltinTypeOrUser | ref=[Typeable:QualifiedName] | list?='List' '<' element=TypeRef '>') (optional?='?')?;
@@ -370,13 +370,13 @@ RowInput:
 ShowsDecl:
     'shows' (all?='all' | fields+=Name (',' fields+=Name)*);
 
-// list MyRentals of Rental { columns; sort; filter; forCaller; version }
+// list MyRentals of Rental { columns; sort; filter; search; forCaller; version }
 ListDecl:
     docs+=DOC* 'list' name=ID 'of' aggregate=[AggregateDecl:QualifiedName] ('version' version=INT)?
     '{' (members+=ListMember)* '}';
 
 ListMember:
-    RouteDecl | ColumnsDecl | FilterDecl | ForCallerDecl | LabelDecl | PickerDecl;
+    RouteDecl | ColumnsDecl | FilterDecl | ListSearchDecl | ForCallerDecl | LabelDecl | PickerDecl;
 
 ColumnsDecl:
     'columns' columns+=Column (',' columns+=Column)*;
@@ -403,6 +403,10 @@ Column:
 
 FilterDecl:
     'filter' fields+=Name (',' fields+=Name)*;
+
+// search name, key: the rows where one of these texts contains what is typed (?q=, [Contains], D-94)
+ListSearchDecl:
+    'search' fields+=Name (',' fields+=Name)*;
 
 // picker: the list a form's reference picker searches for the aggregate, when it has several lists.
 PickerDecl:
@@ -679,7 +683,7 @@ Name returns string:
     | 'pattern' | 'email' | 'zone' | 'group' | 'hidden' | 'state' | 'sort' | 'default' | 'optional' | 'claim' | 'after'
     | 'route' | 'reads' | 'filter' | 'columns' | 'actions' | 'shows' | 'schedule' | 'term' | 'setting' | 'value' | 'on' | 'skip' | 'apply' | 'frozen' | 'unfreezes' | 'row' | 'choose' | 'related' | 'tab' | 'order' | 'figures'
     | 'record' | 'uses' | 'loads' | 'does' | 'behaviour' | 'constant' | 'implements' | 'derived' | 'check' | 'invalid' | 'add' | 'update' | 'remove' | 'upcast' | 'rename' | 'at' | 'in' | 'by' | 'of' | 'role' | 'conflict' | 'confirm' | 'entity' | 'test' | 'unique' | 'released' | 'ignoring' | 'case' | 'as' | 'seed'
-    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under' | 'signIn' | 'with' | 'secondFactor' | 'read' | 'execute' | 'help';
+    | 'finding' | 'about' | 'names' | 'severity' | 'error' | 'warning' | 'info' | 'no' | 'picker' | 'for' | 'each' | 'times' | 'numbered' | 'collect' | 'searchable' | 'weight' | 'exact' | 'icon' | 'within' | 'reactions' | 'later' | 'task' | 'assignee' | 'deputy' | 'outcome' | 'work' | 'joins' | 'candidates' | 'take' | 'working' | 'days' | 'calendar' | 'week' | 'region' | 'scan' | 'let' | 'operation' | 'returns' | 'unavailable' | 'person' | 'waits' | 'runs' | 'under' | 'signIn' | 'with' | 'secondFactor' | 'read' | 'execute' | 'help' | 'search';
 
 QualifiedName returns string:
     ID ('.' ID)*;

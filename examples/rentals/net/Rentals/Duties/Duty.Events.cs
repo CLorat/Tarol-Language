@@ -17,4 +17,14 @@ public partial class Duty
         Sign = e.Sign;
         Shift = e.Shift;
     }
+
+    public sealed record StepAdded([property: AuditItem] DutyKey Step, string Text, bool Required) : Event;
+    private void On(StepAdded e) => Steps = [.. Steps, new DutyStep(e.Step, e.Text, e.Required)];
+
+    public sealed record StepChanged([property: AuditItem] DutyKey Step, string Text, bool Required) : Event;
+    private void On(StepChanged e) => Steps = [.. Steps.Select(s => s.Step == e.Step ? s with { Text = e.Text, Required = e.Required } : s)];
+
+    [AuditRemoved]
+    public sealed record StepDropped([property: AuditItem] DutyKey Step) : Event;
+    private void On(StepDropped e) => Steps = [.. Steps.Where(s => !(s.Step == e.Step))];
 }

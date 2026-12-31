@@ -1,6 +1,6 @@
 context Rentals
 
-/// How the workshop does a repair: a text with headings and steps that the mechanics write together (D-93).
+/// How the workshop does a repair: a text with headings and steps that the mechanics write together (D-95).
 aggregate RepairGuide {
   title: String en "Title" de "Titel"
   /// The steps. What the text allows is said here, once: the server checks it, and the form offers no more.

@@ -9,7 +9,7 @@
 - `unique name ignoring case raises E released in Gone` (or `unique (a, b) …`): a taken key is 409 `E`, checked in the commit.
   Its fields: required, single, not `pii`.
 - `frozen in Retired raises E`: commands refuse those states first (409 `E`). One that may run there says
-  `command X on A unfreezes` (required to leave the state, and on `implemented in code`).
+  `command X on A unfreezes` (needed to leave the state, and on `implemented in code`).
 - `invariant name: condition raises E`: checked before each commit.
 - `key a, b` derives the stream id from them (`IdOf`); commands find it with `on A key (input.a, input.b)`.
 - `entity Damage in damages { kind: Kind  event Reported creates { … }  event Removed deletes { } }`: an entity set.
@@ -22,6 +22,8 @@ An event's fields set the state's of the same name; `-> S` moves the state. Give
 - Record lists: `add history { at <- event.at }`, `add history for each t in event.list { at <- t }`,
   `update history where n => not n.seen { seen <- true }` (a bare `seen` reads the element), `remove history where n => n.seen`.
   Inside `update`, `add inner { … }` appends to the match's list.
+- Find a list's items by one member (`… where s => s.key == event.key`), in events that set no state field: the log keeps
+  items apart (`[AuditItem]`). In a used app raise `AddAudit`'s `a.Version`.
 - `event Started en "Rented" { … }`: its text in the change history.
 - `event E version 2 { … upcast from 1 { fee <- 0  level <- High  tags <- []  a <- event.old  rename when to at } }`: a stored event changes only
   so (`event.old`: as stored; `pii` only to `pii`). Version 3 adds `upcast from 2 { … }`, keeping this one.
@@ -33,14 +35,14 @@ An event's fields set the state's of the same name; `-> S` moves the state. Give
 
 `error E conflict en "…" de "…" [code "A.E"]`: the code is `<Aggregate or Context>.<Name>` → `AErrors.E`.
 
-| Kind | Result | HTTP |
-|---|---|---|
-| `conflict` | `Error.Conflict` | 409 |
-| `forbidden` | `Error.Forbidden` | 403 |
-| `notFound` | `Error.NotFound` | 404 |
-| `unprocessable` | `Error.UnprocessableEntity` | 422 |
-| `invalid` | a field error, raised `at field` | 400 |
-| `confirm` | passes once the caller confirms (`Tarol-Confirm`) | 409 |
+| Kind | HTTP |
+|---|---|
+| `conflict` | 409 |
+| `forbidden` | 403 |
+| `notFound` | 404 |
+| `unprocessable` | 422 |
+| `invalid` | 400, raised `at field` |
+| `confirm` | 409 until the caller confirms (`Tarol-Confirm`) |
 
 ## Hand-written roots
 
@@ -56,14 +58,12 @@ aggregate Bike {
   states Active initial, Retired
   unique code ignoring case raises CodeTaken released in Retired
   frozen in Retired raises BikeRetired
-  invariant named: code != "" raises NoCode
   event Added { code: String  -> Active }
   event Noted { text: String  add notes { text <- event.text  seen <- false } }
   event Seen { update notes where n => not n.seen { seen <- true } }
   event Retired { -> Retired }
   error CodeTaken conflict en "Taken."
   error BikeRetired conflict
-  error NoCode conflict
 }
 record Note { text: String  seen: Bool }
 command AddBike creates Bike { code: String  emits Added from input }

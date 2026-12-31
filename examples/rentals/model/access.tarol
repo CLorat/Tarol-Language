@@ -13,8 +13,8 @@ role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
   can execute ReturnBike, ReportDamage, IssueInvoice, SettleInvoice, ChangeRentalSettings
   can execute CountRide, SeeRentalNotes, ClearSeenRentalNotes, ContinueRental
   can execute RequestRepair, WithdrawRepair, StartWarrantyCase
-  can execute NameDuty
-  can read Rental, Invoice, RentalSettings, BikeDay, AccessoryLoan, Repair, WarrantyCase
+  can execute NameDuty, AddDutyStep, ChangeDutyStep, DropDutyStep
+  can read Rental, Invoice, RentalSettings, BikeDay, AccessoryLoan, Repair, WarrantyCase, Duty
   can work WarrantyClaim
 }
 

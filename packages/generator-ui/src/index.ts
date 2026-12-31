@@ -229,6 +229,8 @@ export interface ReadManifest {
      * default list doesn't show (`mayCreate hidden`, D-91) `{ name, hidden: true }`.
      */
     columns?: (string | { name: string, hidden: true })[];
+    /** The columns `?q=` of the list searches by part of a text (`search name, key`, D-94); left out when the list has no search. */
+    search?: string[];
     /** Columns holding an id of another aggregate (`Id<X>`, `List<Id<X>>`): the default links them to its detail. */
     references?: Record<string, string>;
     /** Copied columns (`system.name`) and the reference they follow: the default links the name to the referenced detail. */
@@ -246,7 +248,7 @@ export interface ReadManifest {
      * (`rentalDetailsPhoto`: `GET <view route>/photo`, `?link` for a signed link an `<img>` can show).
      */
     photos?: { field: string, request: string }[];
-    /** A view's formatted texts (D-93): shown as such, with the names of what they lead to that the app gives. */
+    /** A view's formatted texts (D-95): shown as such, with the names of what they lead to that the app gives. */
     texts?: string[];
 }
 
@@ -426,6 +428,7 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
         const users = l.columns.map(x => x.name).filter(n => { const t = columnType(c, l, n)?.type; return !!t && isUser(t); });
         out[camel(l.name)] = {
             kind: 'list', aggregate: l.aggregate, columns: l.columns.map(x => x.hidden ? { name: x.name, hidden: true as const } : x.name),
+            ...(l.search.length ? { search: l.search } : {}),
             ...(Object.keys(references).length ? { references: sorted(references) } : {}),
             ...(Object.keys(copies).length ? { copies: sorted(copies) } : {}),
             ...(users.length ? { users } : {})
@@ -467,7 +470,7 @@ export function errorFieldsOf(c: ContextIR): Record<string, Record<string, strin
 
 /**
  * Widget hints per command input the OpenAPI document can't say: `multiline` for a Text (long text, a text area), `scan` for an
- * input typed or scanned (D-68; its formats in {@link scansOf}), `formatted` for a formatted text (D-93; its rules in {@link textsOf}).
+ * input typed or scanned (D-68; its formats in {@link scansOf}), `formatted` for a formatted text (D-95; its rules in {@link textsOf}).
  */
 export function hintsOf(c: ContextIR): Record<string, Record<string, Hint>> {
     const out: Record<string, Record<string, Hint>> = {};
@@ -487,7 +490,7 @@ export function hintsOf(c: ContextIR): Record<string, Record<string, Hint>> {
 export type Hint = 'multiline' | 'scan' | 'formatted';
 
 /**
- * Per command and formatted text (D-93): what the field it is stored in allows, as Tarol.RichText's TextRules writes it, for the
+ * Per command and formatted text (D-95): what the field it is stored in allows, as Tarol.RichText's TextRules writes it, for the
  * editor's buttons and its own check; `code` where only the application knows (its data say, or its code), which then gives them.
  */
 export function textsOf(c: ContextIR): Record<string, Record<string, TextRulesIR | 'code'>> {

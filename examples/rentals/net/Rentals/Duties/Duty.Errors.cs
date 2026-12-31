@@ -9,4 +9,10 @@ public static class DutyErrors
 
     /// <summary>This is the key of a role.</summary>
     public const string DutyIsRole = "Duty.DutyIsRole";
+
+    /// <summary>The duty has a step with this key.</summary>
+    public const string StepTaken = "Duty.StepTaken";
+
+    /// <summary>The duty has no step with this key.</summary>
+    public const string StepUnknown = "Duty.StepUnknown";
 }

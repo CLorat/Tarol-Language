@@ -150,7 +150,7 @@ export function roleClaims(s: Scope): string[] {
     return [...new Set([s.context, ...(s.others ?? peers.get(s.context) ?? [])].flatMap(c => c.roles.map(r => r.claim)))].sort();
 }
 
-/** mark(text) (D-93), unless the model has a rule of its own of that name. */
+/** mark(text) (D-95), unless the model has a rule of its own of that name. */
 export const asksMark = (e: ir.ExprIR, c: ir.ContextIR): boolean => e.kind === 'call' && e.fn === 'mark' && !c.rules.some(r => r.name === 'mark');
 
 /** isRole(x) (D-90), unless the model has a rule of its own of that name. */
@@ -333,7 +333,7 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 if (roleClaims(s).length === 0) return { error: `isRole(${what}): the model declares no role` };
                 return { type: b('Bool') };
             }
-            // mark(text): the short text that changes with a formatted text (D-93); a form sends the one it started from
+            // mark(text): the short text that changes with a formatted text (D-95); a form sends the one it started from
             if (asksMark(e, s.context)) {
                 if (types.length !== 1) return { error: 'mark takes one formatted text (mark(text))' };
                 const [t] = types as [ir.TypeIR], what = exprText(e.args[0]!);

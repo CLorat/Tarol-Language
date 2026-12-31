@@ -8,7 +8,7 @@ using Tarol.Validations;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: a repair guide's text (FormattedText in the model, D-93). The generated change looks up what a new text names, holds the
+/// Hand-written: a repair guide's text (FormattedText in the model, D-95). The generated change looks up what a new text names, holds the
 /// text to the rules of the model against the stored one, and refuses a text that was started from an older one.
 /// </summary>
 public sealed class RepairGuideTests

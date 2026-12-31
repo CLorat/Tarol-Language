@@ -4,6 +4,13 @@ value DutyKey: String (pattern "^[a-z][a-z-]{0,39}$") en "Key" de "Schlüssel"
 
 enum Shift: Day en "Day" de "Tag", Night en "Night" de "Nacht"
 
+/// A step of a duty, found by its key: its text may change, the key never does.
+record DutyStep {
+  step: DutyKey
+  text: String en "Text" de "Text"
+  required: Bool en "Required" de "Pflicht"
+}
+
 /// A duty at a station that the tenant names itself (first aid, night watch), beside the roles of the model.
 aggregate Duty {
   key: DutyKey
@@ -13,6 +20,7 @@ aggregate Duty {
   /// What the sign at the station says.
   sign: String en "Sign" de "Schild"
   shift: Shift en "Shift" de "Schicht"
+  steps: List<DutyStep> en "Steps" de "Schritte"
 
   unique key raises DutyTaken
 
@@ -28,8 +36,32 @@ aggregate Duty {
     upcast from 1 { sign <- event.badge  shift <- Day }
   }
 
+  // the change log keeps the values of each step apart: these events find a step by one member, so that member is [AuditItem] (D-93)
+  event StepAdded en "Step added" de "Schritt hinzugefügt" {
+    step: DutyKey
+    text: String
+    required: Bool
+    add steps { step <- event.step  text <- event.text  required <- event.required }
+  }
+  event StepChanged en "Step changed" de "Schritt geändert" {
+    step: DutyKey
+    text: String
+    required: Bool
+    update steps where s => s.step == event.step { text <- event.text  required <- event.required }
+  }
+  event StepDropped en "Step dropped" de "Schritt gestrichen" { step: DutyKey  remove steps where s => s.step == event.step }
+
   error DutyTaken conflict en "There is a duty with this key." de "Es gibt schon eine Aufgabe mit diesem Schlüssel."
   error DutyIsRole invalid en "This is the key of a role." de "Das ist der Schlüssel einer Rolle."
+  error StepTaken conflict en "The duty has a step with this key." de "Die Aufgabe hat schon einen Schritt mit diesem Schlüssel."
+  error StepUnknown unprocessable en "The duty has no step with this key." de "Die Aufgabe hat keinen Schritt mit diesem Schlüssel."
+}
+
+/// The duties by name; a box above the list finds one by a part of its name or its key (`?q=`, D-94).
+list Duties of Duty {
+  columns name sort default, key, badge, shift
+  filter shift
+  search name, key
 }
 
 /// Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a
@@ -43,6 +75,42 @@ command NameDuty creates Duty {
   shift: Shift
   guard free: not isRole(input.key) raises DutyIsRole at key
   emits Introduced from input
+}
+
+command AddDutyStep on Duty {
+  label en "Add a step" de "Schritt hinzufügen"
+  step: DutyKey en "Key" de "Schlüssel"
+  text: String en "Text" de "Text"
+  required: Bool en "Required" de "Pflicht"
+  guard free: not any(steps, s => s.step == input.step) raises StepTaken
+  emits StepAdded from input
+}
+
+command ChangeDutyStep on Duty {
+  label en "Change a step" de "Schritt ändern"
+  step: DutyKey en "Key" de "Schlüssel"
+  text: String en "Text" de "Text"
+  required: Bool en "Required" de "Pflicht"
+  guard known: any(steps, s => s.step == input.step) raises StepUnknown
+  emits StepChanged from input
+}
+
+command DropDutyStep on Duty {
+  label en "Drop a step" de "Schritt streichen"
+  step: DutyKey en "Key" de "Schlüssel"
+  guard known: any(steps, s => s.step == input.step) raises StepUnknown
+  emits StepDropped from input
+}
+
+test DutyStepsByKey {
+  given NameDuty { key <- "first-aid"  name <- "First aid"  badge <- "FA"  sign <- "First aid"  shift <- Day } by staff -> duty
+  given AddDutyStep { step <- "kit"  text <- "Check the kit"  required <- true } on duty by staff
+  when AddDutyStep { step <- "kit"  text <- "Fill the kit"  required <- true } on duty by staff
+  then error Duty.StepTaken
+  when DropDutyStep { step <- "kit" } on duty by staff
+  then emits StepDropped { step <- "kit" }
+  when ChangeDutyStep { step <- "kit"  text <- "Fill the kit"  required <- true } on duty by staff
+  then error Duty.StepUnknown
 }
 
 test DutyIsNoRole {

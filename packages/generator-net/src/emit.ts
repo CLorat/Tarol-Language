@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, callerRowsOnly, columnType, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, presentAfter, presentLets, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, copiedStateOwners, rowsSource, snake, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
+import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, presentAfter, presentLets, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -143,7 +143,7 @@ const searchAttributes = (m: SearchMemberIR | undefined): string[] => !m ? [] : 
 const PHOTO_FILE = 'File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP], MaxBytes = 10 * 1024 * 1024)';
 
 /** Whether a context holds a photo anywhere: its files import Tarol.Files. */
-/** Whether a context holds a formatted text (D-93): its C# reads Tarol.RichText. */
+/** Whether a context holds a formatted text (D-95): its C# reads Tarol.RichText. */
 const hasTexts = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, ...a.events.flatMap(e => e.fields), ...a.entities.flatMap(n => [...n.fields, ...n.events.flatMap(e => e.fields)])]),
     ...c.commands.flatMap(x => x.inputs)].some(f => isFormatted(f.type));
 
@@ -536,7 +536,7 @@ export class NetGenerator {
         return `${attributes.length > 0 ? `[${attributes.join(', ')}] ` : ''}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
     }
 
-    /** What each stored formatted text allows (D-93), for the generated checks and for code that writes or reads one. */
+    /** What each stored formatted text allows (D-95), for the generated checks and for code that writes or reads one. */
     private textRules(w: Writer, fields: FieldIR[]) {
         for (const f of fields) if (f.text && f.text !== 'code') {
             w.line();
@@ -546,7 +546,7 @@ export class NetGenerator {
     }
 
     /**
-     * What only the application knows of its texts (D-93): which of the things a new text names are there and may be seen by who
+     * What only the application knows of its texts (D-95): which of the things a new text names are there and may be seen by who
      * writes it, and the kinds of its own.
      */
     private textHooks(w: Writer, a: AggregateIR, dir: string) {
@@ -766,7 +766,7 @@ export class NetGenerator {
         if (cmd.loads) params.push({ decl: `${csType(cmd.loads.type, 'state', false)} ${local(cmd.loads.name)}`, call: 'data' });
         // a guard's reverse question (D-58): the count of the list's rows the change read (IReads, Tarol-Net N-37)
         if (cmd.count) params.push({ decl: `long ${local(cmd.count.name)}`, call: 'data' });
-        // what a new text names, looked up while the aggregate was loaded (D-93)
+        // what a new text names, looked up while the aggregate was loaded (D-95)
         if (textWrites(a, cmd).some(x => looksUp(x.field.text))) params.push({ decl: `IReadOnlySet<TextTarget> ${KNOWN}`, call: 'data' });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
         if (n.usesActor) params.push({ decl: 'string actor', call: 'context.Operation.Actor.Id' });
@@ -866,7 +866,7 @@ export class NetGenerator {
     }
 
     /**
-     * Each text the command stores is held to its field's rules, against the text stored before (D-93): what was allowed once may
+     * Each text the command stores is held to its field's rules, against the text stored before (D-95): what was allowed once may
      * stay, so nobody loses a text because a rule changed. After the guards and before the events, whether or not one is raised.
      */
     private textChecks(w: Writer, a: AggregateIR, cmd: CommandIR) {
@@ -988,7 +988,9 @@ export class NetGenerator {
     private eventRecord(w: Writer, ev: EventIR, base: string, a?: AggregateIR) {
         w.docs(ev.docs);
         if (ev.version > 1) w.line(`[EventType("${eventAlias(a?.name ?? '', ev)}", ${ev.version})]`);
-        const fields = ev.fields.map(f => `${f.piiSubject ? `[property: PersonalData(Subject = nameof(${ev.name}.${pascal(f.piiSubject)}))] ` : f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
+        const item = a && auditItem(this.c, a, ev);
+        if (item?.removes) w.line('[AuditRemoved]');
+        const fields = ev.fields.map(f => `${f.name === item?.member ? '[property: AuditItem] ' : ''}${f.piiSubject ? `[property: PersonalData(Subject = nameof(${ev.name}.${pascal(f.piiSubject)}))] ` : f.pii ? '[property: PersonalData] ' : ''}${csType(f.type, 'event', f.pii)} ${pascal(f.name)}`);
         w.line(`public sealed record ${ev.name}${fields.length > 0 ? `(${fields.join(', ')})` : ''} : ${base};`);
     }
 
@@ -1097,7 +1099,7 @@ export class NetGenerator {
             members.push(`${attrs.length > 0 ? `[${attrs.join(', ')}] ` : ''}${csType(f.type, 'input', false)} ${pascal(f.name)}`);
         }
         // loaded by the pipeline (IChange), or by the change itself (ILoads): with data beside it, or started by its key
-        // a text that may name things (D-93): what it names is looked up beside the aggregate, whose stored text says what is new
+        // a text that may name things (D-95): what it names is looked up beside the aggregate, whose stored text says what is new
         const texts = textWrites(a, cmd).filter(x => looksUp(x.field.text));
         const loads = !!cmd.loads || (!!cmd.key && cmd.kind === 'orStart') || texts.length > 0;
         const data = cmd.loads ? csType(cmd.loads.type, 'state', false) : texts.length > 0 ? 'IReadOnlySet<TextTarget>' : undefined;
@@ -1506,6 +1508,7 @@ export class NetGenerator {
         const scoped = callerScoped(this.c, l);
         const queryMembers = [
             ...(l.forCaller && !scoped ? [`[FromClaim("sub")] string ${pascal(l.forCaller)}`] : []),
+            ...(l.search.length > 0 ? [`[Contains(${l.search.map(f => `nameof(${row}.${pascal(f)})`).join(', ')})] string? Q`] : []),
             ...l.filters.filter(f => f !== l.forCaller).map(f => {
                 const { type } = typeOfColumn(f);
                 const t = csType({ ...type, optional: true }, 'row', false);
@@ -1996,7 +1999,7 @@ const findingHolds = (plan: FindingPlan) => plan.columns.some(x => x.name === 'h
 
 /** A finding's row as the list it is: the item's columns the finding reads, its copies, no route, sort or filter. */
 export const findingRow = (f: FindingIR, plan: FindingPlan): ListIR =>
-    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], labels: {}, docs: f.docs, picker: false });
+    ({ name: `${findingName(f)}Finding`, aggregate: f.aggregate, version: f.version, columns: plan.columns, filters: [], search: [], labels: {}, docs: f.docs, picker: false });
 
 /** A duration as System.Text.Json writes a TimeSpan: [d.]hh:mm:ss[.fffffff]. */
 export function isoDuration(ms: number): string {
