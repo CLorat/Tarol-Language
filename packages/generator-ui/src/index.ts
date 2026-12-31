@@ -117,6 +117,7 @@ export function messagesOf(c: ContextIR, langs?: readonly string[]): Map<string,
     const fieldLabel = (f: FieldIR) => Object.keys(f.labels).length > 0 ? f.labels : valueLabel(f.type);
     for (const cmd of c.commands) {
         put(`command.${cmd.name}`, cmd.labels);
+        put(`command.${cmd.name}.help`, cmd.help);
         // an input without labels takes those of its aggregate's field of the same name, else its value's
         const target = c.aggregates.find(a => a.name === cmd.aggregate);
         for (const f of cmd.inputs) {
@@ -180,6 +181,8 @@ export interface ScreenAction {
     aggregate: string;
     /** `create`: opened from the list (a creation, or a command that finds its aggregate by key); `change`: on a detail. */
     kind: 'create' | 'change';
+    /** The states of the aggregate a change can be called in (D-91); left out when it can in any, or the aggregate has none. */
+    states?: string[];
 }
 
 export interface ScreenManifest {
@@ -217,8 +220,11 @@ export interface ScreenFigure {
 export interface ReadManifest {
     kind: 'view' | 'list';
     aggregate: string;
-    /** A list's visible columns, in the model's order (the row has the filters' fields and the id too). */
-    columns?: string[];
+    /**
+     * A list's columns, in the model's order (the row has the filters' fields and the id too): the name, or for a column the
+     * default list doesn't show (`mayCreate hidden`, D-91) `{ name, hidden: true }`.
+     */
+    columns?: (string | { name: string, hidden: true })[];
     /** Columns holding an id of another aggregate (`Id<X>`, `List<Id<X>>`): the default links them to its detail. */
     references?: Record<string, string>;
     /** Copied columns (`system.name`) and the reference they follow: the default links the name to the referenced detail. */
@@ -261,6 +267,18 @@ export function actionKind(c: ContextIR, cmd: CommandIR): 'create' | 'change' {
     return cmd.kind === 'create' || (!a?.perTenant && !!cmd.key) ? 'create' : 'change';
 }
 
+/**
+ * The states a change can be called in (D-91): those its transitions lead from, else those where its aggregate isn't frozen.
+ * What a guard asks (`state in (…)`) isn't in it: the command answers with the guard's error, as before.
+ */
+export function actionStates(c: ContextIR, cmd: CommandIR): string[] | undefined {
+    const states = c.aggregates.find(x => x.name === cmd.aggregate)?.states.map(s => s.name) ?? [];
+    const frozen = c.aggregates.find(x => x.name === cmd.aggregate)?.frozen?.states ?? [];
+    if (actionKind(c, cmd) === 'create') return undefined;
+    const may = states.filter(s => cmd.transitions ? cmd.transitions.from.includes(s) : cmd.unfreezes || !frozen.includes(s));
+    return may.length === states.length ? undefined : may;
+}
+
 /** The routes of a screen's reads: the first list at the screen's route, a view by id below it, others by their name. */
 export function readRoutes(c: ContextIR, s: ScreenIR): Map<string, string> {
     const out = new Map<string, string>();
@@ -293,7 +311,8 @@ export function screensOf(c: ContextIR, access: Record<string, Record<string, Gr
             }),
             actions: s.actions.map(a => {
                 const cmd = c.commands.find(x => x.name === a)!;
-                return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd) };
+                const states = actionStates(c, cmd);
+                return { operation: a, request: camel(a), label: `command.${a}`, aggregate: cmd.aggregate, kind: actionKind(c, cmd), ...(states ? { states } : {}) };
             }),
             roles, navigation: { hidden: s.navigation.hidden, ...(s.navigation.group ? { group: s.navigation.group } : {}), ...(s.navigation.under ? { under: s.navigation.under } : {}) },
             ...(s.code ? { code: true as const } : {}),
@@ -367,7 +386,7 @@ export function searchOf(c: ContextIR): Record<string, string> {
     return out;
 }
 
-/** Per read: its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
+/** Per read: its aggregate, a list's columns, and the columns that refer to another aggregate. */
 export function readsOf(c: ContextIR): Record<string, ReadManifest> {
     const out: Record<string, ReadManifest> = {};
     for (const v of c.views) {
@@ -399,7 +418,7 @@ export function readsOf(c: ContextIR): Record<string, ReadManifest> {
         }
         const users = l.columns.map(x => x.name).filter(n => { const t = columnType(c, l, n)?.type; return !!t && isUser(t); });
         out[camel(l.name)] = {
-            kind: 'list', aggregate: l.aggregate, columns: l.columns.map(x => x.name),
+            kind: 'list', aggregate: l.aggregate, columns: l.columns.map(x => x.hidden ? { name: x.name, hidden: true as const } : x.name),
             ...(Object.keys(references).length ? { references: sorted(references) } : {}),
             ...(Object.keys(copies).length ? { copies: sorted(copies) } : {}),
             ...(users.length ? { users } : {})
@@ -594,7 +613,7 @@ export function actions(screen: Screen, roles: readonly string[]): Screen['actio
   return screen.actions.filter(a => may(a.request as Operation, roles));
 }
 
-/** Per read (keys as tarol-codegen's \`requests\`): its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
+/** Per read (keys as tarol-codegen's \`requests\`): its aggregate, a list's columns (\`hidden\`: in the row, not in the default list), and the columns that refer to another aggregate. */
 export const reads = ${ts(reads)} as const;
 
 /** Per aggregate: the list a form's reference picker searches, the column that names its rows, and (\`labelRef\`) the aggregate that column refers to. */

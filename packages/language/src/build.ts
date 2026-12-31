@@ -319,6 +319,7 @@ function command(c: ast.CommandDecl, d: Diagnostics): ir.CommandIR {
         } : undefined,
         schedule: schedule ? { cron: unquote(schedule.cron), zone: schedule.zone ? unquote(schedule.zone) : undefined, perTenant: schedule.perTenant } : undefined,
         labels: labels(c.members.find(ast.isLabelDecl)?.labels),
+        help: labels(c.members.find(ast.isHelpDecl)?.labels),
         docs: docs(c.docs)
     };
 }
@@ -565,7 +566,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                 route: route(l.members.find(ast.isRouteDecl)),
                 columns: l.members.filter(ast.isColumnsDecl).flatMap(c => c.columns)
                     .map((c): ir.ColumnIR => c.rollup ? {
-                        name: c.alias!, sort: c.sort, descending: c.descending, defaultSort: c.default,
+                        name: c.alias!, sort: c.sort, descending: c.descending, defaultSort: c.default, ...(c.hidden ? { hidden: true as const } : {}),
                         rollup: {
                             kind: c.rollup as ir.RollupIR['kind'], list: c.list!.$refText, by: c.by!,
                             ...(c.member ? { member: c.member } : {}), ...(c.where ? { where: expression(c.where) } : {}),
@@ -574,7 +575,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                         }
                     } : {
                         name: c.member ? c.alias ?? c.name! + c.member[0]!.toUpperCase() + c.member.slice(1) : c.name!,
-                        sort: c.sort, descending: c.descending, defaultSort: c.default,
+                        sort: c.sort, descending: c.descending, defaultSort: c.default, ...(c.hidden ? { hidden: true as const } : {}),
                         ...(c.member ? { copy: { reference: c.name!, member: c.member, ...(c.list ? { list: c.list.$refText } : {}) } } : {})
                     }),
                 filters: l.members.filter(ast.isFilterDecl).flatMap(f => f.fields),
@@ -2447,6 +2448,14 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
     }
     if (l.columns.filter(x => x.defaultSort).length > 1) d.error(at, `${l.name}: one default sort`);
+    // hidden (D-91): what a person needs to see can't be left out
+    const label = pickerOf(c, a.name) === l ? pickerLabel(c, l) : undefined;
+    for (const x of l.columns.filter(y => y.hidden)) {
+        if (x.sort) d.error(at, `${l.name}: ${x.name} is a sort, and nobody can sort by a column that isn't shown; drop hidden or sort`);
+        else if (x.copy) d.error(at, `${l.name}: ${x.name} is copied to be shown with its reference; leave the copy out instead of hiding it`);
+        else if (x.name === label) d.error(at, `${l.name}: ${x.name} names the rows in a form's picker; it can't be hidden`);
+    }
+    if (l.columns.length > 0 && l.columns.every(x => x.hidden)) d.error(at, `${l.name}: every column is hidden; show one`);
     if (l.forCaller) {
         const f = a.fields.find(x => x.name === l.forCaller);
         // a list of users (D-65's group inbox): the rows whose column holds the caller, as an IListScope over the array column

@@ -2,6 +2,7 @@
 /** The model's texts per language: error codes (as the server answers them), screens, commands, fields, states, enum members, roles, events. Merge them with the app's catalogue (tarol-design's `defineMessages`). */
 export const de: Readonly<Record<string, string>> = {
   "command.NameDuty": "Aufgabe benennen",
+  "command.ReturnBike.help": "Die Fahrt endet jetzt und wird sofort abgerechnet.",
   "Duty.DutyIsRole": "Das ist der Schlüssel einer Rolle.",
   "Duty.DutyTaken": "Es gibt schon eine Aufgabe mit diesem Schlüssel.",
   "enum.DamageKind.Brakes": "Bremsen",
@@ -111,6 +112,7 @@ export const de: Readonly<Record<string, string>> = {
 
 export const en: Readonly<Record<string, string>> = {
   "command.NameDuty": "Name a duty",
+  "command.ReturnBike.help": "The ride ends now and is priced at once.",
   "Duty.DutyIsRole": "This is the key of a role.",
   "Duty.DutyTaken": "There is a duty with this key.",
   "enum.DamageKind.Brakes": "Brakes",

@@ -454,6 +454,9 @@ command StartRental creates Rental {
 
 **Fields** are the input, as members of the change record (`IValidatable`). The aggregate's id comes first for `on`.
 
+**Texts:** `label en "Return the bike"` names the command (`command.<Name>` in `messages.ts`), and `help en "The ride is priced at
+once."` says above its form's inputs what running it does (`command.<Name>.help`, D-91). Without `help` there is no such text.
+
 **The behaviour** is generated in this order:
 
 1. The from-state check of `transitions`: `RequireTransitionTo`, or an explicit check when the command allows fewer from-states than the lifecycle.
@@ -747,6 +750,12 @@ Columns in a row:
   | `List<FrameworkUse>` (a record), or a list of `Decimal`, `Bool`, dates and times | `IReadOnlyList<T>` | the row's JSON only | none: it is returned, not filtered |
 
   A list column is never a sort and holds no personal data.
+- A column may be **`hidden`** (D-91): `columns name, mayCreate hidden, state`. The row, the endpoint and the filters stay as they
+  are; the manifest says it (`{ "name": "mayCreate", "hidden": true }` instead of the name), and the default list doesn't show the
+  column. It is for what the app reads from the row, e.g. for a cell of its own. **It hides nothing from who reads the list**: the
+  value is in the answer. What a person must not read is kept out of the columns, or the list is for those who may. It needs no
+  `version n`. `tarol check` refuses it on a sort (nobody can sort by what isn't shown), on a copy (made to be shown with its
+  reference), on the column that names the rows in a picker, and on every column of a list.
 - A row is built from events, and holds only its columns. A column's `When` replays the event's statements on its field
   (`OverdueFee = e.Fee`, `[.. History, new RentalNote(e.At, "overdue", false)]`), so they may read the event, the element
   (`n => …`), enum members, constants, and the columns the row holds as the aggregate does: a builtin, an enum or a list of
@@ -1302,8 +1311,8 @@ model knows and the document doesn't say:
 |---|---|
 | `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
-| `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail) |
-| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's visible `columns` in order; `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
+| `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail); `states`: the states a change can be called in (D-91), those its `transitions` lead from, else those where the aggregate isn't `frozen` (all when it `unfreezes`); left out when that is every state, or there are none. A page offers the command only there; what a guard asks isn't in it, the command still answers with the guard's error |
+| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
 | `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text), `scan` for an input typed or scanned (§2) |
 | `scans` | per command and scanned input: `formats`, the barcode formats sorted, `[]` for every format (`countBin: { sku: { formats: ["code_128", "ean_13"] } }`); absent when the model scans nothing. `screens.ts` exports it and puts it into `app` |

@@ -4,17 +4,17 @@
 - `command C on A { … }` → `IChange<A>` and a behaviour method; the aggregate's id is the first input.
 - `on A orStart`: the tenant's `perTenant` A, started first. `on A key (input.a, input.b) [orStart]` finds it by key; orStart fills `Started` from same-name inputs.
 - After it: `internal` (no HTTP entry), `unfreezes` (runs when frozen).
-- Fields are the input; `label en "…"` the UI text.
-- `route POST "/rentals/{rental}/return"` (or `GET`, `PUT`, `PATCH`, `DELETE`) overrides `POST /<aggregates>[/{id}/<command-kebab>]`, without `routePrefix`: write it.
+- Fields are the input; `label en "…"` names it, `help en "…"` heads its form.
+- `route POST "/rentals/{rental}/return"` (or `GET`, `PUT`, `PATCH`, `DELETE`) overrides `POST /<aggregates>[/{id}/<command-kebab>]`, without `routePrefix`.
 
 ## The behaviour, in this order
 
 1. A frozen state is refused (`frozen in … raises …`), unless the command `unfreezes`.
-2. `skip when <condition>`: success without an event.
+2. `skip when <condition>`: success, no event.
 3. `transitions A, B -> C` checks the from-state (`State.NotAllowed` otherwise). `-> C, D`: its `emits … when` pick one.
 4. `let x = expr`: computed once, before the guards; `skip when` can't read it. A guard `x.y != null` makes `x.y` present after it.
 5. `guard name: condition raises E [at field]`, in order. `at field` makes an `invalid` error a field error.
-6. `emits E [when c] { f <- expr }`, in order; `when`: only if c holds after the events before it (`else emits F { … }` right after: if not). Map every required event field.
+6. `emits E [when c] { f <- expr }`, in order; `when`: if c holds after the events before it (`else emits F { … }` right after: if not). Map every required event field.
    `emits E from input { … }` fills unmapped fields from same-name inputs.
 
 ## Reading and code

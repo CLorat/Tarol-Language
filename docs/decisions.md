@@ -1017,3 +1017,13 @@ read. The hole must be in the context's project, so the PDF writer became an int
     those may call. A role added later would leave stored rows and replayed state with the old answer, and no version would say so.
   - *Not chosen*: a constant with the claims (`roles`), which would invite to compute with them; the caller's roles, which are `role … can
     execute`'s to decide.
+- **D-91 What a screen knows about a column and a command: `hidden`, `states`, `help`** (2026-12-31, on the owner's standing instruction to
+  follow our recommendations; needed by Tarol Meridian, whose app hid columns and buttons by hand).
+  - *`columns name, mayCreate hidden`* changes the manifest only: the column stays in the row, in the endpoint's answer and in its
+    filters, so neither the projection nor the lock changes. **It is no protection**, and the skill says so. In the manifest `columns` stays
+    a list of names, and a hidden one is `{ "name": …, "hidden": true }` there: Tarol-Svelte reads both, and a model without `hidden`
+    keeps its `columns` as they were. Refused where a person needs the column: a sort, a copy, a picker's label, every column of a list.
+  - *`states` of an action* is what the model says for certain: the from-states of `transitions`, else the states not frozen. A guard's
+    `state in (…)` isn't read out of its condition: half of a condition would offer or hide a button wrongly, and the command answers anyway.
+  - *`help en "…"`* is a text beside `label`, with a key beside its label's (`command.<Name>.help`). It is written for the person who runs the
+    command, so the `///` comment, written for who reads the model, doesn't become it.

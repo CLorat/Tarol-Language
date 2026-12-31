@@ -263,6 +263,8 @@ export interface CommandIR {
     };
     schedule?: { cron: string, zone?: string, perTenant: boolean };
     labels: Labels;
+    /** What its form says above the inputs (`help en "…"`, D-91). */
+    help: Labels;
     docs: string[];
 }
 
@@ -316,6 +318,8 @@ export interface RowActionIR {
 
 export interface ColumnIR {
     name: string, sort: boolean, descending: boolean, defaultSort: boolean,
+    /** The row carries it, the default list doesn't show it (D-91): said in the manifest only, to nobody's protection. */
+    hidden?: true,
     /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
     copy?: { reference: string, member: string, list?: string },
     /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect] / [Max] / [Min], N-23, D-50, D-59). */

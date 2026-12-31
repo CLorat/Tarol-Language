@@ -10,6 +10,12 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 - `isRole(input.key)`: whether a text, or a value over one, is the claim of a role of the model, in any context (D-90). A guard that
   listed the roles again to keep a tenant's own names apart from them can go. The C# holds the claims, so a role added to the model
   changes it. Refused where the answer would be stored or replayed (`derived`, `apply`, rules, rollups, findings).
+- `columns name, mayCreate hidden`: the row carries the column for the app, the default list doesn't show it (D-91). The manifest has
+  `{ "name": "mayCreate", "hidden": true }` in place of the name. It hides nothing from who reads the list. A Tarol-Svelte
+  that doesn't know the entry yet can't take a model that uses it; without `hidden` the `columns` are what they were.
+- `help en "…"` in a command: what its form says above the inputs (`command.<Name>.help` in `messages.ts`, D-91).
+- `screens[].actions[]` has `states`, the states a change can be called in: those its transitions lead from, else those where the
+  aggregate isn't frozen; left out when it can in any (D-91).
 
 ## [0.8.0]
 

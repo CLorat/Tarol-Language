@@ -37,7 +37,11 @@ export const screens = [
         request: "returnBike",
         label: "command.ReturnBike",
         aggregate: "Rental",
-        kind: "change"
+        kind: "change",
+        states: [
+          "Active",
+          "Overdue"
+        ]
       },
       {
         operation: "ReportDamage",
@@ -106,7 +110,11 @@ export const screens = [
         request: "returnBike",
         label: "command.ReturnBike",
         aggregate: "Rental",
-        kind: "change"
+        kind: "change",
+        states: [
+          "Active",
+          "Overdue"
+        ]
       },
       {
         operation: "ReportDamage",
@@ -175,7 +183,10 @@ export const screens = [
         request: "settleInvoice",
         label: "command.SettleInvoice",
         aggregate: "Invoice",
-        kind: "change"
+        kind: "change",
+        states: [
+          "Open"
+        ]
       }
     ],
     roles: [
@@ -237,7 +248,7 @@ export function actions(screen: Screen, roles: readonly string[]): Screen['actio
   return screen.actions.filter(a => may(a.request as Operation, roles));
 }
 
-/** Per read (keys as tarol-codegen's `requests`): its aggregate, a list's visible columns, and the columns that refer to another aggregate. */
+/** Per read (keys as tarol-codegen's `requests`): its aggregate, a list's columns (`hidden`: in the row, not in the default list), and the columns that refer to another aggregate. */
 export const reads = {
   accessoryLoans: {
     kind: "list",
@@ -390,7 +401,10 @@ export const reads = {
       "state",
       "accessories",
       "history",
-      "noteTexts",
+      {
+        name: "noteTexts",
+        hidden: true
+      },
       "follows",
       "openInvoices",
       "invoices",
