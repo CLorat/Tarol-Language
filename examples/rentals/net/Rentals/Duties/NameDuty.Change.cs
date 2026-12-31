@@ -6,7 +6,7 @@ namespace Rentals;
 /// role added to the model is in it).
 /// </summary>
 [Endpoint("POST /duties")]
-public sealed partial record NameDuty(DutyKey Key, string Name) : ICreation<Duty>, IValidatable
+public sealed partial record NameDuty(DutyKey Key, string Name, string Badge, string Sign, Shift Shift) : ICreation<Duty>, IValidatable
 {
-    public Result<Duty> Execute(ChangeContext context) => Duty.NameDuty(Key, Name, context.Now);
+    public Result<Duty> Execute(ChangeContext context) => Duty.NameDuty(Key, Name, Badge, Sign, Shift, context.Now);
 }

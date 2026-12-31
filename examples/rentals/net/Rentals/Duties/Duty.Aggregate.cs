@@ -7,17 +7,22 @@ public partial class Duty : AggregateRoot<Duty>
 {
     public DutyKey Key { get; private set; }
     public string Name { get; private set; } = "";
+    /// <summary>The short form on the badge.</summary>
+    public string Badge { get; private set; } = "";
+    /// <summary>What the sign at the station says.</summary>
+    public string Sign { get; private set; } = "";
+    public Shift Shift { get; private set; }
 
     /// <summary>
     /// Both keys reach the application as claims, so a duty can't take the one of a role (isRole, D-90: the C# holds the claims, and a
     /// role added to the model is in it).
     /// </summary>
-    public static Result<Duty> NameDuty(DutyKey key, string name, DateTimeOffset now)
+    public static Result<Duty> NameDuty(DutyKey key, string name, string badge, string sign, Shift shift, DateTimeOffset now)
     {
         if (key.Value is "mechanic" or "rider" or "staff")
             return Invalid.Field("key", DutyErrors.DutyIsRole);
         var duty = new Duty(Id<Duty>.New(now));
-        duty.Raise(new Named(key, name));
+        duty.Raise(new Introduced(key, name, badge, sign, shift));
         return duty;
     }
 }

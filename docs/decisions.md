@@ -1027,3 +1027,25 @@ read. The hole must be in the context's project, so the PDF writer became an int
     `state in (…)` isn't read out of its condition: half of a condition would offer or hide a button wrongly, and the command answers anyway.
   - *`help en "…"`* is a text beside `label`, with a key beside its label's (`command.<Name>.help`). It is written for the person who runs the
     command, so the `///` comment, written for who reads the model, doesn't become it.
+- **D-92 Upcasts that copy, that read another event, or that are code** (2026-12-31, on the owner's standing instruction to follow our
+  recommendations; D-77 left it open; Tarol Meridian needed it). An upcast could set literals and rename
+  fields. Meridian split one list of roles into three and gave the event a new name; it wrote both upcasters by hand, and nothing held the model
+  to them.
+  - *`x <- event.old`* reads the payload as stored, not as the steps before left it: the order of the steps then doesn't matter, and two
+    fields can swap. A list the payload lacks is `[]`, as a missing list is nothing to a reader. The source goes when nobody reads it any more.
+  - *`level <- High`* is checked against the enum. The text `"High"` still works: a stored value is a text, and older models have it.
+  - *`upcast from Defined 1 { … }`* stands in the event that takes the place, not at the one that is gone: that one is no longer in the model.
+    Its newest block reads as **version 1** of that event, not as the current one, so the block needs no change when the event
+    gets its next version (the rule of D-77: a block stays as it was written). The lock records what an event read (`was`), or the next
+    release could drop the block and the store would hold events nobody reads.
+  - *`implemented in code`* for one block, not an expression language in the steps: taking a text apart or choosing by a value is a program,
+    and C# has a debugger for it. The generated `partial` method doesn't build until it is written.
+  - *Personal data copies only to personal data.* Tarol-Net opens sealed values before the upcasters, so a copy to a plain field would
+    end up unsealed in state, lists and logs, out of an erasure's reach. The same holds for `rename`, and for a field that
+    keeps its name and loses its mark while no step names it; neither was checked. What the lock doesn't know (a version older than the
+    release's, code) isn't checked, so a field that was marked by mistake loses its mark in a block `implemented in code`.
+  - *A copy's type is compared by how JSON writes it* (text, number, yes/no, record), not by name: a text may well hold an enum's member or
+    a date, and only a test with a stored payload can tell.
+  - *The history keeps the old name's text*: an audit row holds the alias of its day, so `messages.ts` has the new event's text under both.
+  - *Not built*: renaming an aggregate or an entity (its stream type is in the store), an event that moves to another aggregate, dropping an event
+    without a successor, and a check that a released block's steps stay as they were (D-77 left that open too).

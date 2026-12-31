@@ -32,10 +32,12 @@ aggregate Rental {
     reportedAt: DateTime
     searchable kind weight C, description exact
 
+    /// At first a damage was `Noted`, in the rider's words alone: a personal text, so it copies to a personal field only (D-92).
     event Reported creates en "Damage reported" de "Schaden gemeldet" {
       kind: DamageKind
       description: Description? pii
       reportedAt: DateTime
+      upcast from Noted 1 { kind <- Other  description <- event.words }
     }
   }
 

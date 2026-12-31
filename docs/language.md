@@ -304,7 +304,7 @@ It refuses a model that the last release's stored streams or read tables can't t
 |---|---|---|
 | an event gains an optional field | allowed (old payloads read null) | — |
 | an event loses a field, or changes a type, or gains a required field | refused | allowed, with an upcast from the version before; the upcasts of the versions before that stay |
-| an event is removed | refused | refused |
+| an event is removed | refused, unless another event reads what it stored (`upcast from Defined 1 { … }`, below) | the same |
 | a list's columns change, how a list column is stored (`List<Tag>` when `Tag` becomes a `Long`), a derived column's value, or what a column starts with | refused | allowed (the projection rebuilds) |
 
 ```tarol
@@ -315,8 +315,26 @@ event MarkedOverdue version 2 {
 }
 ```
 
-An upcast step sets a field to a literal (`fee <- 0`), gives a list the version before lacked an empty list (`tags <- []`), or
-renames a field (`rename when to at`).
+The steps of an upcast, in order:
+
+| Step | Means |
+|---|---|
+| `fee <- 0` | a literal |
+| `level <- High` | a member of the field's enum, stored as its name; `tarol check` refuses one the enum doesn't have |
+| `tags <- []` | an empty list, for a list the version before lacked |
+| `mayRead <- event.changedBy` | a copy of a field of the payload as stored, whatever the steps before did; for a list that the payload lacks, `[]` |
+| `rename when to at` | another name for a field |
+
+A copied field may be read by several steps; when the event no longer has it and no later block reads it, it is removed (D-92).
+Personal data copies only to a `pii` field: Tarol-Net opens a sealed value before the upcasters run. `tarol check` says so where it
+knows the stored fields: those of the last release in `tarol.lock.json`, and of a field the event still has. The same holds for a
+rename, and for a field that no step names and that is no longer `pii`; a mark that goes on purpose is a block in code (below).
+
+For a copy it also refuses a field the release didn't store, a list copied to one value, an optional value copied to a required
+field, and a type that is written in another way: a text, a number, a yes/no and a record don't read as one another
+(`count <- event.name`). It doesn't look at the values, so these are for a test (`when upcast`): a text copied to an enum or a
+date, a decimal copied to a whole number, and a required field that the old event lacked and no step sets (it reads as its type's
+default, an enum's first member).
 
 The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
 `[EventType("rental.marked_overdue", 2)]` on the event.
@@ -341,6 +359,41 @@ blocks from one version, and one from a version the event doesn't read. It check
 event's fields. An older block writes the fields of the version after its own (`at` above), which a later version may have
 renamed or dropped, so it stays as it was written when it was the newest; a model test reads it (`when upcast … from 1`,
 see [tests](#tests)).
+
+**Another event takes its place** (D-92). An event may leave the model, or get another name, when an event of the same aggregate
+(or the same entity) reads what it stored:
+
+```tarol
+event Introduced {
+  name: String
+  mayRead: List<String>
+  mayCreate: List<String>
+  mayChange: List<String>
+  upcast from Defined 1 { mayCreate <- event.changedBy  mayChange <- event.changedBy  mayRead <- [] }
+}
+```
+
+`upcast from Defined 1` reads version 1 of `Defined` as version 2 when there is an `upcast from Defined 2` too, else as **version 1 of
+`Introduced`**, which then goes on through `Introduced`'s own `upcast from 1`, `2`, …. So the block stays as it is when `Introduced`
+gets its next version. It becomes `FacetDefinedV1ToIntroduced`, an `IEventUpcaster` from `("facet.defined", 1)` into
+`("facet.introduced", 1)`. `tarol check` refuses an old name that is still an event, a version left out, and two events that read the
+same one. The lock takes an event that is gone only with such a block, up to the version the release stored, and remembers it (`was`):
+the block stays forever, as those of older versions do. The change history shows rows recorded under the old name with the text of
+the event that reads it (`event.Facet.Defined` in `messages.ts`). A test reads such a payload under its old name (`when upcast Facet.Defined
+from 1 { … }`).
+
+**What no step can say is code** (D-92): `upcast from 1 implemented in code`, `upcast from Named 1 implemented in code`. The generated class is
+`partial`, and its method is yours, in a file of your own; without it the project doesn't build:
+
+```csharp
+public sealed partial class DutyNamedV1ToIntroduced
+{
+    public partial void Upcast(JsonObject payload) { … }   // the payload, changed in place
+}
+```
+
+No check looks into it, so read a stored payload in a test. Fields a block before it copied stay in the payload, as the code may
+read them.
 
 The checks hold this rule together:
 
@@ -1018,7 +1071,7 @@ test OverdueStoredWithoutAFee {
 }
 ```
 
-`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` is the stored payload: literals and lists of them under
+`when upcast <Aggregate>[.<Entity>].<Event> from <n> { field <- value }` (the event's name when it was stored) is the stored payload: literals and lists of them under
 the field names of version n (an enum member as the string it was stored as, `kind <- "Depot"`; a field the event has lost is
 fine). `then reads { field <- value }` checks the fields of the event read, as `then emits` does: an enum member by its name,
 so an upcast that writes a misspelt member as a string (`protection <- "Internl"`) fails the test instead of the first read
@@ -1280,7 +1333,7 @@ The catalogue keys in `messages.ts`:
 | navigation group | `nav.<group>` (the group's name) |
 | command | `command.<Name>` |
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
-| event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue") |
+| event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue"); the same under each older name it reads (D-92) |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state field (a list's state column, a view's state) | `field.<Aggregate>.state`: the texts after `states`, else "State" / "Status" |
 | state | `state.<Aggregate>.<State>` |

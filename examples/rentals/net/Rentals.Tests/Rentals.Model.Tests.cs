@@ -32,12 +32,38 @@ public sealed class RentalsModelTests
     public async Task DutyIsNoRole()
     {
         var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json, Access).InTenant(Id<ITenant>.New());
-        var outcome1 = await test.When(new NameDuty(new DutyKey("night-watch"), "Night watch"), Actor.User("staff"), As("staff", "staff"));
+        var outcome1 = await test.When(new NameDuty(new DutyKey("night-watch"), "Night watch", "NW", "Night watch", Shift.Night), Actor.User("staff"), As("staff", "staff"));
         Assert.True(outcome1.Result.IsSuccess, $"given NameDuty: {outcome1.Result}");
         var duty = (Id<Duty>)outcome1.Result.GetValueOrThrow().StreamId;
-        var outcome2 = await test.When(new NameDuty(new DutyKey("mechanic"), "Mechanic"), Actor.User("staff"), As("staff", "staff"));
+        var outcome2 = await test.When(new NameDuty(new DutyKey("mechanic"), "Mechanic", "M", "Workshop", Shift.Day), Actor.User("staff"), As("staff", "staff"));
         Assert.True(outcome2.Result.TryGetValue(out Violation? violation2), "expected the error DutyIsRole");
         Assert.Contains(Assert.IsType<Invalid>(violation2).Errors, error => error.Code == DutyErrors.DutyIsRole);
+    }
+
+    /// <summary>What the first releases stored reads as the event of today, through both upcasters.</summary>
+    [Fact]
+    public void DutyStoredAsNamed()
+    {
+        var codec = new EventCodec(Json);
+        global::Rentals.GeneratedModule.Module.Aggregates!(codec);
+        var named1 = Assert.IsType<Duty.Introduced>(codec.Decode(Duty.StreamType, new EventType("duty.named", 1), """{"key":"first-aid","name":"First aid (FA)"}"""u8));
+        Assert.Equal("first-aid", named1.Key.Value);
+        Assert.Equal("First aid", named1.Name);
+        Assert.Equal("FA", named1.Badge);
+        Assert.Equal("FA", named1.Sign);
+        Assert.Equal(Shift.Day, named1.Shift);
+    }
+
+    [Fact]
+    public void DutyStoredWithoutASign()
+    {
+        var codec = new EventCodec(Json);
+        global::Rentals.GeneratedModule.Module.Aggregates!(codec);
+        var introduced1 = Assert.IsType<Duty.Introduced>(codec.Decode(Duty.StreamType, new EventType("duty.introduced", 1), """{"key":"first-aid","name":"First aid","badge":"FA"}"""u8));
+        Assert.Equal("First aid", introduced1.Name);
+        Assert.Equal("FA", introduced1.Badge);
+        Assert.Equal("FA", introduced1.Sign);
+        Assert.Equal(Shift.Day, introduced1.Shift);
     }
 
     /// <summary>A returned ride is priced by its duration.</summary>
@@ -496,6 +522,18 @@ public sealed class RentalsModelTests
         var markedOverdue1 = Assert.IsType<Rental.MarkedOverdue>(codec.Decode(Rental.StreamType, new EventType("rental.marked_overdue", 2), """{"fee":50,"at":"2026-11-02T10:00:00+00:00"}"""u8));
         Assert.Equal(50.0m, markedOverdue1.Fee);
         Assert.Equal(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), markedOverdue1.MarkedAt);
+    }
+
+    /// <summary>A damage stored as Noted, before the kinds: the rider's words are still personal data, and its kind reads as Other.</summary>
+    [Fact]
+    public void DamageStoredAsNoted()
+    {
+        var codec = new EventCodec(Json);
+        global::Rentals.GeneratedModule.Module.Aggregates!(codec);
+        var noted1 = Assert.IsType<Damage.Reported>(codec.Decode(Rental.StreamType, new EventType("rental.damage.noted", 1), """{"words":"The bell is loose","reportedAt":"2026-11-02T10:00:00+00:00"}"""u8));
+        Assert.Equal(DamageKind.Other, noted1.Kind);
+        Assert.Equal("The bell is loose", noted1.Description?.Value);
+        Assert.Equal(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), noted1.ReportedAt);
     }
 
     /// <summary>A rental's row in the station's list counts its open invoices and collects its invoices (rollups over Invoices, D-50), kept in step when an invoice is settled; the staff filter by the count.</summary>

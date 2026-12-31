@@ -142,6 +142,9 @@ export function registerContexts(context: ir.ContextIR, contexts: ir.ContextIR[]
     peers.set(context, contexts);
 }
 
+/** The model's contexts, as registered for one of them. */
+export const contextsWith = (context: ir.ContextIR): ir.ContextIR[] => peers.get(context) ?? [context];
+
 /** The claims of the model's roles, in every context (a person's claims count in each, D-83): what isRole compares with. */
 export function roleClaims(s: Scope): string[] {
     return [...new Set([s.context, ...(s.others ?? peers.get(s.context) ?? [])].flatMap(c => c.roles.map(r => r.claim)))].sort();

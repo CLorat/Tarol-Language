@@ -74,7 +74,7 @@ export interface EventIR {
     /** What the event changes beyond its same-name fields, in order (apply, add, update, remove). */
     statements: EventStatementIR[];
     /** How a stored payload of each older version reads as the next (from n: version n as n + 1), by version: read one after the other. */
-    upcasts: { from: number, steps: ({ kind: 'set', field: string, value: LiteralIR } | { kind: 'empty', field: string } | { kind: 'rename', from: string, to: string })[] }[];
+    upcasts: UpcastIR[];
     docs: string[];
 }
 
@@ -409,6 +409,58 @@ export function lambdaParams(e: ExprIR): string[] {
         case 'across': return lambdaParams(e.where);
         case 'path': case 'stateIn': case 'literal': return [];
     }
+}
+
+/**
+ * How a stored payload of version `from` reads as the next version; of `event`, an older name of the event (D-92). An older name's
+ * newest block reads as version 1 of the event that has it, and goes on through that event's own blocks.
+ */
+export interface UpcastIR { event?: string, from: number, code: boolean, steps: UpcastStepIR[] }
+export type UpcastStepIR =
+    | { kind: 'set', field: string, value: LiteralIR }
+    | { kind: 'empty', field: string }
+    | { kind: 'rename', from: string, to: string }
+    /** field <- event.from: the payload as stored, before any step. */
+    | { kind: 'copy', field: string, from: string }
+    /** field <- High: a member of the field's enum, stored as its name. */
+    | { kind: 'member', field: string, member: string };
+
+/** The field a step writes. */
+export const upcastTarget = (st: UpcastStepIR): string => st.kind === 'rename' ? st.to : st.field;
+
+/** The block a payload goes on to after `u`; undefined after the one that reads as the event of today. */
+export function nextUpcast(ev: EventIR, u: UpcastIR): UpcastIR | undefined {
+    const own = (from: number) => ev.version > from ? ev.upcasts.find(x => x.event === undefined && x.from === from) : undefined;
+    return u.event === undefined ? own(u.from + 1) : ev.upcasts.find(x => x.event === u.event && x.from === u.from + 1) ?? own(1);
+}
+
+/** The event and version a block reads its payload as. */
+export function upcastInto(ev: EventIR, u: UpcastIR): { event: string, version: number } {
+    if (u.event === undefined) return { event: ev.name, version: u.from + 1 };
+    return ev.upcasts.some(x => x.event === u.event && x.from === u.from + 1) ? { event: u.event, version: u.from + 1 } : { event: ev.name, version: 1 };
+}
+
+/** The event's fields that hold in the end what `u` writes to `name`, after the later blocks' renames and copies; none when code stands between. */
+export function upcastFields(ev: EventIR, u: UpcastIR, name: string): FieldIR[] {
+    const next = nextUpcast(ev, u);
+    if (!next) return ev.fields.filter(f => f.name === name);
+    if (next.code) return [];
+    const kept = !next.steps.some(st => upcastTarget(st) === name || (st.kind === 'rename' && st.from === name));
+    const moved = next.steps.flatMap(st => (st.kind === 'copy' || st.kind === 'rename') && st.from === name ? [upcastTarget(st)] : []);
+    return [...(kept ? [name] : []), ...moved].flatMap(x => upcastFields(ev, next, x));
+}
+
+/**
+ * The stored event a name means: one of today's, or an older name that an event of the same owner reads (`old`, D-92).
+ * `Facet.Defined`, `Rental.Damage.Reported`.
+ */
+export function storedEvent(c: ContextIR, aggregate: string, event: string, entity?: string):
+    { aggregate: AggregateIR, entity?: EntityIR, event: EventIR, old?: string } | { error: string } {
+    const found = testEvent(c, aggregate, event, entity);
+    if (!('error' in found)) return found;
+    const a = c.aggregates.find(x => x.name === aggregate), e = a?.entities.find(x => x.name === entity);
+    const reads = (entity ? e?.events : a?.events)?.find(x => x.upcasts.some(u => u.event === event));
+    return a && reads ? { aggregate: a, ...(e ? { entity: e } : {}), event: reads, old: event } : found;
 }
 
 /** The calls inside an expression, itself included. */

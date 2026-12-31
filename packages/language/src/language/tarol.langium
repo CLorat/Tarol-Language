@@ -194,11 +194,15 @@ RemoveItems:
 
 // upcast from 1 { reason <- "unknown"  rename name to title }: how a stored payload of version 1 reads as version 2; an event
 // keeps one block per older version (version 3: upcast from 1 and upcast from 2), read one after the other
+// upcast from Defined 1 { mayCreate <- event.changedBy  level <- High }: a stored event that is gone from the model reads as this
+// one, its fields copied (event.x: as stored); upcast from 1 implemented in code: a method of one's own (D-92)
 UpcastDecl:
-    'upcast' 'from' version=INT '{' (steps+=UpcastStep)* '}';
+    'upcast' 'from' (event=ID)? version=INT ('{' (steps+=UpcastStep)* '}' | code?='implemented' 'in' 'code');
 
 UpcastStep:
     {infer UpcastSet} field=Name '<-' value=Literal
+    | {infer UpcastCopy} field=Name '<-' 'event' '.' from=Name
+    | {infer UpcastMember} field=Name '<-' member=ID
     | {infer UpcastEmpty} field=Name '<-' '[' ']'
     | {infer UpcastRename} 'rename' from=Name 'to' to=Name;
 

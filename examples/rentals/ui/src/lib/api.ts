@@ -225,6 +225,9 @@ export interface MyWarrantyClaimsRow {
 export interface NameDuty {
   key: DutyKey;
   name: string;
+  badge: string;
+  sign: string;
+  shift: Shift;
 }
 
 export interface PassSafetyCheck {
@@ -310,6 +313,8 @@ export interface ScrapBike {
 export type SeeRentalNotes = object;
 
 export type SettleInvoice = object;
+
+export type Shift = "Day" | "Night";
 
 /** A rider takes a bike. */
 export interface StartRental {
@@ -908,6 +913,7 @@ export const shapes = {
     RentalState: ["Active", "Overdue", "Returned"],
     RepairWorkState: ["Waiting", "Open", "Done", "Unfixable", "Cancelled"],
     SafetyCheckState: ["Waiting", "Open", "Passed", "Failed", "Cancelled"],
+    Shift: ["Day", "Night"],
     WarrantyClaimState: ["Waiting", "Open", "Filed", "Dropped"],
   },
   changes: {
@@ -1067,6 +1073,16 @@ export const shapes = {
         },
         name: {
           type: "text",
+        },
+        badge: {
+          type: "text",
+        },
+        sign: {
+          type: "text",
+        },
+        shift: {
+          type: "enum",
+          enum: "Shift",
         },
       },
     },
@@ -2054,6 +2070,9 @@ export const rules = {
   nameDuty: {
     "key": [{"rule":"Required","code":"Required"}, {"rule":"Pattern","code":"Pattern","pattern":"^[a-z][a-z-]{0,39}$"}],
     "name": [{"rule":"Required","code":"Required"}],
+    "badge": [{"rule":"Required","code":"Required"}],
+    "sign": [{"rule":"Required","code":"Required"}],
+    "shift": [{"rule":"Required","code":"Required"}],
   },
   passSafetyCheck: {
     "repair": [{"rule":"Required","code":"Required"}],

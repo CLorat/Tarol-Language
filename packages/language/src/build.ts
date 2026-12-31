@@ -3,9 +3,10 @@ import { AstUtils, GrammarUtils, type AstNode, type LangiumDocument } from 'lang
 import * as ast from './language/generated/ast.js';
 import * as ir from './ir.js';
 import { barcodeFormats, callsIn, columnType, copiedStateOwners, copyColumn, exprText, freeNames, hasEndpoint, lambdaParams, listColumn, orderable, pickerLabel, pickerOf, referenceOf, required, rowAggregate, sameType, testEvent, drainedEvent, kebab, typeText } from './ir.js';
+import { snake, unsealed } from './lock.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
-import { asksRole, fanOutScope, letField, presentAfter, presentLets, presentRight, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
+import { asksRole, fanOutScope, letField, presentAfter, presentLets, presentRight, contextsWith, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -138,11 +139,13 @@ function event(e: ast.EventDecl, entity: string | undefined, d: Diagnostics): ir
             return { kind: 'remove', collection: r.collection, param: r.where.param, where: expression(r.where.body) };
         }),
         upcasts: e.upcasts.map(u => ({
-            from: Number(u.version),
+            ...(u.event ? { event: u.event } : {}), from: Number(u.version), code: u.code,
             steps: u.steps.map(st => ast.isUpcastSet(st) ? { kind: 'set' as const, field: st.field, value: literal(st.value) }
                 : ast.isUpcastEmpty(st) ? { kind: 'empty' as const, field: st.field }
+                : ast.isUpcastCopy(st) ? { kind: 'copy' as const, field: st.field, from: st.from }
+                : ast.isUpcastMember(st) ? { kind: 'member' as const, field: st.field, member: st.member }
                 : { kind: 'rename' as const, from: (st as ast.UpcastRename).from, to: (st as ast.UpcastRename).to })
-        })).sort((x, y) => x.from - y.from)
+        })).sort((x, y) => (x.event ?? '').localeCompare(y.event ?? '') || x.from - y.from)
     };
 }
 
@@ -1370,21 +1373,34 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             }
             // every version before this one was stored and is forever: each reads as the next through its own block, so a
             // version 1 payload of a version 3 event goes through `upcast from 1`, then `upcast from 2` (Tarol-Net's codec chains)
+            checkOldNames(c, a, e, at, d);
             for (const u of e.upcasts) {
-                if (u.from < 1 || u.from >= e.version) { d.error(at, `${a.name}.${e.name}: upcast from ${u.from}: version ${e.version} reads ${e.version === 1 ? 'no older version' : e.version === 2 ? 'version 1' : `versions 1 to ${e.version - 1}`}`); continue; }
-                if (e.upcasts.find(x => x.from === u.from) !== u) { d.error(at, `${a.name}.${e.name}: two upcasts from ${u.from}`); continue; }
+                const block = `${a.name}.${e.name}: upcast from ${u.event ? u.event + ' ' : ''}${u.from}`;
+                for (const st of u.steps) {
+                    const target = ir.upcastTarget(st), ends = ir.upcastFields(e, u, target), f = ends[0], open = ends.find(x => !x.pii);
+                    if (st.kind === 'copy' && open && e.fields.some(x => x.name === st.from && x.pii)) d.error(at, unsealed(block, st.from, open.name));
+                    if (st.kind !== 'member' || !f) continue;
+                    const owner = f.type.kind === 'enum' && f.type.context ? contextsWith(c).find(x => x.name === (f.type as { context?: string }).context) ?? c : c;
+                    const members = f.type.kind === 'enum' ? enumMembers(owner, f.type.name) : undefined;
+                    if (!members) d.error(at, `${block}: ${target} <- ${st.member}: ${target} is ${typeText(f.type)}, no enum; write a text in quotes`);
+                    else if (!members.includes(st.member)) d.error(at, `${block}: ${target} <- ${st.member}: ${typeText({ ...f.type, optional: false })} has no member ${st.member} (${members.join(', ')})`);
+                }
+                // an older name's newest block reads as version 1: it is the event's newest one while the event has no version 2
+                if (u.event !== undefined && ir.nextUpcast(e, u)) continue;
+                if (u.event === undefined && (u.from < 1 || u.from >= e.version)) { d.error(at, `${a.name}.${e.name}: upcast from ${u.from}: version ${e.version} reads ${e.version === 1 ? 'no older version' : e.version === 2 ? 'version 1' : `versions 1 to ${e.version - 1}`}`); continue; }
+                if (e.upcasts.find(x => x.event === u.event && x.from === u.from) !== u) { d.error(at, `${a.name}.${e.name}: two upcasts from ${u.event ? u.event + ' ' : ''}${u.from}`); continue; }
                 // the newest block writes this version's fields. An older one writes the version after its own, whose fields a
                 // later version may have renamed or dropped: it stays as it was written, and a model test reads it (when upcast)
-                if (u.from !== e.version - 1) continue;
+                if (u.event === undefined && u.from !== e.version - 1) continue;
                 for (const st of u.steps) {
-                    const name = st.kind === 'rename' ? st.to : st.field;
+                    const name = ir.upcastTarget(st);
                     const f = e.fields.find(x => x.name === name);
                     if (!f) d.error(at, `${a.name}.${e.name}: upcast ${name}: no field of the event`);
                     else if (st.kind === 'empty' && f.type.kind !== 'list') d.error(at, `${a.name}.${e.name}: upcast ${name} <- []: ${name} is no list`);
                 }
             }
             for (let n = 1; n < e.version; n++) {
-                if (e.upcasts.some(u => u.from === n)) continue;
+                if (e.upcasts.some(u => u.event === undefined && u.from === n)) continue;
                 d.error(at, n === e.version - 1 ? `${a.name}.${e.name} is version ${e.version}: say how version ${n} reads (upcast from ${n} { … })`
                     : `${a.name}.${e.name} is version ${e.version}: version ${n} is stored too; keep how it reads as version ${n + 1} (upcast from ${n} { … })`);
             }
@@ -1828,6 +1844,29 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
 }
 
 /**
+ * The older names an event reads (D-92): gone from the owner's events, read by one of them, every version from 1. The store knows an
+ * event by its name in snake case, so a name that only looks different needs no block.
+ */
+function checkOldNames(c: ir.ContextIR, a: ir.AggregateIR, e: ir.EventIR, at: AstNode, d: Diagnostics) {
+    const events = e.entity ? a.entities.find(x => x.name === e.entity)!.events : a.events;
+    const started = !e.entity && c.commands.some(x => x.aggregate === a.name && x.kind === 'orStart' && !x.key) ? ['Started'] : [];
+    const names = [...new Set(e.upcasts.flatMap(u => u.event === undefined ? [] : [u.event]))];
+    for (const name of names) {
+        const versions = e.upcasts.filter(u => u.event === name).map(u => u.from);
+        const what = `${a.name}.${e.name}: upcast from ${name} ${versions[0]}`;
+        const holder = [...events.map(x => x.name), ...started].find(x => snake(x) === snake(name));
+        if (name === e.name) { d.error(at, `${what}: an event reads its own older versions without its name (upcast from ${versions[0]})`); continue; }
+        if (holder === e.name) { d.error(at, `${what}: it is stored as ${snake(a.name)}.${e.entity ? snake(e.entity) + '.' : ''}${snake(name)}, as ${e.name} is; the new name needs no upcast`); continue; }
+        if (holder) { d.error(at, `${what}: ${holder} is still an event of ${a.name}, and stored as itself; remove it, or this block`); continue; }
+        const first = events.find(x => x.upcasts.some(u => u.event !== undefined && snake(u.event) === snake(name)))!;
+        if (first !== e) { d.error(at, `${what}: ${a.name}.${first.name} reads it already; what is stored reads as one event`); continue; }
+        if (versions.includes(0)) d.error(at, `${what}: versions start at 1`);
+        for (let n = 1; n < Math.max(...versions); n++)
+            if (!versions.includes(n)) d.error(at, `${a.name}.${e.name}: ${name} ${n} is stored too; keep how it reads as version ${n + 1} (upcast from ${name} ${n} { … })`);
+    }
+}
+
+/**
  * isRole (D-90) asks for the roles of the model as it is generated. An answer that is stored (a row's column, a finding's) or worked
  * out again while events are replayed would keep the roles of its day, and no version says so; a rule may be called from either.
  */
@@ -1972,11 +2011,15 @@ function checkTestReads(c: ir.ContextIR, t: ir.TestIR, at: AstNode, d: Diagnosti
             read = undefined;
             const name = `${s.aggregate}.${s.entity ? s.entity + '.' : ''}${s.event}`;
             if (!c.aggregates.some(a => a.name === s.aggregate)) { d.error(at, `${t.name}: when upcast ${name}: ${c.name} has no aggregate ${s.aggregate}`); continue; }
-            const found = testEvent(c, s.aggregate, s.event, s.entity);
+            const found = ir.storedEvent(c, s.aggregate, s.event, s.entity);
             if ('error' in found) { d.error(at, `${t.name}: when upcast ${name}: ${found.error.replace(/ \(the command before.*\)$/, '')}`); continue; }
             const ev = found.event;
-            if (s.from < 1 || s.from >= ev.version) { d.error(at, `${t.name}: when upcast ${name} from ${s.from}: ${name} is version ${ev.version}; a stored payload is of version 1 to ${ev.version - 1}`); continue; }
-            const missing = Array.from({ length: ev.version - s.from }, (_, i) => s.from + i).find(n => !ev.upcasts.some(u => u.from === n));
+            if (found.old) {
+                const newest = Math.max(...ev.upcasts.filter(u => u.event === found.old).map(u => u.from));
+                if (s.from < 1 || s.from > newest) { d.error(at, `${t.name}: when upcast ${name} from ${s.from}: ${ev.name} reads ${found.old} of version ${newest === 1 ? '1' : `1 to ${newest}`}`); continue; }
+            } else if (s.from < 1 || s.from >= ev.version) { d.error(at, `${t.name}: when upcast ${name} from ${s.from}: ${name} is version ${ev.version}; a stored payload is of version 1 to ${ev.version - 1}`); continue; }
+            const first = found.old ? 1 : s.from;
+            const missing = Array.from({ length: ev.version - first }, (_, i) => first + i).find(n => !ev.upcasts.some(u => u.event === undefined && u.from === n));
             if (missing !== undefined) { d.error(at, `${t.name}: when upcast ${name} from ${s.from}: no upcast from ${missing} reads version ${missing} as ${missing + 1}`); continue; }
             for (const v of s.values) {
                 const bound = v.binding ?? v.items?.find(i => i.binding)?.binding;

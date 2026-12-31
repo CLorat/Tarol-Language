@@ -87,12 +87,27 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "badge": {
+                    "type": "string"
+                  },
+                  "sign": {
+                    "type": "string"
+                  },
+                  "shift": {
+                    "enum": [
+                      "Day",
+                      "Night"
+                    ]
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "key",
-                  "name"
+                  "name",
+                  "badge",
+                  "sign",
+                  "shift"
                 ]
               },
               "as": {

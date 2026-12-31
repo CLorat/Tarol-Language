@@ -60,13 +60,17 @@ export function accessOf(c: ContextIR): Record<string, Record<string, Grant>> {
 const historyName = (name: string) => snake(name).split('_').map(w => w ? w[0]!.toUpperCase() + w.slice(1) : '').join('');
 const readable = (name: string) => { const s = snake(name).replace(/_/g, ' '); return s[0]!.toUpperCase() + s.slice(1); };
 
-/** The events of an aggregate and its entities, each with the type that owns its fields (the entity, else the aggregate). */
-const eventsOf = (a: ContextIR['aggregates'][number]): { key: string, owner: string, event: EventIR }[] => [
-    ...a.events.map(e => ({ key: `event.${historyName(a.name)}.${historyName(e.name)}`, owner: a.name, event: e })),
-    ...a.entities.flatMap(n => n.events.map(e => ({
-        key: `event.${historyName(a.name)}.${historyName(n.name)}.${historyName(e.name)}`, owner: n.name, event: e
-    })))
-];
+/**
+ * The events of an aggregate and its entities, each with the type that owns its fields (the entity, else the aggregate). `older` are the
+ * keys of the names an event had before (D-92): the history's rows keep the alias of the day they were recorded.
+ */
+const eventsOf = (a: ContextIR['aggregates'][number]): { key: string, older: string[], owner: string, event: EventIR }[] => {
+    const of = (prefix: string, owner: string) => (e: EventIR) => ({
+        key: `${prefix}.${historyName(e.name)}`, older: [...new Set(e.upcasts.flatMap(u => u.event === undefined ? [] : [`${prefix}.${historyName(u.event)}`]))], owner, event: e
+    });
+    const root = `event.${historyName(a.name)}`;
+    return [...a.events.map(of(root, a.name)), ...a.entities.flatMap(n => n.events.map(of(`${root}.${historyName(n.name)}`, n.name)))];
+};
 
 /** The enum type of each field the change history shows, by `<Owner>.<field>`: its values are labelled `enum.<Type>.<Value>`. */
 export function fieldEnumsOf(c: ContextIR): Record<string, string> {
@@ -145,7 +149,7 @@ export function messagesOf(c: ContextIR, langs?: readonly string[]): Map<string,
     // the change history: one text per event, and the fields an event sets (an audit row's field is the payload's name)
     for (const a of c.aggregates) {
         for (const e of eventsOf(a)) {
-            put(e.key, Object.keys(e.event.labels).length > 0 ? e.event.labels : { en: readable(e.event.name) });
+            for (const key of [e.key, ...e.older]) put(key, Object.keys(e.event.labels).length > 0 ? e.event.labels : { en: readable(e.event.name) });
             for (const f of e.event.fields) {
                 const key = `field.${e.owner}.${f.name}`;
                 // the owner's field of that name has put its text already (forms use the same key); this fills the gaps

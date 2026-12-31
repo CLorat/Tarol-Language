@@ -7,6 +7,7 @@ public partial class Damage : Entity<Rental, Damage>
     [PersonalData, Searchable(Exact = true)] public Description? Description { get; private set; }
     public DateTimeOffset ReportedAt { get; private set; }
 
+    /// <summary>At first a damage was `Noted`, in the rider's words alone: a personal text, so it copies to a personal field only (D-92).</summary>
     public sealed record Reported(DamageKind Kind, [property: PersonalData] Description? Description, DateTimeOffset ReportedAt) : Created;
     private void On(Reported e)
     {

@@ -50,8 +50,8 @@
         }
       ]
     },
-    "Rentals/duty.named": {
-      "version": 1,
+    "Rentals/duty.introduced": {
+      "version": 2,
       "fields": [
         {
           "name": "key",
@@ -62,8 +62,26 @@
           "name": "name",
           "type": "String",
           "pii": false
+        },
+        {
+          "name": "badge",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "sign",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "shift",
+          "type": "Shift",
+          "pii": false
         }
-      ]
+      ],
+      "was": {
+        "Rentals/duty.named": 1
+      }
     },
     "Rentals/invoice.issued": {
       "version": 1,
@@ -147,7 +165,10 @@
           "type": "DateTime",
           "pii": false
         }
-      ]
+      ],
+      "was": {
+        "Rentals/rental.damage.noted": 1
+      }
     },
     "Rentals/rental.marked_overdue": {
       "version": 3,

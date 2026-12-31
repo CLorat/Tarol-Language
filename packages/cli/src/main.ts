@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { baselineOf, compareLock, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
+import { baselineOf, compareLock, compareUpcasts, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
 import { hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
 import { generate, trace } from './generate.js';
 import { writeGenerated } from './files.js';
@@ -103,7 +103,7 @@ async function main(args: string[]): Promise<number> {
     const lock = lockOf(loaded.model, locked);
     // release --none says no installation stores anything: there is nothing to keep compatible with
     const baseline = command === 'release' && rest.includes('--none') ? undefined : baselineOf(locked);
-    const breaking = baseline ? compareLock(baseline, lock) : [];
+    const breaking = baseline ? [...compareLock(baseline, lock), ...compareUpcasts(baseline, loaded.model)] : [];
     for (const b of breaking) console.error(`tarol.lock.json: ${b}`);
     if (breaking.length > 0) { console.error(`${breaking.length} change(s) to stored shapes`); return 1; }
     if (command === 'release') {

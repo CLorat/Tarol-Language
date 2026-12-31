@@ -5,4 +5,4 @@ export type { Diagnostic } from './build.js';
 export { assignable, durationMs, runsReactions, severityConditions } from './build.js';
 export * from './ir.js';
 export { asksRole, eventOwner, fanOutScope, lambdaScope, letField, presentLets, rowColumnType, rowsSource, valueScopeOf, type RowsSource, membersOf, presentAfter, presentRight, presentUnless, resolvePath, roleClaims, typeOf, type PathTarget, type Scope } from './typing.js';
-export { compareLock, eventAlias, lockOf, snake, type Lock, type LockedSearch } from './lock.js';
+export { compareLock, compareUpcasts, eventAlias, lockOf, snake, type Lock, type LockedSearch } from './lock.js';

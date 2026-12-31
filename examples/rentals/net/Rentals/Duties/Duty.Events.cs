@@ -3,10 +3,18 @@ namespace Rentals;
 
 public partial class Duty
 {
-    public sealed record Named(DutyKey Key, string Name) : Event;
-    private void On(Named e)
+    /// <summary>
+    /// At first a duty was `Named`, with its badge in brackets behind the name ("First aid (FA)"): code takes the text apart
+    /// (Duty.Upcasts.Code.cs). Version 1 of this event had no sign, which said what the badge says, and every duty was a day's (D-92).
+    /// </summary>
+    [EventType("duty.introduced", 2)]
+    public sealed record Introduced(DutyKey Key, string Name, string Badge, string Sign, Shift Shift) : Event;
+    private void On(Introduced e)
     {
         Key = e.Key;
         Name = e.Name;
+        Badge = e.Badge;
+        Sign = e.Sign;
+        Shift = e.Shift;
     }
 }

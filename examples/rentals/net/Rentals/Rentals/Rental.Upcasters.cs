@@ -28,3 +28,18 @@ public sealed class RentalMarkedOverdueV2ToV3 : IEventUpcaster
         payload.Remove("at");
     }
 }
+
+/// <summary>Damage.Noted as version 1 stored it, read as <see cref="Damage.Reported"/>.</summary>
+[Upcasts<Rental>]
+public sealed class RentalDamageNotedV1ToReported : IEventUpcaster
+{
+    public EventType From => new("rental.damage.noted", 1);
+    public EventType Into => new("rental.damage.reported", 1);
+
+    public void Upcast(System.Text.Json.Nodes.JsonObject payload)
+    {
+        payload["kind"] = System.Text.Json.Nodes.JsonValue.Create("Other");
+        payload["description"] = payload["words"]?.DeepClone();
+        payload.Remove("words");
+    }
+}

@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, drainedEvent, eventAlias, listColumn, refusedStep, refusingAt, runsReactions, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, listColumn, refusedStep, refusingAt, runsReactions, storedEvent, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -31,8 +31,10 @@ function listValue(items: NonNullable<TestValueIR['items']>, t: TypeIR, bound: M
     return `new ${csType({ ...element, optional: false } as TypeIR, 'event', false)}[] { ${items.map(one).join(', ')} }`.replace('{  }', '{ }');
 }
 
-function expected(l: LiteralIR, t: TypeIR): { left: string, right: (actual: string) => string } {
+/** What a test compares: the expected literal, and the actual value in the type its member has (personal data is T?, no Option). */
+function expected(l: LiteralIR, t: TypeIR, pii = false): { left: string, right: (actual: string) => string } {
     const lit = literal(l.kind === 'int' && ((t.kind === 'value' ? t.base : t.kind === 'builtin' ? t.name : '') === 'Decimal') ? { kind: 'decimal', value: l.value + '.0' } : l);
+    if (pii && t.optional) return { left: t.kind === 'id' ? `Guid.Parse(${lit})` : lit, right: a => t.kind === 'id' || t.kind === 'value' ? `${a}?.Value` : a };
     if (t.kind === 'id') return { left: `Guid.Parse(${lit})`, right: a => t.optional ? `${a}.GetValueOrThrow().Value` : `${a}.Value` };
     if (t.kind === 'value') return { left: lit, right: a => t.optional ? `${a}.GetValueOrThrow().Value` : `${a}.Value` };
     if (t.optional) return { left: lit, right: a => `${a}.GetValueOrThrow()` };
@@ -297,7 +299,7 @@ function assertField(w: Lines, actual: string, f: FieldIR, x: TestValueIR, bound
         w.line(f.pii ? `Assert.Null(${actual});` : `Assert.True(${actual}.IsNone);`);
         return;
     }
-    const e = expected(x.literal!, f.type);
+    const e = expected(x.literal!, f.type, f.pii);
     // Assert.Equal(true, …) is an error of the test projects' analyzer (xUnit2004)
     if (x.literal!.kind === 'bool') w.line(`Assert.${x.literal!.value ? 'True' : 'False'}(${e.right(actual)});`);
     else w.line(`Assert.Equal(${e.left}, ${e.right(actual)});`);
@@ -346,13 +348,13 @@ function upcastBody(w: Lines, c: ContextIR, t: TestIR) {
     let read: { name: string, fields: FieldIR[] } | undefined;
     for (const s of t.steps) {
         if (s.kind === 'upcast') {
-            const found = testEvent(c, s.aggregate, s.event, s.entity);
+            const found = storedEvent(c, s.aggregate, s.event, s.entity);
             if ('error' in found) throw new Error(`${t.name}: when upcast ${found.error}`);
-            const type = found.entity ? `${found.entity.name}.${s.event}` : `${found.aggregate.name}.${s.event}`;
+            const type = `${found.entity?.name ?? found.aggregate.name}.${found.event.name}`;
             const json = payload(s.values);
             if (json.includes('"""')) throw new Error(`${t.name}: a stored payload holds three quotes in a row`);
             const v = `${camel(s.event)}${++n}`;
-            w.line(`var ${v} = Assert.IsType<${type}>(codec.Decode(${found.aggregate.name}.StreamType, new EventType("${eventAlias(found.aggregate.name, found.event)}", ${s.from}), """${json}"""u8));`);
+            w.line(`var ${v} = Assert.IsType<${type}>(codec.Decode(${found.aggregate.name}.StreamType, new EventType("${eventAlias(found.aggregate.name, { ...found.event, name: s.event })}", ${s.from}), """${json}"""u8));`);
             read = { name: v, fields: found.event.fields };
             continue;
         }

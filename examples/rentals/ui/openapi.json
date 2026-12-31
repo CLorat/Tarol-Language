@@ -10288,7 +10288,10 @@
       "NameDuty": {
         "required": [
           "key",
-          "name"
+          "name",
+          "badge",
+          "sign",
+          "shift"
         ],
         "type": "object",
         "properties": {
@@ -10297,6 +10300,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "badge": {
+            "type": "string"
+          },
+          "sign": {
+            "type": "string"
+          },
+          "shift": {
+            "$ref": "#/components/schemas/Shift"
           }
         },
         "description": "Both keys reach the application as claims, so a duty can\u0027t take the one of a role (isRole, D-90: the C# holds the claims, and a\nrole added to the model is in it)."
@@ -10592,6 +10604,13 @@
       },
       "SettleInvoice": {
         "type": "object"
+      },
+      "Shift": {
+        "enum": [
+          "Day",
+          "Night"
+        ],
+        "type": "string"
       },
       "StartRental": {
         "required": [

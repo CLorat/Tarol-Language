@@ -7,7 +7,7 @@ namespace Rentals;
 [JsonSerializable(typeof(RentalNote))]
 [JsonSerializable(typeof(BikeDay.Started), TypeInfoPropertyName = "BikeDayStarted")]
 [JsonSerializable(typeof(BikeDay.RideCounted), TypeInfoPropertyName = "BikeDayRideCounted")]
-[JsonSerializable(typeof(Duty.Named), TypeInfoPropertyName = "DutyNamed")]
+[JsonSerializable(typeof(Duty.Introduced), TypeInfoPropertyName = "DutyIntroduced")]
 [JsonSerializable(typeof(Invoice.Issued), TypeInfoPropertyName = "InvoiceIssued")]
 [JsonSerializable(typeof(Invoice.Settled), TypeInfoPropertyName = "InvoiceSettled")]
 [JsonSerializable(typeof(Rental.Started), TypeInfoPropertyName = "RentalStarted")]
