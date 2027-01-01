@@ -162,6 +162,8 @@ export interface ExprContext {
     letName?: (name: string) => string;
     /** A finding's item (`r.dueOn`, `r.station.name`): the member of its row the path reads, from the path's members. */
     item?: (members: string[]) => string;
+    /** The local variable of the entity the command's events are on (`damage.place`). */
+    existing?: string;
     /** An absent value is null (a row's T?), not Option&lt;T&gt;. */
     nullable?: boolean;
     rulesClass: string;
@@ -250,6 +252,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 case 'id': return at('id');
                 case 'read': return c.read ? c.read(t.aggregate, pascal(t.field.name)) : `context.Read<${t.aggregate}>().${pascal(t.field.name)}`;
                 case 'data': return c.data ?? 'data';
+                case 'existing': return c.existing!;
                 case 'let': return c.letName ? c.letName(t.field.name) : local(t.field.name);
                 case 'constant': return t.csharp;
                 case 'collection': return at(t.collection);

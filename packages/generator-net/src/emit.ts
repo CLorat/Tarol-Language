@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, ReadIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, pictureEvents, picturesByHand, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
+import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, existingEntities, existingEntity, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, pictureEvents, picturesByHand, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -165,6 +165,12 @@ const requestLimit = (cmd: CommandIR): string | undefined => {
 };
 /** What a guard in code is given: not what the user confirmed, nor what a text names. */
 const guardParams = (params: { decl: string, call: string }[]) => params.filter(p => !p.decl.endsWith('Confirmed') && !p.decl.endsWith(` ${KNOWN}`));
+
+/** Whether an event is on an entity that is there already (`emits Damage.Repaired at input.damage`). */
+const onExisting = (a: AggregateIR, e: EmitIR) => !!e.at && a.entities.find(x => x.name === e.entity)?.events.find(x => x.name === e.event)?.role !== 'creates';
+/** The locals that an event's value objects are made in (`convert`). */
+const madeValues = (a: AggregateIR, e: EmitIR) => ((e.entity ? a.entities.find(x => x.name === e.entity)?.events : a.events)?.find(x => x.name === e.event)?.fields ?? [])
+    .filter(f => f.type.kind === 'value').flatMap(f => [local(f.name), `${local(f.name)}Invalid`]);
 
 /** The member that holds what a stored text allows: `Instructions` → `InstructionsAllows`. */
 const rulesName = (f: FieldIR) => `${pascal(f.name)}Allows`;
@@ -868,11 +874,13 @@ export class NetGenerator {
     private behaviour(w: Writer, a: AggregateIR, cmd: CommandIR, dir: string) {
         const params = this.behaviourParams(a, cmd).map(p => p.decl).join(', ');
         const counted = cmd.count ? { name: cmd.count.name, type: { kind: 'builtin', name: 'Long', optional: false } as TypeIR } : undefined;
-        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads ?? counted };
+        const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads ?? counted, existing: existingEntity(a, cmd) };
+        const existing = this.existingNames(a, cmd);
         const readNames = this.readNames(a, cmd);
         const readName = (agg: string) => readNames.get(cmd.reads.find(r => r.aggregate === agg)!) ?? local(agg);
         const letNames = this.letNames(a, cmd);
-        const ctx0 = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined, letName: n => letNames.get(n)! });
+        const ctx0 = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined, letName: n => letNames.get(n)!,
+            existing: scope.existing && existing.get(JSON.stringify(scope.existing.at)) });
         // what the first n guards prove of the lets is present after them (D-76)
         const after = (guards?: number): ExprContext => {
             const narrowed = presentLets(this.c, cmd, guards);
@@ -893,6 +901,9 @@ export class NetGenerator {
             const states = a.frozen.states.map(st => `${a.name}State.${st}`);
             w.under(`if (State is ${states.length > 1 ? `(${states.join(' or ')})` : states[0]})`, `return ${this.raise(a.frozen.error)};`);
         }
+        // the entities the events are on: looked up before anything asks for them, and gone ones are said first
+        for (const x of existingEntities(a, cmd))
+            w.under(`if (!${pascal(x.entity.collection)}.TryGet((Id<${x.entity.name}>)${expr(x.at, ctx0, 8)}, out var ${existing.get(JSON.stringify(x.at))}))`, `return Error.NotFound("${x.entity.name}.NotFound");`);
         for (const sk of cmd.skips) w.under(`if (${expr(sk, ctx0)})`, 'return Result.Success();');
         if (cmd.transitions) {
             const into = cmd.transitions.to.join(', ');
@@ -931,7 +942,7 @@ export class NetGenerator {
         cmd.emits.forEach((e, i) => { if (!e.when && !e.otherwise) for (const p of conditional[i]!.pre) w.line(p); });
         for (const [i, e] of cmd.emits.entries()) {
             const type = e.entity ? `${e.entity}.${e.event}` : e.event;
-            raises.push(`${creating ? created + '.' : ''}Raise(new ${type}(${conditional[i]!.args.join(', ')}))`);
+            raises.push(`${creating ? created + '.' : onExisting(a, e) ? existing.get(JSON.stringify(e.at)) + '.' : ''}Raise(new ${type}(${conditional[i]!.args.join(', ')}))`);
         }
         raises.forEach((r, i) => {
             const e = cmd.emits[i]!;
@@ -943,11 +954,11 @@ export class NetGenerator {
                 else { w.open(branch); for (const p of pre) w.line(p); w.line(`${r};`); w.close(); }
                 return;
             }
-            if (!last || creating || e.entity !== undefined) w.line(`${r};`);
+            if (!last || creating || (e.entity !== undefined && !onExisting(a, e))) w.line(`${r};`);
             else w.line(`return ${r};`);
         });
         if (creating) w.line(`return ${created};`);
-        else if (cmd.emits.at(-1)?.entity || cmd.emits.at(-1)?.when || cmd.emits.at(-1)?.otherwise) w.line('return Result.Success();');
+        else if ((cmd.emits.at(-1)?.entity && !onExisting(a, cmd.emits.at(-1)!)) || cmd.emits.at(-1)?.when || cmd.emits.at(-1)?.otherwise) w.line('return Result.Success();');
         w.close();
         for (const g of cmd.guards.filter(x => x.inCode)) {
             const ps = guardParams(this.behaviourParams(a, cmd)).map(p => p.decl).join(', ');
@@ -975,11 +986,23 @@ export class NetGenerator {
         }
     }
 
+    /** The C# local of each entity the command's events are on, by the path that names it: `damageItem`, beside a parameter `damage`. */
+    private existingNames(a: AggregateIR, cmd: CommandIR): Map<string, string> {
+        const taken = new Set(['notAllowed', ...this.behaviourParams(a, cmd).map(p => p.decl.split(' ').at(-1)!), ...cmd.emits.flatMap(e => madeValues(a, e))]);
+        const names = new Map<string, string>();
+        for (const x of existingEntities(a, cmd)) {
+            let name = `${x.name}Item`;
+            for (let n = 2; taken.has(name); n++) name = `${x.name}Item${n}`;
+            taken.add(name);
+            names.set(JSON.stringify(x.at), name);
+        }
+        return names;
+    }
+
     /** The C# locals of a command's lets: their names, unless the behaviour uses the name (a parameter, a value object made for an event). */
     private letNames(a: AggregateIR, cmd: CommandIR): Map<string, string> {
-        const events = cmd.emits.flatMap(e => (e.entity ? a.entities.find(x => x.name === e.entity)?.events : a.events)?.find(x => x.name === e.event)?.fields ?? []);
         const taken = new Set(['notAllowed', local(a.name), ...this.behaviourParams(a, cmd).map(p => p.decl.split(' ').at(-1)!),
-            ...events.filter(f => f.type.kind === 'value').flatMap(f => [local(f.name), `${local(f.name)}Invalid`])]);
+            ...this.existingNames(a, cmd).values(), ...cmd.emits.flatMap(e => madeValues(a, e))]);
         const names = new Map<string, string>();
         for (const l of cmd.lets) {
             let name = local(l.name);
@@ -1166,6 +1189,11 @@ export class NetGenerator {
                 this.eventRecord(w, ev, ev.role === 'creates' ? 'Created' : ev.role === 'deletes' ? 'Deleted' : 'Event', a);
                 this.onHandler(w, a, ev, e.fields);
             }
+            // a command of the aggregate raises these: Entity.Raise is the entity's own
+            const raised = this.c.commands.filter(x => x.aggregate === a.name && !x.inCode && !x.does).flatMap(x => x.emits)
+                .filter(x => x.entity === e.name && onExisting(a, x)).map(x => e.events.find(ev => ev.name === x.event)?.role === 'deletes' ? 'Deleted' : 'Event');
+            if (raised.length > 0) w.line();
+            for (const kind of (['Event', 'Deleted'] as const).filter(x => raised.includes(x))) w.line(`internal new Success Raise(${kind} e) => base.Raise(e);`);
             for (const x of e.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, entity: e, inputs: [], creating: false }), e.search); }
             for (const inv of e.invariants) {
                 w.line();

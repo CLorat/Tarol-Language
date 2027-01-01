@@ -7,7 +7,7 @@ import { snake, unsealed } from './lock.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
 import { checkFormattedTexts, textRules } from './texts.js';
-import { asksRole, fanOutScope, letField, presentAfter, presentLets, presentRight, contextsWith, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
+import { asksRole, existingEntity, fanOutScope, letField, presentAfter, presentLets, presentRight, contextsWith, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
 
@@ -1532,7 +1532,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             const start = to ? a.states.find(s => s.name === to) : undefined;
             if (start && !start.initial && !start.entry) d.error(at, `${cmd.name} creates ${a.name} in ${to}, which is no entry state: mark it (states …, ${to} entry) or start in ${a.states.find(s => s.initial)?.name}`);
         }
-        const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' };
+        const existing = existingEntity(a, cmd);
+        const scope: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', existing };
+        if (existing) {
+            const { name } = existing;
+            const other = [...a.fields, ...a.derived].some(f => f.name === name) || a.entities.some(e => e.collection === name) ? `a field of ${a.name}`
+                : cmd.lets.some(l => l.name === name) ? 'a let' : cmd.loads?.name === name ? 'what it loads' : undefined;
+            if (other) d.error(at, `${cmd.name}: ${name} is the ${existing.entity.name} its event is on, and ${other} too; rename that one`);
+        }
         const lets = checkLets(c, cmd, a, { ...scope, reads: cmd.reads, loads: cmd.loads }, at, d);
         // a guard may read the fields of an aggregate the command reads: the behaviour then receives it (D-25, D-28)
         // a guard may also ask a list about the command's aggregate (D-58): any(Components where system == this …)
@@ -1570,6 +1577,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                 if (cmd.emits.every(x => x.when)) d.error(at, `${cmd.name}: every emits has a condition; say when nothing happens with skip when, and emit one event without when, or write else emits … after a condition`);
             }
             if (entity && ev.role !== 'creates' && !e.at) d.error(at, `${cmd.name} emits ${entity.name}.${ev.name} on an existing ${entity.name}: say which one (at input.${lowerFirst(entity.name)})`);
+            if (entity && ev.role !== 'creates' && e.at) {
+                const t = typeOf(e.at, { ...scope, existing: undefined });
+                const input = e.at.kind === 'path' && e.at.head === 'input' ? e.at.segments[0]! : lowerFirst(entity.name);
+                if (cmd.kind === 'create') d.error(at, `${cmd.name} creates ${a.name}, which has no ${entity.name} yet: emit an event that creates one`);
+                else if ('error' in t) d.error(at, `${cmd.name}: at ${exprText(e.at)}: ${t.error}`);
+                // any other type passed here once and failed in the generated C#
+                else if (t.type.kind !== 'builtin' || t.type.name !== 'Guid' || t.type.optional) d.error(at, `${cmd.name}: at ${exprText(e.at)} names ${/^[AEIOU]/.test(entity.name) ? 'an' : 'a'} ${entity.name} by its id: ${input}: Guid`);
+            }
             if (e.fromInput) {
                 // the copies are written into the IR as mappings, so the checks below and the generators see plain `f <- input.f`
                 const copies = ev.fields.filter(f => !e.mappings.some(m => m.field === f.name) && cmd.inputs.some(i => i.name === f.name));

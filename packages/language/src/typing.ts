@@ -24,6 +24,8 @@ export interface Scope {
     loads?: { name: string, type: ir.TypeIR };
     /** The values a command computed before (let name = …, D-76). */
     lets?: ir.FieldIR[];
+    /** The one entity a command's events are on (`emits Damage.Repaired at input.damage`): its members as <entity>.<member>. */
+    existing?: ExistingEntity;
     /** A record whose fields plain names read (its derived members and checks). */
     record?: ir.RecordIR;
     /**
@@ -44,6 +46,27 @@ export interface Scope {
     rowItem?: { name: string, list: ir.ListIR, context: ir.ContextIR };
 }
 
+/** An entity that is there already: what a command's expressions call it (`damage`), and the path with its id. */
+export interface ExistingEntity { name: string, entity: ir.EntityIR, at: ir.ExprIR }
+
+/** The entities a command's events are on, each once, in the order of the events. */
+export function existingEntities(a: ir.AggregateIR, cmd: ir.CommandIR): ExistingEntity[] {
+    const found = new Map<string, ExistingEntity>();
+    for (const e of cmd.emits) {
+        const entity = e.at && a.entities.find(x => x.name === e.entity);
+        if (!entity || entity.events.find(x => x.name === e.event)?.role === 'creates') continue;
+        const key = `${entity.name} ${exprText(e.at!)}`;
+        if (!found.has(key)) found.set(key, { name: entity.name[0]!.toLowerCase() + entity.name.slice(1), entity, at: e.at! });
+    }
+    return [...found.values()];
+}
+
+/** The entity a command's expressions may name: only when its events are on one. */
+export const existingEntity = (a: ir.AggregateIR, cmd: ir.CommandIR): ExistingEntity | undefined => {
+    const all = existingEntities(a, cmd);
+    return all.length === 1 ? all[0] : undefined;
+};
+
 export type PathTarget =
     | { kind: 'input', field: ir.FieldIR }
     | { kind: 'field', field: ir.FieldIR, entity?: string }
@@ -61,6 +84,8 @@ export type PathTarget =
     | { kind: 'read', aggregate: string, field: ir.FieldIR }
     | { kind: 'data', name: string }
     | { kind: 'let', field: ir.FieldIR }
+    /** The entity a command's events are on (`damage.place`). */
+    | { kind: 'existing' }
     | { kind: 'constant', csharp: string }
     | { kind: 'collection', collection: string, entity: string }
     /** A finding's item (about Rental r): its members are the aggregate's fields, followed through references. */
@@ -222,6 +247,7 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
     if (e.head === 'now') return s.rowRule ? { error: 'a row rule has no clock (now)' } : { target: { kind: 'now' }, type: b('DateTime') };
     if (e.head === 'today') return s.rowRule ? { error: 'a row rule has no clock (today)' } : { target: { kind: 'today' }, type: b('Date') };
     if (e.head === 'currentUser') return { target: { kind: 'currentUser' }, type: b('User') };
+    if (s.existing && e.head === s.existing.name) return { target: { kind: 'existing' }, type: { kind: 'record', name: s.existing.entity.name, optional: false } };
     if (s.loads && e.head === s.loads.name) return { target: { kind: 'data', name: e.head }, type: s.loads.type };
     const k = s.context.constants.find(x => x.name === e.head);
     if (k) return { target: { kind: 'constant', csharp: k.csharp }, type: k.type };
