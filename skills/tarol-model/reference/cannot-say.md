@@ -1,6 +1,6 @@
 # What the model can't say yet
 
-Before you search for syntax, check this list. Never work around a gap in generated code or in the UI: write a hole
+Check this list before you search for syntax. Never work around a gap in generated code or in the UI: write a hole
 (`implemented in code`) or code beside the model, and name the request that will remove it
 (`docs/framework-changes.md`, N-… and L…).
 
@@ -12,12 +12,12 @@ Before you search for syntax, check this list. Never work around a gap in genera
 | a finding over a reference in a list's element (`u.framework.category` inside `any`) | keep the value in the element, or the finding `implemented in code` | not filed |
 | one finding about two aggregates | two codes, or `implemented in code` | N-27 |
 | a form or screen over an `operation`, a file sent to one, one without sign-in | call `api.operations.x(…)`; a `Photo` on a command; an endpoint in the host | not filed |
-| calendar months (`ends - 3 months`), a period written as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
-| a command's permission rule in code | a `ChangeHandler`, registered in one call with the role map | L7 |
+| calendar months (`ends - 3 months`), a period as text (`"3m"`) | days (`days(n)`), or the finding `implemented in code` | not filed |
+| a command's permission rule in code | a `ChangeHandler`, registered with the role map | L7 |
 | a row action that edits the row's values | a form of your own | L8 |
-| row rules over a relation, and on lists (my children, my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
-| a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | carry the list in the event, or a job | N-8 (D-55) |
-| `reads X at x` (stored) on a `perTenant` A, twice, or beside `loads` | `reads X at input.x`, `guard same: input.x == x` | N-63 (D-96) |
+| row rules over a relation, and on lists (my team) | a hand-written `IListScope`; lists are restricted | N-6, N-16 |
+| a fan-out over rows by sets, ranges or a list column, or one creation per row (`for each x in L where c == v` compares columns) | the list in the event, or a job | N-8 (D-55) |
+| `reads X at x` (stored) on a `perTenant` A, twice, or beside `loads` | `reads X at input.x`, `guard same: input.x == x` (`x?`: `x != null and …`) | N-63 (D-96) |
 | `reads X` on a list of ids (`List<Vendor>`) | the ids stay unchecked | not filed |
 | a seed step at its own time, a reference inside a record input, naming items the seed didn't create | your own steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by a read condition other than an owner field, of an optional field, the version of a hand-marked `[Searchable]` class | `[SearchAudience]` by hand; a required derived text; `s.Version += 1` in the host | N-34, D-54 |

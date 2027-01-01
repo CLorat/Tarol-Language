@@ -1082,6 +1082,9 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *Refused where such a change can't load it* (a second one, beside `loads` or a counted list, on a `perTenant` aggregate, with `orStart`),
     with what to write instead. Making it an input there would be the fault again. N-63 asks Tarol-Net for a declared read, which lifts this.
   - *A missing one is 422 `X.NotFound`*, as for a read at an input.
+  - *In a fan-out over a list's rows such a change says its target* (`IChange<Lesson>.Target => Lesson`): without it Tarol-Net keys the change
+    by its place among the rows, and a retry skipped a row once an earlier change had left the filter. Not in a fan-out over a list the event
+    carries: its places never move, and it may name one aggregate twice. N-64 asks Tarol-Net to refuse the missing target.
   - *The other `at` are checked too*: no such input, one of another type and a path over a reference made an input out of nothing.
     A bare `Guid` is refused like any other type, as an `operation` does.
   - *Not chosen*: reading two into a tuple (the generated code would be the first to do so, and N-63 makes it needless); a warning for

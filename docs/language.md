@@ -668,9 +668,10 @@ becomes `ReduceInvoice(Id<Invoice> Invoice, Euro Amount) : ILoads<Invoice, Renta
   `loads` or a guard that asks a list, and one on a `perTenant` aggregate or with `orStart` (N-63). Reads at inputs and of the tenant's
   one (`reads Settings`) may stand beside it.
 - What to write where it is refused: take the id as an input and compare it (`reads Rental at input.rental`, `guard same: input.rental ==
-  rental raises …`). A scheduled command has no inputs: let its event carry the id, and read it in a command that reacts to the event.
+  rental raises …`; at an optional field `guard same: rental != null and input.rental == rental raises …`). A scheduled command has no inputs: let its event carry the id, and read it in a command that reacts to the event.
 - A creating command has no state, so it reads at an input. A reaction maps the event's value to an input first. `at` follows no
-  reference (`at rental.bike`): keep that id in the aggregate too.
+  reference: for `at rental.bike` keep that id in the aggregate too, for `at input.rental.bike` take it as an input and compare it with
+  the rental's. It takes no part of an input either (`at input.place.rental`).
 - The OpenAPI document lists a 201 beside the 204, as for every change that loads its aggregate itself; the command never answers it (N-63).
 
 **Guards that ask a list (D-58).** A guard may ask a reverse question about the command's aggregate, `this`: how many rows of
@@ -796,7 +797,8 @@ public static IAsyncEnumerable<ApplyPolicy> From(AssetType.PolicyAdded e, Record
   the stored column's name (`snake_case`). The value reads the event (`event.stream`, `event.x`), a literal, an enum member or
   a state of the list's aggregate. Without `where` every row of the event's tenant is read.
 - Tarol-Net's `QueryRows` waits until the list's projection has handled the event, reads the event's tenant page by page,
-  and runs each change with its own key (reaction, event, target): a retried event replays the rows that ran.
+  and runs each change with its own key (reaction, event, target): a retried event replays the rows that ran. A change that
+  loads its aggregate itself (`loads`, `reads X at x`, `key … orStart`) says its target for this (`IChange<Asset>.Target => Asset`).
 - The host needs the list's projection in the reaction worker's process (`AddProjections`, read models); another context's
   list needs both contexts in one project (`projects`, D-41), as a reaction to its events does.
 - `tarol check` refuses: a creation (Tarol-Net's TCHG006: each change is keyed by the aggregate it changes); a change of an
