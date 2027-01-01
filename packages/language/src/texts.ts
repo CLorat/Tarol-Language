@@ -106,6 +106,24 @@ export const looksUp = (r: ir.FieldIR['text']) => r !== undefined && r !== 'code
 /** Whether the application has kinds of its own in a text of these rules. */
 export const hasOwnKinds = (r: ir.FieldIR['text']) => r !== undefined && r !== 'code' && !!(r.blocks || r.inlines);
 
+/** An event whose texts show pictures, and the members that hold them. `sure`: the rules allow pictures; else only the application's code knows. */
+export interface PicturesInEvent { aggregate: ir.AggregateIR, event: ir.EventIR, members: ir.FieldIR[], sure: boolean }
+
+/**
+ * The events that keep the pictures of their texts (Tarol.Files' KeepFiles): every one whose text the model lets show some, and every
+ * one where it can't tell: rules in code, the data of an own kind, a text that code puts into an event.
+ */
+export function pictureEvents(c: ir.ContextIR): PicturesInEvent[] {
+    return c.aggregates.filter(a => !a.extern).flatMap(a => [{ fields: a.fields, events: a.events }, ...a.entities].flatMap(({ fields, events }) => events.flatMap(event => {
+        const held = event.fields.filter(m => isFormatted(m.type)).map(member => {
+            const rules = setBy(fields, event, member.name).map(f => f.text);
+            const allowed = (r: ir.FieldIR['text']) => r !== undefined && r !== 'code' && !!r.images;
+            return { member, sure: rules.some(allowed), none: rules.length > 0 && rules.every(r => r !== undefined && r !== 'code' && !r.images && !hasOwnKinds(r)) };
+        }).filter(x => !x.none);
+        return held.length > 0 ? [{ aggregate: a, event, members: held.map(x => x.member), sure: held.some(x => x.sure) }] : [];
+    })));
+}
+
 /** The rules a form shows for a command's text: those of the field it is stored in; `code` where only the application knows them. */
 export function rulesOfInput(a: ir.AggregateIR | undefined, cmd: ir.CommandIR, input: ir.FieldIR): ir.TextRulesIR | 'code' {
     if (!a) return 'code';

@@ -2,7 +2,7 @@
 // stores it, or left to code; a command the model writes holds the text to it before it raises the event.
 import { describe, expect, it } from 'vitest';
 import { loadTexts, lockOf } from '@tarol/language';
-import { generateNet } from '@tarol/generator-net';
+import { generateNet, hostSteps } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 
 const RULES = '(headings 1..2, lists, bold, max 5000)';
@@ -174,6 +174,44 @@ describe('the request of a command with a formatted text (D-97)', () => {
 
     it('has no entry and no limit where the command has none', async () => {
         expect((await net(model({ kind: 'on' }).replace('command WriteText on Guide {', 'command WriteText on Guide internal {').replace(', WriteText  can', '  can'))).files.get('Guides/WriteText.Change.cs')).not.toContain('MaxBody');
+    });
+});
+
+describe('the pictures in a formatted text (D-97)', () => {
+    const files = async (text: string) => { const r = await load(text); return { cs: (await net(text)).files.get('Shop.Files.cs'), steps: hostSteps(r.model.contexts[0]!) }; };
+
+    it('are kept by the event that stores the text, in one scope of the aggregate', async () => {
+        const { cs, steps } = await files(model({ rules: '(images)' }));
+        expect(cs).toContain('public static string ScopeOf(Id<Guide> guide) => $"guide/{guide}/text";');
+        expect(cs).toContain('        services.KeepFiles<Guide, Guide.TextWritten>(static (guide, e) => [new KeptFiles(ScopeOf(guide), PicturesOf(e.Text))]);\n        return services;');
+        expect(cs).not.toContain('Guide.Started');
+        expect(steps).toEqual(['services.AddShopFiles(), and .AddScopedFiles() on AddTarol(…), or the pictures in a text are deleted after a week, also from a saved one (Guide)']);
+        expect((await net(model({ rules: '(images)' }))).files.get('Shop.Usings.cs')).toContain('global using Tarol.Files;');
+    });
+
+    it('are kept by every event: two texts in one, an entity\'s, and one that copies a text', async () => {
+        const { cs } = await files(model({ rules: '(images)', event: 'FormattedText  note: FormattedText?', fields: '  note: FormattedText? (images)\n  shared: FormattedText (images)\n',
+            members: '  event Issued { shared: FormattedText }\n  entity Step in steps {\n    hint: FormattedText (images)\n    event Added creates { hint: FormattedText }\n  }\n', command: 'note: FormattedText?',
+            extra: 'command IssueGuide on Guide { emits Issued { shared <- text } }', access: ', IssueGuide' }));
+        expect(cs).toContain('services.KeepFiles<Guide, Guide.TextWritten>(static (guide, e) => [new KeptFiles(ScopeOf(guide), [.. PicturesOf(e.Text), .. PicturesOf(e.Note)])]);');
+        expect(cs).toContain('services.KeepFiles<Guide, Guide.Issued>(static (guide, e) => [new KeptFiles(ScopeOf(guide), PicturesOf(e.Shared))]);');
+        expect(cs).toContain('services.KeepFiles<Guide, Step.Added>(static (guide, e) => [new KeptFiles(ScopeOf(guide), PicturesOf(e.Hint))]);');
+    });
+
+    it('may be in the data of an own kind, which its code names', async () => {
+        const { cs, steps } = await files(model({ rules: '(blocks "acme.gallery")' }));
+        expect(cs).toContain('PicturesOf(e.Text, Guide.OwnTextKinds)');
+        expect(cs).toContain('TextWords.Targets(text, kinds)');
+        expect(steps[0]).toContain('where your code lets a text show pictures');
+    });
+
+    it('are said where only code knows the rules, and not where the rules allow none', async () => {
+        const code = await files(model({ rules: '(rules in code)', command: '!implemented in code ', emits: '' }));
+        expect(code.cs).toContain('services.KeepFiles<Guide, Guide.TextWritten>(');
+        expect(code.steps).toEqual(['services.AddShopFiles(), and .AddScopedFiles() on AddTarol(…), where your code lets a text show pictures, or they are deleted after a week, also from a saved one (Guide)']);
+        expect(await files(model())).toEqual({ cs: undefined, steps: [] });
+        // a text that code puts into an event, and no field holds
+        expect((await files(model({ members: '  event Sent { words: FormattedText }\n' }))).cs).toContain('KeepFiles<Guide, Guide.Sent>(');
     });
 });
 

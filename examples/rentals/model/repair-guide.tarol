@@ -4,7 +4,7 @@ context Rentals
 aggregate RepairGuide {
   title: String en "Title" de "Titel"
   /// The steps. What the text allows is said here, once: the server checks it, and the form offers no more.
-  text: FormattedText (headings 1..2, lists, bold, italic, targets "guide", max 5000) en "Text" de "Text"
+  text: FormattedText (headings 1..2, lists, images, bold, italic, targets "guide", max 5000) en "Text" de "Text"
   /// Changes with the text: a form sends the one it started from, so nobody saves over somebody else's text.
   derived textMark: String = mark(text)
 

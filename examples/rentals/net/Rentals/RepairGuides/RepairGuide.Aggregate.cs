@@ -9,7 +9,7 @@ public partial class RepairGuide : AggregateRoot<RepairGuide>
     public FormattedText Text { get; private set; } = FormattedText.Empty;
 
     /// <summary>What <see cref="Text"/> allows.</summary>
-    public static TextRules TextAllows { get; } = new() { Headings = [1, 2], Lists = true, Bold = true, Italic = true, Targets = ["guide"], Max = 5000 };
+    public static TextRules TextAllows { get; } = new() { Headings = [1, 2], Lists = true, Images = true, Bold = true, Italic = true, Targets = ["guide"], Max = 5000 };
 
     /// <summary>
     /// Which of <paramref name="targets"/>, all new in the text of the field <paramref name="text"/>, are there and may be seen by who writes

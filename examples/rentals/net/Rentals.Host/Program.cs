@@ -29,12 +29,15 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .AddSearch(s => s.AddRentals())
     .UseInMemorySearch()
     .AddFiles()
-    .UseInMemoryBlobStore();
+    .UseInMemoryBlobStore()
+    // the pictures in a repair guide's text: uploaded while it is written, deleted after a week unless an event keeps them (AddRentalsFiles)
+    .AddScopedFiles();
 // Not here: .AddReactionWorker(). The browser tests of Tarol-Svelte (apps/screens) issue the invoices by hand; a real host
 // adds it in one process, or the model's reactions never run (tarol generate says so, D-74).
 // the lists of the model, projected in this process (one host for writes and reads)
 tarol.AddProjections(p => p.AddModules());
 builder.Services.AddRentalsRules();
+builder.Services.AddRentalsFiles();
 // Development only: a sign-in for the browser's end-to-end tests (Tarol-Svelte apps/screens), never in production.
 if (builder.Environment.IsDevelopment())
     builder.Services.AddAuthentication(DevSignIn.Name).AddScheme<AuthenticationSchemeOptions, DevSignIn>(DevSignIn.Name, null);
@@ -48,6 +51,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapOpenApi();
 app.MapModules();
+app.MapRepairGuidePictures();
 app.MapTarolFindings();
 app.MapTarolSearch();
 

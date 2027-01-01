@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, ReadIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
+import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, pictureEvents, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -27,7 +27,11 @@ export function hostSteps(c: ContextIR): string[] {
     const rules = c.partial ? findingScopes(c).map(a => `services.AddSingleton<IFindingScope<${a}>, ${a}FindingScope>(), or GET /findings answers every ${a}`)
         : bound.length > 0 ? [`services.Add${c.name}Rules(), or a grant with a where refuses everyone (${bound.join(', ')})`]
         : scoped.length > 0 ? [`services.Add${c.name}Rules(), or the host doesn't start (${scoped.join(', ')} needs its scope)`] : [];
-    return [...rules, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
+    const pictures = pictureEvents(c), owners = (all: typeof pictures) => [...new Set(all.map(x => x.aggregate.name))].join(', ');
+    const files = pictures.length === 0 ? []
+        : pictures.some(x => x.sure) ? [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), or the pictures in a text are deleted after a week, also from a saved one (${owners(pictures.filter(x => x.sure))})`]
+        : [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), where your code lets a text show pictures, or they are deleted after a week, also from a saved one (${owners(pictures)})`];
+    return [...rules, ...files, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
 }
 
 /** Whether a list's forCaller is a List<User>: its rows are restricted by a generated IListScope, not a [FromClaim]. */
@@ -142,7 +146,6 @@ const searchAttributes = (m: SearchMemberIR | undefined): string[] => !m ? [] : 
 /** A photo input (D-69): JPEG, PNG or WebP of up to 10 MiB (Tarol.Files' FileRules.Photos), stored before the change runs. */
 const PHOTO_FILE = 'File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP], MaxBytes = 10 * 1024 * 1024)';
 
-/** Whether a context holds a photo anywhere: its files import Tarol.Files. */
 /** Whether a context holds a formatted text (D-95): its C# reads Tarol.RichText. */
 const hasTexts = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, ...a.events.flatMap(e => e.fields), ...a.entities.flatMap(n => [...n.fields, ...n.events.flatMap(e => e.fields)])]),
     ...c.commands.flatMap(x => x.inputs)].some(f => isFormatted(f.type));
@@ -170,7 +173,8 @@ function textRulesCode(r: TextRulesIR): string {
     return `new()${values.length > 0 ? ` { ${values.join(', ')} }` : ''}`;
 }
 
-const hasPhotos = (c: ContextIR) => c.aggregates.some(a => a.fields.some(f => isPhoto(f.type))) || c.commands.some(x => x.inputs.some(f => isPhoto(f.type)));
+/** Whether a context holds a photo anywhere, or pictures in a text: its files import Tarol.Files. */
+const hasFiles = (c: ContextIR) => c.aggregates.some(a => a.fields.some(f => isPhoto(f.type))) || c.commands.some(x => x.inputs.some(f => isPhoto(f.type))) || pictureEvents(c).length > 0;
 
 /** Whether a context has anything searchable: its files import Tarol.Search, and it gets `<Context>.Search.cs`. */
 const searchable = (c: ContextIR) => c.aggregates.filter(a => !a.extern && (a.search || a.entities.some(e => e.search)));
@@ -238,6 +242,7 @@ export class NetGenerator {
         if (this.c.findings.length > 0) this.findings();
         if (searchable(this.c).length > 0 || this.searchVersion > 1) this.search();
         if (!this.c.partial) this.security();
+        if (pictureEvents(this.c).length > 0) this.textFiles();
         this.jsonContext();
         if (this.c.calendars.length > 0) this.calendars();
         if (this.c.seed) this.seed();
@@ -343,7 +348,7 @@ export class NetGenerator {
     /** The namespaces every file of the context imports: Tarol.Search only when something is searchable. */
     private usingList() {
         const at = (list: string[], before: string, u: string) => [...list.slice(0, list.indexOf(before)), u, ...list.slice(list.indexOf(before))];
-        const files = hasPhotos(this.c) ? at(USINGS, 'Tarol.Options', 'Tarol.Files') : USINGS;
+        const files = hasFiles(this.c) ? at(USINGS, 'Tarol.Options', 'Tarol.Files') : USINGS;
         const texts = hasTexts(this.c) ? at(files, 'Tarol.Security', 'Tarol.RichText') : files;
         return searchable(this.c).length > 0 ? at(texts, 'Tarol.Security', 'Tarol.Search') : texts;
     }
@@ -554,6 +559,54 @@ export class NetGenerator {
         }
     }
 
+    /** Whether the aggregate has its `OwnTextKinds`: a command the model writes checks a text with kinds of the application's own. */
+    private ownKinds(a: AggregateIR): boolean {
+        return this.c.commands.some(x => x.aggregate === a.name && textWrites(a, x).some(t => hasOwnKinds(t.field.text)));
+    }
+
+    /**
+     * The pictures in the context's texts (D-97): uploaded while a text is written, so Tarol.Files deletes what no event keeps. One scope
+     * per aggregate: a text copied within it keeps its pictures, and a field or an entity may get another name.
+     */
+    private textFiles() {
+        const events = pictureEvents(this.c), owners = [...new Set(events.map(x => x.aggregate))];
+        const type = (x: typeof events[number]) => `${x.event.entity ?? x.aggregate.name}.${x.event.name}`;
+        const pictures = (x: typeof events[number]) => x.members.map(m => `PicturesOf(e.${pascal(m.name)}${this.ownKinds(x.aggregate) ? `, ${x.aggregate.name}.OwnTextKinds` : ''})`);
+        this.add(`${this.c.name}.Files.cs`, this.file(w => {
+            w.line(`/// <summary>${xml(`The pictures in the texts of ${this.c.name}: files with a scope (Tarol.Files), uploaded while a text is written and kept by the event that stores it.`)}</summary>`);
+            w.open(`public static class ${this.c.name}Files`);
+            for (const a of owners) {
+                w.line('/// <summary>');
+                w.line(`/// The scope of the pictures in the texts of one ${a.name}. The application's two endpoints name it, after they asked whether the caller`);
+                w.line('/// may write the text (<c>IScopedFileStore.Put</c>) or read it (<c>Open</c>).');
+                w.line('/// </summary>');
+                w.line(`public static string ScopeOf(Id<${a.name}> ${local(a.name)}) => $"${kebab(a.name)}/{${local(a.name)}}/text";`);
+                w.line();
+            }
+            w.line('/// <summary>');
+            w.line('/// Says which events keep the pictures their texts show. Without it they are deleted after a while (<see cref="ScopedFileOptions.Expiry"/>),');
+            w.line('/// also from a text that was saved. The host adds the store for them once (<c>AddScopedFiles</c>), or it doesn\'t start.');
+            w.line('/// </summary>');
+            w.open(`public static IServiceCollection Add${this.c.name}Files(this IServiceCollection services)`);
+            for (const x of events) {
+                const all = pictures(x);
+                w.line(`services.KeepFiles<${x.aggregate.name}, ${type(x)}>(static (${local(x.aggregate.name)}, e) => [new KeptFiles(ScopeOf(${local(x.aggregate.name)}), ${all.length === 1 ? all[0] : `[${all.map(p => `.. ${p}`).join(', ')}]`})]);`);
+            }
+            w.line('return services;');
+            w.close();
+            w.line();
+            const kinds = owners.some(a => this.ownKinds(a));
+            w.open(`private static IEnumerable<Id<IFile>> PicturesOf(FormattedText? text${kinds ? ', TextKinds? kinds = null' : ''})`);
+            w.under('if (text is null)', 'yield break;');
+            w.line('// an id of another form names no file of this store');
+            w.line(`foreach (var target in TextWords.Targets(text${kinds ? ', kinds' : ''}))`);
+            w.line('    if (target.Kind == TextTarget.Image && Id<IFile>.TryParse(target.Id, null, out var id))');
+            w.line('        yield return id;');
+            w.close();
+            w.close();
+        }));
+    }
+
     /**
      * What only the application knows of its texts (D-95): which of the things a new text names are there and may be seen by who
      * writes it, and the kinds of its own.
@@ -561,7 +614,7 @@ export class NetGenerator {
     private textHooks(w: Writer, a: AggregateIR, dir: string) {
         const writes = this.c.commands.filter(x => x.aggregate === a.name).flatMap(x => textWrites(a, x));
         const file = `${dir}/${a.name}.Aggregate.cs`;
-        if (writes.some(x => hasOwnKinds(x.field.text))) {
+        if (this.ownKinds(a)) {
             w.line();
             w.line('/// <summary>The kinds of its own that the application has in a text.</summary>');
             w.line('internal static partial TextKinds OwnTextKinds { get; }');

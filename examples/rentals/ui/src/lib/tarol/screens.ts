@@ -655,6 +655,7 @@ export const texts = {
         2
       ],
       lists: true,
+      images: true,
       bold: true,
       italic: true,
       targets: [
