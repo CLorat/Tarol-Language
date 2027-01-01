@@ -1109,3 +1109,20 @@ read. The hole must be in the context's project, so the PDF writer became an int
     A bare `Guid` is refused like any other type, as an `operation` does.
   - *Not chosen*: reading two into a tuple (the generated code would be the first to do so, and N-63 makes it needless); a warning for
     `reads X at input.x` where the aggregate stores an `x` (moving something to another `x` is exactly that).
+- **D-97 A command with a formatted text has its own limit, and the events keep its pictures** (2027-01-01, on the owner's standing instruction
+  to follow our recommendations). The host had to know both: a long text was refused with 413 until it raised the limit of every command, and
+  the pictures of a saved text were deleted after a week until somebody wrote which events keep them.
+  - *The limit is `3 * TextLimits.MaxBytes` for each text, and 64 KiB for the rest.* `MaxBytes` bounds what the page sends. A client that writes every letter
+    beyond ASCII as `\uXXXX`, as Python's `json` does, makes at most three times as much: two bytes become six, three six, four twelve. Measured with the
+    longest text in 13 scripts, and of quotes and backslashes. A client that also writes `<` or `"` as `\u00XX`, or indents the JSON of a text near the limit, can still get a 413.
+  - *`max 5000` doesn't lower it*: it counts letters. 5,000 letters, each with another look than the one before it, are about 130,000 bytes.
+  - *No word for the limit of any other command*: nobody needs one. The host's own number stays for them (`ChangeEndpointOptions.MaxBody`),
+    and no longer counts for a command with a text.
+  - *Every event whose text may show a picture keeps it*, also where the model can't tell: rules in code, an own kind with pictures in its data, a text that
+    code puts into an event. Too many cost nothing; one too few deletes the pictures of a saved text. Where the rules allow no pictures, nothing is written.
+  - *The scope is the aggregate, not the field*: two texts in one event, `apply issued <- text` and a renamed field or entity keep their pictures.
+    Whoever reads the aggregate may see the pictures of each of its texts; a text for fewer people belongs in an aggregate of its own.
+  - *The host calls `Add<Context>Files()`*, not the module: with it a host needs a blob store and a key store, and one without pictures has neither.
+    `tarol generate` names the two calls, and with the first one Tarol-Net refuses to start without the second.
+  - *The endpoints stay the application's*: who may upload and who may read hangs on its rights, and an upload comes before there is a command.
+  - *`KnownTargets` still decides about pictures.* It has no services, so it can't ask the store; the commit does, for the whole text (N-65).

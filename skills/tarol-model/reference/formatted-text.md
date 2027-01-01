@@ -37,12 +37,17 @@ role Mechanic { can execute AddGuide, WriteGuide  can read Guide }
 - `targets`, `images`, `blocks`, `inlines` give a hole in `Guide.Code.cs`: `KnownTargets` answers which of the new things are there for this
   person; own kinds also `OwnTextKinds`.
 - A test gives plain words (`text <- "Take it off."`), a seed the JSON.
-- The project references `Tarol.RichText`. The host raises `MaxBody` (64 KiB for all commands) where texts are long.
+- The project references `Tarol.RichText`, the web app `@clorat/tarol-richtext`. The host sets no request limit.
+- `images`: call `services.Add<Context>Files()` and `.AddScopedFiles()`, or the pictures of a saved text are deleted after a week. By hand: the
+  upload and the read endpoint with their rights, over `<Context>Files.ScopeOf(id)` (Tarol-Net skill `tarol-files`). `KnownTargets` may answer that
+  every picture is there; saving one that isn't usable is 409 `File.NotUsable`.
 
 | Model | Generated |
 |---|---|
 | the field's rules | `static TextRules TextAllows`; stricter ones later need no version, what is stored stays allowed |
 | a command that writes it | the check against the stored text, 400 at `text.<part>` (`Text.NotAllowed`, `Text.TargetUnknown`) |
+| that command's endpoint | `MaxBody` for its longest text in every script |
+| the events with a text that may show pictures | `<Context>.Files.cs`: they keep them |
 | UI manifest | `hints: "formatted"`, `texts.<command>.<input>` (the rules or `"code"`), `reads.<view>.texts` |
 
 ## Mistakes

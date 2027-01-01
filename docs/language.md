@@ -1629,6 +1629,17 @@ kinds after the owner's name and a dot.
   `Text.NotAllowed`). What stood there already stays allowed, so stricter rules never lock a text.
 - **What a text names** (`targets`, `images`, own kinds) is looked up only when it is new. That is a hole of the aggregate,
   `KnownTargets(text, targets, reader, …)`, which answers which of them are there for this person; own kinds have a second one, `OwnTextKinds`.
+- **The size of a request** (D-97). A command with a text takes what its longest text needs, in every script and however its JSON is escaped
+  (`[Endpoint(…, MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]`, another three for a second text). Every other command keeps the
+  64 KiB of Tarol-Net. The host sets nothing.
+- **Pictures** (D-97). They are uploaded while the text is written, and what no event names is deleted after a week (Tarol.Files' files with a
+  scope). `<Context>.Files.cs` says which events keep them: every one whose text may show a picture, also by a copy, by an own kind or by
+  rules in code. Call `services.Add<Context>Files()` and `.AddScopedFiles()` in the host, or **the pictures of a saved text are deleted too**;
+  `tarol generate` names both calls. The scope is the aggregate (`<Context>Files.ScopeOf(id)`), so a picture can be used in each of its texts
+  and is seen by whoever reads the aggregate. Written by hand: the two endpoints, one to upload and one to read, with their rights
+  (`RepairGuidePictures.cs` in the example), and `KnownTargets`, which may answer that every picture is there: saving a text with one that
+  isn't usable (somebody else's upload, another aggregate's, gone) is refused with 409 `File.NotUsable`. A kept picture stays when the text no
+  longer shows it, as older versions do; deleting it is the application's (`IScopedFileStore.Delete`).
 - **`rules in code`**: a command that writes the field is `implemented in code` and calls `TextCheck` with the rules it reads. A command in
   code always does; for a field with rules in the model it finds them as the constant.
 - **Two people at once.** `mark(text)` changes with the text. A view shows it, the form sends back the one it started from, and a guard compares.
@@ -1636,10 +1647,12 @@ kinds after the owner's name and a dot.
 - **A copy** (`apply issued <- text`) needs no rules: what it copies was checked. `<- null` clears an optional text.
 - In expressions a text is compared with another one (`skip when input.text == text`) or with `null`.
 - **A model test** gives a text as its words, one plain paragraph (`text <- "Take the wheel off."`); a seed gives the JSON (`{ "v": 1, "parts": […] }`).
-- **The UI manifest** has the hint `formatted`, the rules under `texts` and a view's texts under its read (§10).
+- **The UI manifest** has the hint `formatted`, the rules under `texts` and a view's texts under its read (§10). The default form
+  has the editor and the detail shows the text; the application gives `ScreenApp` what only it knows: `richtext` (the search for what a text
+  may name, the names, the pictures), `rules` where the model says `code`, and `inputs` for an input such as `startedFrom`, which the
+  manifest doesn't fill yet (S-30). The generated client takes its type from `@clorat/tarol-richtext`, so the application needs that package.
 - **The lock** holds the type. The rules may change in any release, as they only judge what is new.
-- **The host** references `Tarol.RichText` and raises the size of a request, 64 KiB, where texts are long
-  (`AddEndpoints(o => o.MaxBody = 512 * 1024)`; one number for all commands).
+- **The project** references `Tarol.RichText`.
 - **`tarol check` refuses** a text in a `List<…>`, a record, an operation, a task's outcome, a rule or a `derived`; `pii` or an initial value on it; one
   as a list's column or filter, a key, `unique`, `searchable`, a view's `title` or in a finding; a stored one without rules; rules on an event's member or
   an input; an input that is stored nowhere, or in two fields with different rules. It asks for code where the model can't find what to compare
@@ -1683,8 +1696,9 @@ sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version
 - with `--check`, writes nothing and fails on any difference (for CI).
 
 It also prints each hole with its signature, and `host:` lines for what the host must add: `.AddReactionWorker()` when the
-model has `reactsTo` (D-74). `AddTarol(GeneratedModule.Module)` registers the reactions, so each commit writes their outbox
-rows; without the worker in one process the rows stay there and nothing says so.
+model has `reactsTo` (D-74), and `Add<Context>Files()` when a text may show pictures (§12). `AddTarol(GeneratedModule.Module)`
+registers the reactions, so each commit writes their outbox rows; without the worker in one process the rows stay there and nothing
+says so.
 
 **Files of your own.** The project files (`.csproj`), the host and the holes (`*.Code.cs`) are yours. The generator never writes them.
 

@@ -21,11 +21,19 @@ Generate again after the update, and look at every command that says `reads X at
 - `FormattedText`: a text with headings, lists, tables, links, pictures and styles (Tarol.RichText; D-95). What it allows stands at the field that stores
   it (`text: FormattedText (headings 1..2, lists, bold, max 5000)`), or `(rules in code)` where the application defines it. A command that the model writes
   checks a new text against the stored one and answers 400 at the part; what a text names is looked up by a method you write (`KnownTargets`).
-  The project references `Tarol.RichText`. The manifest has the hint `formatted`, `texts` with the rules, and `texts` at a read; the default form
-  doesn't show the editor yet. The editor supports current Chrome and Edge, on desktop and Android; others are not yet tested.
+  The project references `Tarol.RichText`. The manifest has the hint `formatted`, `texts` with the rules, and `texts` at a read: Tarol-Svelte's default
+  form has the editor and its detail shows the text. The web app needs `@clorat/tarol-richtext`, whose type the generated client takes. The editor supports
+  current Chrome and Edge, on desktop and Android; others are not yet tested.
+- `mark(text)`: a `String` that changes with a formatted text, for a guard that refuses to save over somebody else's text (D-95).
+- A command with a formatted text takes a request as long as its longest text, in every script (`[Endpoint(…, MaxBody = …)]`, D-97). A host that raised
+  `ChangeEndpointOptions.MaxBody` for texts takes that back.
+- The pictures of a formatted text are kept by the events that store it (`<Context>.Files.cs`, D-97). Call `services.Add<Context>Files()` and
+  `.AddScopedFiles()` in the host, as `tarol generate` says: without them the pictures of a saved text are deleted after a week. The endpoints to upload
+  and to read them are yours.
 
 #### Changed
 
+- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-95).
 - `tarol check` refuses a `reads … at` that names nothing a command can read: an input it doesn't have, an input or a field of another type
   (also a plain `Guid`; make it the reference), a field in a creating command, `event.x`, and a path over a reference (`at room.building`,
   `at input.room.building`), and a part of an input (`at input.place.room`). Each of them became an input of its own.
@@ -77,11 +85,9 @@ Needs the Tarol-Net of the same version (lockstep).
   stays as it was when an event about one of its items sets a field of the aggregate too (`total` beside `line`).
 - `search name, key` in a list: its query reads `?q=` and lists the rows where one of these texts contains it, in upper or lower case (D-94).
   The manifest's read has `"search": ["name", "key"]`, for a box above the list. No new `version` of the list. A list without it stays as it was.
-- `mark(text)`: a `String` that changes with a formatted text, for a guard that refuses to save over somebody else's text (D-95).
 
 #### Changed
 
-- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-95).
 - `tarol check` compares the upcasts with the fields the last release stored: a `rename` of personal data to a field that isn't `pii` is
   refused, as such a copy is, and so is a field that keeps its name in the next version and is no longer `pii`. Where the mark was a
   mistake, write that block in code (`upcast from 1 implemented in code`).
