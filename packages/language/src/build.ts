@@ -2915,8 +2915,11 @@ function checkRowActions(c: ir.ContextIR, v: ir.ViewIR, a: ir.AggregateIR, at: A
         const where = `${v.name}: on ${r.field}`;
         const field = a.fields.find(f => f.name === r.field);
         const element = field && (field.type.kind === 'list' ? field.type.element : field.type);
-        const record = element?.kind === 'record' ? c.records.find(x => x.name === element.name) : undefined;
-        if (!field || !v.fields.includes(r.field)) { d.error(at, `${where}: the view shows no field ${r.field}`); continue; }
+        const entity = a.entities.find(x => x.collection === r.field);
+        // an entity is a row too, with its id: a command names it by that
+        const record = entity ? { name: entity.name, fields: [{ name: 'id', type: { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }, ...entity.fields] }
+            : element?.kind === 'record' ? c.records.find(x => x.name === element.name) : undefined;
+        if (!(field ?? entity) || !v.fields.includes(r.field)) { d.error(at, `${where}: the view shows no field ${r.field}`); continue; }
         if (!record) { d.error(at, `${where}: ${r.field} holds no records (a record, or a list of them)`); continue; }
         const member = (m: string) => record.fields.find(f => f.name === m);
         if (r.when) {
