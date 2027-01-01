@@ -78,6 +78,35 @@ describe('the JSON context', () => {
             expect((await files(once)).get('Probe.Json.cs')).toContain(`[JsonSerializable(typeof(${type}))]`);
         });
 
+    // a type of C# (`extern record`) is a record the model doesn't know the members of: seen as Option<FormattedText> without
+    // FormattedText, which only a [JsonSerializable] written by hand made up for (design of the formatted text)
+    it.each([
+        ["an aggregate's field", { root: '  shape: Shape?\n' }], ["an entity's field", { entity: '    shape: Shape?\n' }],
+        ["an event", { event: '  shape: Shape?' }], ["an entity's event", { stuck: '  shape: Shape?' }], ["a command's input", { input: '  shape: Shape?\n' }],
+        ["a list's element", { root: '  shapes: List<Shape?>\n' }], ["a record's member", { part: '  shape: Shape?\n' }]
+    ])('lists an extern record that stands only in the option of %s', async (_, at: Partial<Record<'root' | 'entity' | 'event' | 'stuck' | 'input' | 'part', string>>) => {
+        const text = `context Probe
+extern record Shape
+record Part { size: Int
+${at.part ?? ''}}
+aggregate Thing {
+  name: String
+  part: Part?
+${at.root ?? ''}  entity Label in labels {
+    text: String
+${at.entity ?? ''}    event Stuck creates { text: String${at.stuck ?? ''} }
+  }
+  event Made { name: String${at.event ?? ''} }
+}
+command MakeThing creates Thing {
+  name: String
+${at.input ?? ''}  emits Made { name <- input.name }
+}
+role Staff { can execute MakeThing  can read Thing }`;
+        const types = [...(await files(text)).get('Probe.Json.cs')!.matchAll(/typeof\((.*?)\)[,)]/g)].map(m => m[1]);
+        expect(types.filter(t => t === 'Shape')).toEqual(['Shape']);
+    });
+
     it('lists a type once, and leaves out what an input holds as T?', async () => {
         const json = (await files()).get('Probe.Json.cs')!;
         const types = [...json.matchAll(/typeof\(([^\n]*?)\)[,)]/g)].map(m => m[1]);

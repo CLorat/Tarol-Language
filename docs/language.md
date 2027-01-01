@@ -1439,7 +1439,8 @@ model knows and the document doesn't say:
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail); `states`: the states a change can be called in (D-91), those its `transitions` lead from, else those where the aggregate isn't `frozen` (all when it `unfreezes`); left out when that is every state, or there are none. A page offers the command only there; what a guard asks isn't in it, the command still answers with the guard's error |
 | `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); its `search`: the columns `?q=` searches, as the model names them (D-94; absent when the list has none); `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
 | `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
-| `hints` | per command input the type can't say: `multiline` for a `Text` (a long text), `scan` for an input typed or scanned (§2) |
+| `hints` | per command input the type can't say: `multiline` for a `Text` (a long text), `scan` for an input typed or scanned (§2), `formatted` for a `FormattedText` (§12) |
+| `texts` | per command and formatted input what it allows, the JSON of Tarol.RichText's `TextRules`, or `"code"` where the application knows it; only in a model that has one. A read's `texts` names the view's fields that are formatted texts (§12) |
 | `scans` | per command and scanned input: `formats`, the barcode formats sorted, `[]` for every format (`countBin: { sku: { formats: ["code_128", "ean_13"] } }`); absent when the model scans nothing. `screens.ts` exports it and puts it into `app` |
 | `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
 
@@ -1481,7 +1482,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 - **Calls:** `min(a, b)`, `max(a, b)`, `days(n)` (n days as a duration), `addWorkingDays(t, n)` (n working days after the
   `DateTime` t, Monday to Friday, at the same time of day: Friday 10:00 + 1 is Monday 10:00; C#
   `Tarol.Kernel.WorkingCalendar.MondayToFriday.AddWorkingDays(t, n)`, Tarol-Net N-45), `addWorkingDays(t, n, OfficeCalendar)` (in
-  a calendar the command reads with `reads OfficeCalendar optional`, §16), `isRole(x)`, and rules (`ridePrice(d)`).
+  a calendar the command reads with `reads OfficeCalendar optional`, §16), `isRole(x)`, `mark(text)`, and rules (`ridePrice(d)`).
 - **The model's roles:** `isRole(input.key)` asks whether a text, or a value over one, is the claim of a role of the model, in any
   context (a claim counts in each, D-83). The claims are written out (`key.Value is "mechanic" or "rider" or "staff"`), sorted, so a
   role added to the model changes the line. It keeps a name that a tenant gives away (a role or duty of its own) apart from the
@@ -1489,6 +1490,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
   It stands where something is decided: a guard, `skip when`, `let`, `emits` (its `when` and values), a role's `where`, an invariant
   or a record's `check`. A `derived` member, an event's `apply` or list change, a rollup, a rule and a finding refuse it: their answers are
   stored or replayed, and would keep the roles of the day they were made. A rule of the model's own called `isRole` stays that rule.
+- **The mark of a formatted text:** `mark(text)` is a `String` that changes with the text (C# `Text.Mark()`, a hash of what is stored; §12, D-95).
+  It takes one `FormattedText`, an optional one after its null check. A rule of the model's own called `mark` stays that rule.
 - **Literals:**
 
   | Literal | Example | C# |
@@ -1529,7 +1532,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 ## 12. Types
 
 `String`, `Text`, `Int`, `Long`, `Decimal`, `Bool`, `Date`, `DateTime`, `Time`, `Duration`, `Guid`, `User` (the actor's subject, a string),
-`Photo` (a stored image, below), a value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
+`Photo` (a stored image, below), `FormattedText` (a text with headings, lists and links, below), a value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 
 | Model | C# in state, events, inputs and views | C# in a projection row |
 |---|---|---|
@@ -1539,6 +1542,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | value object `V` | `V` | its base value (`string`, `decimal`) |
 | `A` (aggregate) | `Id<A>` | `Guid` |
 | `Photo?` | `FileRef?` (Tarol.Files); a command input `[File(…)] FileRef?` | none (refused as a column) |
+| `FormattedText`, `FormattedText?` | `FormattedText` (starts as `FormattedText.Empty`), `FormattedText?` (Tarol.RichText) | none (refused as a column) |
 
 **Photos** (D-69). `Photo` is an image the server stores (Tarol.Files: checked, hashed, encrypted with the tenant's key) and
 the state keeps a reference to, Tarol.Files' `FileRef`, never the bytes. A command's input is uploaded by the client; the field
@@ -1584,6 +1588,88 @@ view RentalDetails of Rental { shows all }
   test step that gives one (a test can't give a file yet). A seed leaves an optional photo out and a command that needs one
   out of its steps.
 
+**Formatted texts** (D-95). `FormattedText` is a text with headings, lists, tables, links to things of the application, pictures and named
+styles: a value of Tarol-Net's package `Tarol.RichText`, stored in the event as its JSON. The page edits it with
+`@clorat/tarol-richtext`, which supports current Chrome and Edge, on desktop and Android; others are not yet tested.
+
+What a text allows is said once, at the field of the aggregate or entity that stores it:
+
+```tarol
+aggregate Guide {
+  title: String
+  text: FormattedText (headings 1..2, lists, bold, targets "guide", max 5000)
+  derived textMark: String = mark(text)
+  event TextWritten { text: FormattedText }
+  error TextChanged conflict en "Somebody has saved the text meanwhile."
+}
+command WriteGuide on Guide {
+  text: FormattedText
+  startedFrom: String
+  guard current: input.startedFrom == mark(text) raises TextChanged
+  emits TextWritten from input
+}
+view GuideDetails of Guide { shows title, text, textMark }
+```
+
+| Rule | Allows |
+|---|---|
+| `headings 1..2`, `headings 1` | headings of these levels (1 to 3) |
+| `lists`, `tables`, `images`, `bold`, `italic`, `webLinks` | the thing it names |
+| `targets "guide", "machine"` | links to these kinds of things |
+| `paragraphStyles "note"`, `textStyles "term"` | these styles, whose look is the application's |
+| `blocks "acme.check"`, `inlines "acme.field"` | parts and marks of the application's own kinds |
+| `max 5000` | that many characters |
+| `rules in code` | the application says, for one where an administrator defines the field; stands alone |
+
+What isn't named isn't allowed, and paragraphs always are. The names are the application's: lowercase letters, digits and hyphens, for own
+kinds after the owner's name and a dot.
+
+- **What the C# does.** The rules are a constant of the aggregate (`TextAllows`). A command that the model writes compares the new text with the
+  stored one after its guards and before the event (`TextCheck.Check`), and answers 400 with the part at fault (`text.<part>`,
+  `Text.NotAllowed`). What stood there already stays allowed, so stricter rules never lock a text.
+- **What a text names** (`targets`, `images`, own kinds) is looked up only when it is new. That is a hole of the aggregate,
+  `KnownTargets(text, targets, reader, …)`, which answers which of them are there for this person; own kinds have a second one, `OwnTextKinds`.
+  What it leaves out is refused with 400 at its part (`Text.TargetUnknown`, `Text.ImageUnknown`).
+- **The size of a request** (D-97). A command with a text takes what its longest text needs in every script, also from a client that writes
+  each letter beyond ASCII as `\uXXXX` (`[Endpoint(…, MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]`, another three for a second text). One
+  that escapes ASCII too, as .NET's `System.Text.Json` does with `'` and `<`, still fits unless a text near the limit is full of them: then 413.
+  Every other command keeps the 64 KiB of Tarol-Net. The host sets nothing.
+- **Pictures** (D-97). They are uploaded while the text is written, and what no event names is deleted after a week (Tarol.Files' files with a
+  scope). `<Context>.Files.cs` says which events keep them: every one whose text may show a picture, also by a copy, by an own kind or by
+  rules in code. Call `services.Add<Context>Files()` and `.AddScopedFiles()` in the host, or **the pictures of a saved text are deleted too**;
+  `tarol generate` names both calls. The scope is the aggregate (`<Context>Files.ScopeOf(id)`), so a picture can be used in each of its texts
+  and is seen by whoever reads the aggregate. Written by hand: the two endpoints, one to upload and one to read, with their rights
+  (`RepairGuidePictures.cs` in the example), and `KnownTargets`, which answers that a picture is there when its id has the form of one
+  (`Id<IFile>.TryParse`): an id of another form names no file, so nothing after it refuses it, and the text would show a picture that never loads.
+  Saving a text with a picture that isn't usable (somebody else's upload, another aggregate's, gone) is refused with 409 `File.NotUsable`. A kept
+  picture stays when the text no longer shows it, as older versions do; deleting it is the application's (`IScopedFileStore.Delete`).
+- **Pictures that nothing generated keeps** (D-97). An `extern` aggregate's events are the application's, and so is their scope; the same goes for a
+  command in code whose event the model doesn't know. `tarol generate` says for which aggregate to write `KeepFiles` by hand. When you take
+  `images` away again, the saved texts still show their pictures, but the generated scope goes: `generate` says it once, with the scope to keep in a file
+  of your own.
+- **A reaction that copies a text** to another aggregate has nobody who could write it anew, so `tarol check` refuses one that would fail at every
+  attempt: the text may show pictures, which belong to the aggregate they were uploaded for, or it may hold what the other field doesn't allow. Where
+  only code knows whether it shows pictures, it warns. Write such a command in code, and leave the pictures out.
+- **`rules in code`**: a command that writes the field is `implemented in code` and calls `TextCheck` with the rules it reads. A command in
+  code always does; for a field with rules in the model it finds them as the constant.
+- **Two people at once.** `mark(text)` changes with the text. A view shows it, the form sends back the one it started from, and a guard compares.
+  Without it the last one to save wins.
+- **A copy** (`apply issued <- text`) needs no rules: what it copies was checked. `<- null` clears an optional text.
+- In expressions a text is compared with another one (`skip when input.text == text`) or with `null`.
+- **A model test** gives a text as its words, one plain paragraph (`text <- "Take the wheel off."`); a seed gives the JSON (`{ "v": 1, "parts": […] }`).
+- **The UI manifest** has the hint `formatted`, the rules under `texts` and a view's texts under its read (§10). The default form
+  has the editor and the detail shows the text; the application gives `ScreenApp` what only it knows: `richtext` (the search for what a text
+  may name, the names, the pictures), `rules` where the model says `code`, and `inputs` for an input such as `startedFrom`, which the
+  manifest doesn't fill yet (S-30). The generated client takes its type from `@clorat/tarol-richtext`, so the application needs that package.
+- **The lock** holds the type. The rules may change in any release, as they only judge what is new.
+- **The project** references `Tarol.RichText`.
+- **`tarol check` refuses** a text in a `List<…>`, a record, an operation, a task's outcome, a rule or a `derived`; `pii` or an initial value on it; one
+  as a list's column or filter, a key, `unique`, `searchable`, a view's `title` or in a finding; a stored one without rules; rules on an event's member or
+  an input; an input that is stored nowhere, or in two fields with different rules. It asks for code where the model can't find what to compare
+  or look up: a text of an entity that is there already, a `<-` from anything but an input or a stored text, and a text that may name things on a creation, with
+  `loads`, beside a guard that asks a list, or on an aggregate found by a key or its tenant.
+- A model that declared the type itself drops its `extern record FormattedText`: the name is the language's now.
+
 ## 13. What the generator owns
 
 `tarol generate <project>` reads `tarol.json`:
@@ -1620,8 +1706,9 @@ sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version
 - with `--check`, writes nothing and fails on any difference (for CI).
 
 It also prints each hole with its signature, and `host:` lines for what the host must add: `.AddReactionWorker()` when the
-model has `reactsTo` (D-74). `AddTarol(GeneratedModule.Module)` registers the reactions, so each commit writes their outbox
-rows; without the worker in one process the rows stay there and nothing says so.
+model has `reactsTo` (D-74), and `Add<Context>Files()` when a text may show pictures, or `KeepFiles` where that is yours to write (§12). `AddTarol(GeneratedModule.Module)`
+registers the reactions, so each commit writes their outbox rows; without the worker in one process the rows stay there and nothing
+says so.
 
 **Files of your own.** The project files (`.csproj`), the host and the holes (`*.Code.cs`) are yours. The generator never writes them.
 
@@ -1942,6 +2029,8 @@ Planned, in the order of `docs/roadmap.md`:
 - per-tenant time zones (`localNow`).
 - more than one photo in a field (`List<Photo>`), a photo of an entity, documents other than photos (PDF), and a photo in a
   model test (D-69);
+- a formatted text (D-95) as personal data, its words in the search, its rules for a text of an entity that is there already, and what a text
+  names looked up on a creation or with services: each is refused with what to do instead (§12);
 - a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).
 
 ## 18. What to use when

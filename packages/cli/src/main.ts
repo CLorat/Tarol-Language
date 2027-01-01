@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { baselineOf, compareLock, compareUpcasts, loadFolder, lockFileOf, lockOf, type Diagnostic, type LockFile } from '@tarol/language';
 import { hostSteps, shareProject, type NetOutput } from '@tarol/generator-net';
 import { generate, trace } from './generate.js';
-import { writeGenerated } from './files.js';
+import { scopesGone, writeGenerated } from './files.js';
 import { gitHubReleases, upgrade, UpgradeProblem } from './upgrade.js';
 
 /**
@@ -134,8 +134,13 @@ async function main(args: string[]): Promise<number> {
         for (const [folder, group] of byFolder) {
             const context = group.length === 1 ? group[0]![0] : folder.split('/').at(-1)!;
             const out = group.length === 1 ? group[0]![1] : shareProject(context, group, group.map(([c]) => loaded.model.contexts.find(x => x.name === c)!.namespace));
+            const pictures = group.map(([name]) => `${group.length === 1 ? '' : `${name}/`}${name}.Files.cs`).map(path => {
+                const file = join(project, config.net!, folder, path);
+                return { path, before: existsSync(file) ? readFileSync(file, 'utf8') : undefined };
+            });
             const r = writeGenerated(join(project, config.net!, folder), out.files, { check, force });
             report(`net/${context}`, r);
+            if (!check) for (const { path, before } of pictures) for (const step of scopesGone(path, before, out.files.get(path))) console.log(`  host: ${step}`);
             problems += r.problems.length;
             if (out.tests.size > 0) {
                 const t = writeGenerated(join(project, config.net!, `${folder}.Tests`), out.tests, { check, force });

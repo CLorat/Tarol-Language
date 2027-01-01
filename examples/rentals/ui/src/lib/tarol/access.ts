@@ -7,6 +7,9 @@ export const access = {
   addDutyStep: {
     staff: "always"
   },
+  addRepairGuide: {
+    mechanic: "always"
+  },
   bikeDayView: {
     staff: "always"
   },
@@ -97,6 +100,12 @@ export const access = {
   rentalSettingsView: {
     staff: "always"
   },
+  repairGuideDetails: {
+    mechanic: "always"
+  },
+  repairGuides: {
+    mechanic: "always"
+  },
   reportDamage: {
     rider: "when",
     staff: "always"
@@ -141,6 +150,9 @@ export const access = {
   },
   withdrawRepair: {
     staff: "always"
+  },
+  writeRepairGuide: {
+    mechanic: "always"
   }
 } as const;
 

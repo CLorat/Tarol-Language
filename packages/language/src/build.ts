@@ -6,6 +6,7 @@ import { barcodeFormats, callsIn, columnType, copiedStateOwners, copyColumn, exp
 import { snake, unsealed } from './lock.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
+import { checkFormattedTexts, textRules } from './texts.js';
 import { asksRole, fanOutScope, letField, presentAfter, presentLets, presentRight, contextsWith, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
 export interface Diagnostic { severity: 'error' | 'warning', message: string, file: string, line: number }
@@ -62,7 +63,7 @@ export function expression(e: ast.Expression): ir.ExprIR {
     throw new Error(`unknown expression ${(e as AstNode).$type}`);
 }
 
-const constraint = (c: ast.Constraint): ir.ConstraintIR => {
+const constraint = (c: Exclude<ast.Constraint, ast.TextRule>): ir.ConstraintIR => {
     if (ast.isLengthConstraint(c)) return { kind: 'length', min: c.min === undefined ? undefined : Number(c.min), max: Number(c.max) };
     if (ast.isRangeConstraint(c)) return { kind: 'range', min: c.min, max: c.max };
     if (ast.isMinConstraint(c)) return { kind: 'min', value: c.value };
@@ -72,6 +73,9 @@ const constraint = (c: ast.Constraint): ir.ConstraintIR => {
     if (ast.isPatternConstraint(c)) return { kind: 'pattern', pattern: unquote(c.pattern) };
     return { kind: (c as ast.KeywordConstraint).keyword } as ir.ConstraintIR;
 };
+
+/** The constraints of a value; a formatted text's rules are read elsewhere (texts.ts), which also refuses them on anything else. */
+const constraints = (list: ast.Constraint[]) => list.flatMap(c => ast.isTextRule(c) ? [] : [constraint(c)]);
 
 const contextOf = (node: AstNode) => AstUtils.getContainerOfType(node, ast.isFile)!.context;
 
@@ -94,12 +98,12 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
 }
 
 function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
-    const t = type(f.type, d);
+    const t = type(f.type, d), formatted = f.type.builtin === 'FormattedText';
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
-        name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: f.constraints.map(constraint), labels: labels(f.labels), docs: docs(f.docs),
+        name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: formatted ? [] : constraints(f.constraints), labels: labels(f.labels), docs: docs(f.docs),
         initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined,
-        scan: f.scan ? f.scan.formats.map(unquote) : undefined
+        scan: f.scan ? f.scan.formats.map(unquote) : undefined, text: formatted ? textRules(f, d) : undefined
     };
 }
 
@@ -524,7 +528,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
             terms: body.filter(ast.isTermDecl).map(t => ({ name: t.name, text: unquote(t.text) })),
             calendars: of(ast.isCalendarDecl).map(c => ({ name: c.name, aggregate: calendarAggregate(c.name), week: weekOf(c) ?? [], zone: unquote(c.zone), region: unquote(c.region), docs: docs(c.docs) })),
             settings: body.filter(ast.isSettingDecl).map(s => ({ name: s.name, type: type(s.type, d), default: s.default ? literal(s.default) : undefined, docs: docs(s.docs) })),
-            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: v.constraints.map(constraint), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern, scan: v.scan ? v.scan.formats.map(unquote) : undefined })),
+            values: of(ast.isValueDecl).map(v => ({ name: v.name, base: v.base as ir.Builtin, constraints: constraints(v.constraints), labels: labels(v.labels), docs: docs(v.docs), extern: v.extern, scan: v.scan ? v.scan.formats.map(unquote) : undefined })),
             records: of(ast.isRecordDecl).map(r => ({
                 name: r.name, fields: r.fields.map(f => field(f, d)), docs: docs(r.docs), extern: r.extern,
                 derived: r.derived.map(x => derived(x, d)),
@@ -658,6 +662,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkScans(files, d);
     checkConstraints(files, d);
     checkPhotos(contexts, files, d);
+    checkFormattedTexts(contexts, files, d);
     checkStarts(contexts, files, d);
     checkOperations(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
@@ -936,7 +941,7 @@ function checkScans(files: ast.File[], d: Diagnostics) {
 function checkConstraints(files: ast.File[], d: Diagnostics) {
     for (const f of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isField).toArray())) {
         const owner = f.$container;
-        if (f.constraints.length === 0 || f.extern || ast.isCommandDecl(owner) || ast.isOperationDecl(owner) || ast.isRecordDecl(owner) || ast.isTaskOutcome(owner)
+        if (f.constraints.length === 0 || f.type.builtin === 'FormattedText' || f.extern || ast.isCommandDecl(owner) || ast.isOperationDecl(owner) || ast.isRecordDecl(owner) || ast.isTaskOutcome(owner)
             || AstUtils.getContainerOfType(owner, ast.isAggregateDecl)?.extern) continue;
         const names = [ast.isEventDecl(owner) ? (owner.$container as { name?: string }).name : undefined, (owner as { name?: string }).name, f.name].filter(x => x);
         d.error(f, `${names.join('.')}: nothing checks a constraint of ${ast.isEventDecl(owner) ? 'an event' : 'a state'} field; constrain the input it comes from, its value type or its record`);

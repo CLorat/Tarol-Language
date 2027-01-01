@@ -54,6 +54,10 @@ public static class RentalsSeed
             { Members = ["rental", "accessories"], Required = ["rental"], Lists = ["accessories"], References = [new("rental", "Rental")] },
         new SeedCommand<LendAccessory>("LendAccessory", "AccessoryLoan", Json.GetTypeInfo<LendAccessory>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental", "accessory", "tag"], Required = ["rental", "accessory", "tag"], References = [new("rental", "Rental")] },
+        new SeedCommand<AddRepairGuide>("AddRepairGuide", "RepairGuide", Json.GetTypeInfo<AddRepairGuide>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["title"], Required = ["title"], Title = "title" },
+        new SeedCommand<WriteRepairGuide>("WriteRepairGuide", "RepairGuide", Json.GetTypeInfo<WriteRepairGuide>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["repairGuide", "text", "startedFrom"], Required = ["repairGuide", "text", "startedFrom"], References = [new("repairGuide", "RepairGuide")] },
         new SeedCommand<RequestRepair>("RequestRepair", "Repair", Json.GetTypeInfo<RequestRepair>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["bike", "mechanic", "workshopLead"], Required = ["bike", "mechanic", "workshopLead"] },
         new SeedCommand<WithdrawRepair>("WithdrawRepair", "Repair", Json.GetTypeInfo<WithdrawRepair>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))

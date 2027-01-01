@@ -1,0 +1,42 @@
+context Rentals
+
+/// How the workshop does a repair: a text with headings and steps that the mechanics write together (D-95).
+aggregate RepairGuide {
+  title: String en "Title" de "Titel"
+  /// The steps. What the text allows is said here, once: the server checks it, and the form offers no more.
+  text: FormattedText (headings 1..2, lists, images, bold, italic, targets "guide", max 5000) en "Text" de "Text"
+  /// Changes with the text: a form sends the one it started from, so nobody saves over somebody else's text.
+  derived textMark: String = mark(text)
+
+  event Added en "Guide added" de "Anleitung angelegt" { title: String }
+  event TextWritten en "Text written" de "Text geschrieben" { text: FormattedText }
+
+  error TextChanged conflict en "Somebody has saved the text meanwhile." de "Jemand hat den Text inzwischen gespeichert."
+}
+
+/// A guide starts without a text: a text may name other guides, which are looked up when it is saved.
+command AddRepairGuide creates RepairGuide {
+  title: String (length 1..200)
+  emits Added from input
+}
+
+/// The text as it is now. The same text again changes nothing.
+command WriteRepairGuide on RepairGuide {
+  text: FormattedText
+  /// The textMark of the text the writer started from.
+  startedFrom: String
+  skip when input.text == text
+  guard current: input.startedFrom == mark(text) raises TextChanged
+  emits TextWritten from input
+}
+
+view RepairGuideDetails of RepairGuide { shows title, text, textMark  title title }
+
+list RepairGuides of RepairGuide { columns title sort default }
+
+/// A test gives a text as its words, one plain paragraph.
+test TheTextIsWrittenOnce {
+  given AddRepairGuide { title <- "Change a tube" } by mo -> guide
+  when WriteRepairGuide { text <- "Take the wheel off."  startedFrom <- "of another text" } on guide by mo
+  then error RepairGuide.TextChanged
+}

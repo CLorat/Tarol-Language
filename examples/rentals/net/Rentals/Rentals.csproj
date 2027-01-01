@@ -6,6 +6,8 @@
     <PackageReference Include="Tarol" Version="$(TarolVersion)" />
     <!-- the rental's photo (Photo in the model): FileRef, [File] and IFileView -->
     <PackageReference Include="Tarol.Files" Version="$(TarolVersion)" />
+    <!-- a repair guide's text (FormattedText in the model) -->
+    <PackageReference Include="Tarol.RichText" Version="$(TarolVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
   </ItemGroup>
 </Project>

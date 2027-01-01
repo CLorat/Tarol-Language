@@ -259,7 +259,7 @@ export const unsealed = (block: string, from: string, to: string) =>
 /** How a built-in type stands in a payload (Tarol-Net's JSON): a number is read from a number only, a text from a text only. */
 const builtinJson: Readonly<Record<Builtin, string>> = {
     String: 'text', Text: 'text', Date: 'text', DateTime: 'text', Time: 'text', Duration: 'text', Guid: 'text', User: 'text',
-    Int: 'number', Long: 'number', Decimal: 'number', Bool: 'bool', Photo: 'object'
+    Int: 'number', Long: 'number', Decimal: 'number', Bool: 'bool', Photo: 'object', FormattedText: 'object'
 };
 
 /**

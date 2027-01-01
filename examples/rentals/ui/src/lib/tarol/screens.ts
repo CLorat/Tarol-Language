@@ -266,6 +266,51 @@ export const screens = [
       hidden: false,
       group: "Admin"
     }
+  },
+  {
+    name: "RepairGuidesScreen",
+    context: "Rentals",
+    route: "/repair-guides",
+    title: "screen.RepairGuidesScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "RepairGuides",
+        request: "repairGuides",
+        aggregate: "RepairGuide",
+        route: "/repair-guides"
+      },
+      {
+        kind: "view",
+        operation: "RepairGuideDetails",
+        request: "repairGuideDetails",
+        aggregate: "RepairGuide",
+        route: "/repair-guides/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "AddRepairGuide",
+        request: "addRepairGuide",
+        label: "command.AddRepairGuide",
+        aggregate: "RepairGuide",
+        kind: "create"
+      },
+      {
+        operation: "WriteRepairGuide",
+        request: "writeRepairGuide",
+        label: "command.WriteRepairGuide",
+        aggregate: "RepairGuide",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "mechanic"
+    ],
+    navigation: {
+      hidden: false
+    },
+    icon: "book"
   }
 ] as const;
 
@@ -443,6 +488,21 @@ export const reads = {
     kind: "view",
     aggregate: "RentalSettings"
   },
+  repairGuideDetails: {
+    kind: "view",
+    aggregate: "RepairGuide",
+    title: "title",
+    texts: [
+      "text"
+    ]
+  },
+  repairGuides: {
+    kind: "list",
+    aggregate: "RepairGuide",
+    columns: [
+      "title"
+    ]
+  },
   stationRentals: {
     kind: "list",
     aggregate: "Rental",
@@ -508,10 +568,14 @@ export const pickers = {
   Rental: {
     list: "stationRentals",
     label: "bike"
+  },
+  RepairGuide: {
+    list: "repairGuides",
+    label: "title"
   }
 } as const;
 
-/** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text; `scan`: typed or scanned). */
+/** Widget hints per command input that the OpenAPI document can't say (`multiline`: a long text; `scan`: typed or scanned; `formatted`: a formatted text). */
 export const hints = {
   changeRentalNote: {
     note: "multiline"
@@ -540,6 +604,9 @@ export const hints = {
   },
   startWarrantyCase: {
     bike: "scan"
+  },
+  writeRepairGuide: {
+    text: "formatted"
   }
 } as const;
 
@@ -579,6 +646,26 @@ export const scans = {
   }
 } as const;
 
+/** Per command and formatted text: what it allows (TextRules of @clorat/tarol-richtext), `code` where the app gives the rules. */
+export const texts = {
+  writeRepairGuide: {
+    text: {
+      headings: [
+        1,
+        2
+      ],
+      lists: true,
+      images: true,
+      bold: true,
+      italic: true,
+      targets: [
+        "guide"
+      ],
+      max: 5000
+    }
+  }
+} as const;
+
 /** The input a coded refusal belongs to (a 409 of a `unique` field the command sets): a form shows the code at that input. */
 export const errorFields = {
   nameDuty: {
@@ -590,7 +677,7 @@ export const errorFields = {
 } as const;
 
 /** Everything a default screen app needs from the model: `<ScreenApp app={app} …>` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, scans, errorFields, navigation, actions, may: allows };
+export const app = { screens, reads, pickers, hints, scans, texts, errorFields, navigation, actions, may: allows };
 
 /** Per search document type (a hit's `type` from GET /search): the aggregate whose detail opens it, at the route of its view in `screens`. */
 export const search: Readonly<Record<string, string>> = {

@@ -21,6 +21,8 @@ role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
 /// A mechanic in the workshop: the repairs assigned to them.
 role Mechanic claim "mechanic" en "Mechanic" de "Mechaniker:in" {
   can work RepairWork, SafetyCheck
+  can execute AddRepairGuide, WriteRepairGuide
+  can read RepairGuide
 }
 
 /// The people of the tests: each step `by` one of them runs with what their roles grant.

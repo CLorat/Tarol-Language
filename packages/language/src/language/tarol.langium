@@ -80,7 +80,13 @@ Constraint:
     | {infer ScaleConstraint} 'scale' digits=INT
     | {infer CountConstraint} 'count' min=INT '..' max=INT
     | {infer PatternConstraint} 'pattern' pattern=STRING
-    | {infer KeywordConstraint} keyword=('email' | 'notEmpty');
+    | {infer KeywordConstraint} keyword=('email' | 'notEmpty')
+    | TextRule;
+
+// What a stored FormattedText allows (D-95): headings 1..2, lists, bold, targets "machine", max 5000; or `rules in code`. The words are
+// those of Tarol.RichText's TextRules; texts.ts knows them, so that a new one is no keyword here.
+TextRule:
+    word=ID (code?='in' 'code' | min=INT ('..' max=INT)? | keys+=STRING (',' keys+=STRING)*)?;
 
 NumberText returns string:
     '-'? (INT | DECIMAL);
@@ -156,12 +162,13 @@ Field:
     ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? scan=Scan? labels=Labels?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
+// FormattedText: a text with headings, lists, tables, links (Tarol.RichText, D-95); its rules stand where it is stored.
 // Photo: an image the server stores, kept as a reference (Tarol.Files' FileRef, D-69); a command's input, or optional in state.
 TypeRef:
     (builtin=BuiltinTypeOrUser | ref=[Typeable:QualifiedName] | list?='List' '<' element=TypeRef '>') (optional?='?')?;
 
 BuiltinTypeOrUser returns string:
-    BuiltinType | 'User' | 'Photo';
+    BuiltinType | 'User' | 'Photo' | 'FormattedText';
 
 // event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.

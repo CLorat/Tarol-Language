@@ -264,6 +264,51 @@
         "hidden": false,
         "group": "Admin"
       }
+    },
+    {
+      "name": "RepairGuidesScreen",
+      "context": "Rentals",
+      "route": "/repair-guides",
+      "title": "screen.RepairGuidesScreen",
+      "reads": [
+        {
+          "kind": "list",
+          "operation": "RepairGuides",
+          "request": "repairGuides",
+          "aggregate": "RepairGuide",
+          "route": "/repair-guides"
+        },
+        {
+          "kind": "view",
+          "operation": "RepairGuideDetails",
+          "request": "repairGuideDetails",
+          "aggregate": "RepairGuide",
+          "route": "/repair-guides/:id"
+        }
+      ],
+      "actions": [
+        {
+          "operation": "AddRepairGuide",
+          "request": "addRepairGuide",
+          "label": "command.AddRepairGuide",
+          "aggregate": "RepairGuide",
+          "kind": "create"
+        },
+        {
+          "operation": "WriteRepairGuide",
+          "request": "writeRepairGuide",
+          "label": "command.WriteRepairGuide",
+          "aggregate": "RepairGuide",
+          "kind": "change"
+        }
+      ],
+      "roles": [
+        "mechanic"
+      ],
+      "navigation": {
+        "hidden": false
+      },
+      "icon": "book"
     }
   ],
   "reads": {
@@ -422,6 +467,21 @@
       "kind": "view",
       "aggregate": "RentalSettings"
     },
+    "repairGuideDetails": {
+      "kind": "view",
+      "aggregate": "RepairGuide",
+      "title": "title",
+      "texts": [
+        "text"
+      ]
+    },
+    "repairGuides": {
+      "kind": "list",
+      "aggregate": "RepairGuide",
+      "columns": [
+        "title"
+      ]
+    },
     "stationRentals": {
       "kind": "list",
       "aggregate": "Rental",
@@ -485,6 +545,10 @@
     "Rental": {
       "list": "stationRentals",
       "label": "bike"
+    },
+    "RepairGuide": {
+      "list": "repairGuides",
+      "label": "title"
     }
   },
   "hints": {
@@ -515,6 +579,9 @@
     },
     "startWarrantyCase": {
       "bike": "scan"
+    },
+    "writeRepairGuide": {
+      "text": "formatted"
     }
   },
   "scans": {
@@ -551,6 +618,24 @@
       }
     }
   },
+  "texts": {
+    "writeRepairGuide": {
+      "text": {
+        "headings": [
+          1,
+          2
+        ],
+        "lists": true,
+        "images": true,
+        "bold": true,
+        "italic": true,
+        "targets": [
+          "guide"
+        ],
+        "max": 5000
+      }
+    }
+  },
   "errorFields": {
     "nameDuty": {
       "Duty.DutyTaken": "key"
@@ -565,6 +650,9 @@
     },
     "addDutyStep": {
       "staff": "always"
+    },
+    "addRepairGuide": {
+      "mechanic": "always"
     },
     "bikeDayView": {
       "staff": "always"
@@ -656,6 +744,12 @@
     "rentalSettingsView": {
       "staff": "always"
     },
+    "repairGuideDetails": {
+      "mechanic": "always"
+    },
+    "repairGuides": {
+      "mechanic": "always"
+    },
     "reportDamage": {
       "rider": "when",
       "staff": "always"
@@ -700,6 +794,9 @@
     },
     "withdrawRepair": {
       "staff": "always"
+    },
+    "writeRepairGuide": {
+      "mechanic": "always"
     }
   },
   "findings": [

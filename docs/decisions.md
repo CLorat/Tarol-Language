@@ -1073,6 +1073,26 @@ read. The hole must be in the context's project, so the PDF writer became an int
     Both are refused, with what to do instead.
   - *Personal data is refused*: the row keeps it sealed, so a part of it is never found.
   - *Hidden columns may be searched*: the row carries them anyway (D-91).
+- **D-95 A formatted text is a type: `FormattedText`, and what it allows stands at the field that stores it** (2026-12-31, on the owner's standing
+  instruction to follow our recommendations; the owner decided the same day that Tarol gets its own editor and format, Tarol-Net's
+  `Tarol.RichText` and Tarol-Svelte's `@clorat/tarol-richtext`). Without it a model named the type by `extern record`, and nothing said what a
+  field allows, nor that a command checks it.
+  - *A builtin, like `Photo`*: the value checks its own shape in JSON, so the model needs its name and no members. A required text starts empty and
+    an optional one absent, both without `Option`: the package's converter sits on the class.
+  - *The rules in the parentheses where other constraints stand* (`text: FormattedText (headings 1..2, lists, max 5000)`), once, at the stored
+    field. Two commands that write one field can't differ then, and the form gets the same rules through the manifest. The words are read by the check, not
+    the grammar, so none of them becomes a keyword that a field can no longer be called.
+  - *`(rules in code)`* for an application whose administrators define the field. The smallest thing that says it: the model names no rules it doesn't
+    know, and a command that writes the field is code. A model that says nothing is refused: a text would be stored unchecked.
+  - *The generated command checks against the stored text*, as only what is new is judged. So it is offered where the model finds that text: a field of the
+    aggregate, or a new entity. An existing entity's text is code.
+  - *What a text names is looked up by a hole* (`KnownTargets`), with a reader and no services. Whether a thing is there for this person is the
+    application's knowledge. Not generated from `targets "guide"`: the word is the application's, not an aggregate's name, and rights hang on it.
+  - *`mark(text)`* is a function, not a rule of the type: whether two people may overwrite each other is the application's decision, and a guard says it
+    with a text of its own. `If-Match` would refuse because of any other change to the aggregate.
+  - *Not chosen*: rules at the command or the event (said twice, and they drift), new keywords, targets as references to aggregates (one kind of
+    target may be several aggregates, or none), a file with the rules beside the model.
+  - *The rules aren't in `tarol.lock.json`*: a stored text is never refused because of them.
 - **D-96 `reads Rental at rental` reads what the aggregate stores, never an input** (2027-01-01, a fault found in use, decided on the owner's
   standing instruction to follow our recommendations). `tarol check` took a stored field after `at`, and the generator made an input of it
   (`[Read] Id<Rental> Rental`): the caller could name another rental, and a guard asked about that one.
@@ -1089,3 +1109,27 @@ read. The hole must be in the context's project, so the PDF writer became an int
     A bare `Guid` is refused like any other type, as an `operation` does.
   - *Not chosen*: reading two into a tuple (the generated code would be the first to do so, and N-63 makes it needless); a warning for
     `reads X at input.x` where the aggregate stores an `x` (moving something to another `x` is exactly that).
+- **D-97 A command with a formatted text has its own limit, and the events keep its pictures** (2027-01-01, on the owner's standing instruction
+  to follow our recommendations). The host had to know both: a long text was refused with 413 until it raised the limit of every command, and
+  the pictures of a saved text were deleted after a week until somebody wrote which events keep them.
+  - *The limit is `3 * TextLimits.MaxBytes` for each text, and 64 KiB for the rest.* `MaxBytes` bounds what the page sends. A client that writes every letter
+    beyond ASCII as `\uXXXX`, as Python's `json` does, makes at most three times as much: two bytes become six, three six, four twelve. Measured with the
+    longest text in 13 scripts, and of quotes and backslashes. A client that also writes `<` or `'` as `\u00XX`, as .NET's default does, can
+    still get a 413 for a text near the limit that is full of them, where one byte becomes six; so can one that indents the JSON of such a text. Six
+    times as much for every text would only serve those.
+  - *`max 5000` doesn't lower it*: it counts letters. 5,000 letters, each with another look than the one before it, are about 130,000 bytes.
+  - *No word for the limit of any other command*: nobody needs one. The host's own number stays for them (`ChangeEndpointOptions.MaxBody`),
+    and no longer counts for a command with a text.
+  - *Every event whose text may show a picture keeps it*, also where the model can't tell: rules in code, an own kind with pictures in its data, a text that
+    code puts into an event. Too many cost nothing; one too few deletes the pictures of a saved text. Where the rules allow no pictures, nothing is written.
+  - *Not an `extern` aggregate's*: its application may keep them already, and an event that names a picture in two scopes is refused, as it was uploaded
+    for one. `tarol generate` says that they are its own to keep, and the same for a command in code whose event the model doesn't know.
+  - *A reaction that copies a text with pictures to another aggregate is refused by `tarol check`*: no retry can make the picture usable in the other
+    scope, and nobody reads the refusal. So is one whose text may hold what the other field doesn't allow. A warning where only code knows.
+  - *`images` taken away later*: nothing in the model or the lock remembers it, so `generate` says it at the moment the scope leaves the generated file.
+  - *The scope is the aggregate, not the field*: two texts in one event, `apply issued <- text` and a renamed field or entity keep their pictures.
+    Whoever reads the aggregate may see the pictures of each of its texts; a text for fewer people belongs in an aggregate of its own.
+  - *The host calls `Add<Context>Files()`*, not the module: with it a host needs a blob store and a key store, and one without pictures has neither.
+    `tarol generate` names the two calls, and with the first one Tarol-Net refuses to start without the second.
+  - *The endpoints stay the application's*: who may upload and who may read hangs on its rights, and an upload comes before there is a command.
+  - *`KnownTargets` still decides about pictures.* It has no services, so it can't ask the store; the commit does, for the whole text (N-65).

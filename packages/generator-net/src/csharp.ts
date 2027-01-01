@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { asksRole, declaredIn, eventOwner, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, roleClaims, rowColumnType, typeOf } from '@tarol/language';
+import { asksMark, asksRole, declaredIn, eventOwner, isFormatted, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, roleClaims, rowColumnType, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -18,14 +18,16 @@ export const local = (s: string) => csharpKeywords.has(camel(s)) ? '@' + camel(s
 
 const builtin: Record<string, string> = {
     String: 'string', Text: 'string', Int: 'int', Long: 'long', Decimal: 'decimal', Bool: 'bool', Date: 'DateOnly',
-    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string', Photo: 'FileRef'
+    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string', Photo: 'FileRef', FormattedText: 'FormattedText'
 };
-const referenceTypes = new Set(['string', 'FileRef']);
+const referenceTypes = new Set(['string', 'FileRef', 'FormattedText']);
 
 /** A photo (D-69): Tarol.Files' FileRef, a record; absent it is null (`FileRef?`) wherever it stands, as Tarol-Net's [File] member is. */
 export const isPhoto = (t: TypeIR) => t.kind === 'builtin' && t.name === 'Photo';
-/** Absent as null, not as an Option: personal data and photos. */
-export const nullable = (f: { pii: boolean, type: TypeIR }) => f.pii || isPhoto(f.type);
+/** Types of a Tarol package that are absent as null (`FileRef?`, `FormattedText?`) wherever they stand. */
+export const isNullable = (t: TypeIR) => isPhoto(t) || isFormatted(t);
+/** Absent as null, not as an Option: personal data, photos and formatted texts. */
+export const nullable = (f: { pii: boolean, type: TypeIR }) => f.pii || isNullable(f.type);
 
 /**
  * Where a type stands decides how its absence is written:
@@ -59,7 +61,7 @@ export function csType(t: TypeIR, position: Position, pii: boolean): string {
     }
     const base = baseType(t);
     if (!t.optional) return base;
-    if (pii || isPhoto(t)) return base + '?';
+    if (pii || isNullable(t)) return base + '?';
     // an input's absent primitive or enum is T? (bound as JSON null or missing), a value object or record Option<T>
     if (position === 'input' && (t.kind === 'builtin' || t.kind === 'enum')) return base + '?';
     return `Option<${base}>`;
@@ -91,6 +93,8 @@ export function startValue(f: Pick<FieldIR, 'type' | 'pii' | 'initial'>, positio
         // tarol check holds the value to the rules; without any, Tarol.Validations writes no Create
         return value.extern || value.constraints.length > 0 ? `${typeName()}.Create(${literal(start)}).GetValueOrThrow()` : `new ${typeName(true)}(${literal(start)})`;
     }
+    // a formatted text that is always there starts without parts
+    if (isFormatted(t) && !t.optional) return 'FormattedText.Empty';
     if (t.optional || nullable(f)) return position === 'row' || nullable(f) ? 'null' : 'Option.None';
     if (t.kind === 'list') return '[]';
     if (t.kind === 'builtin' && (t.name === 'String' || t.name === 'Text' || t.name === 'User')) return '""';
@@ -287,7 +291,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 if (c.unwrapNarrowed) {
                     const t = declared.type;
                     // a nullable reference (string?) is the value itself; a nullable struct (decimal?, a value object) its .Value
-                    return t.kind === 'builtin' && t.name === 'String' ? `${text}!` : `${text}.Value`;
+                    return t.kind === 'builtin' && (t.name === 'String' || isFormatted(t)) ? `${text}!` : `${text}.Value`;
                 }
             }
             return text;
@@ -336,6 +340,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 return `${calendar}.AddWorkingDays(${expr(e.args[0]!, c)}, ${expr(e.args[1]!, c)})`;
             }
             if (asksRole(e, c.scope.context)) return wrap(isRole(e, c, 'is'), 3);
+            if (asksMark(e, c.scope.context)) return `${expr(e.args[0]!, c, 7)}.Mark()`;
             const args = e.args.map(a => expr(a, c));
             if (e.fn === 'min' || e.fn === 'max') {
                 const t = typeOf(e.args[0]!, c.scope);

@@ -760,6 +760,97 @@
             "additionalProperties": false
           },
           {
+            "description": "A guide starts without a text: a text may name other guides, which are looked up when it is saved.",
+            "type": "object",
+            "properties": {
+              "AddRepairGuide": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "title"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairGuide, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "AddRepairGuide"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "The text as it is now. The same text again changes nothing.",
+            "type": "object",
+            "properties": {
+              "WriteRepairGuide": {
+                "type": "object",
+                "properties": {
+                  "repairGuide": {
+                    "description": "The name of a RepairGuide an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "text": {
+                    "type": "object",
+                    "properties": {
+                      "v": {
+                        "const": 1
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "v",
+                      "parts"
+                    ]
+                  },
+                  "startedFrom": {
+                    "description": "The textMark of the text the writer started from.",
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "repairGuide",
+                  "text",
+                  "startedFrom"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the RepairGuide, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "WriteRepairGuide"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "The station staff sends a bike to the workshop, to a mechanic.",
             "type": "object",
             "properties": {

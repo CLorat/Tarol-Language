@@ -2,7 +2,7 @@
 // Langium, so a generator never walks the syntax tree.
 
 export type Builtin = 'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 'Date' | 'DateTime' | 'Time' | 'Duration'
-    | 'Guid' | 'User' | 'Photo';
+    | 'Guid' | 'User' | 'Photo' | 'FormattedText';
 
 /** `context` of a value object, an enum or a record: the context that declares it, where that isn't the one that names it. */
 export type TypeIR =
@@ -26,6 +26,26 @@ export type ConstraintIR =
     | { kind: 'email' }
     | { kind: 'notEmpty' };
 
+/**
+ * What a stored FormattedText allows (D-95), as Tarol.RichText's TextRules writes it in JSON: a member that is missing allows
+ * nothing, no `max` means no limit of its own. In the order below, whatever the model's is.
+ */
+export interface TextRulesIR {
+    headings?: number[];
+    lists?: true;
+    tables?: true;
+    images?: true;
+    bold?: true;
+    italic?: true;
+    webLinks?: true;
+    targets?: string[];
+    paragraphStyles?: string[];
+    textStyles?: string[];
+    blocks?: string[];
+    inlines?: string[];
+    max?: number;
+}
+
 export interface FieldIR {
     name: string;
     type: TypeIR;
@@ -41,6 +61,8 @@ export interface FieldIR {
     initial?: LiteralIR | { kind: 'name', name: string };
     /** `scan`: a command input that is typed or scanned; the barcode formats the camera reads, [] for every one (D-68). */
     scan?: string[];
+    /** A stored FormattedText's rules, or that the application's code has them (`rules in code`, D-95). */
+    text?: TextRulesIR | 'code';
 }
 
 /** `scan`: every command input of the value is typed or scanned; the barcode formats, [] for every one (D-68). */

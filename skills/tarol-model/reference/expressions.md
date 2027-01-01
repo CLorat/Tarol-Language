@@ -9,6 +9,7 @@ Used in guards, `skip when`, invariants, `where`, rule formulas, mappings, `appl
 - `isRole(input.key)`: the text, or value over one, is the claim of a role of the model, in any context (`key.Value is "admin" or …`); keeps names
   a tenant gives away apart from the model's roles. In guards, `skip when`, `let`, `emits`, row rules; refused where the answer is stored (`derived`,
   `apply`, rules, rollups, findings), on an optional and on `currentUser`.
+- `mark(text)`: a `String` that changes with a [formatted text](formatted-text.md), for a guard against saving over somebody else's.
 - Literals: `30`, `2.5`, `"text"`, `true`, `false`, `null`, durations `100 ms`, `5 s`, `30 min`, `2 h`, `1 d`, dates `2026-11-02`,
   date-times `2026-11-02T10:00` (UTC).
 
