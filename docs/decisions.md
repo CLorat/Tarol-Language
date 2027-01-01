@@ -1143,8 +1143,9 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *The things come from the state, never from the request*, and are loaded only for a new place. One that is gone is left out (`Place.NotHere`), no 500.
   - *`kind` only where the things are of several aggregates*, and the lock notes it: a stored place without the kind would count nowhere after a second aggregate came, so that
     is a new version of the event with an upcast in code. A record is read from its stored state, which no upcast reached as long as its fields stay the same, so the field has another
-    name there once the place has a kind (`[StateName]`). Tarol-Net's schema of a state now says it for every event (N-69), and the name stays all the same: it is in the states of 0.8.0-beta.18,
-    and a new one would have each such record read from its events again, and the sweep of files wait for that, for nothing.
+    name there once the place has a kind (`[StateName]`). Tarol-Net's schema of a state now says it for every event (N-69), so the name is no longer needed. It stays for now, as it is in the states of
+    0.8.0-beta.18. Another name would have each such record read from its events again, and the sweep of files wait for that. Where a place had its kind from the event's version 1, that is for nothing.
+    Where the kind came with version 2 or above, N-69 has these states read again once anyway: there dropping the name costs nothing more in the release that brings N-69, and only in that one.
   - *One place, one record.* A command may change two entities, but its place goes to one of them, and is checked against that one's stored place and things.
   - *`related Pumps on plan by area`, not `… by area on plan`*: a row action may follow (`on dents: …`), and the `on` after the column would be taken for it. `plan` is no keyword, and
     always that word, whatever the field is called.
