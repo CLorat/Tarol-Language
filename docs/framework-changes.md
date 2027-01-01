@@ -91,6 +91,7 @@ What an app asked of the language itself; the frameworks need nothing for these 
 | L10 | A plan and a place in a model's tests and in a seed (`place <- on station "ground" at 20, 30`) | D-98: a test knows only `null`, so each case with a place is written over HTTP (the example's `PlansTests.cs`) | open |
 | L11 | A place that is given when its aggregate is made | D-98: the command that creates loads nothing (N-61), so "a new pump, here" is two commands | open, waits for N-61 |
 | L12 | Which place is meant where a record has two on the same thing (`related Fittings on plan by assembly`, with a place on the drawing and one on the exploded view) | D-98: the page's plan shows the first one of the model, and `tarol check` doesn't say so | open |
+| L13 | A command in code that says which reader it is given (`loads files: … by`, with a service in place of the aggregates) | D-99: a command that stores a plan in a record asks the file store which pictures are there. The model's `loads` reads aggregates only, so the command gets a partial by hand that implements `IReads<…>` (the example's `FactSheet.Code.cs`), and its generated method is there without the files | open |
 
 ## Tarol-Svelte
 

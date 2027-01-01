@@ -20,9 +20,9 @@ it, and name its request in `docs/framework-changes.md` (`-`: not filed).
 | `reads X` on a list of ids (`List<Vendor>`) | the ids stay unchecked | - |
 | a seed step at its own time, a reference inside a record input, naming items the seed didn't create | your steps beside `<Context>Seed`; the reference as an id | N-40 (D-62) |
 | search restricted by a read condition other than an owner field, of an optional field, a hand-marked `[Searchable]`'s version | `[SearchAudience]` by hand; a required derived text; `s.Version += 1` in the host | N-34, D-54 |
-| several photos in one field, a photo of an entity, a PDF, a photo in a model test or a seed | one `Photo?` field per photo; tests with a `FileRef` | D-69 |
+| several photos in a field, one of an entity, in a model test or a seed, a PDF | one `Photo?` field per photo; tests with a `FileRef` | D-69 |
 | a formatted text `pii` or `searchable`, naming things on a creation, its pictures copied | [formatted-text](formatted-text.md) | N-61, N-62, D-97 |
-| a plan or place given on a creation, in a model test, a seed; own or the type's sheets; the second of two places `on plan` | another command; an HTTP test; code; your page | D-98 |
+| a plan or place given on a creation, in a model test, a seed; its rules in a record; own or the type's sheets; the second of two places | another command; an HTTP test; code; your page | D-98 |
 | an aggregate or entity renamed | keep its name (an event: `upcast from Old 1`) | D-92 |
 | a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context, sagas, notifications, external systems | code in the host | N-9, N-10, `docs/roadmap.md` |

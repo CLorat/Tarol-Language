@@ -1556,6 +1556,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `FormattedText`, `FormattedText?` | `FormattedText` (starts as `FormattedText.Empty`), `FormattedText?` (Tarol.RichText) | none (refused as a column) |
 | `PlanSheets?` | `Option<PlanSheets>` (Tarol.Plans) | none (refused as a column) |
 | `PlaceOnPlan?` | `Option<PlaceOnPlan>` (Tarol.Plans) | `PlaceOnPlan?`, and two columns to filter by: `<Place>Of`, `<Place>Sheet` |
+| either in a record, `(rules in code)` | the same, as the record's property | a record with a place: `Option<PlaceOnPlan>` in it; with a plan: none (refused as a column) |
 
 **Photos** (D-69). `Photo` is an image the server stores (Tarol.Files: checked, hashed, encrypted with the tenant's key) and
 the state keeps a reference to, Tarol.Files' `FileRef`, never the bytes. A command's input is uploaded by the client; the field
@@ -1738,7 +1739,22 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
 - **Personal data**: `place: PlaceOnPlan? (on home) pii` (after `on …`) is sealed like any other value, so no list or plan shows it. Its event says `pii` too, the command's input doesn't: that one is required.
   With `pii of guest` the event carries the guest on beside it: `emits Put from input { guest <- guest }`. An `extern` aggregate keeps its pictures itself (`KeepFiles`).
 - **The project** references `Tarol.Plans`.
-- **`tarol check` refuses** a plan or a place in a `List<…>`, a record, an operation, a task's outcome, a rule; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
+- **In a record** (D-99), for an application whose fields are defined at run time: what such a value allows is in the field's definition, so the model can't say it, and `(rules in code)` is the
+  one rule there. The record stands wherever one may: in an event, a state, an entity, a command, an operation, a list, another record.
+
+  ```tarol
+  record Entry { key: String  note: String?  drawing: PlanSheets? (rules in code)  spot: PlaceOnPlan? (rules in code) }
+  aggregate FactSheet { station: Station  entries: List<Entry>  event Noted { entries: List<Entry> } }
+  command WriteFactSheet on FactSheet implemented in code { entries: List<Entry> (count 0..40) }
+  ```
+
+  Nothing generated checks it, and that is the application's to do, as the example's `FactSheet.Code.cs` does it: `PlanCheck.Check` with the new pictures the store knows, `PlaceCheck.Check` with the plans
+  the place may be on, the checked plan stored in place of the one that was sent, an error's path that leads to the value (`entries[1].spot`). The command reads the store with a partial of its own
+  (`IReads<FactSheet, RentalsPlanFiles, …>`; the reader `<Context>PlanFiles` is generated only beside a plan that is a field). Also its own: the pictures' scope, `KeepFiles` for each event that may hold
+  such a plan (`tarol generate` names them; without it the pictures of a saved plan are gone after a week) and the two endpoints. The UI manifest says nothing of either, the OpenAPI document has both types.
+  A command that stores such a record is therefore `implemented in code`, unless it only takes on what is stored or puts `null` there. A list shows no record with a plan (one with a place is fine), a seed
+  leaves both out, and the whole command stays within 64 KiB. Personal data is the member that holds the record, not the place in it. An `extern record` may name both without a rule.
+- **`tarol check` refuses** a plan or a place in a `List<…>`, an operation, a task's outcome, a rule (as a member of a record each may hold one); a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
   what a place is on that has no plan, has two without `with`, or belongs to another context; the rules on an event or input; an optional input that would remove what is stored; a plan or
   a place given when its aggregate is made; a command that sets the room and the place on it at once, sets two places, gives two entities one place, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
 
@@ -2104,7 +2120,8 @@ Planned, in the order of `docs/roadmap.md`:
 - a formatted text (D-95) as personal data, its words in the search, its rules for a text of an entity that is there already, and what a text
   names looked up on a creation or with services: each is refused with what to do instead (§12);
 - a place or a plan given when its aggregate is made, the thing and the place on it changed at once, several places in one command, own sheets or else those of the type, the spot itself in
-  an expression, and a plan or a place in a model test or a seed (D-98, §12); the two endpoints of a plan's pictures;
+  an expression, and a plan or a place in a model test or a seed (D-98, §12); the two endpoints of a plan's pictures; what a plan or a place in a record allows, and which events keep its
+  pictures (D-99);
 - a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).
 
 ## 18. What to use when

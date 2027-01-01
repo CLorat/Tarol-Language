@@ -5,11 +5,24 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+### Added
+
+- `PlanSheets` and `PlaceOnPlan` as members of a record, for an application whose fields are defined at run time: `drawing: PlanSheets? (rules in code)`, `spot: PlaceOnPlan? (rules in code)` (D-99). Nothing
+  generated checks them: the command that stores such a record is `implemented in code`, and the pictures' scope, `KeepFiles` and the two endpoints are yours; `tarol generate` names the events. The example's
+  `FactSheet.Code.cs` shows all of it. An `extern record` that stood in for one may become a record of the model: remove the C# type, keep
+  the members' names, and read a stored event of yours in a test.
+
 ### Changed
 
+- `tarol check` refuses a member named like its own record (`record Plan { plan: … }`), which passed and became C# that doesn't compile (CS0542). Rename one of them.
 - Nothing generated changes for N-69, but with the Tarol-Net it belongs to, a stored state follows the versions of its events. An application that has an event in version 2 or above: see that each such version
   has its upcasters from every version that was stored, and call `RebuildStates<T>()` for these aggregates before the first requests, or their first loads are slower and the sweep of files waits. The name
   `place.kind` of a stored place with a kind stays as it is.
+
+### Fixed
+
+- A command whose guard, skip or value reads only a member of an input (`input.spot.row`) became C# that doesn't compile (CS0103): the input was no parameter of the aggregate's method.
+- A place or a plan that is a record's member is an `Option` wherever it is compared, also below an input or in a row.
 
 ## [0.8.0]
 
