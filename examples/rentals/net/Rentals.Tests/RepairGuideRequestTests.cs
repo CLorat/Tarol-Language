@@ -21,13 +21,17 @@ using Tarol.StronglyTypedId;
 namespace Rentals.Tests;
 
 /// <summary>
-/// Hand-written: a repair guide's text over HTTP (D-97). The request may be as long as the longest text, in every script and however its JSON is
-/// escaped, while every other command keeps its 64 KiB. A picture stays once an event names it, which the generated AddRentalsFiles says.
+/// Hand-written: a repair guide's text over HTTP (D-97). The request may be as long as the longest text, in every script and with every letter
+/// beyond ASCII escaped, while every other command keeps its 64 KiB. A picture stays once an event names it, which the generated AddRentalsFiles
+/// says, and whoever may not write the text sends none (RepairGuidePictures).
 /// </summary>
 public sealed class RepairGuideRequestTests
 {
     // one pixel's frame and scan of a JPEG
     private static readonly byte[] Jpeg = [0xFF, 0xD8, .. Convert.FromHexString("FFC0000B080001000101011100FFDA0008010100003F00D2FFD9")];
+
+    // the same with what a camera writes beside it: who took it
+    private static readonly byte[] Photo = [0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x20, .. "Exif\0\0"u8, .. Convert.FromHexString("49492A00080000000100980203000400000000"), .. "Mo\0\0\0"u8, .. Jpeg[2..]];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -109,7 +113,8 @@ public sealed class RepairGuideRequestTests
         await using var workshop = await Workshop.Open();
         var guide = await workshop.Add("Change a tube");
         var (kept, left) = (await workshop.Upload(guide, "mo"), await workshop.Upload(guide, "mo"));
-        var text = Showing(kept);
+        // a link beside the picture: what the event keeps are the pictures, not everything the text names
+        var text = FormattedText.Create([.. Showing(kept).Parts, Paragraph([new TextRun { Target = "guide", Id = guide }])]);
 
         Assert.Equal(HttpStatusCode.NotFound, await workshop.See(guide, kept, "max"));          // his alone until the text is saved
         using (var stolen = await workshop.Write(guide, Body(Showing(left), FormattedText.Empty.Mark()), "max"))
@@ -134,6 +139,45 @@ public sealed class RepairGuideRequestTests
         Assert.Equal(HttpStatusCode.OK, await workshop.See(guide, kept, "max"));                // an older version of the text still shows it
     }
 
+    [Fact]
+    public async Task A_picture_whose_id_has_another_form_is_refused_at_its_part()
+    {
+        await using var workshop = await Workshop.Open();
+        var text = Showing("no-such-picture");
+
+        using var refused = await workshop.Write(await workshop.Add("Change a tube"), Body(text, FormattedText.Empty.Mark()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var errors = JsonNode.Parse(await refused.Content.ReadAsStringAsync(Ct))!["errors"]!;
+        Assert.Equal("Text.ImageUnknown", (string)errors[$"text.{text.Parts[0].Id}"]![0]!);
+    }
+
+    [Fact]
+    public async Task Who_may_only_read_a_guide_sees_its_pictures_and_sends_none()
+    {
+        await using var workshop = await Workshop.Open();
+        var guide = await workshop.Add("Change a tube");
+        var picture = await workshop.Upload(guide, "mo");
+        await workshop.Saved(guide, Body(Showing(picture), FormattedText.Empty.Mark()));
+
+        using var sent = await workshop.Send(guide, Jpeg, "rita", Workshop.Reader);
+
+        Assert.Equal(HttpStatusCode.Forbidden, sent.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await workshop.See(guide, picture, "rita", Workshop.Reader));
+        Assert.Equal(HttpStatusCode.Forbidden, await workshop.See(guide, picture, "rolf", "rider"));
+    }
+
+    [Fact]
+    public async Task What_the_camera_wrote_beside_a_picture_is_not_stored()
+    {
+        await using var workshop = await Workshop.Open();
+        var guide = await workshop.Add("Change a tube");
+
+        var picture = await workshop.Upload(guide, "mo", Photo);
+
+        Assert.Equal(Jpeg, await workshop.Bytes(guide, picture));
+    }
+
     private static FormattedText Showing(string picture) => FormattedText.Create([new TextPart { Kind = TextPartKinds.Image, Image = picture, Alt = "The valve" }]);
 
     private sealed class MovableClock : TimeProvider
@@ -143,9 +187,12 @@ public sealed class RepairGuideRequestTests
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Ahead;
     }
 
-    /// <summary>The rentals over HTTP, for two mechanics.</summary>
+    /// <summary>The rentals over HTTP, for two mechanics and for somebody who only reads the guides.</summary>
     private sealed class Workshop : IAsyncDisposable
     {
+        /// <summary>A role the model doesn't have: every role there that reads a guide also writes it.</summary>
+        public const string Reader = "reader";
+
         private readonly WebApplication _app;
         private readonly HttpClient _client;
 
@@ -161,7 +208,11 @@ public sealed class RepairGuideRequestTests
             builder.Logging.ClearProviders();
             builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.AddSingleton<IKeyStore>(_ => new InMemoryKeyStore(new ConfiguredKeyEncryptionKey("test", RandomNumberGenerator.GetBytes(32)), TimeProvider.System));
-            builder.Services.AddTarol(GeneratedModule.Module.With(new SecurityModule(RentalsSecurity.Map)))
+            builder.Services.AddTarol(GeneratedModule.Module.With(new SecurityModule(roles =>
+                {
+                    RentalsSecurity.Map(roles);
+                    roles.Role(Reader).May<Read<RepairGuide>>();
+                })))
                 .UseInMemoryStore().UseInMemoryReadModels().AddSecurity(_ => { }).AddEndpoints().AddFiles().UseInMemoryBlobStore()
                 .AddScopedFiles(o => o.Interval = TimeSpan.FromMilliseconds(100))
                 .AddProjections(p => p.AddModules());
@@ -173,7 +224,7 @@ public sealed class RepairGuideRequestTests
             app.Urls.Add("http://127.0.0.1:0");
             app.Use((http, next) =>
             {
-                http.User = new ClaimsPrincipal(new ClaimsIdentity([new("sub", http.Request.Headers["X-User"].ToString()), new("tenant", tenant.Value.ToString()), new("role", "mechanic")], "test", "sub", "role"));
+                http.User = new ClaimsPrincipal(new ClaimsIdentity([new("sub", http.Request.Headers["X-User"].ToString()), new("tenant", tenant.Value.ToString()), new("role", http.Request.Headers["X-Role"].ToString())], "test", "sub", "role"));
                 return next(http);
             });
             app.UseAuthorization();
@@ -183,10 +234,11 @@ public sealed class RepairGuideRequestTests
             return new Workshop(app, clock);
         }
 
-        private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content, string user)
+        private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content, string user, string role = "mechanic")
         {
             using var request = new HttpRequestMessage(method, path) { Content = content };
             request.Headers.Add("X-User", user);
+            request.Headers.Add("X-Role", role);
             if (method == HttpMethod.Post)
                 request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
             return await _client.SendAsync(request, Ct);
@@ -208,19 +260,29 @@ public sealed class RepairGuideRequestTests
             return (string)JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!["id"]!;
         }
 
-        public async Task<string> Upload(string guide, string user)
+        public Task<HttpResponseMessage> Send(string guide, byte[] picture, string user, string role = "mechanic")
+            => Send(HttpMethod.Post, $"/repair-guides/{guide}/pictures", new ByteArrayContent(picture) { Headers = { ContentType = new MediaTypeHeaderValue("image/jpeg") } }, user, role);
+
+        public async Task<string> Upload(string guide, string user, byte[]? picture = null)
         {
-            using var answer = await Send(HttpMethod.Post, $"/repair-guides/{guide}/pictures", new ByteArrayContent(Jpeg) { Headers = { ContentType = new MediaTypeHeaderValue("image/jpeg") } }, user);
+            using var answer = await Send(guide, picture ?? Jpeg, user);
             Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
             var stored = JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!;
             Assert.Equal(1, (int)stored["size"]!["width"]!);
             return (string)stored["file"]!["id"]!;
         }
 
-        public async Task<HttpStatusCode> See(string guide, string picture, string user)
+        public async Task<HttpStatusCode> See(string guide, string picture, string user, string role = "mechanic")
         {
-            using var answer = await Send(HttpMethod.Get, $"/repair-guides/{guide}/pictures/{picture}", null, user);
+            using var answer = await Send(HttpMethod.Get, $"/repair-guides/{guide}/pictures/{picture}", null, user, role);
             return answer.StatusCode;
+        }
+
+        public async Task<byte[]> Bytes(string guide, string picture)
+        {
+            using var answer = await Send(HttpMethod.Get, $"/repair-guides/{guide}/pictures/{picture}", null, "mo");
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            return await answer.Content.ReadAsByteArrayAsync(Ct);
         }
 
         public async ValueTask DisposeAsync()
