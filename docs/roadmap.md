@@ -79,7 +79,7 @@ The evaluation's order, steps 1–3:
    history entries need ids computed from the event (`EntryId`). Measure which of them the language can say before adding to it.
 2. **Contracts across contexts (L-7):**
    - projections over another context's events, with `extern` events;
-   - row rules over a relation (N-16).
+   - words for row rules over a relation (Tarol-Net has them, N-16: the host registers them).
 3. **Access in the model's tests.**
 4. **Reactions with fan-out, sagas, notifications** (N-8, N-9, N-10).
 5. **UI: S-1 to S-5.**

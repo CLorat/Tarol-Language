@@ -1,7 +1,7 @@
 # Formatted texts
 
 `FormattedText` is a text with headings, lists, tables, links and styles (Tarol-Net's `Tarol.RichText`), stored in the event as JSON. A plain
-text stays a `Text`. Its editor is `@clorat/tarol-richtext`: current Chrome and Edge, on desktop and Android; others not yet tested.
+text stays a `Text`. Its editor is `@clorat/tarol-richtext`: current Chrome and Edge, on desktop and Android; others untested.
 
 ```tarol
 context Workshop
@@ -35,17 +35,17 @@ role Mechanic { can execute AddGuide, WriteGuide  can read Guide }
 - A required text starts empty, an optional one absent. `<- null` clears an optional one. A copy (`apply issued <- text`) needs no rules.
 - Compare a text only with another one or with `null`. Use `mark` in a guard, or the last one to save wins.
 - `targets`, `images`, `blocks`, `inlines` give a hole in `Guide.Code.cs`: `KnownTargets` answers which of the new things are there for this
-  person; own kinds also `OwnTextKinds`.
+  person, a picture if `Id<IFile>.TryParse` takes its id (nothing else refuses one); own kinds also `OwnTextKinds`.
 - A test gives plain words (`text <- "Take it off."`), a seed the JSON.
 - The project references `Tarol.RichText`, the web app `@clorat/tarol-richtext`. The host sets no request limit.
-- `images`: call `services.Add<Context>Files()` and `.AddScopedFiles()`, or the pictures of a saved text are deleted after a week. By hand: the
-  upload and the read endpoint with their rights, over `<Context>Files.ScopeOf(id)` (Tarol-Net skill `tarol-files`). `KnownTargets` may answer that
-  every picture is there; saving one that isn't usable is 409 `File.NotUsable`.
+- `images`: call `services.Add<Context>Files()` and `.AddScopedFiles()`, or a saved text's pictures are deleted after a week. By hand: the
+  upload and the read endpoint with their rights, over `<Context>Files.ScopeOf(id)` (Tarol-Net skill `tarol-files`). Saving a picture that isn't
+  usable is 409 `File.NotUsable`. An `extern` aggregate keeps them itself.
 
 | Model | Generated |
 |---|---|
 | the field's rules | `static TextRules TextAllows`; stricter ones later need no version, what is stored stays allowed |
-| a command that writes it | the check against the stored text, 400 at `text.<part>` (`Text.NotAllowed`, `Text.TargetUnknown`) |
+| a command that writes it | the check against the stored text, 400 at `text.<part>` (`Text.NotAllowed`, `Text.ImageUnknown`) |
 | that command's endpoint | `MaxBody` for its longest text in every script |
 | the events with a text that may show pictures | `<Context>.Files.cs`: they keep them |
 | UI manifest | `hints: "formatted"`, `texts.<command>.<input>` (the rules or `"code"`), `reads.<view>.texts` |
@@ -57,8 +57,9 @@ role Mechanic { can execute AddGuide, WriteGuide  can read Guide }
 | a stored text without rules | say what the text allows |
 | rules on an event's member or an input | said once, where it is stored |
 | `List<FormattedText>`, in a record, operation, rule | is not stored / a formatted text is a field of an aggregate or entity |
-| in a list, finding, key, `unique`, `searchable`, `title` | a row holds none / a key is a single value / search reads text |
-| `pii` on it | keep it in a `Text? pii` beside it |
+| in a list, finding, key, `unique`, `searchable`, `title` | a row holds none / search reads text |
+| `pii` on it | keep a `Text? pii` beside it |
 | `targets` on a text given when the aggregate is made | create it without the text and write it with a command |
 | changing the text of an existing entity | implement it in code |
+| a reaction copies a text with `images`, or more than the other field allows | implement it in code / allow it there |
 | `extern record FormattedText` | a syntax error: drop the line, the language has the type |

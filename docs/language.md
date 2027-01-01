@@ -1629,17 +1629,27 @@ kinds after the owner's name and a dot.
   `Text.NotAllowed`). What stood there already stays allowed, so stricter rules never lock a text.
 - **What a text names** (`targets`, `images`, own kinds) is looked up only when it is new. That is a hole of the aggregate,
   `KnownTargets(text, targets, reader, …)`, which answers which of them are there for this person; own kinds have a second one, `OwnTextKinds`.
-- **The size of a request** (D-97). A command with a text takes what its longest text needs, in every script and however its JSON is escaped
-  (`[Endpoint(…, MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]`, another three for a second text). Every other command keeps the
-  64 KiB of Tarol-Net. The host sets nothing.
+  What it leaves out is refused with 400 at its part (`Text.TargetUnknown`, `Text.ImageUnknown`).
+- **The size of a request** (D-97). A command with a text takes what its longest text needs in every script, also from a client that writes
+  each letter beyond ASCII as `\uXXXX` (`[Endpoint(…, MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]`, another three for a second text). One
+  that escapes ASCII too, as .NET's `System.Text.Json` does with `'` and `<`, still fits unless a text near the limit is full of them: then 413.
+  Every other command keeps the 64 KiB of Tarol-Net. The host sets nothing.
 - **Pictures** (D-97). They are uploaded while the text is written, and what no event names is deleted after a week (Tarol.Files' files with a
   scope). `<Context>.Files.cs` says which events keep them: every one whose text may show a picture, also by a copy, by an own kind or by
   rules in code. Call `services.Add<Context>Files()` and `.AddScopedFiles()` in the host, or **the pictures of a saved text are deleted too**;
   `tarol generate` names both calls. The scope is the aggregate (`<Context>Files.ScopeOf(id)`), so a picture can be used in each of its texts
   and is seen by whoever reads the aggregate. Written by hand: the two endpoints, one to upload and one to read, with their rights
-  (`RepairGuidePictures.cs` in the example), and `KnownTargets`, which may answer that every picture is there: saving a text with one that
-  isn't usable (somebody else's upload, another aggregate's, gone) is refused with 409 `File.NotUsable`. A kept picture stays when the text no
-  longer shows it, as older versions do; deleting it is the application's (`IScopedFileStore.Delete`).
+  (`RepairGuidePictures.cs` in the example), and `KnownTargets`, which answers that a picture is there when its id has the form of one
+  (`Id<IFile>.TryParse`): an id of another form names no file, so nothing after it refuses it, and the text would show a picture that never loads.
+  Saving a text with a picture that isn't usable (somebody else's upload, another aggregate's, gone) is refused with 409 `File.NotUsable`. A kept
+  picture stays when the text no longer shows it, as older versions do; deleting it is the application's (`IScopedFileStore.Delete`).
+- **Pictures that nothing generated keeps** (D-97). An `extern` aggregate's events are the application's, and so is their scope; the same goes for a
+  command in code whose event the model doesn't know. `tarol generate` says for which aggregate to write `KeepFiles` by hand. When you take
+  `images` away again, the saved texts still show their pictures, but the generated scope goes: `generate` says it once, with the scope to keep in a file
+  of your own.
+- **A reaction that copies a text** to another aggregate has nobody who could write it anew, so `tarol check` refuses one that would fail at every
+  attempt: the text may show pictures, which belong to the aggregate they were uploaded for, or it may hold what the other field doesn't allow. Where
+  only code knows whether it shows pictures, it warns. Write such a command in code, and leave the pictures out.
 - **`rules in code`**: a command that writes the field is `implemented in code` and calls `TextCheck` with the rules it reads. A command in
   code always does; for a field with rules in the model it finds them as the constant.
 - **Two people at once.** `mark(text)` changes with the text. A view shows it, the form sends back the one it started from, and a guard compares.
@@ -1696,7 +1706,7 @@ sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version
 - with `--check`, writes nothing and fails on any difference (for CI).
 
 It also prints each hole with its signature, and `host:` lines for what the host must add: `.AddReactionWorker()` when the
-model has `reactsTo` (D-74), and `Add<Context>Files()` when a text may show pictures (§12). `AddTarol(GeneratedModule.Module)`
+model has `reactsTo` (D-74), and `Add<Context>Files()` when a text may show pictures, or `KeepFiles` where that is yours to write (§12). `AddTarol(GeneratedModule.Module)`
 registers the reactions, so each commit writes their outbox rows; without the worker in one process the rows stay there and nothing
 says so.
 

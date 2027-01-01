@@ -29,11 +29,15 @@ Generate again after the update, and look at every command that says `reads X at
   `ChangeEndpointOptions.MaxBody` for texts takes that back.
 - The pictures of a formatted text are kept by the events that store it (`<Context>.Files.cs`, D-97). Call `services.Add<Context>Files()` and
   `.AddScopedFiles()` in the host, as `tarol generate` says: without them the pictures of a saved text are deleted after a week. The endpoints to upload
-  and to read them are yours.
+  and to read them are yours, and so is `KeepFiles` for an `extern` aggregate, which `tarol generate` names too.
+- `tarol check` refuses a reaction that copies a formatted text to another aggregate when it could never succeed: the text may show pictures, which belong to
+  the aggregate they were uploaded for, or may hold what the other field doesn't allow (D-97).
 
 #### Changed
 
-- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-95).
+- `FormattedText` is a type of the language: a model that has `extern record FormattedText` drops that line and says what its fields allow (D-95). The
+  lock stays as it is. An optional text is a `FormattedText?` in C# now, no longer an `Option<FormattedText>`, so code of yours that takes one changes
+  with it: `Guide.WriteText(FormattedText? text, …)`, with a null check in place of `TryGetValue` or `IsSome`.
 - `tarol check` refuses a `reads … at` that names nothing a command can read: an input it doesn't have, an input or a field of another type
   (also a plain `Guid`; make it the reference), a field in a creating command, `event.x`, and a path over a reference (`at room.building`,
   `at input.room.building`), and a part of an input (`at input.place.room`). Each of them became an input of its own.

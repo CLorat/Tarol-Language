@@ -1114,12 +1114,19 @@ read. The hole must be in the context's project, so the PDF writer became an int
   the pictures of a saved text were deleted after a week until somebody wrote which events keep them.
   - *The limit is `3 * TextLimits.MaxBytes` for each text, and 64 KiB for the rest.* `MaxBytes` bounds what the page sends. A client that writes every letter
     beyond ASCII as `\uXXXX`, as Python's `json` does, makes at most three times as much: two bytes become six, three six, four twelve. Measured with the
-    longest text in 13 scripts, and of quotes and backslashes. A client that also writes `<` or `"` as `\u00XX`, or indents the JSON of a text near the limit, can still get a 413.
+    longest text in 13 scripts, and of quotes and backslashes. A client that also writes `<` or `'` as `\u00XX`, as .NET's default does, can
+    still get a 413 for a text near the limit that is full of them, where one byte becomes six; so can one that indents the JSON of such a text. Six
+    times as much for every text would only serve those.
   - *`max 5000` doesn't lower it*: it counts letters. 5,000 letters, each with another look than the one before it, are about 130,000 bytes.
   - *No word for the limit of any other command*: nobody needs one. The host's own number stays for them (`ChangeEndpointOptions.MaxBody`),
     and no longer counts for a command with a text.
   - *Every event whose text may show a picture keeps it*, also where the model can't tell: rules in code, an own kind with pictures in its data, a text that
     code puts into an event. Too many cost nothing; one too few deletes the pictures of a saved text. Where the rules allow no pictures, nothing is written.
+  - *Not an `extern` aggregate's*: its application may keep them already, and an event that names a picture in two scopes is refused, as it was uploaded
+    for one. `tarol generate` says that they are its own to keep, and the same for a command in code whose event the model doesn't know.
+  - *A reaction that copies a text with pictures to another aggregate is refused by `tarol check`*: no retry can make the picture usable in the other
+    scope, and nobody reads the refusal. So is one whose text may hold what the other field doesn't allow. A warning where only code knows.
+  - *`images` taken away later*: nothing in the model or the lock remembers it, so `generate` says it at the moment the scope leaves the generated file.
   - *The scope is the aggregate, not the field*: two texts in one event, `apply issued <- text` and a renamed field or entity keep their pictures.
     Whoever reads the aggregate may see the pictures of each of its texts; a text for fewer people belongs in an aggregate of its own.
   - *The host calls `Add<Context>Files()`*, not the module: with it a host needs a blob store and a key store, and one without pictures has neither.
