@@ -1133,3 +1133,26 @@ read. The hole must be in the context's project, so the PDF writer became an int
     `tarol generate` names the two calls, and with the first one Tarol-Net refuses to start without the second.
   - *The endpoints stay the application's*: who may upload and who may read hangs on its rights, and an upload comes before there is a command.
   - *`KnownTargets` still decides about pictures.* It has no services, so it can't ask the store; the commit does, for the whole text (N-65).
+- **D-98 `PlanSheets` and `PlaceOnPlan` are types of the language** (2027-01-01, on the owner's standing instruction to follow our recommendations). Tarol-Net's
+  `Tarol.Plans` checks a plan and a place; what it must be given is what a person forgets: the stored value, the things from the state, the files, and the events that keep them.
+  - *Said once, where it is stored*, as for a formatted text (D-95): `PlanSheets? (max 12)`, `PlaceOnPlan? (on area, area.station)`, `(on this with model.drawings)`, `(rules in code)`.
+    `this` is the aggregate, and `with` starts at the thing whose sheets it names.
+  - *Taking off is a command of its own.* JSON clients and the OpenAPI document can't tell `null` from a member that is missing, so an optional input would take a thing off, or
+    remove a whole plan, whenever a client forgets it. `tarol check` refuses it, and an event that would do the same without a word. Two commands are also two rights, two
+    buttons and two names in the history. Optional only where the record of a place is made with it.
+  - *The things come from the state, never from the request*, and are loaded only for a new place. One that is gone is left out (`Place.NotHere`), no 500.
+  - *`kind` only where the things are of several aggregates*, and the lock notes it: a stored place without the kind would count nowhere after a second aggregate came, so that
+    is a new version of the event with an upcast in code.
+  - *`related Pumps on plan by area`, not `… by area on plan`*: a row action may follow (`on dents: …`), and the `on` after the column would be taken for it. `plan` is no keyword, and
+    always that word, whatever the field is called.
+  - *A list gets `placeOf` and `placeSheet` by itself.* They follow from the place, so the lock doesn't hold them.
+  - *The list names the columns of everything a place may be on*, or `tarol check` says which to add: without them a page calls "no longer on the plan" what is on another.
+  - *A scope of its own for a plan's pictures* (`PlanScopeOf`), beside the one for texts: who reads a plan need not be who reads the aggregate's texts.
+  - *Without `Add<Context>Files()` no plan is saved.* Its pictures would be gone a week later, and nobody would know why; a 500 that names the call is seen on the first try.
+  - *The endpoints stay the application's* (D-97), and no command gets a larger request: a plan of 50 sheets with long names fits in Tarol-Net's 64 KiB.
+  - *The manifest says the way, not only the fact*: the references that lead to a plan and the views that answer each, so that the default pages find what a place is on without code.
+  - *A column copied over a reference that is an id itself (`area.station`) is a reference* in the manifest. As a copy it linked to the area and showed the id.
+  - *Entities are rows* for `on dents: MendDent { dent <- row.id }`. Nothing else could offer a command on one before the record has a plan.
+  - *One warning only*: a form for a place that nobody who may use it can read the plan for. More of them would fire for models that are meant so.
+  - *Accepted*: who may place something learns which sheets and things exist, and a sheet's proportions.
+  - *Not yet*: a place given when its aggregate is made (N-61), a word for one in the model's tests (L10), and the drawings for who may read the thing but not its type (L9).

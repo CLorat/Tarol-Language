@@ -556,6 +556,9 @@ once."` says above its form's inputs what running it does (`command.<Name>.help`
    `emits Deviated when not ok { … }` then `else emits Answered { … }`, so exactly one of the two is raised, by one
    evaluation of the condition. It has no `when` of its own, and counts as the event without a condition.
 
+**An entity that is there already.** `emits Damage.Repaired at input.damage` raises the event on the one with that id, 404 `Damage.NotFound` when it is gone. Skips, guards and
+values of the command may name it: `skip when damage.cost == null`. The input is a required `Guid`; an event that `creates` takes no `at`.
+
 **Copying inputs.** `emits E from input { … }` gives every field of `E` that has no mapping the input of the same name
 (`f <- input.f`); a written mapping wins, and the braces may be left out when nothing else is mapped: `emits Renamed from
 input`. The copy is checked like a written mapping (types, required fields), and `from input` that copies nothing is refused.
@@ -1341,6 +1344,9 @@ from the row's member and hides it, `choose` offers the row's members as the inp
 doesn't change the view's aggregate from outside (creating or internal), an input the command lacks or a member that doesn't
 fit it, and a screen that shows the view without the command among its actions; the command leaves that screen's menu.
 
+The entities of the view's aggregate are rows too, and have their `id` beside their fields: a command names one by it
+(`on dents: MendDent { dent <- row.id }`).
+
 A screen may show a list it shows again with fixed filter values, as a tab of the list's page (D-44), and a view may list the
 rows of another list that refer to its record (D-45):
 
@@ -1362,6 +1368,9 @@ often a `derived … = map(…)` column) and be filtered; the detail shows it be
 `related.<View>.<List>` (the `en "…"` after it), for the roles that may read it (`app.may`). A view may list one list by
 two columns (a link's `source` and `target`): then each heading names its column, `related.<View>.<List>.<column>` (D-49);
 the same list by the same column twice is refused. Several values for a field (`in`) are not offered yet.
+
+`related Pumps on plan by area` shows those rows on the record's plan, and `dents on plan` the view's own entities (D-98; §12).
+Their heading is `related.<View>.<List>` and `entries.<View>.<collection>`.
 
 A screen may show **figures**, a start page's counts (Tarol Atlas 47): each the number of a list's rows with fixed filter
 values, counted by the backend, and with `by` the rows per value of one of the list's filters (Tarol-Net's facet counts, from
@@ -1405,6 +1414,7 @@ The catalogue keys in `messages.ts`:
 | navigation group | `nav.<group>` (the group's name) |
 | command | `command.<Name>` |
 | command input, aggregate field, entity field, record member | `field.<Command, Aggregate, Entity or Record>.<field>` (the field's label, else its value's; a command input without labels takes its aggregate's field of the same name) |
+| entities on the view's plan (§12) | `entries.<View>.<collection>`; the same text names the collection in the change history and in a table, `field.<Aggregate>.<collection>` |
 | event (the change history) | `event.<Aggregate>[.<Entity>].<Event>`: the event's labels, else its name made readable in English (`MarkedOverdue` → "Marked overdue"); the same under each older name it reads (D-92) |
 | event field (the change history) | `field.<Owner>.<field>`, the owner being the entity for an entity's event, else the aggregate: the owner's field of that name, else the event field's label, else its value's |
 | state field (a list's state column, a view's state) | `field.<Aggregate>.state`: the texts after `states`, else "State" / "Status" |
@@ -1437,11 +1447,12 @@ model knows and the document doesn't say:
 | `screens[].reads[]` | `aggregate`, and `route`: the screen's first list at the screen's route (`/rentals`), the first view by id below it (`/rentals/:id`), any other list or view by its name (`/systems/vendors`, `/systems/vendor-details/:id`); the view of a `perTenant` aggregate (one stream, no id) at the screen's route when the screen has no list |
 | `screens[].reads[].tabs` | a list's tabs: `key`, `label` (`tab.<Screen>.<key>`) and the `query` it fixes, as the endpoint reads it (a set filter as a set) |
 | `screens[].actions[]` | `aggregate`, and `kind`: `create` (a creation, or a command found by `key`: opened from the list) or `change` (needs the aggregate's id, or changes the tenant's one `perTenant` aggregate: opened on its detail); `states`: the states a change can be called in (D-91), those its `transitions` lead from, else those where the aggregate isn't `frozen` (all when it `unfreezes`); left out when that is every state, or there are none. A page offers the command only there; what a guard asks isn't in it, the command still answers with the guard's error |
-| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); its `search`: the columns `?q=` searches, as the model names them (D-94; absent when the list has none); `references` (a column or view field of `Id<X>` or `List<X>` → `X`; list rows carry no `x-tarol-id`); `copies` (a copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id) |
+| `reads` | per read: `kind`, `aggregate`; a view's `title` (the member heading its detail); `users` (the columns or view fields of `User`, `User?` or `List<User>`, in order, so the client shows the person's name, S-15; absent when there are none); a list's `columns` in order (the name, or `{ name, hidden: true }` for one the default list doesn't show, D-91); its `search`: the columns `?q=` searches, as the model names them (D-94; absent when the list has none); `references` (a column or view field of `Id<X>` or `List<X>` → `X`, also one copied over a reference, such as `area.station`; list rows carry no `x-tarol-id`); `copies` (any other copied column → the reference it follows, so the name links to the referenced detail); a view's `rowActions` (`field`, the command's `request`, `when`, `fill`: input → member, `choose`: input → members) and `related` (the list's `request`, `column`, the heading's message id; `plan` where its rows are on the record's plan); `entries`, the view's entities on its plan (§12); `places`, a column or view field with a place → its key in `plans.places` |
 | `pickers` | per aggregate `{ list, label, labelRef? }`: the list a reference picker searches (`picker`, or its only list) and the column `label` that names a row: the title of the aggregate's first view with one when the list has it as a column and it is a text or a reference (S-19, D-57), else the list's first text column; when it is a reference, `labelRef` is the aggregate it refers to (`Invoice: { list: "invoices", label: "rental", labelRef: "Rental" }`), and the client names the row as that aggregate's picker names the referenced row |
 | `hints` | per command input the type can't say: `multiline` for a `Text` (a long text), `scan` for an input typed or scanned (§2), `formatted` for a `FormattedText` (§12) |
 | `texts` | per command and formatted input what it allows, the JSON of Tarol.RichText's `TextRules`, or `"code"` where the application knows it; only in a model that has one. A read's `texts` names the view's fields that are formatted texts (§12) |
 | `scans` | per command and scanned input: `formats`, the barcode formats sorted, `[]` for every format (`countBin: { sku: { formats: ["code_128", "ean_13"] } }`); absent when the model scans nothing. `screens.ts` exports it and puts it into `app` |
+| `plans` | what the model says about plans and places (§12); only in a model that has one. `places`, per stored place (`Pump.place`, `CargoBike.dents.place`) the things it may be on: `aggregate`, `kind` where a place says it, `at` (the references that lead there, each with the views that answer it) and `sheets` (the aggregate and field of the plan, the way to it and its views), or `"code"`. `inputs`, per command and input the plan it changes (`aggregate`, `field`, `max`) or the `place` it sets, with `entry`, the input that names the entity. `screens.ts` exports it and puts it into `app` |
 | `errorFields` | per command: the input a coded refusal belongs to, where the problem names none: the 409 of a one-field `unique … raises E` the command sets (`startRental: { "Rental.BikeOut": "bike" }`). An `invalid` error raised `at` an input is a 400 with the field's path, which a form places itself |
 
 `messages.ts` also has every state under `enum.<Aggregate>State.<State>`, the enum the OpenAPI document names, so a state
@@ -1532,7 +1543,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 ## 12. Types
 
 `String`, `Text`, `Int`, `Long`, `Decimal`, `Bool`, `Date`, `DateTime`, `Time`, `Duration`, `Guid`, `User` (the actor's subject, a string),
-`Photo` (a stored image, below), `FormattedText` (a text with headings, lists and links, below), a value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
+`Photo` (a stored image, below), `FormattedText` (a text with headings, lists and links, below), `PlanSheets` and `PlaceOnPlan` (a plan and a place on one, below), a value, an enum, an aggregate (its id, `Id<A>`), `List<T>`, and `T?`.
 
 | Model | C# in state, events, inputs and views | C# in a projection row |
 |---|---|---|
@@ -1543,6 +1554,8 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `A` (aggregate) | `Id<A>` | `Guid` |
 | `Photo?` | `FileRef?` (Tarol.Files); a command input `[File(…)] FileRef?` | none (refused as a column) |
 | `FormattedText`, `FormattedText?` | `FormattedText` (starts as `FormattedText.Empty`), `FormattedText?` (Tarol.RichText) | none (refused as a column) |
+| `PlanSheets?` | `Option<PlanSheets>` (Tarol.Plans) | none (refused as a column) |
+| `PlaceOnPlan?` | `Option<PlaceOnPlan>` (Tarol.Plans) | `PlaceOnPlan?`, and two columns to filter by: `<Place>Of`, `<Place>Sheet` |
 
 **Photos** (D-69). `Photo` is an image the server stores (Tarol.Files: checked, hashed, encrypted with the tenant's key) and
 the state keeps a reference to, Tarol.Files' `FileRef`, never the bytes. A command's input is uploaded by the client; the field
@@ -1670,6 +1683,61 @@ kinds after the owner's name and a dot.
   `loads`, beside a guard that asks a list, or on an aggregate found by a key or its tenant.
 - A model that declared the type itself drops its `extern record FormattedText`: the name is the language's now.
 
+**Plans and places** (D-98). `PlanSheets` is a plan of a few sheets, each with a name and a picture; `PlaceOnPlan` is a spot on a sheet of something's
+plan. Both are types of Tarol-Net's package `Tarol.Plans`, stored in the event. What each allows is said once, at the field that stores it:
+
+```tarol
+aggregate Station {
+  plan: PlanSheets? (max 12)
+  event Drawn { plan: PlanSheets }
+}
+aggregate Pump {
+  area: Area
+  place: PlaceOnPlan? (on area, area.station)
+  event Placed { place: PlaceOnPlan? }
+}
+command DrawStation on Station { plan: PlanSheets  skip when input.plan == plan  emits Drawn from input }
+command PlacePump on Pump { place: PlaceOnPlan  skip when input.place == place  emits Placed from input }
+command TakePumpOff on Pump { skip when place == null  emits Placed { place <- null } }
+
+view StationDetails of Station { shows name, plan  related Pumps on plan by areaStation }
+list Pumps of Pump { columns name sort default, area, area.station, place }
+```
+
+| Rule | Says |
+|---|---|
+| `(max 12)` | that many sheets; without it 50, which is also the most |
+| `(on area, area.station)` | what the place may be on: references from the record, in the order a page offers them |
+| `(on this with model.drawings)` | on the record itself, whose sheets are another's: a dent of this bike, on the drawings of its model. `with` also names one of two plans |
+| `(rules in code)` | the application decides; stands alone |
+
+- **On whose plan.** A place names a thing (`of`), a sheet and a spot, never the sheet alone: two bikes of one model share the drawing, not the dent. Where a place may be on
+  things of several aggregates, it says of which (`kind`), and the server requires it.
+- **What the C# does.** A command that puts something on a plan loads the things of a new place from the state (`PlansOfPlace`), never from the request, and refuses
+  another one's with 400 at the input: `Place.NotHere`, `Place.SheetGone`, `Place.OutOfSheet`. A new picture in a plan must be one that was uploaded for it
+  (`Plan.PictureGone`), and a sheet that stays keeps its proportions (`Plan.PictureShape`), or every place on it would stand elsewhere. The size that a request claims for
+  a picture is never stored: the store's is. What is stored already is asked nothing, so a place may stay when its sheet goes, and a command that changes something else isn't held up.
+- **Taking something off is a command of its own.** The input of a stored place or plan is required, because a request that forgets an optional one would take the thing off, or
+  remove a whole plan. Only what makes an entity may leave its place out (`NoteDent`). An empty plan has no sheets.
+- **Who may place something** learns whether a sheet and a thing exist and a sheet's proportions, also without the right to read them. Let only those place who may see the plan.
+- **A list** with a place has the filters `placeOf` and `placeSheet`, which the model doesn't name. Nothing sorts by a place.
+- **In a view**, `related Pumps on plan by areaStation` shows the rows on the record's plan, and `dents on plan` its entities. The list needs the columns of everything the place may be on
+  (`area`, `area.station`), so that the page can tell "on another plan" from "no longer on the plan"; `tarol check` names a missing one. An entity is named by its first text.
+  The `put` and `takeOff` commands are found from the model: those that take nothing but the place, and the entity's id.
+- **In an expression** a place or a plan is compared with another one or `null`. `skip when input.place == dent.place` reads the entity that the command's event is raised `at` (§5).
+- **The pictures** have a scope of their own per aggregate, `<Context>Files.PlanScopeOf(id)`, apart from its texts'. Call `services.Add<Context>Files()` and `.AddScopedFiles()` in the host: without
+  them no plan can be saved (500, and the log says why). By hand: the endpoint that uploads one and the one that reads it, with their rights (`PlanPictures.cs` in the example), and what they are
+  called from, `plans` of `ScreenApp` (`plan-pictures.ts`).
+- **The UI manifest** (§10) has `plans`, and `places`, `entries` and `related[].plan` at a read. Tarol-Svelte's default pages place things by it: `PlaceOnPlan` and `PlanSheets` of the client are
+  `@clorat/tarol-components`'s.
+- **The lock** holds the type and whether a place says a `kind`. A released place without a kind can't get a second aggregate in `on …`
+  unless the event gets a new version whose upcast, in code, says the kind; `max` and the rest of `on …` may change in any release.
+- **Personal data**: `place: PlaceOnPlan? (on home) pii` is sealed like any other value, so no list or plan shows it. An `extern` aggregate keeps its pictures itself (`KeepFiles`).
+- **The project** references `Tarol.Plans`.
+- **`tarol check` refuses** a plan or a place in a `List<…>`, a record, an operation, a task's outcome, a rule; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
+  what a place is on that has no plan, has two without `with`, or belongs to another context; the rules on an event or input; an optional input that would remove what is stored; a plan or
+  a place given when its aggregate is made; a command that sets the room and the place on it at once, sets two places, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
+
 ## 13. What the generator owns
 
 `tarol generate <project>` reads `tarol.json`:
@@ -1706,7 +1774,7 @@ sets `TarolVersion`, `tarol check` and `tarol generate` refuse any other version
 - with `--check`, writes nothing and fails on any difference (for CI).
 
 It also prints each hole with its signature, and `host:` lines for what the host must add: `.AddReactionWorker()` when the
-model has `reactsTo` (D-74), and `Add<Context>Files()` when a text may show pictures, or `KeepFiles` where that is yours to write (§12). `AddTarol(GeneratedModule.Module)`
+model has `reactsTo` (D-74), and `Add<Context>Files()` when a text may show pictures or the model has a plan, or `KeepFiles` where that is yours to write (§12). `AddTarol(GeneratedModule.Module)`
 registers the reactions, so each commit writes their outbox rows; without the worker in one process the rows stay there and nothing
 says so.
 
@@ -2031,6 +2099,8 @@ Planned, in the order of `docs/roadmap.md`:
   model test (D-69);
 - a formatted text (D-95) as personal data, its words in the search, its rules for a text of an entity that is there already, and what a text
   names looked up on a creation or with services: each is refused with what to do instead (§12);
+- a place or a plan given when its aggregate is made, the thing and the place on it changed at once, several places in one command, own sheets or else those of the type, the spot itself in
+  an expression, and a plan or a place in a model test or a seed (D-98, §12); the two endpoints of a plan's pictures;
 - a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).
 
 ## 18. What to use when
