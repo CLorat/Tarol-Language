@@ -51,8 +51,8 @@ export function seedTitle(c: ContextIR, a: AggregateIR): string | undefined {
 }
 
 /** Whether a value can't be given without a plan or a place: one itself, and a record (or a list of records) that always has one. */
-const needsPlan = (c: ContextIR, t: TypeIR, seen: string[] = []): boolean => onPlans(t) || (t.kind === 'list' ? needsPlan(c, t.element, seen)
-    : t.kind === 'record' && !seen.includes(t.name) && (c.records.find(r => r.name === t.name)?.fields ?? []).some(f => !f.type.optional && f.type.kind !== 'list' && needsPlan(c, f.type, [...seen, t.name])));
+const needsPlan = (c: ContextIR, t: TypeIR): boolean => onPlans(t) || (t.kind === 'list' ? needsPlan(c, t.element)
+    : t.kind === 'record' && (c.records.find(r => r.name === t.name)?.fields ?? []).some(f => !f.type.optional && f.type.kind !== 'list' && needsPlan(c, f.type)));
 
 export function seedCommands(c: ContextIR): SeedCommand[] {
     // a seed gives no files (D-69): a command that needs a photo isn't a step, an optional photo is left out (none). A plan is pictures, and a

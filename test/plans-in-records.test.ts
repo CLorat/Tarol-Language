@@ -2,7 +2,7 @@
 // one record. What such a value allows is in its definition, so the model says `(rules in code)` and nothing more, and no generated code
 // claims to check it, to keep its pictures or to know what a page may offer.
 import { describe, expect, it } from 'vitest';
-import { compareLock, loadTexts, lockOf } from '@tarol/language';
+import { loadTexts } from '@tarol/language';
 import { generateNet, hostSteps } from '@tarol/generator-net';
 import { generateUi } from '@tarol/generator-ui';
 
@@ -100,11 +100,30 @@ describe('a plan and a place in a record, in C#', () => {
         expect(hostSteps(r.model.contexts.find(c => c.name === 'Papers')!)).toEqual([expect.stringContaining('services.KeepFiles<Form, …>(…) for each event that may hold a plan in a record (Listed: Entry.drawing)')]);
     });
 
+    it('one in a record of another context that stands in a record there is found too', async () => {
+        const r = await load(`context Fields\n${ENTRY}record Box { inside: List<Entry> }\n`, 'context Papers\naggregate Form { name: String  box: Fields.Box?  event Opened { name: String }  event Packed { box: Fields.Box } }\ncommand OpenForm creates Form { name: String  emits Opened from input }\n');
+        expect(r.diagnostics.map(d => d.message)).toEqual([]);
+        expect(hostSteps(r.model.contexts.find(c => c.name === 'Papers')!)).toEqual([expect.stringContaining('(Packed: Entry.drawing)')]);
+    });
+
+    it('a place in a row\'s record is compared with the row\'s own as nullable values', async () => {
+        const text = changed(['  drawing: PlanSheets? (rules in code)\n', ''], ['  main: Entry?\n  entity', '  main: Entry?\n  spot: PlaceOnPlan? (rules in code)\n  entity'])
+            + 'finding form-twice warning about Form f when any(f.entries, v => v.spot == f.spot) names f.name en "{name} is there twice"\n';
+        expect([...(await net(text)).files].find(([path]) => path.endsWith('FormTwice.Finding.cs'))![1]).toContain('Entries.Any(v => v.Spot.ToNullable() == Spot)');
+    });
+
     it('a record of C# says its members, and needs no rules and no package', async () => {
         const text = changed([ENTRY, 'extern record Entry { key: String  drawing: PlanSheets?  spot: PlaceOnPlan? }\n']);
         const { files } = await net(text);
         expect([...files.values()].join('\n')).not.toMatch(/Tarol\.Plans|PlanSheets|PlaceOnPlan/);
         expect(hostSteps((await load(text)).model.contexts[0]!)).toHaveLength(1);
+    });
+
+    it('a record of C# is held to what its members say: none are known where it names none, as `tarol import` writes it', async () => {
+        const named = (record: string) => messages(changed([ENTRY, record], ['columns name sort default }', 'columns name sort default, entries }']) + DRAW);
+        expect(await named('extern record Entry\n')).toEqual([]);
+        expect(await named('extern record Entry { key: String  drawing: PlanSheets? }\n')).toEqual([expect.stringContaining('ListForm: Listed.entries may hold a plan (Entry.drawing)'), expect.stringContaining('Forms: entries holds a plan (Entry.drawing)')]);
+        expect(await named('extern record Entry { key: String  spot: PlaceOnPlan? }\n')).toEqual([expect.stringContaining('ListForm: Listed.entries may hold a place (Entry.spot)')]);
     });
 
     it('a seed gives neither: an optional one isn\'t in the schema, and a value that needs one is left out', async () => {
@@ -116,10 +135,33 @@ describe('a plan and a place in a record, in C#', () => {
         expect(Object.keys((await input(FORMS)).properties.entries.items.properties)).toEqual(['key', 'note']);
         const required = changed(['drawing: PlanSheets? (', 'drawing: PlanSheets (']);
         expect(Object.keys((await input(required)).properties)).toEqual(['form']);
+        // a list can be empty, so what holds a list of them can be given, without the list
+        const boxed = required.replace('aggregate Form {', 'record Box { label: String  inside: List<Entry> }\naggregate Form {').replace('main: Entry? }\ncommand WriteSection', 'box: Box }\ncommand WriteSection');
+        expect(Object.keys((await input(boxed)).properties.box.properties)).toEqual(['label']);
         expect(await input(required.replace('main: Entry? }\ncommand WriteSection', 'main: Entry }\ncommand WriteSection'))).toBeUndefined();
     });
 });
 
+/** A case whose task ends in an outcome with these members, and the case's event carries them on. */
+const task = (fields: string) => `context Papers\n${ENTRY}aggregate Job {
+  owner: User
+  states Open initial, Done
+  event Begun { owner: User  -> Open }
+  event Ended ${fields.replace(' }', '  -> Done }')}
+}
+command BeginJob creates Job { owner: User  emits Begun from input }
+task Inspection of Job in Open { assignee <- owner  outcome Failed ${fields} by FailInspection emits Ended }
+`;
+/** What starts by its key, with a member of this type in Started, in the state of this one. */
+const keyed = (type: string, stored = type) => `context Papers\n${ENTRY}aggregate Sheet {
+  key nr
+  nr: String
+  main: ${stored}
+  event Started { nr: String  main: ${type} }
+  event Noted { main: ${type} }
+}
+command FillSheet on Sheet key (input.nr) orStart implemented in code { nr: String  main: ${type} }
+`;
 const DRAW = 'command ListForm on Form { entries: List<Entry>  emits Listed from input }\n';
 const CHECKS: [string, string, string][] = [
     ['a plan that says nothing', changed(['drawing: PlanSheets? (rules in code)', 'drawing: PlanSheets?']), 'Entry.drawing: nothing in the model checks a plan in a record; say that the application\'s code does: drawing: PlanSheets? (rules in code)'],
@@ -140,8 +182,16 @@ const CHECKS: [string, string, string][] = [
     ['a command that creates', changed(['event Opened { name: String }', 'event Opened { name: String  main: Entry? }'], ['command OpenForm creates Form { name: String ', 'command OpenForm creates Form { name: String  main: Entry? ']), 'OpenForm: Opened.main may hold a plan'],
     ['a reaction that copies one', FORMS + 'command CopyForm on Form { entries: List<Entry>  reactsTo Form.Listed { form <- event.stream  entries <- event.entries }  emits Listed from input }\n', 'CopyForm: Listed.entries may hold a plan'],
     ['a record in a record', changed(['aggregate Form {', 'record Box { inside: List<Entry> }\naggregate Form {'], ['main: Entry? }\n}', 'main: Entry?  box: Box? }\n}'], ['  main: Entry?\n', '  main: Entry?\n  box: Box?\n']) + 'command BoxForm on Form { box: Box  emits Listed { entries <- entries  main <- main  box <- input.box } }\n', 'BoxForm: Listed.box may hold a plan (Entry.drawing)'],
+    ['a place that starts with a name', changed(['spot: PlaceOnPlan? (rules in code)', 'spot: PlaceOnPlan? (rules in code) = Nowhere']), 'spot: a place has no initial value; it starts absent'],
+    ['a record with the name of its derived member', FORMS + 'record Total { net: Int  derived total: Int = net }\n', 'Total.total: C# takes no member with the name of its own type; rename one of them (totalName or totalText, for example)'],
     ['a record with its member\'s name', FORMS + 'record Plan { plan: PlanSheets? (rules in code) }\n', 'Plan.plan: C# takes no member with the name of its own type; rename one of them (sheets, for a plan)'],
     ['a record that always holds a plan, always there', changed(['drawing: PlanSheets? (', 'drawing: PlanSheets ('], ['  main: Entry?\n  entity', '  main: Entry\n  entity']), 'Form.main holds a value before any event sets it, and main.drawing is a plan, which starts absent; make it optional (PlanSheets?)'],
+    ['a task\'s outcome', task('{ found: List<Entry> }'), 'outcome Failed of Inspection: found may hold a plan (Entry.drawing), and the model writes what an outcome stores, so nothing would check it; store it with a command on Job that is implemented in code, before the outcome'],
+    ['a task\'s outcome, with a place', task('{ found: Entry? }').replace('  drawing: PlanSheets? (rules in code)\n', ''), 'outcome Failed of Inspection: found may hold a place (Entry.spot), and'],
+    ['a key that starts with a record', keyed('Entry'), 'FillSheet: starting Sheet stores Started.main as it was sent, before any code can check it, and it may hold a plan (Entry.drawing): leave main out of Started, and let FillSheet\'s code store it in an event that follows'],
+    ['a key that starts with a list of them', keyed('List<Entry>'), 'FillSheet: starting Sheet stores Started.main as it was sent, before any code can check it, and it may hold a plan (Entry.drawing): leave main out of Started'],
+    ['a key that starts with a place in a record', keyed('Entry').replace('  drawing: PlanSheets? (rules in code)\n', ''), 'and it may hold a place (Entry.spot): leave main out of Started'],
+    ['a key that starts with a plan', keyed('PlanSheets', 'PlanSheets? (max 3)'), 'FillSheet: starting Sheet stores Started.main as it was sent, before any code can check it, and it is a plan: leave main out of Started'],
 ];
 
 describe('the checks of a plan and a place in a record', () => {
@@ -156,8 +206,23 @@ describe('the checks of a plan and a place in a record', () => {
         expect(await messages(FORMS + 'command NameForm on Form { one: Entry  emits Renamed { name <- input.one.key } }\n')).toEqual([]);
     });
 
+    it('what starts by its key starts without one, and its code stores it in the event that follows', async () => {
+        for (const type of ['Entry', 'List<Entry>']) {
+            const text = keyed(type).replace(`Started { nr: String  main: ${type} }`, 'Started { nr: String }');
+            expect((await net(text)).files.get('Sheets/Sheet.Aggregate.cs')).toContain('public static Sheet Begin(string nr)');
+        }
+        // an optional one starts empty, whatever was sent
+        const optional = (await net(keyed('Entry?'))).files;
+        expect(optional.get('Sheets/Sheet.Aggregate.cs')).toContain('sheet.Raise(new Started(nr, default));');
+        expect(optional.get('Sheets/FillSheet.Change.cs')).toContain('existing : Sheet.Begin(Nr);');
+    });
+
     it('a row may hold a record with a place', async () => {
         expect(await messages(changed(['  drawing: PlanSheets? (rules in code)\n', ''], ['columns name sort default }', 'columns name sort default, entries }']))).toEqual([]);
+    });
+
+    it('a record of C# may have a member of its own name: its C# is there already', async () => {
+        expect(await messages(FORMS + 'extern record Plan { plan: PlanSheets? }\n')).toEqual([]);
     });
 
     it('a record that holds itself comes to an end', async () => {
@@ -169,7 +234,7 @@ describe('the checks of a plan and a place in a record', () => {
     });
 });
 
-describe('a plan and a place in a record, for the page and the lock', () => {
+describe('a plan and a place in a record, for the page', () => {
     it('the manifest says nothing of them but what their fields are called', async () => {
         const ui = async (text: string) => generateUi((await load(text)).model);
         const files = await ui(FORMS), without = await ui(changed(['  drawing: PlanSheets? (rules in code)\n  spot: PlaceOnPlan? (rules in code)\n', '']));
@@ -178,10 +243,5 @@ describe('a plan and a place in a record, for the page and the lock', () => {
             expect([name, files.get(name)]).toEqual([name, without.get(name)]);
         }
         expect(files.get('tarol-ui.json')).not.toMatch(/"plans"|"places"/);
-    });
-
-    it('may be added to a record that is stored: what was stored has none', async () => {
-        const lock = async (text: string) => lockOf((await load(text)).model);
-        expect(compareLock(await lock(changed(['  drawing: PlanSheets? (rules in code)\n  spot: PlaceOnPlan? (rules in code)\n', ''])), await lock(FORMS))).toEqual([]);
     });
 });

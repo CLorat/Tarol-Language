@@ -1758,11 +1758,15 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
   the place may be on, the checked plan stored in place of the one that was sent, an error's path that leads to the value (`entries[1].spot`). The command reads the store with a partial of its own
   (`IReads<FactSheet, RentalsPlanFiles, …>`; the reader `<Context>PlanFiles` is generated only beside a plan that is a field). Also its own: the pictures' scope, `KeepFiles` for each event that may hold
   such a plan (`tarol generate` names them; without it the pictures of a saved plan are gone after a week) and the two endpoints. The UI manifest says nothing of either, the OpenAPI document has both types.
-  A command that stores such a record is therefore `implemented in code`, unless it only takes on what is stored or puts `null` there. A list shows no record with a plan (one with a place is fine), a seed
-  leaves both out, and the whole command stays within 64 KiB. Personal data is the member that holds the record, not the place in it. An `extern record` may name both without a rule.
-- **`tarol check` refuses** a plan or a place in a `List<…>`, an operation, a task's outcome, a rule (as a member of a record each may hold one); a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
+  A command that stores such a record is therefore `implemented in code`, unless it only takes on what is stored or puts `null` there. Where such a command starts its
+  aggregate (`key (…) orStart`), `Started` requires none: it would be stored as it was sent before the code runs, which then finds it stored already. A task's outcome holds none either, as the model writes what it
+  stores. A list shows no record with a plan (one with a place is fine), a seed leaves both out, and the whole command stays within 64 KiB. Personal data is the member that holds the record, not the place in it.
+- **An `extern record`** may name both without a rule, and its commands, columns and findings are held to the same: its C# can't ask the file store. Named without its members (as `tarol import` writes one
+  with a plan or a place), nothing is known of them, and they are the C#'s own matter.
+- **The lock doesn't see a record's members**, only its name. A record that is stored already may get an optional plan or place (what was stored has none), never a required one; read a stored event in a test.
+- **`tarol check` refuses** a plan or a place in a `List<…>`, an operation, a rule (as a member of a record each may hold one), and a task's outcome, also in a record; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
   what a place is on that has no plan, has two without `with`, or belongs to another context; the rules on an event or input; an optional input that would remove what is stored; a plan or
-  a place given when its aggregate is made; a command that sets the room and the place on it at once, sets two places, gives two entities one place, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
+  a place given when its aggregate is made, also by the `Started` of a key (`orStart`); a command that sets the room and the place on it at once, sets two places, gives two entities one place, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
 
 ## 13. What the generator owns
 

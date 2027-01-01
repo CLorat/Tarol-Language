@@ -22,30 +22,30 @@ command DrawRoom on Room { plan: PlanSheets  skip when input.plan == plan  emits
 command HangCamera creates Camera { name: String  room: Room  reads Room at input.room  emits Hung from input }
 command PlaceCamera on Camera { place: PlaceOnPlan  skip when input.place == place  emits Placed from input }
 command TakeCameraOff on Camera { skip when place == null  emits Placed { place <- null } }
-view RoomDetails of Room { shows name, plan  related Cameras on plan by room en "Cameras"  title name }
+view RoomDetails of Room { shows name, plan  related Cameras on plan by room  title name }
 list Cameras of Camera { columns name sort default, room, place  filter room }
 role Fitter { can execute AddRoom, DrawRoom, HangCamera, PlaceCamera, TakeCameraOff  can read Room, Camera }
 ```
 
 ## Rules
 
-- Say once, at the stored field, what it allows: `(max 12)` sheets (else 50); `(on room, room.building)`, references in the order a page
+- Say once, at the stored field, what it allows: `(max 12)` sheets (else 50); `(on room, room.building)`, references as a page
   offers them; `(rules in code)`, alone.
 - `(on this with model.drawings)`: on the record itself, on its model's sheets. `with` also names one of two plans.
 - The input is required, taking off is a command of its own. Only what makes an entity may leave it out.
 - Name the input as the field. One place a command, not on a creation, no `reads` beside it.
 - An entity: `entity Dent in dents { place: PlaceOnPlan? (on this with model.drawings) … }`, `emits Dent.Placed at input.dent { … }`,
   `skip when input.place == dent.place`; in the view `dents on plan`, `on dents: MendDent { dent <- row.id }`.
-- `related X on plan by c` (always the word `plan`) needs a column in X for everything a place may be on (`room`, `room.building`).
-- In an expression compare it with another one or `null`.
+- `related X on plan by c` (the word is `plan`) needs a column in X for each thing a place may be on (`room`, `room.building`).
+- In an expression compare it with another or `null`.
 - Personal data: `place: PlaceOnPlan? (on room) pii`, `pii` last. Its event says `pii` too, the input doesn't. No list or plan shows it.
-- Who may place something learns which sheets and things exist: let only those who may see the plan.
+- Who may place something learns which sheets and things exist: only who reads the plan should.
 - **In a record** (fields defined at run time) write `drawing: PlanSheets? (rules in code)`, `spot: PlaceOnPlan? (rules in code)`. Nothing
   checks it: a command that stores it is `implemented in code` (`PlanCheck.Check`, `PlaceCheck.Check`, a partial `IReads<…>` for the
-  files). `KeepFiles`, scope and endpoints by hand too.
+  files), and no `orStart`'s `Started` requires it. `KeepFiles`, scope and endpoints by hand too.
 - The project references `Tarol.Plans`, the web app `@clorat/tarol-components`.
 - The host calls `services.Add<Context>Files()` and `.AddScopedFiles()` (else 500). By hand: the endpoints that take and give a
-  picture, over `<Context>Files.PlanScopeOf(id)`, and `plans` of `ScreenApp`, which calls them.
+  picture, over `<Context>Files.PlanScopeOf(id)`, and `plans` of `ScreenApp`, calling them.
 
 | Model | Generated |
 |---|---|

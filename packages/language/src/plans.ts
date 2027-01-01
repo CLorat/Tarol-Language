@@ -292,9 +292,13 @@ export function checkPlans(contexts: ir.ContextIR[], files: ast.File[], d: Diagn
         const own = files.filter(f => f.context === c.name).flatMap(x => x.declarations);
         const node = (is: (n: unknown) => boolean, name: string) => own.find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
         for (const x of c.aggregates) checkStored(c, x, node(ast.isAggregateDecl, x.name), d);
+        const tasks = own.filter(ast.isTaskDecl);
+        for (const t of tasks) checkOutcomes(contexts, c, t, d);
         for (const cmd of c.commands) {
             checkCommand(c, cmd, node(ast.isCommandDecl, cmd.name), d);
-            checkRecords(contexts, c, cmd, node(ast.isCommandDecl, cmd.name), d);
+            checkStart(contexts, c, cmd, node(ast.isCommandDecl, cmd.name), d);
+            // an outcome that holds one is refused at the outcome, not at each command it becomes
+            if (!tasks.some(t => t.name === cmd.aggregate || t.name === cmd.reactsTo?.aggregate)) checkRecords(contexts, c, cmd, node(ast.isCommandDecl, cmd.name), d);
         }
         for (const l of c.lists) checkColumns(contexts, c, l, node(ast.isListDecl, l.name), d);
         for (const v of c.views) checkOnPlan(c, v, node(ast.isViewDecl, v.name), d);
@@ -501,6 +505,30 @@ function checkRecords(contexts: ir.ContextIR[], c: ir.ContextIR, cmd: ir.Command
         if (!inside || !value || (value.kind === 'literal' && value.literal.kind === 'null')) continue;
         if (value.kind === 'path' && (value.head === existing?.name || owner.fields.some(f => f.name === value.head))) continue;
         d.error(at, `${cmd.name}: ${e.entity ? `${e.entity}.` : ''}${e.event}.${m.name} may hold ${isPlan(inside.type) ? 'a plan' : 'a place'} (${inside.name}), whose rules are in code, so ${cmd.name} is implemented in code and checks it (${isPlan(inside.type) ? 'PlanCheck.Check' : 'PlaceCheck.Check'}): as the model writes it, it would be stored as it was sent`);
+    }
+}
+
+/**
+ * What starts by its key is there before the command's code runs: Started's required members are stored as they were sent, and the code
+ * that compares with what is stored would find the sent value there already, and ask nothing of it.
+ */
+function checkStart(contexts: ir.ContextIR[], c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagnostics) {
+    const owner = c.aggregates.find(x => x.name === cmd.aggregate);
+    if (cmd.kind !== 'orStart' || !cmd.key || !owner || owner.extern || owner.partial) return;
+    for (const m of owner.events.find(x => x.name === 'Started')?.fields ?? []) {
+        if (m.type.optional || owner.key.includes(m.name)) continue;
+        const inside = plansInRecords(m.type, c, contexts)[0];
+        if (!inside && !onPlans(m.type)) continue;
+        const what = isPlan((inside ?? m).type) ? 'a plan' : 'a place';
+        d.error(at, `${cmd.name}: starting ${owner.name} stores Started.${m.name} as it was sent, before any code can check it, and it ${inside ? `may hold ${what} (${inside.name})` : `is ${what}`}: leave ${m.name} out of Started, and let ${cmd.name}'s code store it in an event that follows`);
+    }
+}
+
+/** An outcome's command, and the event with which the case follows it, are the model's: none of it can be implemented in code. */
+function checkOutcomes(contexts: ir.ContextIR[], c: ir.ContextIR, t: ast.TaskDecl, d: Diagnostics) {
+    for (const o of t.outcomes) for (const f of o.fields) {
+        const type = c.commands.find(x => x.name === o.command)?.inputs.find(x => x.name === f.name)?.type, inside = type && plansInRecords(type, c, contexts)[0];
+        if (inside) d.error(f, `outcome ${o.name} of ${t.name}: ${f.name} may hold ${isPlan(inside.type) ? 'a plan' : 'a place'} (${inside.name}), and the model writes what an outcome stores, so nothing would check it; store it with a command on ${t.case} that is implemented in code, before the outcome`);
     }
 }
 

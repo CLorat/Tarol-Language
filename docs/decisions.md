@@ -1164,11 +1164,14 @@ read. The hole must be in the context's project, so the PDF writer became an int
   whose fields are defined at run time stores the value of any of them in one record. D-98 refused that, so the record had to be an `extern` one, written in C# with its JSON and its rules.
   - *The rule is written although there is no other.* Every other plan and place of a model is checked by what is generated. Who reads the record must see that this one isn't, and who writes it must
     have thought of it. `max` and `on …` are refused: a record doesn't say what it is stored with, and a number there would promise a check that nobody makes.
+  - *Nor does `Started` require one where a command starts its aggregate by its key*, a plain plan or place included: it is stored as it was sent before the command's code runs, and that code, which
+    compares with what is stored, would find it there and ask nothing. A task's outcome holds none, because the model writes its command and the event that follows.
   - *A command that stores one is `implemented in code`*, as with a text whose rules are in code. As the model writes it, it would store the size that a request claims for a picture, and a place on
     anything. What is stored already may be taken on, and `null` stored.
   - *No half of the file store is generated.* Which events may hold a plan is known, and `tarol generate` names them; the scope isn't, and a `KeepFiles` with a scope the application doesn't use would
     look right and keep nothing.
   - *The manifest says nothing of them*, so the default pages offer neither. The OpenAPI document has both types, so the typed client has them too.
   - *No row holds a plan*, also inside a record: a list would load up to 64 KiB for each row. One with a place may be shown; `placeOf` and `placeSheet` exist for a place that is a field only.
-  - *An `extern record` needs no rule*: its C# says what it does.
+  - *An `extern record` needs no rule, and one that names a plan or a place is held to the same*: its C# may check the value itself, but not ask the file store. `tarol import` still names such a
+    record without its members, so that importing again doesn't refuse a model that passed; who wants the checks writes the members.
   - *Not chosen*: `List<PlanSheets>` (a record in the list says which is which). The language has no map, so none of them either.

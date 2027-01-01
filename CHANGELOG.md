@@ -14,6 +14,8 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ### Changed
 
+- `tarol check` refuses a plan or a place that an aggregate's `Started` requires when a command starts it by its key (`key (…) orStart`). It passed for a plan that is a field (`Started { nr: String  plan: PlanSheets }`) and a
+  command `implemented in code`: the plan was stored as it was sent before that code ran, and the code then found it stored already. Leave it out of `Started`, and store the checked one in an event that follows.
 - `tarol check` refuses a member named like its own record (`record Plan { plan: … }`), which passed and became C# that doesn't compile (CS0542). Rename one of them.
 - Nothing generated changes for N-69, but with the Tarol-Net it belongs to, a stored state follows the versions of its events. An application that has an event in version 2 or above: see that each such version
   has its upcasters from every version that was stored, and call `RebuildStates<T>()` for these aggregates before the first requests, or their first loads are slower and the sweep of files waits. The name
