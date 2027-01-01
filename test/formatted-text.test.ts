@@ -157,6 +157,26 @@ describe('a formatted text in C#', () => {
     });
 });
 
+describe('the request of a command with a formatted text (D-97)', () => {
+    const endpoint = async (text: string, file = 'Guides/WriteText.Change.cs') => (await net(text)).files.get(file)!.split('\n').find(l => l.startsWith('[Endpoint('));
+
+    it('may be as long as its texts, of each command with one and of no other', async () => {
+        expect(await endpoint(model())).toBe('[Endpoint("POST /guides/{guide}/write-text", MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]');
+        expect(await endpoint(model(), 'Guides/StartGuide.Change.cs')).toBe('[Endpoint("POST /guides")]');
+    });
+
+    it('counts two texts, one the model leaves to code, and keeps a route of its own', async () => {
+        const two = model({ fields: '  note: FormattedText? (bold)\n', members: '  event NoteWritten { note: FormattedText? }\n', command: 'note: FormattedText?', emits: 'emits TextWritten from input\n  emits NoteWritten from input' });
+        expect(await endpoint(two)).toContain('", MaxBody = 6 * TextLimits.MaxBytes + 64 * 1024)]');
+        expect(await endpoint(model({ rules: '(rules in code)', command: '!implemented in code ', emits: '' }))).toContain('", MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]');
+        expect(await endpoint(model({ command: 'route PUT "/guides/{guide}/text"' }))).toBe('[Endpoint("PUT /guides/{guide}/text", MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]');
+    });
+
+    it('has no entry and no limit where the command has none', async () => {
+        expect((await net(model({ kind: 'on' }).replace('command WriteText on Guide {', 'command WriteText on Guide internal {').replace(', WriteText  can', '  can'))).files.get('Guides/WriteText.Change.cs')).not.toContain('MaxBody');
+    });
+});
+
 describe('a formatted text in the UI manifest', () => {
     it('is a kind of field with the rules of what it is stored in, and a view says which members are texts', async () => {
         const { json, screens } = await ui(model());

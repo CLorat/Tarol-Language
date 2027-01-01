@@ -149,6 +149,15 @@ const hasTexts = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, .
 
 /** The parameter with what a new text names and its writer may see. */
 const KNOWN = 'knownTargets';
+/**
+ * The size of a request that carries texts (D-97), in the place of Tarol-Net's 64 KiB for every command. A text has up to
+ * TextLimits.MaxBytes in the form the page sends. A client that writes every letter beyond ASCII as \uXXXX makes at most three times as
+ * many of them (two bytes or four become six or twelve, three become six). The other fields keep what a command has without a text.
+ */
+const requestLimit = (cmd: CommandIR): string | undefined => {
+    const texts = cmd.inputs.filter(f => isFormatted(f.type)).length;
+    return texts > 0 ? `${3 * texts} * TextLimits.MaxBytes + 64 * 1024` : undefined;
+};
 /** What a guard in code is given: not what the user confirmed, nor what a text names. */
 const guardParams = (params: { decl: string, call: string }[]) => params.filter(p => !p.decl.endsWith('Confirmed') && !p.decl.endsWith(` ${KNOWN}`));
 
@@ -1151,8 +1160,11 @@ export class NetGenerator {
         const method = (result: string, name: string) => cmd.inputs.some(f => pascal(f.name) === name) ? `${result} ${declaring}.${name}` : `public ${result} ${name}`;
         this.add(`${dir}/${cmd.name}.Change.cs`, this.file(w => {
             w.docs(cmd.docs);
-            if (!cmd.reactsTo && !cmd.schedule && !cmd.internal) w.line(`[Endpoint("${routeOf.command(this.c, cmd)}")]`);
-            else if (cmd.route) w.line(`[Endpoint("${routeOf.command(this.c, cmd)}")]`);
+            const limit = requestLimit(cmd);
+            if (cmd.route || (!cmd.reactsTo && !cmd.schedule && !cmd.internal)) {
+                if (limit) w.line(`// ${cmd.inputs.filter(f => isFormatted(f.type)).length > 1 ? 'the longest texts' : 'the longest text'} in every script, also with its letters written as \\uXXXX, and the 64 KiB every command has`);
+                w.line(`[Endpoint("${routeOf.command(this.c, cmd)}"${limit ? `, MaxBody = ${limit}` : ''})]`);
+            }
             // a read without at: the tenant's perTenant aggregate, loaded by the pipeline without an input (Tarol-Net TN-40)
             for (const r of cmd.reads.filter(x => !x.at)) w.line(`[Reads<${r.aggregate}>${r.optional ? '(Optional = true)' : ''}]`);
             w.open(`public sealed partial record ${cmd.name}(${members.join(', ')}) : ${interfaces.join(', ')}`);

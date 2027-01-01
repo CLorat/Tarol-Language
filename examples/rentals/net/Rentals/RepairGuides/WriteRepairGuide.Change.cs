@@ -2,7 +2,8 @@
 namespace Rentals;
 
 /// <summary>The text as it is now. The same text again changes nothing.</summary>
-[Endpoint("POST /repair-guides/{repairGuide}/write-repair-guide")]
+// the longest text in every script, also with its letters written as \uXXXX, and the 64 KiB every command has
+[Endpoint("POST /repair-guides/{repairGuide}/write-repair-guide", MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]
 public sealed partial record WriteRepairGuide(Id<RepairGuide> RepairGuide, FormattedText Text, string StartedFrom) : ILoads<RepairGuide, IReadOnlySet<TextTarget>>, IValidatable
 {
     public async ValueTask<Result<Loaded<RepairGuide, IReadOnlySet<TextTarget>>>> Load(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)
