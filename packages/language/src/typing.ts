@@ -1,6 +1,6 @@
 // Types of expressions, and what a path names: the same answers for the checks (build.ts) and the generators.
 import type * as ir from './ir.js';
-import { columnType, exprText, freeNames, typeText } from './ir.js';
+import { columnType, exprText, freeNames, readField, typeText } from './ir.js';
 
 export interface Scope {
     context: ir.ContextIR;
@@ -103,6 +103,12 @@ const derivedField = (d: ir.DerivedIR): ir.FieldIR => ({ name: d.name, type: d.t
 
 const b = (name: ir.Builtin | 'Null', optional = false): ir.TypeIR => ({ kind: 'builtin', name: name as ir.Builtin, optional });
 
+/** Why a read at an optional id may be absent, and what would make it always there. */
+const maybeAt = (reads: ir.ReadIR[], aggregate: string) => {
+    const field = reads.filter(r => r.aggregate === aggregate && !r.optional).map(readField).find(f => f);
+    return field ? `${field}, which is optional and may be absent; make the field required` : 'an optional input and may be absent; make the input required';
+};
+
 /**
  * What a path names: its first part (an input, a field, a parameter, …) as `target`, and the members after it (`b.open`,
  * `input.at.station`) as `members`, which the generators append as C# member accesses.
@@ -187,7 +193,7 @@ function resolveHead(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): { targe
         // Child.Closed: a state value of the read aggregate, compared with Child.state
         if (agg?.states.some(x => x.name === name)) return { target: { kind: 'stateName', name, aggregate: agg.name }, type: { kind: 'enum', name: `${agg.name}State`, optional: false } };
         if (s.reads.filter(r => r.aggregate === e.head).every(r => r.optional)) return { error: `${text}: ${e.head} is read optional and may be missing; read it without optional to use its fields` };
-        if (s.reads.filter(r => r.aggregate === e.head).every(r => r.optional || r.maybe)) return { error: `${text}: ${e.head} is read at an optional input and may be absent; make the input required to use its fields` };
+        if (s.reads.filter(r => r.aggregate === e.head).every(r => r.optional || r.maybe)) return { error: `${text}: ${e.head} is read at ${maybeAt(s.reads, e.head)} to use its fields` };
         const f = name === 'state' && agg && agg.states.length > 0 ? stateField(agg) : agg?.fields.find(x => x.name === name);
         if (!f) return { error: `${e.head} has no field ${name}` };
         return { target: { kind: 'read', aggregate: e.head, field: f }, type: f.type };
