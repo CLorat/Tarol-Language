@@ -5,7 +5,16 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.17: formatted text, and a security fix in `reads … at`
+
 Generate again after the update, and look at every command that says `reads X at x` without `input.`: its input for that id is gone.
+Needs the Tarol-Net of the same version (lockstep).
 
 #### Security
 
@@ -52,12 +61,6 @@ Generate again after the update, and look at every command that says `reads X at
   when a change takes its own row out of the filter. It is keyed by its aggregate now. Two rows that name the same aggregate run it once,
   as in every other fan-out over rows. An event that is half done while you update may run its first rows again.
 - A command with an input called `load` that loads its aggregate itself (`loads`, `key … orStart`) didn't compile (CS0102).
-
-## [0.8.0]
-
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
-(lockstep).
 
 ### In 0.8.0-beta.16: a search in a list, the items of a list in the history, and events that change their name
 
