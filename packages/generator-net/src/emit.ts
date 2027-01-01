@@ -585,7 +585,7 @@ export class NetGenerator {
         const natural = f.type.optional || (nullable(f) && !isFormatted(f.type)) || !(isReference(f.type) || f.type.kind === 'record');
         const init = natural && (!f.initial || f.initial.kind === 'null') ? '' : ` = ${startValue(f, 'state', this.starts(name => typeQualifier(name, { context: this.c, inputs: [], creating: false, ...owner }) !== ''))};`;
         const attributes = [...(f.piiSubject ? [`PersonalData(Subject = nameof(${pascal(f.piiSubject)}))`] : f.pii ? ['PersonalData'] : []),
-            // an upcast gives a stored place its kind, but a record is read from its stored state, which changes only with its shape
+            // a stored place got its kind by an upcast, which reached no stored state before Tarol-Net's N-69. The name stays: it is in released states, and a new one replays them all
             ...hasKind(f) ? [`StateName("${camel(f.name)}.kind")`] : [], ...searchAttributes(search?.find(m => m.name === f.name))];
         return `${attributes.length > 0 ? `[${attributes.join(', ')}] ` : ''}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
     }

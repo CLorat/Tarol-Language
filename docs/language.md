@@ -1733,7 +1733,8 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
   `@clorat/tarol-components`'s.
 - **The lock** holds the type and whether a place says a `kind`. A released place without a kind can't get a second aggregate in `on …`
   unless the event gets a new version whose upcast, in code, gives the place its member `kind`, and the list a new version; `max` and the rest of `on …` may change in any release.
-  A record's stored state is then read from its events again by itself: a place with a kind has another name in it (`[StateName("place.kind")]`).
+  A record's stored state is then read from its events again by itself, as for every new version of an event (Tarol-Net's N-69, §4). A place with a kind also has another name in it,
+  `[StateName("place.kind")]`, from when the versions didn't count; the name stays, because a new one would have every such record read from its events again, for nothing.
 - **Personal data**: `place: PlaceOnPlan? (on home) pii` (after `on …`) is sealed like any other value, so no list or plan shows it. Its event says `pii` too, the command's input doesn't: that one is required.
   With `pii of guest` the event carries the guest on beside it: `emits Put from input { guest <- guest }`. An `extern` aggregate keeps its pictures itself (`KeepFiles`).
 - **The project** references `Tarol.Plans`.

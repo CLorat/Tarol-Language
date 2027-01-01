@@ -3,6 +3,14 @@
 All notable changes to `@clorat/tarol`, the Tarol language and its generators. The format follows Keep a Changelog; versions
 follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clorat/tarol@X` generates code for Tarol-Net `X`.
 
+## [Unreleased]
+
+### Changed
+
+- Nothing generated changes for N-69, but with the Tarol-Net it belongs to, a stored state follows the versions of its events. An application that has an event in version 2 or above: see that each such version
+  has its upcasters from every version that was stored, and call `RebuildStates<T>()` for these aggregates before the first requests, or their first loads are slower and the sweep of files waits. The name
+  `place.kind` of a stored place with a kind stays as it is.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
