@@ -697,19 +697,37 @@ export class NetGenerator {
     /** What a stored read hands to the behaviour: the aggregate, or X? when it may be missing or its id may be absent. */
     private storedType(r: ReadIR) { return r.optional || r.maybe ? `${r.aggregate}?` : r.aggregate; }
 
+    /**
+     * What the behaviour calls each aggregate it receives. Two of one type are told apart by their member or field, a name an
+     * input has gets the suffix Aggregate, and a number when that is taken too.
+     */
+    private readNames(a: AggregateIR, cmd: CommandIR): Map<ReadIR, string> {
+        const { inputs, reads } = this.needs(a, cmd);
+        const taken = new Set(inputs.map(f => local(f.name)));
+        const names = new Map<ReadIR, string>();
+        for (const r of reads) {
+            const field = readField(r);
+            const own = local(r.aggregate);
+            const wanted = reads.filter(x => x.aggregate === r.aggregate).length > 1 ? field ? `stored${pascal(field)}` : `${camel(readInput(r) ?? r.aggregate)}Aggregate`
+                : taken.has(own) || (cmd.kind === 'create' && r.aggregate === a.name) ? `${own}Aggregate` : own;
+            let name = wanted;
+            for (let i = 2; taken.has(name); i++) name = `${wanted}${i}`;
+            taken.add(name);
+            names.set(r, name);
+        }
+        return names;
+    }
+
     private behaviourParams(a: AggregateIR, cmd: CommandIR): { decl: string, call: string }[] {
         const n = this.needs(a, cmd);
         const params: { decl: string, call: string }[] = [];
+        const names = this.readNames(a, cmd);
         for (const f of n.inputs) params.push({ decl: `${csType(f.type, 'input', false)} ${local(f.name)}`, call: pascal(f.name) });
         for (const r of n.reads) {
-            // two reads of one type are told apart by their member or field; a name an input has gets the suffix Aggregate
             const member = pascal(readInput(r) ?? r.aggregate);
             const field = readField(r);
-            const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
-            const several = same.length > 1;
-            const byMember = same.filter(x => !readField(x)).length > 1;
-            const name = several ? field ? `stored${pascal(field)}` : `${camel(member)}Aggregate`
-                : n.inputs.some(f => local(f.name) === local(r.aggregate)) || (cmd.kind === 'create' && r.aggregate === a.name) ? `${local(r.aggregate)}Aggregate` : local(r.aggregate);
+            const byMember = cmd.reads.filter(x => x.aggregate === r.aggregate && !readField(x)).length > 1;
+            const name = names.get(r)!;
             // one that may be missing or absent is passed as X? (hand-written code only: a guard can't read its fields)
             // what the aggregate's own state names is the data of the change's load (D-96)
             if (field) params.push({ decl: `${this.storedType(r)} ${name}`, call: 'data' });
@@ -729,7 +747,8 @@ export class NetGenerator {
         const params = this.behaviourParams(a, cmd).map(p => p.decl).join(', ');
         const counted = cmd.count ? { name: cmd.count.name, type: { kind: 'builtin', name: 'Long', optional: false } as TypeIR } : undefined;
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create', reads: cmd.reads, loads: cmd.loads ?? counted };
-        const readName = (agg: string) => this.needs(a, cmd).inputs.some(f => local(f.name) === local(agg)) || (cmd.kind === 'create' && agg === a.name) ? `${local(agg)}Aggregate` : local(agg);
+        const readNames = this.readNames(a, cmd);
+        const readName = (agg: string) => readNames.get(cmd.reads.find(r => r.aggregate === agg)!) ?? local(agg);
         const letNames = this.letNames(a, cmd);
         const ctx0 = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined, letName: n => letNames.get(n)! });
         // what the first n guards prove of the lets is present after them (D-76)
@@ -1063,15 +1082,20 @@ export class NetGenerator {
                 w.line(`public static ${cmd.name} From(JobOccurrence occurrence) => new();`);
                 w.line();
             }
-            if (cmd.key && !loads) {
-                w.line(`Id<${a.name}> IChange<${a.name}>.Target => ${a.name}.IdOf(${keyArgs});`);
+            // a fan-out over rows keys each change by its target. One that loads itself has none unless it says so, and would be keyed
+            // by its place among the rows, which moves when a change takes its own row out: a retry then skipped the next one
+            const perRow = cmd.reactsTo?.forEach && rowsSource({ context: this.c, inputs: cmd.inputs, creating: true, others: this.model?.contexts }, cmd.reactsTo.forEach);
+            const target = cmd.key ? `${a.name}.IdOf(${keyArgs})` : a.name;
+            if (loads ? perRow && (cmd.key || !a.perTenant) : cmd.key) {
+                w.line(`Id<${a.name}> IChange<${a.name}>.Target => ${target};`);
                 w.line();
             }
             if (loads) {
-                const loadName = 'Load';
-                w.open(`public async ValueTask<Result<${data ? `Loaded<${a.name}, ${data}>` : a.name}>> ${loadName}(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)`);
+                const loaded = `ValueTask<Result<${data ? `Loaded<${a.name}, ${data}>` : a.name}>>`;
+                const own = cmd.inputs.some(f => pascal(f.name) === 'Load');
+                w.open(`${own ? '' : 'public '}async ${loaded} ${own ? `${interfaces[0]}.` : ''}Load(IAggregateReader reader, ChangeContext context, CancellationToken cancellationToken)`);
                 if (cmd.loads) w.line(`var data = await ${cmd.loads.function}(reader, context, cancellationToken);`);
-                w.line(`var found = await reader.Load(${cmd.key ? `${a.name}.IdOf(${keyArgs})` : a.name}, context.Operation, cancellationToken);`);
+                w.line(`var found = await reader.Load(${target}, context.Operation, cancellationToken);`);
                 const beginArgs = [keyArgs, ...startedExtras(a).map(f => pascal(f.name))].filter(x => x).join(', ');
                 const fallback = cmd.kind === 'orStart' ? `${a.name}.Begin(${beginArgs})` : `Error.NotFound("${a.name}.NotFound")`;
                 if (stored) this.loadStored(w, a, stored);

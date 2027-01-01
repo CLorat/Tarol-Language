@@ -217,6 +217,35 @@ describe('a read at an input', () => {
     });
 });
 
+describe('a change that loads its aggregate itself', () => {
+    it('says which one it changes, so each row of a fan-out has a key of its own', async () => {
+        const more = 'list Plans of Lesson { columns title sort default, room, state  filter room }';
+        const each = (members: string, head = 'command HoldLesson on Lesson internal', map = 'lesson <- l.id') =>
+            model(hold(`reactsTo Room.Closed for each l in Plans where room == event.stream { ${map} }  ${members}`, { head }), { more });
+        const target = '    Id<Lesson> IChange<Lesson>.Target => Lesson;\n';
+        expect((await good(each('reads Room at room'))).change).toContain(target);
+        expect((await good(each('loads level: String by "Levels.Of"'))).change).toContain(target);
+        for (const head of ['command HoldLesson on Lesson key (input.title) internal', 'command HoldLesson on Lesson key (input.title) orStart internal']) {
+            const members = head.includes('orStart') ? 'room: Room  title: String' : 'title: String  reads Room at room';
+            const keyed = each(members, head, head.includes('orStart') ? 'title <- l.title  room <- l.room' : 'title <- l.title')
+                .replace('  states Planned', '  key title\n  states Planned').replace('event Planned {', `${head.includes('orStart') ? 'event Started { title: String  room: Room  -> Planned }\n  ' : ''}event Planned {`);
+            expect((await good(keyed)).change).toContain('    Id<Lesson> IChange<Lesson>.Target => Lesson.IdOf(Title);\n');
+        }
+        // a list the event carries keeps its order and may name one aggregate twice, so its place is the better key
+        const listed = await good(model(hold('reactsTo Room.Listed for each l in event.lessons { lesson <- l }  reads Room at room', { head: 'command HoldLesson on Lesson internal' }))
+            .replace('event Closed { -> Closed }', 'event Closed { -> Closed }\n  event Listed { lessons: List<Lesson> }'));
+        expect(listed.change).toContain('public static IEnumerable<HoldLesson> From(');
+        expect(listed.change).not.toContain('Target');
+    });
+
+    it('may have an input called load', async () => {
+        const { change } = await good(model(hold('load: Int  reads Room at room', { check: 'guard full: input.load > 1 raises RoomClosed' })));
+        expect(change).toContain('    async ValueTask<Result<Loaded<Lesson, Room>>> ILoads<Lesson, Room>.Load(IAggregateReader reader,');
+        const loads = await good(model(hold('load: Int  loads level: String by "Levels.Of"', { check: 'guard full: input.load > 1 raises RoomClosed' })));
+        expect(loads.change).toContain('    async ValueTask<Result<Loaded<Lesson, string>>> ILoads<Lesson, string>.Load(IAggregateReader reader,');
+    });
+});
+
 describe('several reads of one type in code', () => {
     const code = (members: string) => model(`command HoldLesson on Lesson implemented in code { ${members} }`);
 
@@ -234,5 +263,13 @@ describe('several reads of one type in code', () => {
         expect((await run(code(members))).errors).toEqual([beside]);
         // a guard in code receives them as well
         expect((await run(model(hold(members, { check: 'guard open implemented in code raises RoomClosed' })))).errors).toEqual([beside]);
+    });
+
+    it('have a name no input has', async () => {
+        const stored = await good(code('storedRoom: Room  reads Room at input.storedRoom  reads Room at room'));
+        expect(stored.root).toContain('HoldLesson(Id<Room> storedRoom, Room storedRoomAggregate, Room storedRoom2, DateTimeOffset now);');
+        const one = await good(model(hold('room: Room  roomAggregate: Int  reads Room at room', { check: 'guard open: Room.state != Closed and input.room == room and input.roomAggregate > 1 raises RoomClosed' })));
+        expect(one.root).toContain('HoldLesson(Id<Room> room, int roomAggregate, Room roomAggregate2)');
+        expect(one.root).toContain('roomAggregate2.State != RoomState.Closed');
     });
 });
