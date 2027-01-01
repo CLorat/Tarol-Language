@@ -1004,7 +1004,7 @@ export class NetGenerator {
         const usesActor = /"head":"currentUser"/.test(texts);
         const confirms = cmd.guards.filter(g => this.error(g.error).kind === 'confirm');
         const inputs = cmd.inputs.filter(f => cmd.inCode || cmd.guards.some(g => g.inCode)
-            || new RegExp(`"head":"input","segments":\\["${f.name}"\\]`).test(texts));
+            || new RegExp(`"head":"input","segments":\\["${f.name}"[,\\]]`).test(texts));
         void a;
         // a read whose fields the behaviour doesn't read only proves its aggregate exists: the pipeline loads it, nothing is passed
         const reads = cmd.reads.filter(r => cmd.inCode || cmd.guards.some(g => g.inCode) || new RegExp(`"head":"${r.aggregate}"`).test(texts));
