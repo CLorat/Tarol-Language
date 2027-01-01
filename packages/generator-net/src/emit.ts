@@ -2,9 +2,9 @@
 // Layout (skill tarol-application-layout): one folder per aggregate, `Name.Role.cs`, the context's files at the root.
 import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
-    MappingIR, ModelIR, OperationIR, ReadIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
+    MappingIR, ModelIR, OperationIR, PlaceThingIR, ReadIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TextWrite, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, existingEntities, existingEntity, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, pictureEvents, picturesByHand, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
+import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, existingEntities, existingEntity, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, isPlace, isPlan, listColumn, looksUp, nextUpcast, onPlans, pictureEvents, picturesByHand, planEvents, plansByHand, planWrites, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -31,9 +31,12 @@ export function hostSteps(c: ContextIR): string[] {
     const files = pictures.length === 0 ? []
         : pictures.some(x => x.sure) ? [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), or the pictures in a text are deleted after a week, also from a saved one (${owners(pictures.filter(x => x.sure))})`]
         : [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), where your code lets a text show pictures, or they are deleted after a week, also from a saved one (${owners(pictures)})`];
+    const plans = [...new Set([...planEvents(c).map(x => x.aggregate.name), ...planOwners(c).map(x => x.name)])];
+    const planFiles = plans.length === 0 ? [] : [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), or no plan can be saved (${plans.join(', ')}); the pictures' two endpoints are the application's (${c.name}Files.PlanScopeOf)`];
+    const plansElsewhere = plansByHand(c).map(a => `services.KeepFiles<${a.name}, …>(…) for each event with a plan, and .AddScopedFiles() on AddTarol(…), or its pictures are deleted after a week, also from a saved plan (${a.name} is extern: nothing is generated for its events)`);
     const byHand = picturesByHand(c).map(a => `services.KeepFiles<${a.name}, …>(…) for each event whose text may show pictures, and .AddScopedFiles() on AddTarol(…), or they are deleted after a week, also from a saved text (${a.extern
         ? `${a.name} is extern: nothing is generated for its events` : `the model has no event of ${a.name} that holds its text`})`);
-    return [...rules, ...files, ...byHand, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
+    return [...rules, ...files, ...planFiles, ...byHand, ...plansElsewhere, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
 }
 
 /** Whether a list's forCaller is a List<User>: its rows are restricted by a generated IListScope, not a [FromClaim]. */
@@ -152,6 +155,12 @@ const PHOTO_FILE = 'File(Types = [FileTypes.Jpeg, FileTypes.Png, FileTypes.WebP]
 const hasTexts = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, ...a.events.flatMap(e => e.fields), ...a.entities.flatMap(n => [...n.fields, ...n.events.flatMap(e => e.fields)])]),
     ...c.commands.flatMap(x => x.inputs)].some(f => isFormatted(f.type));
 
+/** The aggregates of a context that store plans: their pictures have a scope, and the host's `Add<Context>Files` lets a plan be saved. */
+const planOwners = (c: ContextIR) => c.aggregates.filter(a => !a.extern && [...a.fields, ...a.events.flatMap(e => e.fields)].some(f => isPlan(f.type)));
+/** Whether a context holds a plan or a place: its C# reads Tarol.Plans. */
+const hasPlans = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, ...a.events.flatMap(e => e.fields), ...a.entities.flatMap(n => [...n.fields, ...n.events.flatMap(e => e.fields)])]),
+    ...c.commands.flatMap(x => x.inputs)].some(f => onPlans(f.type));
+
 /** The parameter with what a new text names and its writer may see. */
 const KNOWN = 'knownTargets';
 /**
@@ -163,8 +172,13 @@ const requestLimit = (cmd: CommandIR): string | undefined => {
     const texts = cmd.inputs.filter(f => isFormatted(f.type)).length;
     return texts > 0 ? `${3 * texts} * TextLimits.MaxBytes + 64 * 1024` : undefined;
 };
+/** A behaviour's parameter and what its change passes; `loaded`: what the model's own checks of a plan or place need, and no guard in code. */
+interface Param { decl: string, call: string, loaded?: true }
+/** What the command that takes a plan or a place calls its things: the parameter with what was loaded, the checked plan, the refusal. */
+interface PlanNames { write: TextWrite, data: string, checked: string, refused: string }
+
 /** What a guard in code is given: not what the user confirmed, nor what a text names. */
-const guardParams = (params: { decl: string, call: string }[]) => params.filter(p => !p.decl.endsWith('Confirmed') && !p.decl.endsWith(` ${KNOWN}`));
+const guardParams = (params: Param[]) => params.filter(p => !p.loaded && !p.decl.endsWith('Confirmed') && !p.decl.endsWith(` ${KNOWN}`));
 
 /** Whether an event is on an entity that is there already (`emits Damage.Repaired at input.damage`). */
 const onExisting = (a: AggregateIR, e: EmitIR) => !!e.at && a.entities.find(x => x.name === e.entity)?.events.find(x => x.name === e.event)?.role !== 'creates';
@@ -182,7 +196,7 @@ function textRulesCode(r: TextRulesIR): string {
 }
 
 /** Whether a context holds a photo anywhere, or pictures in a text: its files import Tarol.Files. */
-const hasFiles = (c: ContextIR) => c.aggregates.some(a => a.fields.some(f => isPhoto(f.type))) || c.commands.some(x => x.inputs.some(f => isPhoto(f.type))) || pictureEvents(c).length > 0;
+const hasFiles = (c: ContextIR) => c.aggregates.some(a => a.fields.some(f => isPhoto(f.type))) || c.commands.some(x => x.inputs.some(f => isPhoto(f.type))) || pictureEvents(c).length > 0 || planOwners(c).length > 0;
 
 /** Whether a context has anything searchable: its files import Tarol.Search, and it gets `<Context>.Search.cs`. */
 const searchable = (c: ContextIR) => c.aggregates.filter(a => !a.extern && (a.search || a.entities.some(e => e.search)));
@@ -250,7 +264,7 @@ export class NetGenerator {
         if (this.c.findings.length > 0) this.findings();
         if (searchable(this.c).length > 0 || this.searchVersion > 1) this.search();
         if (!this.c.partial) this.security();
-        if (pictureEvents(this.c).length > 0) this.textFiles();
+        if (pictureEvents(this.c).length > 0 || planOwners(this.c).length > 0) this.contextFiles();
         this.jsonContext();
         if (this.c.calendars.length > 0) this.calendars();
         if (this.c.seed) this.seed();
@@ -357,7 +371,8 @@ export class NetGenerator {
     private usingList() {
         const at = (list: string[], before: string, u: string) => [...list.slice(0, list.indexOf(before)), u, ...list.slice(list.indexOf(before))];
         const files = hasFiles(this.c) ? at(USINGS, 'Tarol.Options', 'Tarol.Files') : USINGS;
-        const texts = hasTexts(this.c) ? at(files, 'Tarol.Security', 'Tarol.RichText') : files;
+        const plans = hasPlans(this.c) ? at(files, 'Tarol.Primitives', 'Tarol.Plans') : files;
+        const texts = hasTexts(this.c) ? at(plans, 'Tarol.Security', 'Tarol.RichText') : plans;
         return searchable(this.c).length > 0 ? at(texts, 'Tarol.Security', 'Tarol.Search') : texts;
     }
 
@@ -488,6 +503,8 @@ export class NetGenerator {
             const owned = a.fields.filter(f => !f.extern);
             for (const f of owned) { w.docs(f.docs); w.line(this.stateProperty(f, { aggregate: a }, a.search)); }
             this.textRules(w, owned);
+            this.planRules(w, a);
+            this.placeHelpers(w, a, dir);
             a.events.forEach((ev, i) => {
                 if (i > 0 || owned.length > 0) w.line();
                 this.eventRecord(w, ev, 'Event', a);
@@ -567,50 +584,208 @@ export class NetGenerator {
         }
     }
 
+    /** What each stored plan allows, for the generated check and for code that writes one. */
+    private planRules(w: Writer, a: AggregateIR) {
+        for (const f of a.fields) if (isPlan(f.type) && f.plan && !f.extern) {
+            w.line();
+            w.line(`/// <summary>What <see cref="${pascal(f.name)}"/> allows.</summary>`);
+            w.line(`public static ${this.planClass('PlanRules', a)} ${rulesName(f)} { get; } = new()${f.plan.max === undefined ? '' : ` { Max = ${f.plan.max} }`};`);
+        }
+    }
+
+    /** A class of Tarol.Plans where the code stands: in full where a type of the model, or a member of the class, has its name. */
+    private planClass(name: 'PlanCheck' | 'PlaceCheck' | 'PlanRules' | 'PlanOf', a?: AggregateIR, members: string[] = []): string {
+        const c = this.c;
+        const types = [...c.values, ...c.enums, ...c.records, ...c.aggregates, ...c.aggregates.flatMap(x => x.entities), ...c.commands, ...c.operations, ...c.views, ...c.lists].map(x => x.name);
+        const own = a ? [...a.fields, ...a.derived, ...a.invariants, ...a.events].map(x => pascal(x.name)).concat(a.entities.map(x => pascal(x.collection)), c.commands.filter(x => x.aggregate === a.name).map(x => x.name)) : [];
+        return [...types, ...own, ...members].includes(name) ? `global::Tarol.Plans.${name}` : name;
+    }
+
+    /** The names a command that takes a plan or a place needs in its behaviour, each told apart from what the model calls so. */
+    private planNames(a: AggregateIR, cmd: CommandIR): PlanNames | undefined {
+        const write = planWrites(a, cmd)[0];
+        if (!write) return undefined;
+        const n = this.needs(a, cmd);
+        const taken = new Set(['notAllowed', 'actor', 'now', KNOWN, ...n.inputs.map(f => local(f.name)), ...this.readNames(a, cmd).values(), ...n.confirms.map(g => `${local(g.name)}Confirmed`),
+            ...cmd.loads ? [local(cmd.loads.name)] : [], ...cmd.emits.flatMap(e => madeValues(a, e))]);
+        const free = (wanted: string) => {
+            let name = wanted;
+            for (let i = 2; taken.has(name); i++) name = `${wanted}${i}`;
+            taken.add(name);
+            return name;
+        };
+        return { write, data: free(isPlan(write.input.type) ? 'files' : 'plans'), checked: free(`checked${pascal(write.input.name)}`), refused: free(`invalid${pascal(write.input.name)}`) };
+    }
+
+    private plannedLocals(a: AggregateIR, cmd: CommandIR): string[] { const n = this.planNames(a, cmd); return n ? [n.checked, n.refused] : []; }
+
+    /** The stored value of a plan or place, null when it is absent: personal data is so already, anything else an Option. */
+    private stored(f: FieldIR, of = ''): string { return `${of}${pascal(f.name)}${nullable(f) ? '' : '.ToNullable()'}`; }
+
+    /** The method that loads what a stored place may be on: `PlansOfPlace`, for an entity's `PlansOfDamagePlace`; no other member has its name. */
+    private plansOf(a: AggregateIR, f: FieldIR, entity?: EntityIR): string {
+        const all: string[] = [];
+        const taken = new Set([...a.fields, ...a.derived].map(x => pascal(x.name)).concat(a.entities.map(x => pascal(x.collection)), this.c.commands.filter(x => x.aggregate === a.name).map(x => x.name)));
+        for (const [e, x] of [...a.fields.map(y => [undefined, y] as const), ...a.entities.flatMap(e => e.fields.map(y => [e, y] as const))]) {
+            if (!isPlace(x.type) || x.extern) continue;
+            const wanted = `PlansOf${e?.name ?? ''}${pascal(x.name)}`;
+            let name = wanted;
+            for (let i = 2; taken.has(name) || all.includes(name); i++) name = `${wanted}${i}`;
+            all.push(name);
+            if (x === f && e === entity) return name;
+        }
+        throw new Error(`${entity?.name ?? a.name}.${f.name} is no stored place`);
+    }
+
+    /** Loads what each stored place may be on, for the generated changes and for code that asks the same (a to-do list, a view). */
+    private placeHelpers(w: Writer, a: AggregateIR, dir: string) {
+        for (const [entity, f] of [...a.fields.map(x => [undefined, x] as const), ...a.entities.flatMap(e => e.fields.map(x => [e, x] as const))]) {
+            if (!isPlace(f.type) || f.extern || !f.place) continue;
+            const things = f.place, item = things !== 'code' && things.some(t => t.fromEntity) ? entity : undefined, name = this.plansOf(a, f, entity);
+            const params = `${item ? `${item.name} ${local(item.name)}, ` : ''}IAggregateReader reader, Tarol.Kernel.OperationContext operation, CancellationToken cancellationToken`;
+            const cref = `<see cref="${entity ? `${entity.name}.` : ''}${pascal(f.name)}"/>`, planOf = this.planClass('PlanOf', a);
+            w.line();
+            if (things === 'code') {
+                w.line(`/// <summary>The plans ${cref} can be on, as they are now. A place on any other is refused.</summary>`);
+                w.line(`internal partial ValueTask<IReadOnlyList<${planOf}>> ${name}(${params});`);
+                this.holes.push({ file: `${dir}/${a.name}.Aggregate.cs`, signature: `${a.name}.${name}(${params}) -> ValueTask<IReadOnlyList<${planOf}>>`, why: `what ${entity?.name ?? a.name}.${f.name} may be on is in code: the plans of its things, as they are now` });
+                continue;
+            }
+            const said = things.map(t => t.path.length === 0 || t.sheets.path.length > 0 ? `${[...t.path, ...t.sheets.path, t.sheets.field].join('.')} of ${t.path.join('.') || 'this'}` : `that of ${t.path.join('.')}`);
+            w.line(`/// <summary>${`The plans ${cref} can be on, as they are now: ${xml(said.join(', '))}. A thing that is gone has none.`}</summary>`);
+            w.open(`internal async ValueTask<IReadOnlyList<${planOf}>> ${name}(${params})`);
+            w.line(`var plans = new List<${planOf}>(${things.length});`);
+            this.placeThings(w, a, entity, things, planOf, ['reader', 'operation', 'cancellationToken', 'plans', ...item ? [local(item.name)] : []]);
+            w.line('return plans;');
+            w.close();
+        }
+    }
+
+    /** One load per reference: paths with a common start are nested under it. */
+    private placeThings(w: Writer, a: AggregateIR, entity: EntityIR | undefined, things: PlaceThingIR[], planOf: string, used: string[]) {
+        interface Step { test: string[], name: string, adds: string[], next: Map<string, Step> }
+        const first = new Map<string, Step>(), taken = new Set(used), direct: string[] = [];
+        const free = (wanted: string) => {
+            let name = local(wanted);
+            for (let i = 2; taken.has(name); i++) name = `${wanted}${i}`;
+            taken.add(name);
+            return name;
+        };
+        for (const t of things) {
+            let at: AggregateIR = a, steps = first, name = '', thing = '', last: Step | undefined;
+            const path = [...t.path, ...t.sheets.path];
+            for (const [i, x] of path.entries()) {
+                const own = i === 0 && t.fromEntity;
+                const f = (own ? entity!.fields : at.fields).find(y => y.name === x)!;
+                const to = this.agg((f.type as { aggregate: string }).aggregate), key = `${own ? 'entity ' : ''}${x}`;
+                let step = steps.get(key);
+                if (!step) {
+                    const words = camel(path.slice(0, i + 1).map(pascal).join('')), ref = `${own ? `${local(entity!.name)}.` : name ? `${name}.` : ''}${pascal(x)}`;
+                    const test: string[] = [];
+                    let id = ref;
+                    if (nullable(f)) test.push(`${ref} is { } ${id = free(`${words}Id`)}`);
+                    else if (f.type.optional) { id = free(`${words}Id`); test.push(`${ref}.TryGetValue(out Id<${to.name}> ${id})`); }
+                    const variable = free(words);
+                    test.push(`(await reader.Load(${id}, operation, cancellationToken)).TryGetValue(out ${to.name}? ${variable})`);
+                    steps.set(key, step = { test, name: variable, adds: [], next: new Map() });
+                }
+                at = to; steps = step.next; name = step.name; last = step;
+                if (i === t.path.length - 1) thing = `${step.name}.`;
+            }
+            const sheets = at.fields.find(f => f.name === t.sheets.field)!;
+            (last?.adds ?? direct).push(`plans.Add(new ${planOf}(${thing}Id.Value, ${this.stored(sheets, name ? `${name}.` : '')}${t.kind ? `, ${JSON.stringify(t.kind)}` : ''}));`);
+        }
+        for (const x of direct) w.line(x);
+        const write = (steps: Map<string, Step>): boolean => {
+            let block = false;
+            for (let step of steps.values()) {
+                if (block) w.line();
+                const tests = [step.test.join(' && ')];
+                while (step.adds.length === 0 && step.next.size === 1) { step = [...step.next.values()][0]!; tests.push(step.test.join(' && ')); }
+                block = step.adds.length + step.next.size > 1;
+                for (const [i, x] of tests.slice(0, -1).entries()) w.line(i === 0 ? `if (${x}` : `    && ${x}`);
+                const head = tests.length === 1 ? `if (${tests[0]})` : `    && ${tests.at(-1)})`;
+                if (!block) { w.under(head, step.adds[0]!); continue; }
+                w.open(head);
+                for (const x of step.adds) w.line(x);
+                write(step.next);
+                w.close();
+            }
+            return block;
+        };
+        if (write(first)) w.line();
+    }
+
     /** Whether the aggregate has its `OwnTextKinds`: a command the model writes checks a text with kinds of the application's own. */
     private ownKinds(a: AggregateIR): boolean {
         return this.c.commands.some(x => x.aggregate === a.name && textWrites(a, x).some(t => hasOwnKinds(t.field.text)));
     }
 
     /**
-     * The pictures in the context's texts (D-97): uploaded while a text is written, so Tarol.Files deletes what no event keeps. One scope
-     * per aggregate: a text copied within it keeps its pictures, and a field or an entity may get another name.
+     * The pictures in the context's texts (D-97) and plans: uploaded while one is written, so Tarol.Files deletes what no event keeps.
+     * One scope per aggregate for its texts and one for its plans: a text or a plan copied within it keeps its pictures, and a field or an
+     * entity may get another name. `<Context>PlanFiles` tells a change which pictures of a plan are there; it is registered with the
+     * events that keep them, so a host that forgot both can't save a plan whose pictures would be gone after a while.
      */
-    private textFiles() {
-        const events = pictureEvents(this.c), owners = [...new Set(events.map(x => x.aggregate))];
-        const type = (x: typeof events[number]) => `${x.event.entity ?? x.aggregate.name}.${x.event.name}`;
-        const pictures = (x: typeof events[number]) => x.members.map(m => `PicturesOf(e.${pascal(m.name)}${this.ownKinds(x.aggregate) ? `, ${x.aggregate.name}.OwnTextKinds` : ''})`);
+    private contextFiles() {
+        const texts = pictureEvents(this.c), plans = planEvents(this.c), owners = [...new Set(texts.map(x => x.aggregate))], planned = planOwners(this.c);
+        const type = (x: typeof plans[number]) => `${x.event.entity ?? x.aggregate.name}.${x.event.name}`;
+        const pictures = (x: typeof texts[number]) => x.members.map(m => `PicturesOf(e.${pascal(m.name)}${this.ownKinds(x.aggregate) ? `, ${x.aggregate.name}.OwnTextKinds` : ''})`);
+        const sheets = (x: typeof plans[number]) => x.members.map(m => m.type.optional ? `e.${pascal(m.name)}.ToNullable()?.Files ?? []` : `e.${pascal(m.name)}.Files`);
+        const together = (all: string[]) => all.length === 1 ? all[0]! : `[${all.map(p => p.includes('??') ? `.. (${p})` : `.. ${p}`).join(', ')}]`;
+        const what = (one: string, other: string) => [...texts.length > 0 ? [one] : [], ...planned.length > 0 ? [other] : []].join(' and ');
+        const any = planned.length === 0 ? 'a text' : texts.length === 0 ? 'a plan' : 'either';
         this.add(`${this.c.name}.Files.cs`, this.file(w => {
-            w.line(`/// <summary>${xml(`The pictures in the texts of ${this.c.name}: files with a scope (Tarol.Files), uploaded while a text is written and kept by the event that stores it.`)}</summary>`);
+            w.line(`/// <summary>${xml(`The pictures in the ${what('texts', 'plans')} of ${this.c.name}: files with a scope (Tarol.Files), uploaded while ${any} is written and kept by the event that stores it.`)}</summary>`);
             w.open(`public static class ${this.c.name}Files`);
-            for (const a of owners) {
+            const scope = (a: AggregateIR, name: string, one: string, of: string, part: string) => {
                 w.line('/// <summary>');
-                w.line(`/// The scope of the pictures in the texts of one ${a.name}. The application's two endpoints name it, after they asked whether the caller`);
-                w.line('/// may write the text (<c>IScopedFileStore.Put</c>) or read it (<c>Open</c>).');
+                w.line(`/// The scope of the pictures in the ${one}s of one ${a.name}. The application's two endpoints name it, after they asked whether the caller`);
+                w.line(`/// may write the ${of} (<c>IScopedFileStore.Put</c>) or read it (<c>Open</c>).`);
                 w.line('/// </summary>');
-                w.line(`public static string ScopeOf(Id<${a.name}> ${local(a.name)}) => $"${kebab(a.name)}/{${local(a.name)}}/text";`);
+                w.line(`public static string ${name}(Id<${a.name}> ${local(a.name)}) => $"${kebab(a.name)}/{${local(a.name)}}/${part}";`);
                 w.line();
-            }
+            };
+            for (const a of owners) scope(a, 'ScopeOf', 'text', 'text', 'text');
+            for (const a of planned) scope(a, 'PlanScopeOf', 'plan', 'plan', 'plan');
             w.line('/// <summary>');
-            w.line('/// Says which events keep the pictures their texts show. Without it they are deleted after a while (<see cref="ScopedFileOptions.Expiry"/>),');
-            w.line('/// also from a text that was saved. The host adds the store for them once (<c>AddScopedFiles</c>), or it doesn\'t start.');
+            w.line(`/// Says which events keep the pictures their ${what('texts show', 'plans have')}. Without it they are deleted after a while (<see cref="ScopedFileOptions.Expiry"/>),`);
+            w.line(`/// also from ${planned.length === 0 ? 'a text that was saved' : texts.length === 0 ? 'a plan that was saved, so none can be saved' : 'a text that was saved, and no plan can be saved'}. The host adds the store for them once (<c>AddScopedFiles</c>), or it doesn't start.`);
             w.line('/// </summary>');
             w.open(`public static IServiceCollection Add${this.c.name}Files(this IServiceCollection services)`);
-            for (const x of events) {
-                const all = pictures(x);
-                w.line(`services.KeepFiles<${x.aggregate.name}, ${type(x)}>(static (${local(x.aggregate.name)}, e) => [new KeptFiles(ScopeOf(${local(x.aggregate.name)}), ${all.length === 1 ? all[0] : `[${all.map(p => `.. ${p}`).join(', ')}]`})]);`);
+            if (planned.length > 0) w.line(`services.AddTransient<${this.c.name}PlanFiles>();`);
+            // one call per event: what its texts show and what its plans have
+            for (const x of [...texts, ...plans.filter(p => !texts.some(t => t.event === p.event))]) {
+                const text = texts.find(t => t.event === x.event), plan = plans.find(p => p.event === x.event), id = local(x.aggregate.name);
+                const kept = [...text ? [`new KeptFiles(ScopeOf(${id}), ${together(pictures(text))})`] : [], ...plan ? [`new KeptFiles(PlanScopeOf(${id}), ${together(sheets(plan))})`] : []];
+                w.line(`services.KeepFiles<${x.aggregate.name}, ${type(x)}>(static (${id}, e) => [${kept.join(', ')}]);`);
             }
             w.line('return services;');
             w.close();
-            w.line();
-            const kinds = owners.some(a => this.ownKinds(a));
-            w.open(`private static IEnumerable<Id<IFile>> PicturesOf(FormattedText? text${kinds ? ', TextKinds? kinds = null' : ''})`);
-            w.under('if (text is null)', 'yield break;');
-            w.line('// an id of another form names no file of this store');
-            w.line(`foreach (var target in TextWords.Targets(text${kinds ? ', kinds' : ''}))`);
-            w.line('    if (target.Kind == TextTarget.Image && Id<IFile>.TryParse(target.Id, null, out var id))');
-            w.line('        yield return id;');
+            if (texts.length > 0) {
+                w.line();
+                const kinds = owners.some(a => this.ownKinds(a));
+                w.open(`private static IEnumerable<Id<IFile>> PicturesOf(FormattedText? text${kinds ? ', TextKinds? kinds = null' : ''})`);
+                w.under('if (text is null)', 'yield break;');
+                w.line('// an id of another form names no file of this store');
+                w.line(`foreach (var target in TextWords.Targets(text${kinds ? ', kinds' : ''}))`);
+                w.line('    if (target.Kind == TextTarget.Image && Id<IFile>.TryParse(target.Id, null, out var id))');
+                w.line('        yield return id;');
+                w.close();
+            }
             w.close();
+            if (planned.length === 0) return;
+            const reader = `${this.c.name}PlanFiles`;
+            w.line();
+            w.line(`/// <summary>Says which new pictures of a plan were uploaded for it. Registered by <see cref="${this.c.name}Files.Add${this.c.name}Files"/>.</summary>`);
+            w.open(`public sealed class ${reader}(IScopedFileStore files) : IChangeReader<${reader}>`);
+            w.line(`/// <summary>The reader of this host, which also says which events keep the pictures; without that no plan is saved.</summary>`);
+            w.line(`public static ${reader} Create(IServiceProvider services, Tarol.Kernel.OperationContext operation) => services.GetService<${reader}>()`);
+            w.line(`    ?? throw new InvalidOperationException("A plan can't be saved before the host calls services.Add${this.c.name}Files(): nothing would keep its pictures.");`);
+            w.line();
+            w.line('/// <summary>Of these files, those that are there and were uploaded for <paramref name="scope"/>.</summary>');
+            w.line('public async ValueTask<Result<IReadOnlyList<StoredFile>>> Usable(string scope, IReadOnlyList<Id<IFile>> ids, ChangeContext context, CancellationToken cancellationToken)');
+            w.line('    => Result.Success(ids.Count == 0 ? [] : await files.Usable(context.Operation, scope, ids, cancellationToken));');
             w.close();
         }));
     }
@@ -661,6 +836,7 @@ export class NetGenerator {
             if (a.states.length > 0) w.line(`public ${a.name}State State { get; private set; }`);
             for (const e of a.entities) w.line(`public EntitySet<${e.name}> ${pascal(e.collection)} { get; } = [];`);
             this.textRules(w, a.fields);
+            this.planRules(w, a);
             this.textHooks(w, a, dir);
             if (startable) {
                 w.line();
@@ -678,6 +854,7 @@ export class NetGenerator {
             }
             if (a.key.length > 0) this.keyMembers(w, a);
             for (const cmd of commands) { w.line(); refusingAt(cmd.source, () => this.behaviour(w, a, cmd, dir)); }
+            this.placeHelpers(w, a, dir);
             for (const x of a.derived) { w.line(); this.derivedMember(w, x, this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false }), a.search); }
             for (const inv of a.invariants) {
                 w.line();
@@ -844,9 +1021,9 @@ export class NetGenerator {
         return names;
     }
 
-    private behaviourParams(a: AggregateIR, cmd: CommandIR): { decl: string, call: string }[] {
+    private behaviourParams(a: AggregateIR, cmd: CommandIR): Param[] {
         const n = this.needs(a, cmd);
-        const params: { decl: string, call: string }[] = [];
+        const params: Param[] = [];
         const names = this.readNames(a, cmd);
         for (const f of n.inputs) params.push({ decl: `${csType(f.type, 'input', false)} ${local(f.name)}`, call: pascal(f.name) });
         for (const r of n.reads) {
@@ -865,6 +1042,9 @@ export class NetGenerator {
         if (cmd.count) params.push({ decl: `long ${local(cmd.count.name)}`, call: 'data' });
         // what a new text names, looked up while the aggregate was loaded (D-95)
         if (textWrites(a, cmd).some(x => looksUp(x.field.text))) params.push({ decl: `IReadOnlySet<TextTarget> ${KNOWN}`, call: 'data' });
+        // what a plan or a place is held to: its new pictures that are there, or the plans it may be on
+        const planned = this.planNames(a, cmd);
+        if (planned) params.push({ decl: `IReadOnlyList<${isPlan(planned.write.input.type) ? 'StoredFile' : this.planClass('PlanOf', a)}> ${planned.data}`, call: 'data', loaded: true });
         for (const g of n.confirms) params.push({ decl: `bool ${local(g.name)}Confirmed`, call: `context.Confirmed(${this.errorCode(g.error)})` });
         if (n.usesActor) params.push({ decl: 'string actor', call: 'context.Operation.Actor.Id' });
         if (n.usesNow) params.push({ decl: 'DateTimeOffset now', call: 'context.Now' });
@@ -879,7 +1059,10 @@ export class NetGenerator {
         const readNames = this.readNames(a, cmd);
         const readName = (agg: string) => readNames.get(cmd.reads.find(r => r.aggregate === agg)!) ?? local(agg);
         const letNames = this.letNames(a, cmd);
+        // a plan is checked first: what is compared, asked and stored is the checked one, with the sizes its pictures have
+        const planned = this.planNames(a, cmd), plan = planned && isPlan(planned.write.input.type) ? planned : undefined;
         const ctx0 = this.ctx(scope, { read: (agg, f) => `${readName(agg)}.${f}`, readAggregate: readName, data: cmd.loads ? local(cmd.loads.name) : counted ? local(counted.name) : undefined, letName: n => letNames.get(n)!,
+            ...(plan ? { input: (f: FieldIR) => f === plan.write.input ? `${plan.checked}.Plan` : local(f.name) } : {}),
             existing: scope.existing && existing.get(JSON.stringify(scope.existing.at)) });
         // what the first n guards prove of the lets is present after them (D-76)
         const after = (guards?: number): ExprContext => {
@@ -904,6 +1087,7 @@ export class NetGenerator {
         // the entities the events are on: looked up before anything asks for them, and gone ones are said first
         for (const x of existingEntities(a, cmd))
             w.under(`if (!${pascal(x.entity.collection)}.TryGet((Id<${x.entity.name}>)${expr(x.at, ctx0, 8)}, out var ${existing.get(JSON.stringify(x.at))}))`, `return Error.NotFound("${x.entity.name}.NotFound");`);
+        if (plan) w.line(`var ${plan.checked} = ${this.planClass('PlanCheck', a)}.Check(${rulesName(plan.write.field)}, ${local(plan.write.input.name)}, ${this.stored(plan.write.field)}, ${plan.data});`);
         for (const sk of cmd.skips) w.under(`if (${expr(sk, ctx0)})`, 'return Result.Success();');
         if (cmd.transitions) {
             const into = cmd.transitions.to.join(', ');
@@ -927,12 +1111,20 @@ export class NetGenerator {
             // a plain comment: a documentation comment on a statement doesn't compile with a documentation file (CS1587)
             for (const line of g.docs) w.line(`// ${line}`);
             const err = this.error(g.error);
-            const failing = g.inCode ? `!${pascal(g.name)}(${guardParams(this.behaviourParams(a, cmd)).map(p => p.decl.split(' ').at(-1)).join(', ')})`
+            const given = guardParams(this.behaviourParams(a, cmd)).map(p => p.decl.split(' ').at(-1)!);
+            const failing = g.inCode ? `!${pascal(g.name)}(${given.map(x => plan && x === local(plan.write.input.name) ? `${plan.checked}.Plan` : x).join(', ')})`
                 : negate(cmd.count ? counting(g.condition!, cmd.count.name) : g.condition!, after(i));
             if (err.kind === 'confirm') w.under(`if (${failing} && !${local(g.name)}Confirmed)`, `return ${this.raise(g.error)};`);
             else w.under(`if (${failing})`, `return ${this.raise(g.error, '', g.field)};`);
         }
         this.textChecks(w, a, cmd);
+        if (plan) w.under(`if (${plan.checked}.Errors.ToInvalid("${camel(plan.write.input.name)}") is { } ${plan.refused})`, `return ${plan.refused};`);
+        else if (planned) {
+            const { write, data, refused } = planned, on = existingEntities(a, cmd).find(x => x.entity === write.entity);
+            // a new entity has no place yet; one that stays where it is may stay
+            const before = write.entity ? on ? this.stored(write.field, `${existing.get(JSON.stringify(on.at))}.`) : 'null' : this.stored(write.field);
+            w.under(`if (${this.planClass('PlaceCheck', a)}.Check(${local(write.input.name)}, ${before}, [.. ${data}]).ToInvalid("${camel(write.input.name)}") is { } ${refused})`, `return ${refused};`);
+        }
         const created = local(a.name);
         if (creating) w.line(`var ${created} = new ${a.name}(Id<${a.name}>.New(now));`);
         const raises: string[] = [];
@@ -988,7 +1180,7 @@ export class NetGenerator {
 
     /** The C# local of each entity the command's events are on, by the path that names it: `damageItem`, beside a parameter `damage`. */
     private existingNames(a: AggregateIR, cmd: CommandIR): Map<string, string> {
-        const taken = new Set(['notAllowed', ...this.behaviourParams(a, cmd).map(p => p.decl.split(' ').at(-1)!), ...cmd.emits.flatMap(e => madeValues(a, e))]);
+        const taken = new Set(['notAllowed', ...this.behaviourParams(a, cmd).map(p => p.decl.split(' ').at(-1)!), ...this.plannedLocals(a, cmd), ...cmd.emits.flatMap(e => madeValues(a, e))]);
         const names = new Map<string, string>();
         for (const x of existingEntities(a, cmd)) {
             let name = `${x.name}Item`;
@@ -1002,7 +1194,7 @@ export class NetGenerator {
     /** The C# locals of a command's lets: their names, unless the behaviour uses the name (a parameter, a value object made for an event). */
     private letNames(a: AggregateIR, cmd: CommandIR): Map<string, string> {
         const taken = new Set(['notAllowed', local(a.name), ...this.behaviourParams(a, cmd).map(p => p.decl.split(' ').at(-1)!),
-            ...this.existingNames(a, cmd).values(), ...cmd.emits.flatMap(e => madeValues(a, e))]);
+            ...this.existingNames(a, cmd).values(), ...this.plannedLocals(a, cmd), ...cmd.emits.flatMap(e => madeValues(a, e))]);
         const names = new Map<string, string>();
         for (const l of cmd.lets) {
             let name = local(l.name);
@@ -1224,11 +1416,15 @@ export class NetGenerator {
         // a text that may name things (D-95): what it names is looked up beside the aggregate, whose stored text says what is new
         const texts = textWrites(a, cmd).filter(x => looksUp(x.field.text));
         const stored = storedRead(cmd);
-        const loads = !!cmd.loads || !!stored || (!!cmd.key && cmd.kind === 'orStart') || texts.length > 0;
-        const data = cmd.loads ? csType(cmd.loads.type, 'state', false) : stored ? this.storedType(stored) : texts.length > 0 ? 'IReadOnlySet<TextTarget>' : undefined;
+        // a plan's new pictures are asked of the store of files, which the pipeline hands in; what a place may be on is loaded as any state
+        const planned = planWrites(a, cmd)[0], plan = planned && isPlan(planned.input.type) ? planned : undefined, place = planned && !plan ? planned : undefined;
+        const planOf = this.planClass('PlanOf', undefined, cmd.inputs.map(f => pascal(f.name)));
+        const loads = !!cmd.loads || !!stored || (!!cmd.key && cmd.kind === 'orStart') || texts.length > 0 || !!place;
+        const data = cmd.loads ? csType(cmd.loads.type, 'state', false) : stored ? this.storedType(stored) : texts.length > 0 ? 'IReadOnlySet<TextTarget>'
+            : plan ? 'IReadOnlyList<StoredFile>' : place ? `IReadOnlyList<${planOf}>` : undefined;
         const interfaces = loads ? [data ? `ILoads<${a.name}, ${data}>` : `ILoads<${a.name}>`]
             : cmd.kind === 'create' ? [`ICreation<${a.name}>`] : cmd.kind === 'orStart' ? [`IChange<${a.name}>`, `IOrStart<${a.name}>`]
-            : cmd.count ? [`IReads<${a.name}, QueryRows, long>`] : [`IChange<${a.name}>`];
+            : cmd.count ? [`IReads<${a.name}, QueryRows, long>`] : plan ? [`IReads<${a.name}, ${this.c.name}PlanFiles, ${data}>`] : [`IChange<${a.name}>`];
         interfaces.push('IValidatable', ...cmd.implements);
         const scope: Scope = { context: this.c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
         const changeCtx = this.ctx(scope, { input: f => pascal(f.name), now: 'context.Now', actor: 'context.Operation.Actor.Id', data: 'data',
@@ -1274,6 +1470,7 @@ export class NetGenerator {
                 const beginArgs = [keyArgs, ...startedExtras(a).map(f => pascal(f.name))].filter(x => x).join(', ');
                 const fallback = cmd.kind === 'orStart' ? `${a.name}.Begin(${beginArgs})` : `Error.NotFound("${a.name}.NotFound")`;
                 if (stored) this.loadStored(w, a, stored);
+                else if (place) this.loadPlans(w, a, cmd, place, planOf, fallback, changeCtx);
                 else if (texts.length > 0) {
                     w.under(`if (!found.TryGetValue(out ${a.name}? existing))`, `return ${fallback};`);
                     w.line('var known = new HashSet<TextTarget>();');
@@ -1291,6 +1488,12 @@ export class NetGenerator {
                 w.close();
                 w.line();
             }
+            if (plan) {
+                const own = local(a.name);
+                w.line(`${method(`ValueTask<Result<${data}>>`, 'Read')}(${this.c.name}PlanFiles reader, ${a.name} ${own}, ChangeContext context, CancellationToken cancellationToken)`);
+                w.line(`    => reader.Usable(${this.c.name}Files.PlanScopeOf(${own}.Id), ${this.planClass('PlanCheck', undefined, cmd.inputs.map(f => pascal(f.name)))}.NewFiles(${pascal(plan.input.name)}, ${this.stored(plan.field, `${own}.`)}), context, cancellationToken);`);
+                w.line();
+            }
             if (cmd.count) {
                 // a guard's reverse question (D-58): count the list's rows that refer to the aggregate, then decide with the count
                 const r = cmd.count.rollup;
@@ -1306,6 +1509,25 @@ export class NetGenerator {
             w.close();
         }));
         this.json.push({ type: cmd.name });
+    }
+
+    /** The end of a change's Load that places something: the plans of what the place may be on, asked only for a place that isn't stored already. */
+    private loadPlans(w: Writer, a: AggregateIR, cmd: CommandIR, x: TextWrite, planOf: string, fallback: string, ctx: ExprContext) {
+        const member = pascal(x.input.name), on = existingEntities(a, cmd).find(y => y.entity === x.entity);
+        const item = x.entity && Array.isArray(x.field.place) && x.field.place.some(t => t.fromEntity) ? 'item, ' : '';
+        const load = `await existing.${this.plansOf(a, x.field, x.entity)}(${item}reader, context.Operation, cancellationToken)`;
+        w.under(`if (!found.TryGetValue(out ${a.name}? existing))`, `return ${fallback};`);
+        if (on) {
+            w.line(`// a place that is stored already is asked nothing, and the ${a.name}'s behaviour says when the ${x.entity!.name} is gone`);
+            w.line(`IReadOnlyList<${planOf}> plans = existing.${pascal(x.entity!.collection)}.TryGet((Id<${x.entity!.name}>)${expr(on.at, ctx, 8)}, out var item) && ${member} != ${this.stored(x.field, 'item.')}`);
+            w.line(`    ? ${load}`);
+            w.line('    : [];');
+        } else if (!x.entity) {
+            w.line('// a place that is stored already is asked nothing');
+            w.line(`var plans = ${member} == ${this.stored(x.field, 'existing.')} ? [] : ${load};`);
+        } else if (x.input.type.optional) w.line(`var plans = ${member} is null ? [] : ${load};`);
+        else w.line(`var plans = ${load};`);
+        w.line(`return new Loaded<${a.name}, IReadOnlyList<${planOf}>>(existing, plans);`);
     }
 
     /** The end of a change's Load that reads what its aggregate stores the id of: the aggregate first, then the one it names (D-96). */
@@ -1540,8 +1762,8 @@ export class NetGenerator {
         const dir = this.folder(a.name);
         const row = finding ? `${findingName(finding.f)}FindingRow` : `${l.name}Row`;
         // a derived column (D-30) is a computed member of the row, over the columns it reads; the others are stored
-        const isDerived = (n: string) => n !== 'state' && !a.fields.some(x => x.name === n);
-        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy && !c.rollup)];
+        const spots = l.columns.filter(c => c.spot), isDerived = (n: string) => n !== 'state' && !spots.some(s => s.name === n) && !a.fields.some(x => x.name === n);
+        const all = [...(l.forCaller && !l.columns.some(c => c.name === l.forCaller) ? [{ name: l.forCaller, sort: false, descending: false, defaultSort: false }] : []), ...l.columns.filter(c => !c.copy && !c.rollup && !c.spot)];
         const columns = all.filter(c => !isDerived(c.name));
         const derived = all.filter(c => isDerived(c.name)).map(c => a.derived.find(x => x.name === c.name)!);
         // a copied column (D-34) is an init member the host keeps equal to the referenced row's column ([From<TRow>])
@@ -1630,8 +1852,12 @@ export class NetGenerator {
             if (ev.to && columns.some(c => c.name === 'state')) sets.push(`State = ${a.name}State.${ev.to}`);
             if (sets.length > 0) whens.push(`public ${row} When(${a.name}.${ev.name} e) => this with { ${sets.join(', ')} };`);
         }
-        const rowCtx = this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false });
-        const computed = derived.map(x => {
+        const rowCtx: ExprContext = { ...this.ctx({ context: this.c, aggregate: a, inputs: [], creating: false }), nullable: true };
+        const computed = spots.map(({ name, spot }) => ({
+            docs: [spot!.part === 'of' ? `The thing on whose plan ${pascal(spot!.place)} is.` : `The sheet ${pascal(spot!.place)} is on.`],
+            line: `public Guid? ${pascal(name)} => ${pascal(spot!.place)}?.${spot!.part === 'of' ? 'Of' : 'Sheet.Value'};`
+        }));
+        for (const x of derived) computed.push((() => {
             const t = csType(x.type, 'row', false);
             const values = x.type.kind === 'list' && (x.type.element.kind === 'value' || x.type.element.kind === 'id') && listColumn(x.type) !== 'json';
             // an optional member's value may be there always (if … then Low else High): only an option is turned into a nullable
@@ -1641,7 +1867,7 @@ export class NetGenerator {
                 ? `[.. ${mapped(x.value, rowCtx)}${values ? '.Select(static v => v.Value)' : ''}]`
                 : rowValue({ name: x.name, type, pii: false, constraints: [], labels: {}, docs: [] }, expr(x.value, rowCtx));
             return { docs: x.docs, line: `public ${t} ${pascal(x.name)} => ${value};` };
-        });
+        })());
         // a condition may read the list's copied columns (D-59): members of the row, as the aggregate's fields are
         const whereRow = rowAggregate(this.c, l) ?? a;
         const whereCtx = wheres.length > 0 ? this.ctx({ context: this.c, aggregate: whereRow, inputs: [], creating: false, stateOwners: copiedStateOwners(this.c, whereRow) }) : rowCtx;

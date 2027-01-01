@@ -6,6 +6,7 @@ import { barcodeFormats, callsIn, columnType, copiedStateOwners, copyColumn, exp
 import { snake, unsealed } from './lock.js';
 import { takeName } from './tasks.js';
 import { calendarAggregate, weekOf } from './calendars.js';
+import { checkPlans, onPlans, resolvePlans } from './plans.js';
 import { checkFormattedTexts, textRules } from './texts.js';
 import { asksRole, existingEntity, fanOutScope, letField, presentAfter, presentLets, presentRight, contextsWith, registerContexts, resolvePath, reverseQuestion, rowsSource, typeOf, valueScopeOf, type Scope } from './typing.js';
 
@@ -98,10 +99,11 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
 }
 
 function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
-    const t = type(f.type, d), formatted = f.type.builtin === 'FormattedText';
+    // a formatted text's rules, and a plan's, are read by texts.ts and plans.ts
+    const t = type(f.type, d), formatted = f.type.builtin === 'FormattedText', ruled = formatted || onPlans(t);
     if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
-        name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: formatted ? [] : constraints(f.constraints), labels: labels(f.labels), docs: docs(f.docs),
+        name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: ruled ? [] : constraints(f.constraints), labels: labels(f.labels), docs: docs(f.docs),
         initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined,
         scan: f.scan ? f.scan.formats.map(unquote) : undefined, text: formatted ? textRules(f, d) : undefined
     };
@@ -561,8 +563,10 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
                         choose: Object.fromEntries(r.inputs.filter(i => i.choose).map(i => [i.field, i.choices]))
                     })),
                     related: v.members.filter(ast.isRelatedDecl).map(r => ({
-                        list: r.list.ref?.name ?? r.list.$refText, column: r.column, labels: labels(r.labels)
+                        list: r.list.ref?.name ?? r.list.$refText, column: r.column, labels: labels(r.labels),
+                        ...(r.plan ? { plan: { place: '', on: -1, things: [] } } : {})
                     })),
+                    entries: v.members.filter(ast.isEntriesOnPlanDecl).map(e => ({ field: e.entries, labels: labels(e.labels), plan: { place: '', on: -1, things: [] } })),
                     ...(v.members.some(ast.isViewTitleDecl) ? { title: v.members.find(ast.isViewTitleDecl)!.field } : {}),
                     labels: labels(v.members.find(ast.isLabelDecl)?.labels), docs: docs(v.docs)
                 };
@@ -651,6 +655,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
         built.push([context, group]);
     }
     // checked once every context is built: an expression may name another context's enum member (Fleet.Kind.Reefer)
+    resolvePlans(contexts, files, d);
     for (const [context, group] of built) { elementNames(context); check(context, group, d); }
     castTests(contexts, files, d);
     checkAcross(contexts, files, d);
@@ -663,6 +668,7 @@ export function buildModel(documents: LangiumDocument[], d: Diagnostics): ir.Mod
     checkConstraints(files, d);
     checkPhotos(contexts, files, d);
     checkFormattedTexts(contexts, files, d);
+    checkPlans(contexts, files, d);
     checkStarts(contexts, files, d);
     checkOperations(contexts, files, d);
     checkTabsAndRelated(contexts, files, d);
@@ -941,7 +947,7 @@ function checkScans(files: ast.File[], d: Diagnostics) {
 function checkConstraints(files: ast.File[], d: Diagnostics) {
     for (const f of files.flatMap(x => AstUtils.streamAllContents(x).filter(ast.isField).toArray())) {
         const owner = f.$container;
-        if (f.constraints.length === 0 || f.type.builtin === 'FormattedText' || f.extern || ast.isCommandDecl(owner) || ast.isOperationDecl(owner) || ast.isRecordDecl(owner) || ast.isTaskOutcome(owner)
+        if (f.constraints.length === 0 || ['FormattedText', 'PlanSheets', 'PlaceOnPlan'].includes(f.type.builtin ?? '') || f.extern || ast.isCommandDecl(owner) || ast.isOperationDecl(owner) || ast.isRecordDecl(owner) || ast.isTaskOutcome(owner)
             || AstUtils.getContainerOfType(owner, ast.isAggregateDecl)?.extern) continue;
         const names = [ast.isEventDecl(owner) ? (owner.$container as { name?: string }).name : undefined, (owner as { name?: string }).name, f.name].filter(x => x);
         d.error(f, `${names.join('.')}: nothing checks a constraint of ${ast.isEventDecl(owner) ? 'an event' : 'a state'} field; constrain the input it comes from, its value type or its record`);
@@ -2473,7 +2479,7 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
             d.error(at, `${what}: ${l.name} has a column ${col.name} already; name the copy (${reference}.${member} as …)`);
     }
     checkRollups(c, l, a, row, at, d);
-    const columns = [...l.columns.filter(x => !x.copy && !x.rollup).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
+    const columns = [...l.columns.filter(x => !x.copy && !x.rollup && !x.spot).map(x => x.name), ...(l.forCaller ? [l.forCaller] : [])];
     for (const col of columns) {
         const derivedColumn = col !== l.forCaller && a.derived.some(x => x.name === col);
         if (col !== 'state' && !a.fields.some(x => x.name === col) && !derivedColumn) d.error(at, `${l.name}: ${a.name} has no field ${col}`);
@@ -2485,7 +2491,7 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         if (reads) d.error(at, `${l.name}: filter ${f}: every list reads ?${parameter}= for its ${reads}; name it differently (e.g. ${lowerFirst(a.name)}${upperFirst(f)}), or don't filter by it`);
         const type = columnType(c, l, f)?.type;
         const kind = type && listColumn(type);
-        if (!columns.includes(f) && !l.columns.some(x => (x.copy || x.rollup) && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
+        if (!columns.includes(f) && !l.columns.some(x => (x.copy || x.rollup || x.spot) && x.name === f)) d.error(at, `${l.name}: filter ${f} is no column`);
         else if (kind === 'json') d.error(at, `${l.name}: filter ${f}: ${f} is a ${typeText(type!)}, kept in the row's JSON only; it can't be filtered`);
     }
     if (l.search.length > 0) {
@@ -2500,7 +2506,7 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
         else if (!column || !l.columns.some(x => x.name === f)) d.error(at, `${what}: ${f} is no column; add it (\`${f} hidden\`, if the default list shouldn't show it)`);
         else if (column.pii) d.error(at, `${what}: ${f} is personal data, which the row keeps sealed: no part of it can be found`);
         else if (column.type.kind === 'builtin' && column.type.name === 'User') d.error(at, `${what}: ${f} holds a person's id, not the name`);
-        else if (!ir.isText(column.type)) d.error(at, `${what}: ${f} is ${typeText(column.type)}; a search reads texts (String, Text or a value of them)`
+        else if (!ir.isText(column.type) && !onPlans(column.type)) d.error(at, `${what}: ${f} is ${typeText(column.type)}; a search reads texts (String, Text or a value of them)`
             + (column.type.kind === 'id' ? `. Copy a text of the ${column.type.aggregate} into the list (e.g. ${f}.name) and search that` : listColumn(column.type) === 'json' ? '' : '. Filter it instead'));
     }
     for (const s of l.columns.filter(x => x.sort)) {
@@ -2510,6 +2516,7 @@ function checkList(c: ir.ContextIR, l: ir.ListIR, a: ir.AggregateIR, at: AstNode
             continue;
         }
         const f = a.fields.find(x => x.name === s.name);
+        if (f && onPlans(f.type)) continue;      // said by checkPlans
         if (a.derived.some(x => x.name === s.name)) d.error(at, `${l.name}: ${s.name} is derived; a derived column is computed, never a sort`);
         else if (f?.type.kind === 'list') d.error(at, `${l.name}: ${s.name} is a list; a list column is never a sort`);
         else if (f?.type.optional || f?.pii) d.error(at, `${l.name}: sort column ${s.name} must be required and not personal data`);
@@ -2955,6 +2962,8 @@ function rowColumnChecks(d: Diagnostics, at: AstNode, a: ir.AggregateIR, list: s
         if (n === 'state') return true;
         const f = a.fields.find(x => x.name === n);
         if (!f || f.pii) return false;
+        // a place is there or not: the row holds it as null
+        if (ir.isPlace(f.type)) return true;
         return ((f.type.kind === 'builtin' || f.type.kind === 'enum') && !f.type.optional) || listColumn(f.type) === 'json';
     };
     const reads = (e: ir.ExprIR, params: string[]) => [...new Set(freeNames(e, params).filter(n => stateNames.has(n)))];

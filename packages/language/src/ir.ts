@@ -2,7 +2,7 @@
 // Langium, so a generator never walks the syntax tree.
 
 export type Builtin = 'String' | 'Text' | 'Int' | 'Long' | 'Decimal' | 'Bool' | 'Date' | 'DateTime' | 'Time' | 'Duration'
-    | 'Guid' | 'User' | 'Photo' | 'FormattedText';
+    | 'Guid' | 'User' | 'Photo' | 'FormattedText' | 'PlanSheets' | 'PlaceOnPlan';
 
 /** `context` of a value object, an enum or a record: the context that declares it, where that isn't the one that names it. */
 export type TypeIR =
@@ -46,6 +46,23 @@ export interface TextRulesIR {
     max?: number;
 }
 
+/** What a stored plan allows: at most `max` sheets (Tarol.Plans' 50 when the model says nothing). */
+export interface PlanRulesIR { max?: number }
+
+/**
+ * Something a stored place may be on, and where its sheets are. `path` are the references from the record to it, none for `this`, the
+ * aggregate that holds the record; `fromEntity`: the first one is the entity's own field, not the aggregate's.
+ */
+export interface PlaceThingIR {
+    path: string[];
+    fromEntity?: true;
+    aggregate: string;
+    /** What a stored place names it by (its aggregate's name), where the things are of several aggregates; else the place says no kind. */
+    kind?: string;
+    /** Whose field the sheets are: `path` are the references from the thing to it, none for the thing itself. */
+    sheets: { path: string[], aggregate: string, field: string };
+}
+
 export interface FieldIR {
     name: string;
     type: TypeIR;
@@ -63,6 +80,10 @@ export interface FieldIR {
     scan?: string[];
     /** A stored FormattedText's rules, or that the application's code has them (`rules in code`, D-95). */
     text?: TextRulesIR | 'code';
+    /** What a stored PlanSheets allows. */
+    plan?: PlanRulesIR;
+    /** What a stored PlaceOnPlan may be on, nearest first, or that the application's code says it (`rules in code`). */
+    place?: PlaceThingIR[] | 'code';
 }
 
 /** `scan`: every command input of the value is typed or scanned; the barcode formats, [] for every one (D-68). */
@@ -330,11 +351,30 @@ export interface ViewIR {
     /** Commands on the rows of a list of records it shows (D-43). */
     rowActions: RowActionIR[];
     /** Lists of rows that refer to the record through a reference column the list filters (D-45). */
-    related: { list: string, column: string, labels: Labels }[];
+    related: { list: string, column: string, labels: Labels, /** `on plan`: its rows stand on the record's plan. */ plan?: OnPlanIR }[];
+    /** `damages on plan en "…"`: the view's entities that stand on the record's plan. */
+    entries: { field: string, labels: Labels, plan: OnPlanIR }[];
     /** `title reason`: the member the view shows that heads its detail (S-16), a field, the state or a derived member (L6). */
     title?: string;
     labels: Labels;
     docs: string[];
+}
+
+/** How rows or entries stand on the plan of a view's record (set by the checks). */
+export interface OnPlanIR {
+    /** The column, or the entity's field, that holds the place. */
+    place: string;
+    /** Which of the place's things the view's record is: an index into the stored field's `place`. */
+    on: number;
+    /** Per thing the column of the row (or the view's member) that names it; `id`: the view's own record. */
+    things: string[];
+    /** The entity's member that names an entry, if it has a text. */
+    name?: string;
+    /** The command that puts a row or an entry on the plan, and the one that takes it off. */
+    put?: string;
+    takeOff?: string;
+    /** The commands' input that names the entity. */
+    entry?: string;
 }
 
 /** `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }` */
@@ -354,6 +394,8 @@ export interface ColumnIR {
     name: string, sort: boolean, descending: boolean, defaultSort: boolean,
     /** The row carries it, the default list doesn't show it (D-91): said in the manifest only, to nobody's protection. */
     hidden?: true,
+    /** What the place in the column `place` is on, and its sheet there: read from the place, so that a list is filtered by them. */
+    spot?: { place: string, part: 'of' | 'sheet' },
     /** A column copied from the row of the list `list` of the aggregate the field `reference` refers to ([From], D-34). */
     copy?: { reference: string, member: string, list?: string },
     /** A rollup over the rows of `list` whose column `by` holds this row's id ([Count] / [Collect] / [Max] / [Min], N-23, D-50, D-59). */
@@ -875,6 +917,11 @@ export const typeText = (t: TypeIR): string => {
 };
 export const sameType = (a: TypeIR, b: TypeIR) => typeText(required(a)) === typeText(required(b));
 
+/** A plan of sheets (Tarol.Plans). */
+export const isPlan = (t: TypeIR) => t.kind === 'builtin' && t.name === 'PlanSheets';
+/** Where something is on a plan (Tarol.Plans). */
+export const isPlace = (t: TypeIR) => t.kind === 'builtin' && t.name === 'PlaceOnPlan';
+
 /**
  * The event a test's `then emits E` (or `X.E`) names: an event of the aggregate the step before ran a command on, or of one
  * of its entities. `X` is that aggregate's name or one of its entities. Two aggregates may declare events of one name.
@@ -950,6 +997,7 @@ export function columnType(c: ContextIR, list: ListIR, name: string, seen: Set<s
         if (seen.has(key) || !from) return undefined;
         return columnType(c, from, column.copy.member, new Set([...seen, key]));
     }
+    if (column?.spot) return { type: { kind: 'builtin', name: 'Guid', optional: true }, pii: false, derived: true };
     if (name === 'state') return { type: { kind: 'enum', name: `${a.name}State`, optional: false }, pii: false, derived: false };
     const f = a.fields.find(x => x.name === name);
     if (f) return { type: f.type, pii: f.pii, derived: false };

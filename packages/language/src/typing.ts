@@ -1,6 +1,6 @@
 // Types of expressions, and what a path names: the same answers for the checks (build.ts) and the generators.
 import type * as ir from './ir.js';
-import { columnType, exprText, freeNames, readField, typeText } from './ir.js';
+import { columnType, exprText, freeNames, isPlace, isPlan, readField, typeText } from './ir.js';
 
 export interface Scope {
     context: ir.ContextIR;
@@ -150,6 +150,7 @@ export function resolvePath(e: Extract<ir.ExprIR, { kind: 'path' }>, s: Scope): 
         const members = e.segments.slice(take);
         for (const [i, m] of members.entries()) {
             const prefix = [e.head, ...e.segments.slice(0, take + i)].join('.');
+            if (isPlace(type) || isPlan(type)) return { error: `${[e.head, ...e.segments].join('.')}: ${isPlace(type) ? 'a place\'s spot isn\'t' : 'a plan\'s sheets aren\'t'} read in the model` };
             if (type.optional) return { error: `${[e.head, ...e.segments].join('.')}: ${prefix} (${typeText(type)}) may be absent; compare it with null first (${prefix} != null and …)` };
             // a finding's row copies what its item's references hold, one value each (D-34); an element of a list has no such copy
             if (type.kind === 'id' && s.about && head.target.kind !== 'item')
@@ -416,6 +417,11 @@ export function typeOf(e: ir.ExprIR, s: Scope): { type: ir.TypeIR } | { error: s
                 case '==': case '!=':
                     // a photo is there or not (D-69): two references to stored files say nothing about the pictures
                     if (x === 'Photo' && y !== 'Null' || y === 'Photo' && x !== 'Null') return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: a photo is compared with null only` };
+                    // the one a request brings with the stored one, which may be absent: two records, compared as they are
+                    for (const [name, text] of [['PlaceOnPlan', 'a place with a place or null'], ['PlanSheets', 'a plan with a plan or null']] as const) {
+                        if (x !== name && y !== name) continue;
+                        return (x === name || x === 'Null') && (y === name || y === 'Null') ? { type: b('Bool') } : { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: compare ${text}` };
+                    }
                     if (x !== 'Null' && y !== 'Null' && optional) return { error: `${typeText(l.type)} ${e.op} ${typeText(r.type)}: compare an optional value with null` };
                     // two lists hold equal elements in the same order; lists of different elements are never equal
                     if (l.type.kind === 'list' && r.type.kind === 'list' && typeText(l.type.element) !== typeText(r.type.element)) return { error: `compares ${typeText(l.type)} with ${typeText(r.type)}` };

@@ -51,3 +51,17 @@ The project references `Tarol.Files`; the host registers `AddFiles()`, a key sto
 | `columns …, photo`, `searchable photo`, `title photo` | a list's row holds no file / search reads text / a title is text |
 | `photo == other` | a photo is compared with null only |
 | a test step `{ photo <- … }` | a test can't give a file yet (leave the optional photo out) |
+
+## Plans and places
+
+`PlanSheets` is a plan of a few pictures, `PlaceOnPlan` where something is on one (Tarol.Plans). What each allows is said where it is stored:
+
+```tarol
+aggregate Room { plan: PlanSheets? (max 12)  event Drawn { plan: PlanSheets } }
+aggregate Camera { room: Room  place: PlaceOnPlan? (on room, room.building)  event Placed { place: PlaceOnPlan? } }
+command PlaceCamera on Camera { place: PlaceOnPlan  emits Placed from input }
+command TakeCameraOff on Camera { emits Placed { place <- null } }
+```
+
+- The input is required; taking off is a command of its own. A list with `place` is filtered by `placeOf` and `placeSheet`.
+- In a view: `related Cameras on plan by room`, `damages on plan`.

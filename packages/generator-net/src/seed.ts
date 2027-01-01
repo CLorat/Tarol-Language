@@ -4,7 +4,7 @@
 // A step is `{ "<Command>": { <input as the API takes it> }, "as": "<name>" }`; a reference to an aggregate of the context is
 // written by the name of an item an earlier step created: its title (the input its creation sets the title from) or its `as`.
 import type { AggregateIR, CommandIR, ConstraintIR, ContextIR, FieldIR, TypeIR } from '@tarol/language';
-import { isText } from '@tarol/language';
+import { isText, onPlans } from '@tarol/language';
 import { pascal } from './csharp.js';
 
 /** A member name as System.Text.Json's camel-case policy writes it (the generated JSON context's naming). */
@@ -51,8 +51,9 @@ export function seedTitle(c: ContextIR, a: AggregateIR): string | undefined {
 }
 
 export function seedCommands(c: ContextIR): SeedCommand[] {
-    // a seed gives no files (D-69): a command that needs a photo isn't a step, an optional photo is left out (none)
-    const photo = (f: FieldIR) => f.type.kind === 'builtin' && f.type.name === 'Photo';
+    // a seed gives no files (D-69): a command that needs a photo isn't a step, an optional photo is left out (none). A plan is pictures, and a
+    // place names a sheet, whose id only a plan has
+    const photo = (f: FieldIR) => (f.type.kind === 'builtin' && f.type.name === 'Photo') || onPlans(f.type);
     return c.commands.filter(cmd => !cmd.inputs.some(f => photo(f) && !f.type.optional)).map(cmd => {
         const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
         const members: Member[] = [];

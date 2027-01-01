@@ -68,35 +68,39 @@ export function textRules(f: ast.Field, d: Diagnostics): ir.TextRulesIR | 'code'
     return out as ir.TextRulesIR;
 }
 
-/** A command's text on its way into the store: the event's member it is copied to and the field that member sets. */
+/** A command's input on its way into the store: the event's member it is copied to and the field that member sets. */
 export interface TextWrite {
     emit: ir.EmitIR;
     event: ir.EventIR;
     member: ir.FieldIR;
     input: ir.FieldIR;
-    /** The stored field, whose rules hold for the text. */
+    /** The stored field, whose rules hold for the value. */
     field: ir.FieldIR;
     /** The entity the field belongs to; else the aggregate itself. */
     entity?: ir.EntityIR;
 }
 
-/** The stored texts an event's member sets: the field of its name, and those an `apply f <- event.member` names. */
-const setBy = (fields: ir.FieldIR[], e: ir.EventIR, member: string) => fields.filter(f => isFormatted(f.type) && !f.extern && (f.name === member
+type Is = (t: ir.TypeIR) => boolean;
+/** The stored fields of a type an event's member sets: the field of its name, and those an `apply f <- event.member` names. */
+export const setBy = (fields: ir.FieldIR[], e: ir.EventIR, member: string, is: Is = isFormatted) => fields.filter(f => is(f.type) && !f.extern && (f.name === member
     || e.statements.some(st => st.kind === 'apply' && st.field === f.name && st.value.kind === 'path' && st.value.head === 'event' && st.value.segments.join('.') === member)));
 
-/** Whether the model writes what the command does (`emits`), and so checks its texts; else its code does. */
-const written = (a: ir.AggregateIR, cmd: ir.CommandIR) => !cmd.inCode && !cmd.does && !a.extern && !a.partial;
+/** Whether the model writes what the command does (`emits`), and so checks its texts, plans and places; else its code does. */
+export const written = (a: ir.AggregateIR, cmd: ir.CommandIR) => !cmd.inCode && !cmd.does && !a.extern && !a.partial;
 
 /** The texts of a command that the model writes into the store, in the order of its events. */
-export function textWrites(a: ir.AggregateIR, cmd: ir.CommandIR): TextWrite[] {
+export const textWrites = (a: ir.AggregateIR, cmd: ir.CommandIR): TextWrite[] => storedInputs(a, cmd, isFormatted);
+
+/** The inputs of a type that the model writes into the store, in the order of the command's events. */
+export function storedInputs(a: ir.AggregateIR, cmd: ir.CommandIR, is: Is): TextWrite[] {
     if (!written(a, cmd)) return [];
     return cmd.emits.flatMap(emit => {
         const entity = emit.entity ? a.entities.find(x => x.name === emit.entity) : undefined;
         const event = (entity?.events ?? (emit.entity ? [] : a.events)).find(x => x.name === emit.event);
-        return (event?.fields ?? []).filter(m => isFormatted(m.type)).flatMap(member => {
+        return (event?.fields ?? []).filter(m => is(m.type)).flatMap(member => {
             const value = emit.mappings.find(m => m.field === member.name)?.value;
             const input = value?.kind === 'path' && value.head === 'input' && value.segments.length === 1 ? cmd.inputs.find(i => i.name === value.segments[0]) : undefined;
-            return input && isFormatted(input.type) ? setBy(entity?.fields ?? a.fields, event!, member.name).map(field => ({ emit, event: event!, member, input, field, entity })) : [];
+            return input && is(input.type) ? setBy(entity?.fields ?? a.fields, event!, member.name, is).map(field => ({ emit, event: event!, member, input, field, entity })) : [];
         });
     });
 }
@@ -148,7 +152,7 @@ export function rulesOfInput(a: ir.AggregateIR | undefined, cmd: ir.CommandIR, i
     return a.fields.find(f => f.name === input.name && isFormatted(f.type))?.text ?? 'code';
 }
 
-const place = (n: AstNode | undefined): string => ast.isRecordDecl(n) ? `record ${n.name}` : ast.isOperationDecl(n) ? `the operation ${n.name}` : ast.isTaskOutcome(n) ? 'a task\'s outcome' : 'here';
+export const placeOf = (n: AstNode | undefined): string => ast.isRecordDecl(n) ? `record ${n.name}` : ast.isOperationDecl(n) ? `the operation ${n.name}` : ast.isTaskOutcome(n) ? 'a task\'s outcome' : 'here';
 const allowedAt = 'a formatted text is a field of an aggregate or entity, a member of its event or a command\'s input';
 
 /**
@@ -159,7 +163,7 @@ export function checkFormattedTexts(contexts: ir.ContextIR[], files: ast.File[],
     const nodes = files.flatMap(x => AstUtils.streamAllContents(x).toArray());
     for (const r of nodes.filter(ast.isTextRule)) {
         const f = r.$container as AstNode & { name?: string };
-        if (ast.isField(f) && f.type.builtin === 'FormattedText') continue;
+        if (ast.isField(f) && ['FormattedText', 'PlanSheets', 'PlaceOnPlan'].includes(f.type.builtin ?? '')) continue;
         d.error(r, `${f.name}: unknown constraint ${r.word} (length, range, min, max, scale, count, pattern, email, notEmpty)`);
     }
     for (const t of nodes.filter(ast.isTypeRef)) {
@@ -175,7 +179,7 @@ export function checkFormattedTexts(contexts: ir.ContextIR[], files: ast.File[],
             if (rules) d.error(f, `${owner.name}.${f.name}: what a text allows is said once, where it is stored (the aggregate's or entity's field); drop it here`);
             continue;
         }
-        if (!ast.isAggregateDecl(owner) && !ast.isEntityDecl(owner)) d.error(f, `${f.name}: ${allowedAt}, not of ${place(owner)}`);
+        if (!ast.isAggregateDecl(owner) && !ast.isEntityDecl(owner)) d.error(f, `${f.name}: ${allowedAt}, not of ${placeOf(owner)}`);
     }
     const node = (is: (n: unknown) => boolean, context: string, name: string) =>
         files.filter(f => f.context === context).flatMap(x => x.declarations).find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;

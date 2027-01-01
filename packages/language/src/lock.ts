@@ -1,14 +1,16 @@
 // Event and projection versions (decision L-8): what is stored is forever. tarol.lock.json records every event's stored alias,
 // version and fields and every list's columns; a later model is checked against it. It also counts the search index's version
 // (D-78): what global search finds a context's aggregates by, and a version that goes up when that changes.
-import type { Builtin, ContextIR, EventIR, ListIR, ModelIR, RollupIR, SearchMemberIR, TypeIR } from './ir.js';
-import { columnType, exprText, listColumn, rollupWheres, startText, typeText, upcastFields, upcastTarget } from './ir.js';
+import type { AggregateIR, Builtin, ContextIR, EventIR, FieldIR, ListIR, ModelIR, RollupIR, SearchMemberIR, TypeIR } from './ir.js';
+import { columnType, exprText, isPlace, listColumn, rollupWheres, startText, typeText, upcastFields, upcastTarget } from './ir.js';
+import { setBy } from './texts.js';
 
 /**
  * A stored field; a list column also records how it is stored (an array column, or `json`: D-29), a derived column its value
  * (D-30), and a column what it starts with, where that isn't its type's own start (`start`: the model's `= value`, a record).
+ * `kinds`: a place that says the kind of what it is on (its things are of several).
  */
-export interface LockedField { name: string, type: string, pii: boolean, column?: string, start?: string, derived?: string, copied?: string, rollup?: string }
+export interface LockedField { name: string, type: string, pii: boolean, column?: string, start?: string, derived?: string, copied?: string, rollup?: string, kinds?: true }
 export interface Lock {
     /** `was`: the events gone from the model that this one reads, by their stored alias, and up to which version (D-92). */
     events: Record<string, { version: number, fields: LockedField[], was?: Record<string, number> }>;
@@ -65,6 +67,11 @@ export function eventAlias(aggregate: string, ev: EventIR): string {
 }
 
 const field = (name: string, type: TypeIR, pii: boolean): LockedField => ({ name, type: typeText(type), pii });
+
+/** Whether stored places say the kind of what they are on: one without it, where the things are of several kinds, counts nowhere. */
+const kindsOf = (fields: FieldIR[]): { kinds?: true } => fields.some(f => isPlace(f.type) && Array.isArray(f.place) && f.place.some(t => t.kind !== undefined)) ? { kinds: true } : {};
+const ownerOf = (a: AggregateIR, e: EventIR) => a.entities.find(x => x.name === e.entity) ?? a;
+const kinds = (owner: { fields: FieldIR[] }, e: EventIR, member: FieldIR) => isPlace(member.type) ? kindsOf(setBy(owner.fields, e, member.name, isPlace)) : {};
 
 /**
  * What global search finds a context's generated aggregates and entities by: per document type its members as the model
@@ -131,7 +138,7 @@ export function lockOf(model: ModelIR, before?: LockFile): Lock {
                     const old = `${c.name}/${eventAlias(a.name, { ...e, name: u.event })}`;
                     was[old] = Math.max(was[old] ?? 0, u.from);
                 }
-                lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => field(f.name, f.type, f.pii)), ...(Object.keys(was).length > 0 ? { was: sortKeys(was) } : {}) };
+                lock.events[`${c.name}/${eventAlias(a.name, e)}`] = { version: e.version, fields: e.fields.map(f => ({ ...field(f.name, f.type, f.pii), ...kinds(ownerOf(a, e), e, f) })), ...(Object.keys(was).length > 0 ? { was: sortKeys(was) } : {}) };
             }
         }
         for (const l of c.lists) lock.lists[`${c.name}/${l.name}`] = { version: l.version, columns: rowColumns(c, l, model.contexts) };
@@ -156,7 +163,7 @@ export function lockOf(model: ModelIR, before?: LockFile): Lock {
  */
 function rowColumns(c: ContextIR, l: ListIR, contexts: ContextIR[]): LockedField[] {
     return [
-        ...columnsOf(c, contexts, l.aggregate, l.columns.filter(x => !x.copy && !x.rollup).map(x => x.name), l.forCaller),
+        ...columnsOf(c, contexts, l.aggregate, l.columns.filter(x => !x.copy && !x.rollup && !x.spot).map(x => x.name), l.forCaller),
         // a copy (D-34) is a column of the row: where it comes from is part of what the read table stores
         ...l.columns.filter(x => x.copy).map(x => {
             const t = columnType(c, l, x.name);
@@ -191,7 +198,7 @@ function columnsOf(c: ContextIR, contexts: ContextIR[], aggregate: string, colum
         const column = listColumn(f.type);
         // what a row holds until an event sets the column: a row stored with another start is wrong until the list is built again
         const start = startText(f, c, contexts);
-        return { ...field(name, f.type, f.pii), ...(column ? { column } : {}), ...(start !== undefined ? { start } : {}) };
+        return { ...field(name, f.type, f.pii), ...(column ? { column } : {}), ...(start !== undefined ? { start } : {}), ...kindsOf([f]) };
     });
 }
 
@@ -227,10 +234,10 @@ export function compareLock(locked: Lock, current: Lock): string[] {
             continue;
         }
         if (now.version === old.version) {
-            const kept = old.fields.every(f => now.fields.some(g => g.name === f.name && g.type === f.type && g.pii === f.pii));
+            const kept = old.fields.every(f => now.fields.some(g => g.name === f.name && g.type === f.type && g.pii === f.pii && g.kinds === f.kinds));
             const added = now.fields.filter(g => !old.fields.some(f => f.name === g.name));
             const safe = kept && added.every(g => g.type.endsWith('?')) && now.fields.length === old.fields.length + added.length;
-            if (!safe) problems.push(`${key} changed (${describe(old.fields, now.fields)}) at version ${old.version}: stored payloads wouldn't read; make it version ${old.version + 1} with upcast from ${old.version} { … }`);
+            if (!safe) problems.push(`${key} changed (${describe(old.fields, now.fields)}) at version ${old.version}: stored payloads wouldn't read; make it version ${old.version + 1} with upcast from ${old.version} ${old.fields.some(f => now.fields.some(g => g.name === f.name && g.kinds !== f.kinds)) ? 'implemented in code' : '{ … }'}`);
         } else if (now.version !== old.version + 1) {
             problems.push(`${key} is stored at version ${old.version}; the next is ${old.version + 1}, not ${now.version}`);
         }
@@ -259,7 +266,9 @@ export const unsealed = (block: string, from: string, to: string) =>
 /** How a built-in type stands in a payload (Tarol-Net's JSON): a number is read from a number only, a text from a text only. */
 const builtinJson: Readonly<Record<Builtin, string>> = {
     String: 'text', Text: 'text', Date: 'text', DateTime: 'text', Time: 'text', Duration: 'text', Guid: 'text', User: 'text',
-    Int: 'number', Long: 'number', Decimal: 'number', Bool: 'bool', Photo: 'object', FormattedText: 'object'
+    Int: 'number', Long: 'number', Decimal: 'number', Bool: 'bool', Photo: 'object', FormattedText: 'object',
+    // words of their own: another record, or a photo, copied into one would leave a stream nobody can read
+    PlanSheets: 'plan', PlaceOnPlan: 'place'
 };
 
 /**
@@ -299,6 +308,15 @@ export function compareUpcasts(locked: Lock, model: ModelIR): string[] {
             const open = upcastFields(e, u, f.name).find(x => !x.pii);
             if (open) problems.push(unsealed(block, f.name, open.name));
         }
+        // a place goes on as it is stored: without the kind it needs now, or with one that nothing has any more
+        for (const f of stored.fields.filter(x => x.type.startsWith('PlaceOnPlan'))) {
+            const kept = !u.steps.some(st => upcastTarget(st) === f.name || (st.kind === 'rename' && st.from === f.name));
+            const moved = u.steps.flatMap(st => (st.kind === 'copy' || st.kind === 'rename') && st.from === f.name ? [upcastTarget(st)] : []);
+            for (const end of [...kept ? [f.name] : [], ...moved].flatMap(x => upcastFields(e, u, x)).filter(x => isPlace(x.type))) {
+                const now = kinds(ownerOf(a, e), e, end).kinds;
+                if (now !== f.kinds) problems.push(`${block}: ${end.name} ${now ? 'says the kind of what it is on, and what is stored says none' : 'says no kind of what it is on, and what is stored says one'}, so it would count nowhere; write it implemented in code (place with { Kind = ${now ? '"…"' : 'null'} })`);
+            }
+        }
         for (const st of u.steps) {
             if (st.kind !== 'copy' && st.kind !== 'rename') continue;
             const to = upcastTarget(st), what = `${block}: ${to} <- event.${st.from}`;
@@ -324,6 +342,7 @@ function describe(old: LockedField[], now: LockedField[]): string {
         const g = now.find(x => x.name === f.name);
         if (!g) parts.push(`${f.name} removed`);
         else if (g.type !== f.type) parts.push(`${f.name} ${f.type} → ${g.type}`);
+        else if (g.kinds !== f.kinds) parts.push(`${f.name} ${g.kinds ? 'now says the kind of what it is on, and a stored place without one would count nowhere' : 'no longer says the kind of what it is on, and a stored place with one would count nowhere'}`);
         else if (g.pii !== f.pii) parts.push(`${f.name} ${g.pii ? 'now' : 'no longer'} personal data`);
     }
     for (const g of now) if (!old.some(f => f.name === g.name) && !g.type.endsWith('?')) parts.push(`${g.name} added as required`);

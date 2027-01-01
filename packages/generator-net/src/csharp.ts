@@ -1,6 +1,6 @@
 // C# names, types and expressions for the Tarol-Net generator.
 import type { AggregateIR, ContextIR, ExprIR, FieldIR, LiteralIR, Scope, TypeIR } from '@tarol/language';
-import { asksMark, asksRole, declaredIn, eventOwner, isFormatted, lambdaScope, listColumn, presentAfter, presentRight, resolvePath, roleClaims, rowColumnType, typeOf } from '@tarol/language';
+import { asksMark, asksRole, declaredIn, eventOwner, isFormatted, lambdaScope, listColumn, onPlans, presentAfter, presentRight, resolvePath, roleClaims, rowColumnType, typeOf } from '@tarol/language';
 
 export const pascal = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const camel = (s: string) => s[0]!.toLowerCase() + s.slice(1);
@@ -18,9 +18,10 @@ export const local = (s: string) => csharpKeywords.has(camel(s)) ? '@' + camel(s
 
 const builtin: Record<string, string> = {
     String: 'string', Text: 'string', Int: 'int', Long: 'long', Decimal: 'decimal', Bool: 'bool', Date: 'DateOnly',
-    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string', Photo: 'FileRef', FormattedText: 'FormattedText'
+    DateTime: 'DateTimeOffset', Time: 'TimeOnly', Duration: 'TimeSpan', Guid: 'Guid', User: 'string', Photo: 'FileRef', FormattedText: 'FormattedText',
+    PlanSheets: 'PlanSheets', PlaceOnPlan: 'PlaceOnPlan'
 };
-const referenceTypes = new Set(['string', 'FileRef', 'FormattedText']);
+const referenceTypes = new Set(['string', 'FileRef', 'FormattedText', 'PlanSheets', 'PlaceOnPlan']);
 
 /** A photo (D-69): Tarol.Files' FileRef, a record; absent it is null (`FileRef?`) wherever it stands, as Tarol-Net's [File] member is. */
 export const isPhoto = (t: TypeIR) => t.kind === 'builtin' && t.name === 'Photo';
@@ -294,7 +295,7 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 if (c.unwrapNarrowed) {
                     const t = declared.type;
                     // a nullable reference (string?) is the value itself; a nullable struct (decimal?, a value object) its .Value
-                    return t.kind === 'builtin' && (t.name === 'String' || isFormatted(t)) ? `${text}!` : `${text}.Value`;
+                    return t.kind === 'builtin' && (t.name === 'String' || isFormatted(t) || onPlans(t)) ? `${text}!` : `${text}.Value`;
                 }
             }
             return text;
@@ -379,6 +380,13 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 if (!('error' in lt) && !('error' in rt) && lt.type.kind === 'list' && rt.type.kind === 'list') {
                     const same = `${expr(e.left, c, 7)}.SequenceEqual(${expr(e.right, c)})`;
                     return e.op === '==' ? same : wrap(`!${same}`, 6);
+                }
+                // a place or a plan that may be null (an optional input, personal data) beside a stored one: null isn't an Option<T>
+                const sides = [[e.left, lt], [e.right, rt]] as const;
+                if (sides.every(([, t]) => !('error' in t) && onPlans(t.type) && t.type.optional)) {
+                    const option = (x: ExprIR) => !c.nullable && !piiOf(x, c.scope) && !(x.kind === 'path' && x.head === 'input');
+                    if (sides.some(([x]) => option(x)) && !sides.every(([x]) => option(x)))
+                        return wrap(sides.map(([x]) => `${expr(x, c, 7)}${option(x) ? '.ToNullable()' : ''}`).join(` ${e.op} `), p);
                 }
             }
             let left = expr(e.left, c, p);
