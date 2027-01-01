@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, ReadIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, pictureEvents, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
+import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, listColumn, looksUp, nextUpcast, pictureEvents, picturesByHand, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -31,7 +31,9 @@ export function hostSteps(c: ContextIR): string[] {
     const files = pictures.length === 0 ? []
         : pictures.some(x => x.sure) ? [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), or the pictures in a text are deleted after a week, also from a saved one (${owners(pictures.filter(x => x.sure))})`]
         : [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), where your code lets a text show pictures, or they are deleted after a week, also from a saved one (${owners(pictures)})`];
-    return [...rules, ...files, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
+    const byHand = picturesByHand(c).map(a => `services.KeepFiles<${a.name}, …>(…) for each event whose text may show pictures, and .AddScopedFiles() on AddTarol(…), or they are deleted after a week, also from a saved text (${a.extern
+        ? `${a.name} is extern: nothing is generated for its events` : `the model has no event of ${a.name} that holds its text`})`);
+    return [...rules, ...files, ...byHand, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
 }
 
 /** Whether a list's forCaller is a List<User>: its rows are restricted by a generated IListScope, not a [FromClaim]. */

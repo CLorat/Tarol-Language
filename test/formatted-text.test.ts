@@ -1,5 +1,9 @@
 // `FormattedText` (D-95): Tarol.RichText's text with headings, lists and links. What a text allows is said once, at the field that
 // stores it, or left to code; a command the model writes holds the text to it before it raises the event.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadTexts, lockOf } from '@tarol/language';
 import { generateNet, hostSteps } from '@tarol/generator-net';
@@ -172,6 +176,11 @@ describe('the request of a command with a formatted text (D-97)', () => {
         expect(await endpoint(model({ command: 'route PUT "/guides/{guide}/text"' }))).toBe('[Endpoint("PUT /guides/{guide}/text", MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]');
     });
 
+    it('is that of an internal command that has a route all the same', async () => {
+        expect(await endpoint(model({ command: 'route PUT "/guides/{guide}/text"' }).replace('command WriteText on Guide {', 'command WriteText on Guide internal {')))
+            .toBe('[Endpoint("PUT /guides/{guide}/text", MaxBody = 3 * TextLimits.MaxBytes + 64 * 1024)]');
+    });
+
     it('has no entry and no limit where the command has none', async () => {
         expect((await net(model({ kind: 'on' }).replace('command WriteText on Guide {', 'command WriteText on Guide internal {').replace(', WriteText  can', '  can'))).files.get('Guides/WriteText.Change.cs')).not.toContain('MaxBody');
     });
@@ -212,6 +221,71 @@ describe('the pictures in a formatted text (D-97)', () => {
         expect(await files(model())).toEqual({ cs: undefined, steps: [] });
         // a text that code puts into an event, and no field holds
         expect((await files(model({ members: '  event Sent { words: FormattedText }\n' }))).cs).toContain('KeepFiles<Guide, Guide.Sent>(');
+    });
+
+    it('are kept by an event whose text goes into one field with pictures and one without, and only the texts that may show one are asked', async () => {
+        const { cs, steps } = await files(model({ rules: '(images)', fields: '  plain: FormattedText (bold)\n  note: FormattedText? (bold)\n', event: 'FormattedText  note: FormattedText?  apply plain <- event.text',
+            command: 'note: FormattedText?', kind: 'on' }).replace('command WriteText on Guide {', 'command WriteText on Guide implemented in code {').replace('emits TextWritten from input', ''));
+        expect(cs).toContain('services.KeepFiles<Guide, Guide.TextWritten>(static (guide, e) => [new KeptFiles(ScopeOf(guide), PicturesOf(e.Text))]);');
+        expect(steps[0]).toContain('or the pictures in a text are deleted');
+        // one text that surely shows some makes the event sure, whatever another one of it does
+        expect((await files(model({ rules: '(images)', event: 'FormattedText  words: FormattedText?', command: '!implemented in code ', emits: '' }))).steps[0]).toContain('or the pictures in a text are deleted');
+    });
+
+    it('are read from the texts of each aggregate with its own kinds only, and the host hears of those that surely show some', async () => {
+        const { cs, steps } = await files(model({ rules: '(images, blocks "acme.gallery")', extra: 'aggregate Leaflet {\n  text: FormattedText (images)\n  event Printed { text: FormattedText }\n}\n'
+            + 'aggregate Poster {\n  text: FormattedText (rules in code)\n  event Hung { text: FormattedText }\n}' }));
+        expect(cs).toContain('PicturesOf(e.Text, Guide.OwnTextKinds)');
+        expect(cs).toContain('services.KeepFiles<Leaflet, Leaflet.Printed>(static (leaflet, e) => [new KeptFiles(ScopeOf(leaflet), PicturesOf(e.Text))]);');
+        expect(cs).toContain('services.KeepFiles<Poster, Poster.Hung>(');
+        expect(steps).toEqual(['services.AddShopFiles(), and .AddScopedFiles() on AddTarol(…), or the pictures in a text are deleted after a week, also from a saved one (Guide, Leaflet)']);
+    });
+
+    it('are the pictures of a text, not the other things it names', async () => {
+        const { cs } = await files(model({ rules: '(images, targets "guide")' }));
+        expect(cs).toContain('if (target.Kind == TextTarget.Image && Id<IFile>.TryParse(target.Id, null, out var id))');
+    });
+
+    it('are the application\'s to keep where the model doesn\'t know the event, and generate says so', async () => {
+        const extern = (members: string) => files(`context Shop\nextern aggregate Guide {\n  title: String\n${members}}\ncommand WriteText on Guide implemented in code { text: FormattedText }\nrole Writer { can execute WriteText }`);
+        const step = (why: string) => `services.KeepFiles<Guide, …>(…) for each event whose text may show pictures, and .AddScopedFiles() on AddTarol(…), or they are deleted after a week, also from a saved text (${why})`;
+        const byHand = { cs: undefined, steps: [step('Guide is extern: nothing is generated for its events')] };
+        expect(await extern('  text: FormattedText\n  event Written { text: FormattedText }\n')).toEqual(byHand);
+        expect(await extern('  text: FormattedText (images)\n')).toEqual(byHand);
+        expect(await extern('')).toEqual(byHand);
+        // the field alone says it, where no command of the model takes the text
+        expect((await files('context Shop\nextern aggregate Guide {\n  text: FormattedText\n}')).steps).toEqual(byHand.steps);
+        expect(await extern('  text: FormattedText (bold)\n  event Written { text: FormattedText }\n')).toEqual({ cs: undefined, steps: [] });
+        expect(await extern('  text: FormattedText (bold)\n')).toEqual({ cs: undefined, steps: [] });
+        // the root is hand-written, and with it the event that stores the text
+        const partial = 'context Shop\npartial aggregate Guide {\n  title: String\n}\ncommand WriteText on Guide implemented in code { text: FormattedText }\nrole Writer { can execute WriteText }';
+        expect((await files(partial)).steps).toEqual([step('the model has no event of Guide that holds its text')]);
+    });
+});
+
+describe('a text that may show no picture any more', () => {
+    it.each([['a project of its own', 'Shop', ''], ['a project it shares', 'App', 'Shop/']])('makes generate say once which scope the saved pictures have, as the generated one goes: %s', (_, folder, below) => {
+        const dir = mkdtempSync(join(tmpdir(), 'tarol-pictures-'));
+        try {
+            mkdirSync(join(dir, 'model'));
+            writeFileSync(join(dir, 'tarol.json'), JSON.stringify({ net: 'net', skills: false, projects: { Shop: folder, Yard: 'App' } }));
+            writeFileSync(join(dir, 'model', 'yard.tarol'), 'context Yard\naggregate Bay {\n  name: String\n  event Opened { name: String }\n}');
+            const generate = (rules: string, more = '') => {
+                writeFileSync(join(dir, 'model', 'shop.tarol'), model({ rules, extra: more }));
+                const r = spawnSync(process.execPath, ['--import', 'tsx', join(import.meta.dirname, '..', 'packages', 'cli', 'src', 'main.ts'), 'generate', dir], { encoding: 'utf8' });
+                expect(r.stderr).toBe('');
+                return r.stdout.split('\n').filter(l => l.startsWith('  host: no text'));
+            };
+            const leaflet = (rule: string) => `aggregate Leaflet {\n  text: FormattedText (${rule})\n  event Printed { text: FormattedText }\n}`;
+            const file = join(dir, 'net', folder, `${below}Shop.Files.cs`);
+            const says = (a: string) => `  host: no text of ${a} may show a picture any more, but the saved ones still do. To go on showing them, keep its KeepFiles and its scope $"${a.toLowerCase()}/{${a.toLowerCase()}}/text" in a file of your own, as ${below}Shop.Files.cs had them`;
+            expect(generate('(images, bold)', leaflet('images'))).toEqual([]);
+            expect(generate('(bold)', leaflet('images'))).toEqual([says('Guide')]);
+            expect(existsSync(file)).toBe(true);
+            expect(generate('(bold)', leaflet('bold'))).toEqual([says('Leaflet')]);
+            expect(existsSync(file)).toBe(false);
+            expect(generate('(bold)', leaflet('bold'))).toEqual([]);
+        } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 });
 

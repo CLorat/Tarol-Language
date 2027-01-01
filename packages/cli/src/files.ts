@@ -8,6 +8,18 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 export interface WriteResult { written: string[], removed: string[], unchanged: string[], problems: string[] }
 
+/** The scopes of the pictures in a context's texts, by aggregate: what its `<Context>.Files.cs` answers as ScopeOf (D-97). */
+const scopesIn = (text: string | undefined) => new Map([...(text ?? '').matchAll(/ScopeOf\(Id<(\w+)> \w+\) => (\$"[^"]*");/g)].map(m => [m[1]!, m[2]!]));
+
+/**
+ * What the host has to keep itself when an aggregate's texts may show no picture any more: the saved ones still do, and the name they
+ * are found by goes with the generated file. `before` and `after`: the file as it was and as it is generated now.
+ */
+export const scopesGone = (path: string, before: string | undefined, after: string | undefined): string[] => {
+    const now = scopesIn(after);
+    return [...scopesIn(before)].filter(([a]) => !now.has(a)).map(([a, scope]) => `no text of ${a} may show a picture any more, but the saved ones still do. To go on showing them, keep its KeepFiles and its scope ${scope} in a file of your own, as ${path} had them`);
+};
+
 /** Writes `files` below `root`; with `check`, writes nothing and reports every difference as a problem. */
 export function writeGenerated(root: string, files: Map<string, string>, options: { check: boolean, force: boolean }): WriteResult {
     const manifestPath = join(root, MANIFEST);

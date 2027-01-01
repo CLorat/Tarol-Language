@@ -106,22 +106,38 @@ export const looksUp = (r: ir.FieldIR['text']) => r !== undefined && r !== 'code
 /** Whether the application has kinds of its own in a text of these rules. */
 export const hasOwnKinds = (r: ir.FieldIR['text']) => r !== undefined && r !== 'code' && !!(r.blocks || r.inlines);
 
+/** Whether texts of these rules may show a picture: the rules allow it, or only the application's code knows (rules in code, an own kind's data, no stored field). */
+function showsPictures(rules: ir.FieldIR['text'][]): { sure: boolean, none: boolean } {
+    const known = (r: ir.FieldIR['text']): r is ir.TextRulesIR => r !== undefined && r !== 'code';
+    return { sure: rules.some(r => known(r) && !!r.images), none: rules.length > 0 && rules.every(r => known(r) && !r.images && !hasOwnKinds(r)) };
+}
+
 /** An event whose texts show pictures, and the members that hold them. `sure`: the rules allow pictures; else only the application's code knows. */
 export interface PicturesInEvent { aggregate: ir.AggregateIR, event: ir.EventIR, members: ir.FieldIR[], sure: boolean }
 
+const picturesIn = (a: ir.AggregateIR): PicturesInEvent[] => [{ fields: a.fields, events: a.events }, ...a.entities].flatMap(({ fields, events }) => events.flatMap(event => {
+    const held = event.fields.filter(m => isFormatted(m.type)).map(member => ({ member, ...showsPictures(setBy(fields, event, member.name).map(f => f.text)) })).filter(x => !x.none);
+    return held.length > 0 ? [{ aggregate: a, event, members: held.map(x => x.member), sure: held.some(x => x.sure) }] : [];
+}));
+
 /**
  * The events that keep the pictures of their texts (Tarol.Files' KeepFiles): every one whose text the model lets show some, and every
- * one where it can't tell: rules in code, the data of an own kind, a text that code puts into an event.
+ * one where it can't tell: rules in code, the data of an own kind, a text that code puts into an event. Not an extern aggregate's: its
+ * application may keep them already, in a scope of its own, and a second scope would refuse every picture.
  */
-export function pictureEvents(c: ir.ContextIR): PicturesInEvent[] {
-    return c.aggregates.filter(a => !a.extern).flatMap(a => [{ fields: a.fields, events: a.events }, ...a.entities].flatMap(({ fields, events }) => events.flatMap(event => {
-        const held = event.fields.filter(m => isFormatted(m.type)).map(member => {
-            const rules = setBy(fields, event, member.name).map(f => f.text);
-            const allowed = (r: ir.FieldIR['text']) => r !== undefined && r !== 'code' && !!r.images;
-            return { member, sure: rules.some(allowed), none: rules.length > 0 && rules.every(r => r !== undefined && r !== 'code' && !r.images && !hasOwnKinds(r)) };
-        }).filter(x => !x.none);
-        return held.length > 0 ? [{ aggregate: a, event, members: held.map(x => x.member), sure: held.some(x => x.sure) }] : [];
-    })));
+export const pictureEvents = (c: ir.ContextIR): PicturesInEvent[] => c.aggregates.filter(a => !a.extern).flatMap(picturesIn);
+
+/**
+ * The aggregates whose texts may show pictures that nothing generated keeps: an extern one, and one where a command in code takes a text
+ * and the model has no event that holds one.
+ */
+export function picturesByHand(c: ir.ContextIR): ir.AggregateIR[] {
+    return c.aggregates.filter(a => {
+        const holders = [{ fields: a.fields, events: a.events }, ...a.entities];
+        if (holders.some(x => x.events.some(e => e.fields.some(m => isFormatted(m.type))))) return a.extern && picturesIn(a).length > 0;
+        return (a.extern && holders.some(x => x.fields.some(f => isFormatted(f.type) && !showsPictures([f.text]).none)))
+            || c.commands.some(x => x.aggregate === a.name && !written(a, x) && x.inputs.some(i => isFormatted(i.type) && !showsPictures([rulesOfInput(a, x, i)]).none));
+    });
 }
 
 /** The rules a form shows for a command's text: those of the field it is stored in; `code` where only the application knows them. */
