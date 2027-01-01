@@ -41,6 +41,7 @@ role Fitter { can execute AddRoom, DrawRoom, HangCamera, PlaceCamera, TakeCamera
 - `related X on plan by c` needs a column in X for everything a place may be on (`room`, `room.building`). `on plan`, whatever the field is
   called.
 - In an expression compare it with another one or `null`.
+- Personal data: `place: PlaceOnPlan? (on room) pii`, `pii` last. Its event says `pii` too, the input doesn't. No list or plan shows it.
 - Who may place something learns which sheets and things exist: let only those who may see the plan.
 - The project references `Tarol.Plans`, the web app `@clorat/tarol-components`.
 - The host calls `services.Add<Context>Files()` and `.AddScopedFiles()`, or no plan can be saved (500). By hand: the endpoints that take and
@@ -48,8 +49,8 @@ role Fitter { can execute AddRoom, DrawRoom, HangCamera, PlaceCamera, TakeCamera
 
 | Model | Generated |
 |---|---|
-| a command with a place | its things loaded from the state; 400 at the input: `Place.NotHere`, `Place.SheetGone`, `Place.OutOfSheet` |
-| a command with a plan | 400 `Plan.PictureGone`, `Plan.PictureShape` (a sheet keeps its proportions) |
+| a command with a place | its things loaded from the state; 400 at the input: `Place.NotHere`, `Place.SheetGone`, `Place.OffSheet` |
+| a command with a plan | 400 `Plan.PictureUnknown`, `Plan.Proportions` (a sheet keeps them) |
 | what is stored already | asked nothing: a place may outlive its sheet |
 | a list with `place` | filters `placeOf`, `placeSheet` |
 | UI manifest | `plans`, `reads.<view>.places`, `.entries`, `.related[].plan`: the default pages place things |

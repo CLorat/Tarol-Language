@@ -22,7 +22,7 @@ it, and name its request in `docs/framework-changes.md` (`-`: not filed).
 | search restricted by a read condition other than an owner field, of an optional field, a hand-marked `[Searchable]`'s version | `[SearchAudience]` by hand; a required derived text; `s.Version += 1` in the host | N-34, D-54 |
 | several photos in one field, a photo of an entity, a PDF, a photo in a model test or a seed | one `Photo?` field per photo; tests with a `FileRef` | D-69 |
 | a formatted text `pii` or `searchable`, naming things on a creation, its pictures copied | [formatted-text](formatted-text.md) | N-61, N-62, D-97 |
-| a plan or place given when its aggregate is made, in a model test or a seed; own sheets or else the type's | another command; a test over HTTP; `rules in code` | D-98 |
+| a plan or place given on a creation, in a model test, a seed; own or the type's sheets; the second of two places `on plan` | another command; an HTTP test; code; your page | D-98 |
 | an aggregate or entity renamed | keep its name (an event: `upcast from Old 1`) | D-92 |
 | a currency | `value Euro: Decimal (min 0, scale 2)` | N-11 |
 | projections over another context, sagas, notifications, external systems | code in the host | N-9, N-10, `docs/roadmap.md` |
@@ -32,4 +32,4 @@ it, and name its request in `docs/framework-changes.md` (`-`: not filed).
 | per-tenant time zones (`localNow`) | `now` is UTC | `docs/roadmap.md` |
 | reading another context's aggregate's fields (`reads Other.A at input.a`, then `A.field`) | a copy in your context, by its published events | - |
 
-Not listed: tell the person, and file it; invent no syntax.
+Not listed: tell the person, file it, invent no syntax.

@@ -1714,8 +1714,8 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
 - **On whose plan.** A place names a thing (`of`), a sheet and a spot, never the sheet alone: two bikes of one model share the drawing, not the dent. Where a place may be on
   things of several aggregates, it says of which (`kind`), and the server requires it.
 - **What the C# does.** A command that puts something on a plan loads the things of a new place from the state (`PlansOfPlace`), never from the request, and refuses
-  another one's with 400 at the input: `Place.NotHere`, `Place.SheetGone`, `Place.OutOfSheet`. A new picture in a plan must be one that was uploaded for it
-  (`Plan.PictureGone`), and a sheet that stays keeps its proportions (`Plan.PictureShape`), or every place on it would stand elsewhere. The size that a request claims for
+  another one's with 400 at the input: `Place.NotHere`, `Place.SheetGone`, `Place.OffSheet`. A new picture in a plan must be one that was uploaded for it
+  (`Plan.PictureUnknown`), and a sheet that stays keeps its proportions (`Plan.Proportions`), or every place on it would stand elsewhere. The size that a request claims for
   a picture is never stored: the store's is. What is stored already is asked nothing, so a place may stay when its sheet goes, and a command that changes something else isn't held up.
 - **Taking something off is a command of its own.** The input of a stored place or plan is required, because a request that forgets an optional one would take the thing off, or
   remove a whole plan. Only what makes an entity may leave its place out (`NoteDent`). An empty plan has no sheets.
@@ -1723,7 +1723,8 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
 - **A list** with a place has the filters `placeOf` and `placeSheet`, which the model doesn't name. Nothing sorts by a place.
 - **In a view**, `related Pumps on plan by areaStation` shows the rows on the record's plan, and `dents on plan` its entities. The list needs the columns of everything the place may be on
   (`area`, `area.station`), so that the page can tell "on another plan" from "no longer on the plan"; `tarol check` names a missing one. An entity is named by its first text.
-  The `put` and `takeOff` commands are found from the model: those that take nothing but the place, and the entity's id.
+  The `put` and `takeOff` commands are found from the model: those that take nothing but the place, and the entity's id. Of two places that may be on the same thing (an assembly with a
+  drawing and an exploded view), the page's plan shows the first one of the model; the model can't name the other yet.
 - **In an expression** a place or a plan is compared with another one or `null`. `skip when input.place == dent.place` reads the entity that the command's event is raised `at` (§5).
 - **The pictures** have a scope of their own per aggregate, `<Context>Files.PlanScopeOf(id)`, apart from its texts'. Call `services.Add<Context>Files()` and `.AddScopedFiles()` in the host: without
   them no plan can be saved (500, and the log says why). By hand: the endpoint that uploads one and the one that reads it, with their rights (`PlanPictures.cs` in the example), and what they are
@@ -1738,7 +1739,7 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
 - **The project** references `Tarol.Plans`.
 - **`tarol check` refuses** a plan or a place in a `List<…>`, a record, an operation, a task's outcome, a rule; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
   what a place is on that has no plan, has two without `with`, or belongs to another context; the rules on an event or input; an optional input that would remove what is stored; a plan or
-  a place given when its aggregate is made; a command that sets the room and the place on it at once, sets two places, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
+  a place given when its aggregate is made; a command that sets the room and the place on it at once, sets two places, gives two entities one place, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
 
 ## 13. What the generator owns
 

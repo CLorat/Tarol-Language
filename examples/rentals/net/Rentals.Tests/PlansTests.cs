@@ -125,6 +125,9 @@ public sealed class PlansTests
         Assert.Equal("Plan.PictureUnknown", await town.Refused(HttpMethod.Put, $"/areas/{area}/plan", Plan("plan", Sheet(Other, "Roof", picture)), $"plan.{Other}"));
         var many = string.Join(',', Enumerable.Range(0, 13).Select(i => Sheet($"0198a000-0000-7000-8000-0000000001{i:00}", $"Floor {i}", picture)));
         Assert.Equal("Plan.TooManySheets", await town.Refused(HttpMethod.Put, $"/stations/{station}/plan", Plan("plan", many), "plan"));
+        // a drawing of another shape can't take the place of this one: everything on it would stand elsewhere
+        var wide = await town.Upload($"/stations/{station}/plan", width: 800);
+        Assert.Equal("Plan.Proportions", await town.Refused(HttpMethod.Put, $"/stations/{station}/plan", Plan("plan", Sheet(Ground, "Ground", wide)), $"plan.{Ground}"));
         using var none = await town.Send(HttpMethod.Put, $"/stations/{station}/plan", "{}");
         Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
     }
@@ -318,18 +321,18 @@ public sealed class PlansTests
             }
         }
 
-        /// <summary>Sends the frame and the scan of a JPEG of 400 by 300.</summary>
-        public Task<HttpResponseMessage> Picture(string plan, string role = "staff")
+        /// <summary>Sends the frame and the scan of a JPEG, 300 high.</summary>
+        public Task<HttpResponseMessage> Picture(string plan, string role = "staff", int width = 400)
         {
             var jpeg = Convert.FromHexString("FFD8FFC0000B080000000001011100FFDA0008010100003F00D2FFD9");
             BinaryPrimitives.WriteUInt16BigEndian(jpeg.AsSpan(7), 300);
-            BinaryPrimitives.WriteUInt16BigEndian(jpeg.AsSpan(9), 400);
+            BinaryPrimitives.WriteUInt16BigEndian(jpeg.AsSpan(9), (ushort)width);
             return Send(HttpMethod.Post, $"{plan}/pictures", new ByteArrayContent(jpeg) { Headers = { ContentType = new MediaTypeHeaderValue("image/jpeg") } }, role);
         }
 
-        public async Task<string> Upload(string plan)
+        public async Task<string> Upload(string plan, int width = 400)
         {
-            using var answer = await Picture(plan);
+            using var answer = await Picture(plan, width: width);
             var body = await answer.Content.ReadAsStringAsync(Ct);
             Assert.True(answer.IsSuccessStatusCode, $"{plan} {answer.StatusCode} {body}");
             return (string)JsonNode.Parse(body)!["file"]!["id"]!;

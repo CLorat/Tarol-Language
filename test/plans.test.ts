@@ -1,5 +1,7 @@
 // `PlanSheets` and `PlaceOnPlan` (Tarol.Plans): a plan of a few sheets, and where something is on one. What a plan allows and on whose
 // plan a place may be is said once, where it is stored; a command the model writes holds both to it before it raises the event.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compareLock, compareUpcasts, loadTexts, lockOf, planEvents } from '@tarol/language';
 import { generateNet, hostSteps } from '@tarol/generator-net';
@@ -673,5 +675,17 @@ describe('the lock of plans and places', () => {
         const upcast = async (block: string) => compareUpcasts(before, (await load(changed([versioned[0], versioned[1].replace('{ }', block)]))).model);
         expect(await upcast('{ }')).toEqual(['Camera.Placed: upcast from 1: place says the kind of what it is on, and what is stored says none, so it would count nowhere; write it implemented in code, which gives place its member kind (the aggregate place is on)']);
         expect(await upcast('implemented in code')).toEqual([]);
+    });
+});
+
+describe('the pages about plans and places', () => {
+    const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
+    it('name only error codes that Tarol.Plans answers: the example\'s tests over HTTP have seen each', () => {
+        const seen = read('examples/rentals/net/Rentals.Tests/PlansTests.cs');
+        for (const page of ['docs/language.md', 'skills/tarol-model/reference/plans.md']) {
+            const codes = [...new Set([...read(page).matchAll(/`((?:Plan|Place)\.[A-Z][A-Za-z]+)`/g)].map(m => m[1]!))];
+            expect(codes.length).toBeGreaterThan(3);
+            expect(codes.filter(code => !seen.includes(`"${code}"`))).toEqual([]);
+        }
     });
 });

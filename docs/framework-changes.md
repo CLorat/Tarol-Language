@@ -90,6 +90,7 @@ What an app asked of the language itself; the frameworks need nothing for these 
 | L9 | A view that shows a member of what it refers to (`shows code, model.drawings`) | D-98: a dent stands on the drawings of the bike's model. Who may read the bike and not the model gets the table in place of the drawing. Until then a view in code, and `plans.on` in the application | open |
 | L10 | A plan and a place in a model's tests and in a seed (`place <- on station "ground" at 20, 30`) | D-98: a test knows only `null`, so each case with a place is written over HTTP (the example's `PlansTests.cs`) | open |
 | L11 | A place that is given when its aggregate is made | D-98: the command that creates loads nothing (N-61), so "a new pump, here" is two commands | open, waits for N-61 |
+| L12 | Which place is meant where a record has two on the same thing (`related Fittings on plan by assembly`, with a place on the drawing and one on the exploded view) | D-98: the page's plan shows the first one of the model, and `tarol check` doesn't say so | open |
 
 ## Tarol-Svelte
 
