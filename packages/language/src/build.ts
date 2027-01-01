@@ -101,7 +101,8 @@ function type(t: ast.TypeRef, d: Diagnostics): ir.TypeIR {
 function field(f: ast.Field, d: Diagnostics): ir.FieldIR {
     // a formatted text's rules, and a plan's, are read by texts.ts and plans.ts
     const t = type(f.type, d), formatted = f.type.builtin === 'FormattedText', ruled = formatted || onPlans(t);
-    if (f.pii && !t.optional) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
+    // a command's place is refused as pii by plans.ts: it is required, and personal data couldn't be
+    if (f.pii && !t.optional && !(ir.isPlace(t) && ast.isCommandDecl(f.$container))) d.error(f, `personal data must be optional (${f.name}: ${typeText(t)}?): an erased subject reads as null`);
     return {
         name: f.name, type: t, pii: f.pii, piiSubject: f.subject, extern: f.extern || undefined, constraints: ruled ? [] : constraints(f.constraints), labels: labels(f.labels), docs: docs(f.docs),
         initial: f.initial ? literal(f.initial) : f.initialName ? { kind: 'name', name: f.initialName } : undefined,

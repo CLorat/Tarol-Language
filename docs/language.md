@@ -1731,8 +1731,10 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
 - **The UI manifest** (§10) has `plans`, and `places`, `entries` and `related[].plan` at a read. Tarol-Svelte's default pages place things by it: `PlaceOnPlan` and `PlanSheets` of the client are
   `@clorat/tarol-components`'s.
 - **The lock** holds the type and whether a place says a `kind`. A released place without a kind can't get a second aggregate in `on …`
-  unless the event gets a new version whose upcast, in code, says the kind; `max` and the rest of `on …` may change in any release.
-- **Personal data**: `place: PlaceOnPlan? (on home) pii` is sealed like any other value, so no list or plan shows it. An `extern` aggregate keeps its pictures itself (`KeepFiles`).
+  unless the event gets a new version whose upcast, in code, gives the place its member `kind`, and the list a new version; `max` and the rest of `on …` may change in any release.
+  A record's stored state is then read from its events again by itself: a place with a kind has another name in it (`[StateName("place.kind")]`).
+- **Personal data**: `place: PlaceOnPlan? (on home) pii` (after `on …`) is sealed like any other value, so no list or plan shows it. Its event says `pii` too, the command's input doesn't: that one is required.
+  With `pii of guest` the event carries the guest on beside it: `emits Put from input { guest <- guest }`. An `extern` aggregate keeps its pictures itself (`KeepFiles`).
 - **The project** references `Tarol.Plans`.
 - **`tarol check` refuses** a plan or a place in a `List<…>`, a record, an operation, a task's outcome, a rule; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
   what a place is on that has no plan, has two without `with`, or belongs to another context; the rules on an event or input; an optional input that would remove what is stored; a plan or

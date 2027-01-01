@@ -36,7 +36,7 @@ function planRules(owner: string, f: ast.Field, d: Diagnostics): ir.PlanRulesIR 
 /** What a thing is called in the model: `room.building`, `this`. */
 export const thingText = (t: ir.PlaceThingIR) => t.path.join('.') || 'this';
 
-/** The things of `on room, room.building`; what names none is reported and left out. */
+/** The things of `on room, room.building`. What names none is reported, and then the place has none: no other check asks about the rest. */
 function placeThings(c: ir.ContextIR, owner: ir.AggregateIR, entity: ir.EntityIR | undefined, f: ast.Field, d: Diagnostics): ir.PlaceThingIR[] {
     const what = `${entity?.name ?? owner.name}.${f.name}`, things: ir.PlaceThingIR[] = [];
     const aggregate = (name: string) => c.aggregates.find(x => x.name === name);
@@ -69,7 +69,14 @@ function placeThings(c: ir.ContextIR, owner: ir.AggregateIR, entity: ir.EntityIR
         let sheets: ir.PlaceThingIR['sheets'] | undefined;
         if (o.sheets !== undefined) {
             const all = o.sheets.split('.'), starts = steps.every((x, i) => all[i] === x) && all.length > steps.length;
-            if (!starts) { d.error(o, `${what}: with starts at the thing it is the plan of (${example(at.fields.find(x => x.type.kind === 'id') ? `${at.fields.find(x => x.type.kind === 'id')!.name}.drawings` : 'plan')})`); continue; }
+            if (!starts) {
+                // what is there: a plan of the thing's own (the one that was named, if it is one), or of something it refers to
+                const own = plans.find(x => x.name === all.at(-1)) ?? plans[0];
+                const through = at.fields.flatMap(x => x.type.kind === 'id' && x.type.context === c.name ? [[x.name, aggregate(x.type.aggregate)?.fields.find(y => isPlan(y.type))?.name] as const] : []).find(x => x[1] !== undefined);
+                const field = own?.name ?? through?.join('.');
+                d.error(o, `${what}: with starts at the thing it is the plan of${field === undefined ? `; ${at.name} has no plan, and nothing it refers to has one` : ` (${example(field)})`}`);
+                continue;
+            }
             const rest = all.slice(steps.length), holder = follow(o, o.sheets, at, rest.slice(0, -1), false)?.to;
             if (!holder) continue;
             const field = holder.fields.find(x => x.name === rest.at(-1));
@@ -87,6 +94,7 @@ function placeThings(c: ir.ContextIR, owner: ir.AggregateIR, entity: ir.EntityIR
         }
         things.push({ path: steps, ...(thing.fromEntity ? { fromEntity: true as const } : {}), aggregate: at.name, sheets });
     }
+    if (things.length < f.on!.things.length) return [];
     if (new Set(things.map(t => t.aggregate)).size > 1) for (const t of things) t.kind = t.aggregate;
     return things;
 }
@@ -172,10 +180,10 @@ function columnPath(c: ir.ContextIR, l: ir.ListIR, name: string, seen: string[] 
 const thingColumn = (c: ir.ContextIR, l: ir.ListIR, t: ir.PlaceThingIR): string | undefined =>
     t.path.length === 0 ? 'id' : l.columns.find(x => columnPath(c, l, x.name)?.join('.') === t.path.join('.'))?.name;
 
-/** The input by which a command names the entity it changes. */
-function entityInput(owner: ir.AggregateIR, cmd: ir.CommandIR, entity: ir.EntityIR | undefined): string | undefined {
-    const on = existingEntity(owner, cmd);
-    return on && on.entity === entity && on.at.kind === 'path' && on.at.head === 'input' ? on.at.segments[0] : undefined;
+/** The input by which an event names the entity it is on; none for an entity that the event makes. */
+function entityInput(owner: ir.AggregateIR, emit: ir.EmitIR): string | undefined {
+    const made = owner.entities.find(x => x.name === emit.entity)?.events.find(x => x.name === emit.event)?.role === 'creates';
+    return !made && emit.at?.kind === 'path' && emit.at.head === 'input' ? emit.at.segments[0] : undefined;
 }
 
 /**
@@ -188,7 +196,7 @@ export function storedIn(owner: ir.AggregateIR, cmd: ir.CommandIR, input: ir.Fie
         const field = owner.fields.find(f => f.name === input.name && (isPlan(input.type) ? isPlan : isPlace)(f.type));
         return field && { field };
     }
-    const w = planWrites(owner, cmd).find(x => x.input === input), entry = w?.entity && entityInput(owner, cmd, w.entity);
+    const w = planWrites(owner, cmd).find(x => x.input === input), entry = w?.entity && entityInput(owner, w.emit);
     return w && { field: w.field, ...(w.entity ? { entity: w.entity } : {}), ...(entry ? { entry } : {}) };
 }
 
@@ -197,10 +205,13 @@ export function storedIn(owner: ir.AggregateIR, cmd: ir.CommandIR, input: ir.Fie
  * by a click on the plan. The first of each in the model's order.
  */
 export function placeCommands(c: ir.ContextIR, owner: ir.AggregateIR, field: ir.FieldIR, entity?: ir.EntityIR): Pick<ir.OnPlanIR, 'put' | 'takeOff' | 'entry'> {
-    const named = (x: ir.CommandIR) => entityInput(owner, x, entity);
-    const own = c.commands.filter(x => x.aggregate === owner.name && x.kind === 'change' && !x.internal && !x.reactsTo && !x.schedule && written(owner, x) && (!entity || named(x) !== undefined));
-    const put = own.find(x => { const w = planWrites(owner, x).find(y => y.field === field && y.entity === entity); return !!w && x.inputs.every(i => i === w.input || i.name === named(x)); });
-    const takeOff = own.find(x => x.emits.length === 1 && x.inputs.every(i => i.name === named(x)) && (x.emits[0]!.entity ?? '') === (entity?.name ?? '') && x.emits[0]!.mappings.length === 1
+    // the one entity that the command's events are on, which is the one it places: no other is changed or made beside it
+    const named = (x: ir.CommandIR) => existingEntity(owner, x) && x.emits.every(e => e.entity === undefined || entityInput(owner, e) !== undefined) ? entityInput(owner, x.emits.find(e => e.entity === entity?.name)!) : undefined;
+    const own = c.commands.filter(x => x.aggregate === owner.name && x.kind === 'change' && !x.internal && !x.reactsTo && !x.schedule && written(owner, x)
+        && (!entity || (x.emits.some(e => e.entity === entity.name) && named(x) !== undefined)));
+    const only = (x: ir.CommandIR, place?: ir.FieldIR) => x.inputs.every(i => i === place || (entity !== undefined && i.name === named(x)));
+    const put = own.find(x => { const w = planWrites(owner, x).find(y => y.field === field && y.entity === entity); return !!w && only(x, w.input); });
+    const takeOff = own.find(x => x.emits.length === 1 && only(x) && (x.emits[0]!.entity ?? '') === (entity?.name ?? '') && x.emits[0]!.mappings.length === 1
         && x.emits[0]!.mappings.every(m => {
             const ev = (entity ?? owner).events.find(e => e.name === x.emits[0]!.event);
             return m.value.kind === 'literal' && m.value.literal.kind === 'null' && !!ev && setBy((entity ?? owner).fields, ev, m.field, isPlace).includes(field);
@@ -294,6 +305,7 @@ function checkType(t: ast.TypeRef, contexts: ir.ContextIR[], d: Diagnostics) {
     if (f.pii && !place) d.error(f, `${f.name}: pictures are encrypted already; personal data isn't offered for a plan`);
     if (f.initial !== undefined || f.initialName !== undefined) d.error(f, `${f.name}: ${place ? 'a place' : 'a plan'} has no initial value; it starts absent`);
     if (ast.isCommandDecl(owner) || event) {
+        if (ast.isCommandDecl(owner) && f.pii && !t.optional) d.error(f, `${owner.name}.${f.name}: that it is personal data is said where it is stored, and the input is required; drop pii here (${f.name}: ${t.builtin})`);
         if (!f.on && f.constraints.length === 0) return;
         const where = ast.isCommandDecl(owner) ? owner.aggregate.$refText.split('.').at(-1) : entity?.name ?? aggregate!.name;
         d.error(f, `${owner.name}.${f.name}: ${place ? 'on whose plan' : 'what a plan allows'} is said once, where it is stored (${where}.${f.name}); drop it here`);
@@ -360,6 +372,10 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
     }
     const writes = planWrites(owner, cmd), existing = existingEntity(owner, cmd);
     const literalNull = (v: ir.ExprIR) => v.kind === 'literal' && v.literal.kind === 'null';
+    /** The stored field of the event's own record that a value is: `place`, for an entity `damage.place`; what makes an entity has none. */
+    const stored = (e: ir.EmitIR, v: ir.ExprIR): ir.FieldIR | undefined => v.kind !== 'path' ? undefined
+        : !e.entity ? v.segments.length === 0 ? owner.fields.find(f => f.name === v.head) : undefined
+        : existing?.entity.name === e.entity && existing.entity.events.find(x => x.name === e.event)?.role !== 'creates' && v.head === existing.name && v.segments.length === 1 ? existing.entity.fields.find(f => f.name === v.segments[0]) : undefined;
     for (const e of cmd.emits) {
         const entity = e.entity ? owner.entities.find(x => x.name === e.entity) : undefined;
         const part = entity ?? owner, event = (entity?.events ?? (e.entity ? [] : owner.events)).find(x => x.name === e.event);
@@ -375,8 +391,7 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
             }
             if (literalNull(value)) continue;
             // its own stored one was checked when it was saved; into a field with the same rules
-            const from = value.kind !== 'path' ? undefined : !entity && value.segments.length === 0 ? owner.fields.find(f => f.name === value.head)
-                : entity && existing?.entity === entity && value.head === existing.name && value.segments.length === 1 ? entity.fields.find(f => f.name === value.segments[0]) : undefined;
+            const from = stored(e, value);
             if (from && into.every(f => JSON.stringify([f.plan, f.place]) === JSON.stringify([from.plan, from.place]))) continue;
             const input = value.kind === 'path' && value.head === 'input' ? inputs.find(i => i.name === value.segments[0]) : undefined;
             if (!input) { d.error(at, `${what} comes from an input or is null; anything else is implemented in code, which checks it`); continue; }
@@ -391,6 +406,9 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
         }
         const fields = [...new Set(mine.map(w => w.field))], w = mine[0]!, part = w.entity ?? owner;
         if (fields.length > 1) { d.error(at, `${what} is stored in ${and(fields.map(f => f.name))}; give each a command of its own`); continue; }
+        // one place is held to one record: to what is stored in it, and to the things it names
+        const records = [...new Set(mine.flatMap(x => x.entity ? [x.event.role === 'creates' ? `a new ${x.entity.name}` : `the ${x.entity.name}${x.emit.at ? ` at ${exprText(x.emit.at)}` : ''}`] : []))];
+        if (records.length > 1) { d.error(at, `${what} goes to ${and(records)}; it is checked for one of them, so give each a command of its own`); continue; }
         const made = w.entity ? w.event.role === 'creates' : cmd.kind === 'create';
         const things = Array.isArray(w.field.place) ? w.field.place : [];
         if (cmd.kind === 'create') {
@@ -400,14 +418,16 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
         }
         if (!made && i.type.optional) {
             d.error(at, plan ? `${what} is optional: a request without it would remove the plan and every place on it. Write ${i.name}: PlanSheets (no sheets is an empty plan)`
-                : `${what} is optional: a request without it, or with a misspelt name, would take the ${spoken(part.name)} off. Write ${i.name}: PlaceOnPlan, and a command of its own that takes it off: emits ${w.entity ? w.entity.name + '.' : ''}${w.event.name}${existing && w.entity ? ` at ${exprText(existing.at)}` : ''} { ${w.member.name} <- null }`);
+                : `${what} is optional: a request without it, or with a misspelt name, would take the ${spoken(part.name)} off. Write ${i.name}: PlaceOnPlan${i.pii ? ' (without pii)' : ''}, and a command of its own that takes it off: emits ${w.entity ? w.entity.name + '.' : ''}${w.event.name}${existing && w.entity ? ` at ${exprText(existing.at)}` : ''} { ${w.member.name} <- null }`);
         }
         const late = made ? things.find(t => t.fromEntity) : undefined;
         if (late) d.error(at, `${what}: where it may be hangs on ${part.name}.${late.path[0]}, which isn't stored yet; place it with a command of its own`);
         // the things are loaded before the command's events: a place beside a new room would be held to the old one
         const set = (entity: boolean) => cmd.emits.filter(e => !!e.entity === entity && (!entity || e.entity === w.entity?.name)).flatMap(e => {
             const ev = (entity ? w.entity!.events : owner.events).find(x => x.name === e.event);
-            return [...ev?.fields.map(f => f.name) ?? [], ...ev?.statements.flatMap(st => st.kind === 'apply' ? [st.field] : []) ?? []];
+            // what an event only carries on, with its own stored value, stays as it is
+            const keeps = (f: ir.FieldIR) => { const v = e.mappings.find(x => x.field === f.name)?.value; return !!v && stored(e, v)?.name === f.name; };
+            return [...ev?.fields.filter(f => !keeps(f)).map(f => f.name) ?? [], ...ev?.statements.flatMap(st => st.kind === 'apply' ? [st.field] : []) ?? []];
         });
         const moved = late ? undefined : hangsOn(things).find(h => set(h.fromEntity).includes(h.field));
         if (moved) d.error(at, `${cmd.name} sets ${moved.field} and ${w.field.name} at once: the place would be checked with the ${moved.field} before; use two commands`);
@@ -435,8 +455,9 @@ function checkOnPlan(c: ir.ContextIR, v: ir.ViewIR, at: AstNode, d: Diagnostics)
         const places = owner.fields.filter(f => isPlace(f.type));
         if (places.length === 0) { d.error(at, `${where}: ${owner.name} has no place (place: PlaceOnPlan? (on …))`); continue; }
         if (places.every(f => f.pii)) { d.error(at, `${where}: ${places[0]!.name} of ${owner.name} is personal data and sealed; a row can't hold it`); continue; }
-        const known = places.filter(f => Array.isArray(f.place) && !f.pii);
-        if (known.length === 0) { d.error(at, `${where}: ${places[0]!.name} of ${owner.name} has things that are in code; write the page by hand`); continue; }
+        const known = places.filter(f => Array.isArray(f.place) && f.place.length > 0 && !f.pii);
+        // a place that says nothing, or something wrong, about what it may be on is refused where it stands
+        if (known.length === 0) { if (places.some(f => f.place === 'code')) d.error(at, `${where}: ${places[0]!.name} of ${owner.name} has things that are in code; write the page by hand`); continue; }
         // what is on this view's record: the field whose things name it by this column, or else the first
         const path = columnPath(c, l, r.column)?.join('.');
         const named = known.filter(x => (x.place as ir.PlaceThingIR[]).some(t => t.aggregate === v.aggregate && t.path.join('.') === path));
@@ -464,8 +485,8 @@ function checkOnPlan(c: ir.ContextIR, v: ir.ViewIR, at: AstNode, d: Diagnostics)
         const places = entity.fields.filter(f => isPlace(f.type));
         if (places.length === 0) { d.error(at, `${where}: ${entity.name} has no place`); continue; }
         if (places.every(f => f.pii)) { d.error(at, `${where}: ${places[0]!.name} of ${entity.name} is personal data and sealed`); continue; }
-        const known = places.filter(f => Array.isArray(f.place) && !f.pii);
-        if (known.length === 0) { d.error(at, `${where}: ${entity.name} has a place whose things are in code; write the page by hand`); continue; }
+        const known = places.filter(f => Array.isArray(f.place) && f.place.length > 0 && !f.pii);
+        if (known.length === 0) { if (places.some(f => f.place === 'code')) d.error(at, `${where}: ${entity.name} has a place whose things are in code; write the page by hand`); continue; }
         if (e.plan.on < 0) { d.error(at, `${where}: a place of ${entity.name} may be on ${(known[0]!.place as ir.PlaceThingIR[]).map(thingText).join(', ')}, and this view shows ${a(v.aggregate)}; only what is on this stands on its plan`); continue; }
         const unknown = (known.find(f => f.name === e.plan.place)!.place as ir.PlaceThingIR[])[e.plan.things.indexOf('')];
         if (unknown) d.error(at, `${where}: the view doesn't show ${thingText(unknown)}, which a place may be on too${unknown.path.length > 1 ? `; ${unknown.path[0]} holds it, so write the page by hand` : `; show ${unknown.path[0]}`}`);

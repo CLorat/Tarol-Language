@@ -180,6 +180,59 @@ command WriteGuide on Guide { text: FormattedText?  plan: PlanSheets  emits Writ
         expect(files.get('Trailers/ReportDamage.Change.cs')).toContain('var plans = Place is null ? [] : await existing.PlansOfDamagePlace(');
     });
 
+    /** Cabinets of several rooms: a command may be on two of them. */
+    const SHELVES = `aggregate Store {
+  name: String
+  entity Item in items {
+    what: String
+    room: Room
+    place: PlaceOnPlan? (on room, room.building)
+    event Added creates { what: String  room: Room }
+    event Carried { room: Room }
+    event Placed { place: PlaceOnPlan? }
+    event Noted { room: Room  place: PlaceOnPlan? }
+  }
+  event Opened { name: String }
+}
+command OpenStore creates Store { name: String  emits Opened from input }
+command AddItem on Store { what: String  room: Room  emits Item.Added from input }
+`;
+
+    it('of two entities in one command the place is checked against the one it goes to, whichever comes first', async () => {
+        for (const [first, second] of [['one', 'two'], ['two', 'one']]) {
+            const swap = `command SwapItem on Store { one: Guid  two: Guid  place: PlaceOnPlan  emits Item.Placed at input.${first} { place <- ${first === 'one' ? 'null' : 'input.place'} }  emits Item.Placed at input.${second} { place <- ${second === 'one' ? 'null' : 'input.place'} } }\n`;
+            const { files } = await net(added(SHELVES + swap));
+            expect(files.get('Stores/SwapItem.Change.cs')).toContain('existing.Items.TryGet((Id<Item>)Two, out var item) && Place != item.Place.ToNullable()');
+            const two = /TryGet\(\(Id<Item>\)two, out var (\w+)\)/.exec(files.get('Stores/Store.Aggregate.cs')!)![1];
+            expect(files.get('Stores/Store.Aggregate.cs')).toContain(`PlaceCheck.Check(place, ${two}.Place.ToNullable(), [.. plans])`);
+        }
+    });
+
+    it('a new entity beside one that is taken off is checked as a new one', async () => {
+        const { files } = await net(changed(['command TakeDamageOff', 'command SplitDamage on Trailer { damage: Guid  what: String  place: PlaceOnPlan  emits Damage.Reported { what <- input.what  place <- input.place }  emits Damage.Placed at input.damage { place <- null } }\ncommand TakeDamageOff']));
+        expect(files.get('Trailers/SplitDamage.Change.cs')).toContain('var plans = await existing.PlansOfDamagePlace(reader,');
+        expect(/public Result SplitDamage[^]*?\n {4}\}/.exec(files.get('Trailers/Trailer.Aggregate.cs')!)![0]).toContain('PlaceCheck.Check(place, null, [.. plans])');
+    });
+
+    it('what an event only carries on beside the place isn\'t a change of it', async () => {
+        // whose personal data a place is stands beside it in the event, as the subject has to
+        const { files } = await net(added(`aggregate Visit { guest: Room  place: PlaceOnPlan? (on guest) pii of guest  event Begun { guest: Room }  event Put { guest: Room  place: PlaceOnPlan? pii of guest } }
+command BeginVisit creates Visit { guest: Room  emits Begun from input }
+command PutVisit on Visit { place: PlaceOnPlan  emits Put from input { guest <- guest } }
+${SHELVES}command NoteItem on Store { item: Guid  place: PlaceOnPlan  emits Item.Noted at input.item { room <- item.room  place <- input.place } }
+`));
+        expect(files.get('Visits/Visit.Aggregate.cs')).toContain('return Raise(new Put(Guest, place));');
+        expect(files.get('Stores/Store.Aggregate.cs')).toContain('Raise(new Item.Noted(itemItem.Room, place));');
+    });
+
+    it('a place that says a kind is stored under a name of its own, so that an older state is read from the events', async () => {
+        const stored = async (text: string) => /^.*public Option<PlaceOnPlan> Place .*$/m.exec((await net(text)).files.get('Cameras/Camera.Aggregate.cs')!)![0].trim();
+        expect(await stored(SITES)).toBe('[StateName("place.kind")] public Option<PlaceOnPlan> Place { get; private set; }');
+        expect(await stored(changed(['(on room, room.building)', '(on room)'], ['related Cameras on plan', 'related Cameras']))).toBe('public Option<PlaceOnPlan> Place { get; private set; }');
+        // an entity's, which is part of its aggregate's state
+        expect((await net(added(SHELVES))).files.get('Stores/Item.Entity.cs')).toContain('[StateName("place.kind")] public Option<PlaceOnPlan> Place');
+    });
+
     it('a place that may be missing is compared with a stored one as null', async () => {
         const text = changed(['  event Bought {', '  place: PlaceOnPlan? (on this with model.drawings)\n  event Bought {'], ['place: PlaceOnPlan?  emits Damage.Reported', 'place: PlaceOnPlan?  skip when input.place == place  emits Damage.Reported']);
         expect((await net(text)).files.get('Trailers/Trailer.Aggregate.cs')).toContain('if (place == Place.ToNullable())');
@@ -243,6 +296,16 @@ command WriteGuide on Guide { text: FormattedText?  plan: PlanSheets  emits Writ
     it('a finding asks whether something has a place', async () => {
         const { files } = await net(added('finding camera-nowhere warning about Camera r when r.place == null names r.name en "{name} is on no plan"'));
         expect([...files].find(([name]) => name.endsWith('.Finding.cs'))![1]).toContain('public bool Holds => Place is null;');
+    });
+
+    it('a field may have the name of what a plan or a text allows', async () => {
+        const { files } = await net(added(`aggregate Sketch { name: String  drawingAllows: Int  textAllows: Int  drawing: PlanSheets? (max 3)  text: FormattedText? (bold)  event Begun { name: String  drawingAllows: Int  textAllows: Int }  event Drawn { drawing: PlanSheets }  event Written { text: FormattedText? } }
+command BeginSketch creates Sketch { name: String  drawingAllows: Int  textAllows: Int  emits Begun from input }
+command DrawSketch on Sketch { drawing: PlanSheets  emits Drawn from input }
+command WriteSketch on Sketch { text: FormattedText?  emits Written from input }
+`));
+        const sketch = files.get('Sketches/Sketch.Aggregate.cs')!;
+        for (const code of ['PlanRules DrawingAllows2 {', 'PlanCheck.Check(DrawingAllows2, ', 'TextRules TextAllows2 {', 'TextCheck.Check(TextAllows2, ']) expect(sketch).toContain(code);
     });
 
     it('a name of the model never hides one of Tarol.Plans or the check\'s own', async () => {
@@ -324,6 +387,8 @@ const CHECKS: [string, string, string][] = [
     ['a record with a plan', added('record Folder { plan: PlanSheets }'), 'plan: a plan is a field of an aggregate, a member of its event or a command\'s input, not of record Folder'],
     ['an operation with a place', added('operation Ask implemented in code { place: PlaceOnPlan  returns String }'), 'place: a place is a field of an aggregate or entity, a member of its event or a command\'s input, not of the operation Ask'],
     ['a rule of a place', added('rule near(p: PlaceOnPlan) -> Bool implemented in code'), 'a place is a field of an aggregate or entity, a member of its event or a command\'s input'],
+    ['with what starts elsewhere, where the thing has plans of its own', changed(['plan: PlanSheets? (max 12)', 'drawing: PlanSheets?  exploded: PlanSheets?'], ['(on room, room.building)', '(on room with exploded)']), 'Camera.place: with starts at the thing it is the plan of (on room with room.exploded)'],
+    ['with, where nothing has a plan', changed(['(on trailer with trailer.model.drawings, room)', '(on trailer with model.drawings)'], ['drawings: PlanSheets?  event Offered', 'event Offered']), 'Finding.place: with starts at the thing it is the plan of; Trailer has no plan, and nothing it refers to has one'],
     // in a command
     ['an optional input into a stored place', changed(['PlaceCamera on Camera { place: PlaceOnPlan', 'PlaceCamera on Camera { place: PlaceOnPlan?']), 'PlaceCamera.place is optional: a request without it, or with a misspelt name, would take the camera off. Write place: PlaceOnPlan, and a command of its own that takes it off: emits Placed { place <- null }'],
     ['an optional input into an entity\'s place', changed(['damage: Guid  place: PlaceOnPlan ', 'damage: Guid  place: PlaceOnPlan? ']), 'PlaceDamage.place is optional: a request without it, or with a misspelt name, would take the damage off. Write place: PlaceOnPlan, and a command of its own that takes it off: emits Damage.Placed at input.damage { place <- null }'],
@@ -331,6 +396,14 @@ const CHECKS: [string, string, string][] = [
     ['a plan for something new', changed(['command AddRoom creates Room { name: String', 'command AddRoom creates Room { plan: PlanSheets  name: String'], ['event Added { name', 'event Added { plan: PlanSheets?  name']), 'AddRoom.plan: a picture is uploaded for something that is there; create Room without it and give it with a command on Room'],
     ['a place for something new', changed(['command HangCamera creates Camera { name', 'command HangCamera creates Camera { place: PlaceOnPlan?  name'], ['event Hung { name', 'event Hung { place: PlaceOnPlan?  name']), 'HangCamera.place: a command that creates Camera loads nothing to check it with; create Camera without it and place it with a command on Camera'],
     ['a new entity whose place hangs on itself', changed(['    what: String\n    place: PlaceOnPlan? (on this with model.drawings)', '    what: String\n    room: Room?\n    place: PlaceOnPlan? (on room)']), 'ReportDamage.place: where it may be hangs on Damage.room, which isn\'t stored yet; place it with a command of its own'],
+    ['one place for two entities', changed(['command TakeDamageOff', 'command PlaceTwo on Trailer { one: Guid  two: Guid  place: PlaceOnPlan  emits Damage.Placed at input.one { place <- input.place }  emits Damage.Placed at input.two { place <- input.place } }\ncommand TakeDamageOff']), 'PlaceTwo.place goes to the Damage at input.one and the Damage at input.two; it is checked for one of them, so give each a command of its own'],
+    ['another entity\'s place for a new one', changed(['command TakeDamageOff', 'command CopyDamage on Trailer { damage: Guid  what: String  emits Damage.Reported { what <- input.what  place <- damage.place }  emits Damage.Placed at input.damage { place <- null } }\ncommand TakeDamageOff']), 'CopyDamage: Damage.Reported.place comes from an input or is null; anything else is implemented in code, which checks it'],
+    ['one place for a new entity and another', changed(['command TakeDamageOff', 'command PlaceBoth on Trailer { one: Guid  what: String  place: PlaceOnPlan  emits Damage.Placed at input.one { place <- input.place }  emits Damage.Reported from input }\ncommand TakeDamageOff']), 'PlaceBoth.place goes to the Damage at input.one and a new Damage; it is checked for one of them, so give each a command of its own'],
+    ['the entity\'s own room and its place at once', changed(['    place: PlaceOnPlan? (on this with model.drawings)', '    room: Room?\n    place: PlaceOnPlan? (on room)\n    event Carried { room: Room? }'], ['ReportDamage on Trailer { what: String  place: PlaceOnPlan?  emits Damage.Reported from input', 'ReportDamage on Trailer { what: String  emits Damage.Reported from input { place <- null }'],
+        ['damage: Guid  place: PlaceOnPlan ', 'damage: Guid  room: Room?  place: PlaceOnPlan '], ['emits Damage.Placed at input.damage { place <- input.place }', 'emits Damage.Carried at input.damage { room <- input.room }  emits Damage.Placed at input.damage { place <- input.place }']), 'PlaceDamage sets room and place at once: the place would be checked with the room before; use two commands'],
+    ['a room that the event sets by itself, and the place', changed(['event Placed { place: PlaceOnPlan? }\n}\ncommand Hang', 'event Placed { place: PlaceOnPlan?  next: Room  apply room <- event.next }\n}\ncommand Hang'], ['PlaceCamera on Camera { place: PlaceOnPlan', 'PlaceCamera on Camera { next: Room  place: PlaceOnPlan'], ['emits Placed { place <- null } }\nview CameraDetails', 'emits Placed { place <- null  next <- room } }\nview CameraDetails']), 'PlaceCamera sets room and place at once: the place would be checked with the room before; use two commands'],
+    ['a required place that is pii', changed(['PlaceCamera on Camera { place: PlaceOnPlan', 'PlaceCamera on Camera { place: PlaceOnPlan pii']), 'PlaceCamera.place: that it is personal data is said where it is stored, and the input is required; drop pii here (place: PlaceOnPlan)'],
+    ['an optional place that is pii', changed(['PlaceCamera on Camera { place: PlaceOnPlan', 'PlaceCamera on Camera { place: PlaceOnPlan? pii']), 'Write place: PlaceOnPlan (without pii), and a command of its own'],
     ['the room and the place at once', changed(['command PlaceCamera on Camera { place: PlaceOnPlan', 'command PlaceCamera on Camera { room: Room  place: PlaceOnPlan'], ['emits Placed from input }\ncommand TakeCameraOff', 'emits Moved from input  emits Placed from input }\ncommand TakeCameraOff']), 'PlaceCamera sets room and place at once: the place would be checked with the room before; use two commands'],
     ['the model of a trailer and a damage\'s place at once', changed(['  event Bought {', '  event Changed { model: TrailerModel }\n  event Bought {'], ['damage: Guid  place: PlaceOnPlan ', 'damage: Guid  model: TrailerModel  place: PlaceOnPlan '], ['emits Damage.Placed at input.damage { place <- input.place }', 'emits Changed from input  emits Damage.Placed at input.damage { place <- input.place }']), 'PlaceDamage sets model and place at once: the place would be checked with the model before; use two commands'],
     ['a plan and a place in one command', changed(['  event Moved { room: Room }', '  event Moved { room: Room }\n  event Both { sketch: PlanSheets  place: PlaceOnPlan? }'], ['  room: Room\n  place: PlaceOnPlan? (on', '  room: Room\n  sketch: PlanSheets?\n  place: PlaceOnPlan? (on'], ['command MoveCamera', 'command Both on Camera { place: PlaceOnPlan  sketch: PlanSheets  emits Both from input }\ncommand MoveCamera']), 'Both: takes place and sketch; one change loads one thing beside its Camera, so give each a command of its own'],
@@ -366,6 +439,7 @@ const CHECKS: [string, string, string][] = [
     ['entries without a place', changed(['    place: PlaceOnPlan? (on this with model.drawings)\n    event Reported creates { what: String  place: PlaceOnPlan? }\n    event Placed { place: PlaceOnPlan? }\n', '    event Reported creates { what: String }\n'],
         [/command ReportDamage[^]*?(?=view TrailerDetails)/.exec(SITES)![0], '']), 'TrailerDetails: damages on plan: Damage has no place'],
     ['entries whose things are in code', changed(['(on this with model.drawings)', '(rules in code)']), 'TrailerDetails: damages on plan: Damage has a place whose things are in code; write the page by hand'],
+    ['entries whose place is sealed', changed(['(on this with model.drawings)', '(on this with model.drawings) pii']), 'TrailerDetails: damages on plan: place of Damage is personal data and sealed'],
     ['a test that gives a place', added('test ACamera {\n  given PlaceCamera { place <- "here" }\n  then emits nothing\n}'), 'ACamera: PlaceCamera.place is a place; a model\'s test has no word for one, write it in a test of the host'],
 ];
 
@@ -375,6 +449,15 @@ describe('the checks', () => {
     });
     it.each(CHECKS)('%s', async (_, text, message) => {
         expect((await messages(text)).join('\n')).toContain(message);
+    });
+
+    it('a mistake at the place is said there, and not again by each view', async () => {
+        expect(await messages(changed(['(on room, room.building)', '']))).toEqual([expect.stringContaining('Camera.place: say on whose plan')]);
+        // the only thing, or one of them, has no plan
+        for (const on of ['part', 'room, part', 'room, room.building, part'])
+            expect(await messages(changed(['  room: Room\n  place: PlaceOnPlan? (on room, room.building)', `  room: Room\n  part: Part?\n  place: PlaceOnPlan? (on ${on})`]) + 'aggregate Part { name: String  event Made { name: String } }\n'))
+                .toEqual([expect.stringContaining('Camera.place: Part has no plan')]);
+        expect(await messages(changed(['(on this with model.drawings)', '']))).toEqual([expect.stringContaining('Damage.place: say on whose plan')]);
     });
 
     it('null is no value of a required input in a test, of a place as of a name', async () => {
@@ -475,6 +558,20 @@ describe('plans and places in the UI manifest', () => {
         });
     });
 
+    it('offers on the plan only what needs nothing but the entry and the spot, and does nothing else', async () => {
+        const on = async (...pairs: [string, string][]) => (await json(changed(...pairs))).reads.trailerDetails.entries[0].plan;
+        const take = 'command TakeDamageOff on Trailer { damage: Guid  emits Damage.Placed at input.damage { place <- null } }';
+        expect(await on()).toMatchObject({ put: 'placeDamage', takeOff: 'takeDamageOff', entry: 'damage' });
+        // a reason would have to be asked for
+        expect(await on([take, take.replace('damage: Guid', 'damage: Guid  why: String  skip when input.why == plate')])).not.toHaveProperty('takeOff');
+        // one that makes a new damage at the spot places none that is there
+        const split = 'command SplitDamage on Trailer { damage: Guid  place: PlaceOnPlan  emits Damage.Reported { what <- "Split"  place <- input.place }  emits Damage.Placed at input.damage { place <- null } }\n';
+        expect(await on([/command PlaceDamage.*/.exec(SITES)![0], split.trim()])).not.toHaveProperty('put');
+        const other = 'command SplitDamage on Trailer { damage: Guid  place: PlaceOnPlan  emits Damage.Placed at input.damage { place <- null }  emits Damage.Reported { what <- "Split"  place <- input.place } }';
+        expect(await on([/command PlaceDamage.*/.exec(SITES)![0], other])).not.toHaveProperty('put');
+        expect((await json(changed(['command TakeDamageOff', `${split}command TakeDamageOff`]))).plans.inputs.splitDamage).toEqual({ place: { place: 'Trailer.damages.place' } });
+    });
+
     it('finds the field by the event, or by the name where code writes it', async () => {
         const renamed = changed(['{ place: PlaceOnPlan  skip when input.place == place  emits Placed from input }', '{ spot: PlaceOnPlan  emits Placed { place <- input.spot } }']);
         expect((await json(renamed)).plans.inputs.placeCamera).toEqual({ spot: { place: 'Camera.place' } });
@@ -558,6 +655,12 @@ describe('the lock of plans and places', () => {
         expect(await problems(SITES, changed(['(max 12)', '(max 20)']))).toEqual([]);
     });
 
+    it('notes the kind also at the event of an entity', async () => {
+        const two = changed(['(on this with model.drawings)', '(on room, this with model.drawings)'], ['    what: String\n', '    what: String\n    room: Room?\n'], ['damages on plan en "Damages"', ''],
+            ['{ what: String  place: PlaceOnPlan?  emits Damage.Reported from input', '{ what: String  emits Damage.Reported from input { place <- null }'], ['event Placed { place: PlaceOnPlan? }\n  }', 'event Placed { place: PlaceOnPlan? }\n    event Carried { room: Room? }\n  }']);
+        expect((await problems(SITES, two)).join('\n')).toMatch(/trailer\.damage\.placed changed \(place now says the kind/);
+    });
+
     it('one kind of thing where there were several is a new version of the event and the list', async () => {
         const said = (await problems(SITES, changed(KINDS, ['related Cameras on plan', 'related Cameras']))).join('\n');
         expect(said).toMatch(/camera\.placed.*no longer says the kind/);
@@ -568,7 +671,7 @@ describe('the lock of plans and places', () => {
     it('an upcast that the model writes can\'t give a stored place its kind', async () => {
         const before = lockOf((await load(changed(KINDS, ['related Cameras on plan', 'related Cameras']))).model);
         const upcast = async (block: string) => compareUpcasts(before, (await load(changed([versioned[0], versioned[1].replace('{ }', block)]))).model);
-        expect(await upcast('{ }')).toEqual(['Camera.Placed: upcast from 1: place says the kind of what it is on, and what is stored says none, so it would count nowhere; write it implemented in code (place with { Kind = "…" })']);
+        expect(await upcast('{ }')).toEqual(['Camera.Placed: upcast from 1: place says the kind of what it is on, and what is stored says none, so it would count nowhere; write it implemented in code, which gives place its member kind (the aggregate place is on)']);
         expect(await upcast('implemented in code')).toEqual([]);
     });
 });

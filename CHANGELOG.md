@@ -28,6 +28,7 @@ Needs the Tarol-Net and the Tarol-Svelte of the same version (lockstep): `Tarol.
 ### Fixed
 
 - `emits Damage.Repaired at input.damage` passed `tarol check` and became C# that didn't compile (CS1503).
+- A field with the name of the constant that says what a formatted text allows (`textAllows` beside `text`) became C# that didn't compile (CS0102).
 
 ## [0.8.0]
 

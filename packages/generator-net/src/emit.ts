@@ -186,8 +186,16 @@ const onExisting = (a: AggregateIR, e: EmitIR) => !!e.at && a.entities.find(x =>
 const madeValues = (a: AggregateIR, e: EmitIR) => ((e.entity ? a.entities.find(x => x.name === e.entity)?.events : a.events)?.find(x => x.name === e.event)?.fields ?? [])
     .filter(f => f.type.kind === 'value').flatMap(f => [local(f.name), `${local(f.name)}Invalid`]);
 
+/** Whether a stored place says the kind of what it is on: its things are of several. */
+const hasKind = (f: FieldIR) => isPlace(f.type) && Array.isArray(f.place) && f.place.some(t => t.kind !== undefined);
+
 /** The member that holds what a stored text allows: `Instructions` → `InstructionsAllows`. */
-const rulesName = (f: FieldIR) => `${pascal(f.name)}Allows`;
+const rulesName = (of: AggregateIR | EntityIR, f: FieldIR): string => {
+    const all = [...of.fields, ...of.derived, ...of.events, ...('entities' in of ? [...of.invariants, ...of.entities.map(e => ({ name: e.collection }))] : [])].map(x => pascal(x.name));
+    let name = `${pascal(f.name)}Allows`;
+    for (let i = 2; all.includes(name); i++) name = `${pascal(f.name)}Allows${i}`;
+    return name;
+};
 
 /** A text's rules as C# (Tarol.RichText's TextRules): only what is allowed is said. */
 function textRulesCode(r: TextRulesIR): string {
@@ -501,8 +509,8 @@ export class NetGenerator {
             if (searchable(this.c).includes(a)) w.line('[Searchable]');
             w.open(`public partial class ${a.name}`);
             const owned = a.fields.filter(f => !f.extern);
-            for (const f of owned) { w.docs(f.docs); w.line(this.stateProperty(f, { aggregate: a }, a.search)); }
-            this.textRules(w, owned);
+            for (const f of owned) { w.docs(f.docs); this.stateNote(w, f); w.line(this.stateProperty(f, { aggregate: a }, a.search)); }
+            this.textRules(w, a, owned);
             this.planRules(w, a);
             this.placeHelpers(w, a, dir);
             a.events.forEach((ev, i) => {
@@ -564,6 +572,11 @@ export class NetGenerator {
         };
     }
 
+    /** Why a place's stored name says that it has a kind. */
+    private stateNote(w: Writer, f: FieldIR) {
+        if (hasKind(f)) w.line('// a state stored before the place had a kind has another name for it, so it is read from the events again');
+    }
+
     /** A state field; `owner` is the class it stands in, whose members may hide the enum of an initial value. */
     private stateProperty(f: FieldIR, owner: Pick<Scope, 'aggregate' | 'entity'>, search?: SearchMemberIR[]) {
         const type = csType(f.type, 'state', f.pii);
@@ -571,16 +584,17 @@ export class NetGenerator {
         const natural = f.type.optional || (nullable(f) && !isFormatted(f.type)) || !(isReference(f.type) || f.type.kind === 'record');
         const init = natural && (!f.initial || f.initial.kind === 'null') ? '' : ` = ${startValue(f, 'state', this.starts(name => typeQualifier(name, { context: this.c, inputs: [], creating: false, ...owner }) !== ''))};`;
         const attributes = [...(f.piiSubject ? [`PersonalData(Subject = nameof(${pascal(f.piiSubject)}))`] : f.pii ? ['PersonalData'] : []),
-            ...searchAttributes(search?.find(m => m.name === f.name))];
+            // an upcast gives a stored place its kind, but a record is read from its stored state, which changes only with its shape
+            ...hasKind(f) ? [`StateName("${camel(f.name)}.kind")`] : [], ...searchAttributes(search?.find(m => m.name === f.name))];
         return `${attributes.length > 0 ? `[${attributes.join(', ')}] ` : ''}public ${type} ${pascal(f.name)} { get; private set; }${init}`;
     }
 
     /** What each stored formatted text allows (D-95), for the generated checks and for code that writes or reads one. */
-    private textRules(w: Writer, fields: FieldIR[]) {
+    private textRules(w: Writer, of: AggregateIR | EntityIR, fields: FieldIR[]) {
         for (const f of fields) if (f.text && f.text !== 'code') {
             w.line();
             w.line(`/// <summary>What <see cref="${pascal(f.name)}"/> allows.</summary>`);
-            w.line(`public static TextRules ${rulesName(f)} { get; } = ${textRulesCode(f.text)};`);
+            w.line(`public static TextRules ${rulesName(of, f)} { get; } = ${textRulesCode(f.text)};`);
         }
     }
 
@@ -589,7 +603,7 @@ export class NetGenerator {
         for (const f of a.fields) if (isPlan(f.type) && f.plan && !f.extern) {
             w.line();
             w.line(`/// <summary>What <see cref="${pascal(f.name)}"/> allows.</summary>`);
-            w.line(`public static ${this.planClass('PlanRules', a)} ${rulesName(f)} { get; } = new()${f.plan.max === undefined ? '' : ` { Max = ${f.plan.max} }`};`);
+            w.line(`public static ${this.planClass('PlanRules', a)} ${rulesName(a, f)} { get; } = new()${f.plan.max === undefined ? '' : ` { Max = ${f.plan.max} }`};`);
         }
     }
 
@@ -832,10 +846,10 @@ export class NetGenerator {
                 w.line(`[Unique(${u.fields.map(f => `nameof(${pascal(f)})`).join(', ')}, ${options.join(', ')})]`);
             }
             w.open(`public partial class ${a.name} : AggregateRoot<${a.name}>${startable ? `, IStartable<${a.name}>` : ''}`);
-            for (const f of a.fields) { w.docs(f.docs); w.line(this.stateProperty(f, { aggregate: a }, a.search)); }
+            for (const f of a.fields) { w.docs(f.docs); this.stateNote(w, f); w.line(this.stateProperty(f, { aggregate: a }, a.search)); }
             if (a.states.length > 0) w.line(`public ${a.name}State State { get; private set; }`);
             for (const e of a.entities) w.line(`public EntitySet<${e.name}> ${pascal(e.collection)} { get; } = [];`);
-            this.textRules(w, a.fields);
+            this.textRules(w, a, a.fields);
             this.planRules(w, a);
             this.textHooks(w, a, dir);
             if (startable) {
@@ -1087,7 +1101,7 @@ export class NetGenerator {
         // the entities the events are on: looked up before anything asks for them, and gone ones are said first
         for (const x of existingEntities(a, cmd))
             w.under(`if (!${pascal(x.entity.collection)}.TryGet((Id<${x.entity.name}>)${expr(x.at, ctx0, 8)}, out var ${existing.get(JSON.stringify(x.at))}))`, `return Error.NotFound("${x.entity.name}.NotFound");`);
-        if (plan) w.line(`var ${plan.checked} = ${this.planClass('PlanCheck', a)}.Check(${rulesName(plan.write.field)}, ${local(plan.write.input.name)}, ${this.stored(plan.write.field)}, ${plan.data});`);
+        if (plan) w.line(`var ${plan.checked} = ${this.planClass('PlanCheck', a)}.Check(${rulesName(a, plan.write.field)}, ${local(plan.write.input.name)}, ${this.stored(plan.write.field)}, ${plan.data});`);
         for (const sk of cmd.skips) w.under(`if (${expr(sk, ctx0)})`, 'return Result.Success();');
         if (cmd.transitions) {
             const into = cmd.transitions.to.join(', ');
@@ -1120,9 +1134,9 @@ export class NetGenerator {
         this.textChecks(w, a, cmd);
         if (plan) w.under(`if (${plan.checked}.Errors.ToInvalid("${camel(plan.write.input.name)}") is { } ${plan.refused})`, `return ${plan.refused};`);
         else if (planned) {
-            const { write, data, refused } = planned, on = existingEntities(a, cmd).find(x => x.entity === write.entity);
+            const { write, data, refused } = planned;
             // a new entity has no place yet; one that stays where it is may stay
-            const before = write.entity ? on ? this.stored(write.field, `${existing.get(JSON.stringify(on.at))}.`) : 'null' : this.stored(write.field);
+            const before = write.entity ? onExisting(a, write.emit) ? this.stored(write.field, `${existing.get(JSON.stringify(write.emit.at))}.`) : 'null' : this.stored(write.field);
             w.under(`if (${this.planClass('PlaceCheck', a)}.Check(${local(write.input.name)}, ${before}, [.. ${data}]).ToInvalid("${camel(write.input.name)}") is { } ${refused})`, `return ${refused};`);
         }
         const created = local(a.name);
@@ -1173,7 +1187,7 @@ export class NetGenerator {
             taken.add(refused);
             const stored = x.entity || cmd.kind === 'create' ? 'null' : pascal(x.field.name);
             const known = looksUp(x.field.text) ? KNOWN : 'new HashSet<TextTarget>()';
-            const check = `TextCheck.Check(${type}${rulesName(x.field)}, ${input}, ${stored}, ${known}${hasOwnKinds(x.field.text) ? ', OwnTextKinds' : ''}).ToInvalid("${camel(x.input.name)}") is { } ${refused}`;
+            const check = `TextCheck.Check(${type}${rulesName(x.entity ?? a, x.field)}, ${input}, ${stored}, ${known}${hasOwnKinds(x.field.text) ? ', OwnTextKinds' : ''}).ToInvalid("${camel(x.input.name)}") is { } ${refused}`;
             w.under(`if (${x.input.type.optional ? `${input} is not null && ` : ''}${check})`, `return ${refused};`);
         }
     }
@@ -1374,8 +1388,8 @@ export class NetGenerator {
         this.add(`${dir}/${e.name}.Entity.cs`, this.file(w => {
             w.docs(e.docs);
             w.open(`public partial class ${e.name} : Entity<${a.name}, ${e.name}>`);
-            for (const f of e.fields) { w.docs(f.docs); w.line(this.stateProperty(f, { entity: e }, e.search)); }
-            this.textRules(w, e.fields);
+            for (const f of e.fields) { w.docs(f.docs); this.stateNote(w, f); w.line(this.stateProperty(f, { entity: e }, e.search)); }
+            this.textRules(w, e, e.fields);
             for (const ev of e.events) {
                 w.line();
                 this.eventRecord(w, ev, ev.role === 'creates' ? 'Created' : ev.role === 'deletes' ? 'Deleted' : 'Event', a);
@@ -1513,13 +1527,13 @@ export class NetGenerator {
 
     /** The end of a change's Load that places something: the plans of what the place may be on, asked only for a place that isn't stored already. */
     private loadPlans(w: Writer, a: AggregateIR, cmd: CommandIR, x: TextWrite, planOf: string, fallback: string, ctx: ExprContext) {
-        const member = pascal(x.input.name), on = existingEntities(a, cmd).find(y => y.entity === x.entity);
+        const member = pascal(x.input.name);
         const item = x.entity && Array.isArray(x.field.place) && x.field.place.some(t => t.fromEntity) ? 'item, ' : '';
         const load = `await existing.${this.plansOf(a, x.field, x.entity)}(${item}reader, context.Operation, cancellationToken)`;
         w.under(`if (!found.TryGetValue(out ${a.name}? existing))`, `return ${fallback};`);
-        if (on) {
+        if (onExisting(a, x.emit)) {
             w.line(`// a place that is stored already is asked nothing, and the ${a.name}'s behaviour says when the ${x.entity!.name} is gone`);
-            w.line(`IReadOnlyList<${planOf}> plans = existing.${pascal(x.entity!.collection)}.TryGet((Id<${x.entity!.name}>)${expr(on.at, ctx, 8)}, out var item) && ${member} != ${this.stored(x.field, 'item.')}`);
+            w.line(`IReadOnlyList<${planOf}> plans = existing.${pascal(x.entity!.collection)}.TryGet((Id<${x.entity!.name}>)${expr(x.emit.at!, ctx, 8)}, out var item) && ${member} != ${this.stored(x.field, 'item.')}`);
             w.line(`    ? ${load}`);
             w.line('    : [];');
         } else if (!x.entity) {

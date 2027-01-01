@@ -314,7 +314,7 @@ export function compareUpcasts(locked: Lock, model: ModelIR): string[] {
             const moved = u.steps.flatMap(st => (st.kind === 'copy' || st.kind === 'rename') && st.from === f.name ? [upcastTarget(st)] : []);
             for (const end of [...kept ? [f.name] : [], ...moved].flatMap(x => upcastFields(e, u, x)).filter(x => isPlace(x.type))) {
                 const now = kinds(ownerOf(a, e), e, end).kinds;
-                if (now !== f.kinds) problems.push(`${block}: ${end.name} ${now ? 'says the kind of what it is on, and what is stored says none' : 'says no kind of what it is on, and what is stored says one'}, so it would count nowhere; write it implemented in code (place with { Kind = ${now ? '"…"' : 'null'} })`);
+                if (now !== f.kinds) problems.push(`${block}: ${end.name} ${now ? 'says the kind of what it is on, and what is stored says none' : 'says no kind of what it is on, and what is stored says one'}, so it would count nowhere; write it implemented in code, which ${now ? `gives ${end.name} its member kind (the aggregate ${end.name} is on)` : `removes the member kind of ${end.name}`}`);
             }
         }
         for (const st of u.steps) {

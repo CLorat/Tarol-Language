@@ -6,7 +6,8 @@ public partial class Pump : AggregateRoot<Pump>
 {
     public string Name { get; private set; } = "";
     public Id<Area> Area { get; private set; }
-    public Option<PlaceOnPlan> Place { get; private set; }
+    // a state stored before the place had a kind has another name for it, so it is read from the events again
+    [StateName("place.kind")] public Option<PlaceOnPlan> Place { get; private set; }
 
     public static Result<Pump> InstallPump(string name, Id<Area> area, DateTimeOffset now)
     {

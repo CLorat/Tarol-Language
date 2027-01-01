@@ -1142,7 +1142,9 @@ read. The hole must be in the context's project, so the PDF writer became an int
     buttons and two names in the history. Optional only where the record of a place is made with it.
   - *The things come from the state, never from the request*, and are loaded only for a new place. One that is gone is left out (`Place.NotHere`), no 500.
   - *`kind` only where the things are of several aggregates*, and the lock notes it: a stored place without the kind would count nowhere after a second aggregate came, so that
-    is a new version of the event with an upcast in code.
+    is a new version of the event with an upcast in code. A record is read from its stored state, which no upcast reaches as long as its fields stay the same, so the field has another
+    name there once the place has a kind (`[StateName]`), until Tarol-Net's schema of a state says it (N-69).
+  - *One place, one record.* A command may change two entities, but its place goes to one of them, and is checked against that one's stored place and things.
   - *`related Pumps on plan by area`, not `… by area on plan`*: a row action may follow (`on dents: …`), and the `on` after the column would be taken for it. `plan` is no keyword, and
     always that word, whatever the field is called.
   - *A list gets `placeOf` and `placeSheet` by itself.* They follow from the place, so the lock doesn't hold them.

@@ -52,7 +52,7 @@
     "Invoices/SettleInvoice.Change.cs": "1b5c2a484c40aacef73bea3db844c12e6dba3876f9bd6273652d6abf0a1f9cdd",
     "Pumps/InstallPump.Change.cs": "90fcb68ae21acdb08fcd1c6a7963b2727413efbd3fc87f484ab5fbf98709bb01",
     "Pumps/PlacePump.Change.cs": "00b8cd5837979393c3b076ebc505c2c6a1aa711314a070cca5509853287a83a1",
-    "Pumps/Pump.Aggregate.cs": "60ee5d203921fe7bb87b924b47646a853d9174ceb06544b605277ec575fb093e",
+    "Pumps/Pump.Aggregate.cs": "28451a690dc3e75453e32802c9a1c3ba16ac8e78830b9b25e7cce3ccce9df9d0",
     "Pumps/Pump.Events.cs": "47693b1c5114427ceaa09adcb9bf83d4a63375ffb9f048453741f7b00875cda5",
     "Pumps/PumpDetails.View.cs": "fe9dab21fee276f1f74e45f0e2d409b992149c4a8d87e3c06391cdb129fab921",
     "Pumps/PumpsRow.Projection.cs": "e08b6508f247d7dd62b60549c8f9587d337cb7f8a2bff8af45bcf66c65d301aa",
