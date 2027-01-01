@@ -4,7 +4,7 @@ import type {
     AggregateIR, CommandIR, ContextIR, EmitIR, EntityIR, ErrorIR, ErrorRef, EventIR, EventStatementIR, ExprIR, FieldIR, FindingIR, FindingPlan, ListIR,
     MappingIR, ModelIR, OperationIR, PlaceThingIR, ReadIR, RecordIR, RoleIR, RuleIR, Scope, SearchMemberIR, SeverityIR, TextRulesIR, TextWrite, TypeIR, UpcastIR, UpcastStepIR, ValueIR, ViewIR
 } from '@tarol/language';
-import { assignable, auditItem, callerRowsOnly, columnType, copiedStateOwners, copyColumn, declaredIn, eventAlias, existingEntities, existingEntity, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, isPlace, isPlan, listColumn, looksUp, nextUpcast, onPlans, pictureEvents, picturesByHand, planEvents, plansByHand, planWrites, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
+import { assignable, auditItem, callerRowsOnly, columnType, contextsWith, copiedStateOwners, copyColumn, declaredIn, eventAlias, existingEntities, existingEntity, exprText, fanOutScope, hasOwnKinds, isFormatted, lambdaScope, letField, isPlace, isPlan, listColumn, looksUp, nextUpcast, onPlans, pictureEvents, picturesByHand, planEvents, planRecords, plansByHand, planWrites, presentAfter, presentLets, readField, readInput, readsOf, readsOnlyWhere, refusingAt, resolvePath, rollupWheres, routeOf, rowAggregate, rowsSource, snake, storedRead, textWrites, typeOf, upcastFields, upcastInto, valueScopeOf } from '@tarol/language';
 import { generateTests } from './tests.js';
 import { seedLoader, seedSchema } from './seed.js';
 import {
@@ -34,9 +34,10 @@ export function hostSteps(c: ContextIR): string[] {
     const plans = [...new Set([...planEvents(c).map(x => x.aggregate.name), ...planOwners(c).map(x => x.name)])];
     const planFiles = plans.length === 0 ? [] : [`services.Add${c.name}Files(), and .AddScopedFiles() on AddTarol(…), or no plan can be saved (${plans.join(', ')}); the pictures' two endpoints are the application's (${c.name}Files.PlanScopeOf)`];
     const plansElsewhere = plansByHand(c).map(a => `services.KeepFiles<${a.name}, …>(…) for each event with a plan, and .AddScopedFiles() on AddTarol(…), or its pictures are deleted after a week, also from a saved plan (${a.name} is extern: nothing is generated for its events)`);
+    const inRecords = planRecords(c, contextsWith(c)).map(x => `services.KeepFiles<${x.aggregate.name}, …>(…) for each event that may hold a plan in a record (${x.events.join(', ')}: ${x.plans.join(', ')}), and .AddScopedFiles() on AddTarol(…), or its pictures are deleted after a week, also from a saved plan; their scope and the two endpoints are the application's too`);
     const byHand = picturesByHand(c).map(a => `services.KeepFiles<${a.name}, …>(…) for each event whose text may show pictures, and .AddScopedFiles() on AddTarol(…), or they are deleted after a week, also from a saved text (${a.extern
         ? `${a.name} is extern: nothing is generated for its events` : `the model has no event of ${a.name} that holds its text`})`);
-    return [...rules, ...files, ...planFiles, ...byHand, ...plansElsewhere, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
+    return [...rules, ...files, ...planFiles, ...byHand, ...plansElsewhere, ...inRecords, ...reactions.length === 0 ? [] : [`.AddReactionWorker() on AddTarol(…) in one process, or the reactions never run (${reactions.slice(0, 3).join(', ')}${reactions.length > 3 ? ` and ${reactions.length - 3} more` : ''})`]];
 }
 
 /** Whether a list's forCaller is a List<User>: its rows are restricted by a generated IListScope, not a [FromClaim]. */
@@ -157,9 +158,9 @@ const hasTexts = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, .
 
 /** The aggregates of a context that store plans: their pictures have a scope, and the host's `Add<Context>Files` lets a plan be saved. */
 const planOwners = (c: ContextIR) => c.aggregates.filter(a => !a.extern && [...a.fields, ...a.events.flatMap(e => e.fields)].some(f => isPlan(f.type)));
-/** Whether a context holds a plan or a place: its C# reads Tarol.Plans. */
+/** Whether a context holds a plan or a place, also in a record it writes: its C# reads Tarol.Plans. */
 const hasPlans = (c: ContextIR) => [...c.aggregates.flatMap(a => [...a.fields, ...a.events.flatMap(e => e.fields), ...a.entities.flatMap(n => [...n.fields, ...n.events.flatMap(e => e.fields)])]),
-    ...c.commands.flatMap(x => x.inputs)].some(f => onPlans(f.type));
+    ...c.commands.flatMap(x => x.inputs), ...c.records.filter(r => !r.extern).flatMap(r => r.fields)].some(f => onPlans(f.type));
 
 /** The parameter with what a new text names and its writer may see. */
 const KNOWN = 'knownTargets';

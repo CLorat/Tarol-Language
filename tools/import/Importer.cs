@@ -80,7 +80,8 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<strin
         foreach (var p in ps)
         {
             var n = p.Identifier.Text;
-            // the model takes no formatted text, plan or place in a record: such a record is named without its fields
+            // a record with a formatted text, a plan or a place is named without its fields: the model takes no such text there, and a plan or a
+            // place is then the C#'s own matter, whose commands and columns tarol check would ask about otherwise
             if (p.Type is null || Type(p.Type) is not { } t || Alone(t) || Param(n) != char.ToLowerInvariant(n[0]) + n[1..]) return "";
             fields.Add($"{Param(n)}: {t}{Pii(p.AttributeLists)}");
         }
@@ -187,7 +188,7 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<strin
         }
     }
 
-    // the types the model has as a field or a member of an event only: in no list and no record
+    // the types the model has in no list, and that this import writes into no record
     private static bool Alone(string type) => type.TrimEnd('?') is "FormattedText" or "PlanSheets" or "PlaceOnPlan";
 
     private string Named(string name)

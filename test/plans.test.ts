@@ -385,10 +385,9 @@ const CHECKS: [string, string, string][] = [
     ['no sheets', changed(['(max 12)', '(max 0)']), 'Room.plan: max 0: a plan has 1 to 50 sheets'],
     ['personal data in a plan', changed(['plan: PlanSheets? (max 12)', 'plan: PlanSheets? (max 12) pii']), 'plan: pictures are encrypted already; personal data isn\'t offered for a plan'],
     ['a plan in an entity', changed(['    what: String\n', '    what: String\n    plan: PlanSheets?\n']), 'Damage.plan: a plan is a field of an aggregate; give Damage a place on its trailer\'s plan, or make it an aggregate'],
-    ['a list of places', changed(['  room: Room\n  place', '  room: Room\n  places: List<PlaceOnPlan>\n  place']), 'List<PlaceOnPlan>: a place is a field of an aggregate or entity, a member of its event or a command\'s input'],
-    ['a record with a plan', added('record Folder { plan: PlanSheets }'), 'plan: a plan is a field of an aggregate, a member of its event or a command\'s input, not of record Folder'],
-    ['an operation with a place', added('operation Ask implemented in code { place: PlaceOnPlan  returns String }'), 'place: a place is a field of an aggregate or entity, a member of its event or a command\'s input, not of the operation Ask'],
-    ['a rule of a place', added('rule near(p: PlaceOnPlan) -> Bool implemented in code'), 'a place is a field of an aggregate or entity, a member of its event or a command\'s input'],
+    ['a list of places', changed(['  room: Room\n  place', '  room: Room\n  places: List<PlaceOnPlan>\n  place']), 'List<PlaceOnPlan>: a place is a field of an aggregate or entity, a member of its event or of a record, or a command\'s input'],
+    ['an operation with a place', added('operation Ask implemented in code { place: PlaceOnPlan  returns String }'), 'place: a place is a field of an aggregate or entity, a member of its event or of a record, or a command\'s input, not of the operation Ask'],
+    ['a rule of a place', added('rule near(p: PlaceOnPlan) -> Bool implemented in code'), 'a place is a field of an aggregate or entity, a member of its event or of a record, or a command\'s input'],
     ['with what starts elsewhere, where the thing has plans of its own', changed(['plan: PlanSheets? (max 12)', 'drawing: PlanSheets?  exploded: PlanSheets?'], ['(on room, room.building)', '(on room with exploded)']), 'Camera.place: with starts at the thing it is the plan of (on room with room.exploded)'],
     ['with, where nothing has a plan', changed(['(on trailer with trailer.model.drawings, room)', '(on trailer with model.drawings)'], ['drawings: PlanSheets?  event Offered', 'event Offered']), 'Finding.place: with starts at the thing it is the plan of; Trailer has no plan, and nothing it refers to has one'],
     // in a command

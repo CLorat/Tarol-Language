@@ -3,7 +3,7 @@
 import { AstUtils, type AstNode } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, exprText, isPlace, isPlan, kebab, storedRead, typeText } from './ir.js';
+import { columnType, declaredIn, exprText, isPlace, isPlan, kebab, storedRead, typeText } from './ir.js';
 import type { Diagnostics } from './build.js';
 import { looksUp, placeOf, setBy, storedInputs, textWrites, written, type TextWrite } from './texts.js';
 import { existingEntities, existingEntity } from './typing.js';
@@ -14,6 +14,22 @@ export const MAX_SHEETS = 50;
 /** Whether a type is a plan or a place. */
 export const onPlans = (t: ir.TypeIR) => isPlan(t) || isPlace(t);
 const builtins = ['PlanSheets', 'PlaceOnPlan'];
+/** A plan or a place that a value holds in a record: the record's member, as the model writes it (`Entry.drawing`). */
+export interface PlanInRecord { name: string, type: ir.TypeIR }
+
+/**
+ * The plans and places inside a type's records, also of another context, in a list and in each other. None for a plan or a place itself.
+ * What one allows is known only at run time (`rules in code`), so nothing generated checks it, keeps its pictures or tells a page about it.
+ */
+export function plansInRecords(t: ir.TypeIR, c: ir.ContextIR, contexts: ir.ContextIR[], seen: ir.RecordIR[] = []): PlanInRecord[] {
+    if (t.kind === 'list') return plansInRecords(t.element, c, contexts, seen);
+    if (t.kind !== 'record') return [];
+    const owner = declaredIn(t, c, contexts), r = owner.records.find(x => x.name === t.name);
+    if (!r || seen.includes(r)) return [];
+    seen.push(r);
+    return r.fields.flatMap(f => onPlans(f.type) ? [{ name: `${r.name}.${f.name}`, type: f.type }] : plansInRecords(f.type, owner, contexts, seen));
+}
+
 /** TrailerModel → trailer model: how a sentence names a thing. */
 const spoken = (name: string) => kebab(name).replaceAll('-', ' ');
 const a = (name: string) => `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
@@ -160,6 +176,13 @@ export const planEvents = (c: ir.ContextIR): PlansInEvent[] => c.aggregates.filt
     return members.length > 0 ? [{ aggregate, event, members }] : [];
 }));
 
+/** The aggregates with an event that may hold a plan in a record, and where: only the application's code knows its scope and keeps its pictures. */
+export const planRecords = (c: ir.ContextIR, contexts: ir.ContextIR[]): { aggregate: ir.AggregateIR, events: string[], plans: string[] }[] => c.aggregates.flatMap(aggregate => {
+    const events = [...aggregate.events, ...aggregate.entities.flatMap(e => e.events)]
+        .map(event => ({ event, plans: event.fields.flatMap(f => plansInRecords(f.type, c, contexts)).filter(x => isPlan(x.type)).map(x => x.name) })).filter(x => x.plans.length > 0);
+    return events.length > 0 ? [{ aggregate, events: events.map(x => `${x.event.entity ? `${x.event.entity}.` : ''}${x.event.name}`), plans: [...new Set(events.flatMap(x => x.plans))] }] : [];
+});
+
 /** The aggregates whose plans only the application's code stores: nothing is generated for an extern one's events. */
 export const plansByHand = (c: ir.ContextIR) => c.aggregates.filter(x => x.extern && [...x.fields, ...x.events.flatMap(e => e.fields)].some(f => isPlan(f.type)));
 
@@ -249,8 +272,8 @@ function entriesOnPlan(c: ir.ContextIR, v: ir.ViewIR, e: ir.ViewIR['entries'][nu
 
 // ---- the checks ----
 
-const standsAt = (place: boolean) => place ? 'a place is a field of an aggregate or entity, a member of its event or a command\'s input'
-    : 'a plan is a field of an aggregate, a member of its event or a command\'s input';
+const standsAt = (place: boolean) => place ? 'a place is a field of an aggregate or entity, a member of its event or of a record, or a command\'s input'
+    : 'a plan is a field of an aggregate, a member of its event or of a record, or a command\'s input';
 /** The one answer where a plan or a place can't stand: a sort, a key, a title, a search. */
 const cannot = (where: string, f: { name: string, type: ir.TypeIR }, be: string) => isPlan(f.type) ? `${where}: ${f.name} is a plan; it can't be ${be}`
     : `${where}: ${f.name} can't be ${be}; filter by ${f.name}Of or ${f.name}Sheet`;
@@ -269,13 +292,18 @@ export function checkPlans(contexts: ir.ContextIR[], files: ast.File[], d: Diagn
         const own = files.filter(f => f.context === c.name).flatMap(x => x.declarations);
         const node = (is: (n: unknown) => boolean, name: string) => own.find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
         for (const x of c.aggregates) checkStored(c, x, node(ast.isAggregateDecl, x.name), d);
-        for (const cmd of c.commands) checkCommand(c, cmd, node(ast.isCommandDecl, cmd.name), d);
-        for (const l of c.lists) checkColumns(c, l, node(ast.isListDecl, l.name), d);
+        for (const cmd of c.commands) {
+            checkCommand(c, cmd, node(ast.isCommandDecl, cmd.name), d);
+            checkRecords(contexts, c, cmd, node(ast.isCommandDecl, cmd.name), d);
+        }
+        for (const l of c.lists) checkColumns(contexts, c, l, node(ast.isListDecl, l.name), d);
         for (const v of c.views) checkOnPlan(c, v, node(ast.isViewDecl, v.name), d);
         for (const f of c.findings) for (const col of f.plan?.columns ?? []) {
             const t = columnType(c, { name: f.code, aggregate: f.aggregate, columns: f.plan!.columns } as ir.ListIR, col.name);
             const at = own.filter(ast.isFindingDecl).find(x => x.name === f.code) ?? files[0]!;
-            if (t && isPlan(t.type)) d.error(at, `finding ${f.code} reads ${col.name}, a plan, which a row doesn't hold; write it in code`);
+            const inside = t && plansInRecords(t.type, c, contexts).find(x => isPlan(x.type));
+            if (inside) d.error(at, `finding ${f.code} reads ${col.name}, which holds a plan (${inside.name}), and a row doesn't hold one; write it in code`);
+            else if (t && isPlan(t.type)) d.error(at, `finding ${f.code} reads ${col.name}, a plan, which a row doesn't hold; write it in code`);
             else if (t && isPlace(t.type) && (t.pii || c.aggregates.find(x => x.name === f.aggregate)?.fields.some(x => x.name === col.name && x.pii))) d.error(at, `finding ${f.code} reads ${col.name}, which is personal data and sealed; a row can't hold it`);
         }
         for (const t of c.tests) for (const s of t.steps) {
@@ -291,13 +319,29 @@ export function checkPlans(contexts: ir.ContextIR[], files: ast.File[], d: Diagn
     }
 }
 
-/** Where the type is written: a field of an aggregate (a place also of an entity), its event's member, a command's input. */
+/**
+ * A plan or a place in a record: of an application whose fields are defined at run time. The record doesn't say where it is stored or
+ * on what, so the model can't say what the value allows, and every other rule would be stated and checked by nobody.
+ */
+function checkMember(f: ast.Field, r: ast.RecordDecl, d: Diagnostics) {
+    const place = f.type.builtin === 'PlaceOnPlan', name = `${r.name}.${f.name}`, what = place ? 'a place' : 'a plan';
+    const inCode = f.constraints.filter(x => ast.isTextRule(x) && x.word === 'rules' && x.code);
+    if (f.pii) d.error(f, place ? `${name}: a record is sealed as a whole: mark the member that holds it pii, not its place` : `${f.name}: pictures are encrypted already; personal data isn't offered for a plan`);
+    if (f.initial !== undefined || f.initialName !== undefined) d.error(f, `${f.name}: ${what} has no initial value; it starts absent`);
+    if (f.on) d.error(f, `${name}: a record doesn't say what it is stored with, so on whose plan a place in it may be is known to the application only: write (rules in code)`);
+    else if (inCode.length !== f.constraints.length) d.error(f, `${name}: what ${what} in a record allows is known to the application only: (rules in code) is the one rule there`);
+    else if (inCode.length > 1) d.error(f, `${name}: rules in code is said twice`);
+    else if (inCode.length === 0 && !r.extern) d.error(f, `${name}: nothing in the model checks ${what} in a record; say that the application's code does: ${f.name}: ${f.type.builtin}${f.type.optional ? '?' : ''} (rules in code)`);
+}
+
+/** Where the type is written: a field of an aggregate (a place also of an entity), its event's member, a command's input, a record's member. */
 function checkType(t: ast.TypeRef, contexts: ir.ContextIR[], d: Diagnostics) {
     const place = t.builtin === 'PlaceOnPlan', f = t.$container, allowed = standsAt(place);
     // a behaviour of an extern aggregate takes what its C# declares
     if (ast.isParam(f) && ast.isBehaviourDecl(f.$container)) return;
     if (!ast.isField(f)) { d.error(t, `${ast.isTypeRef(f) ? `List<${t.builtin}>: ` : ''}${allowed}`); return; }
     const owner = f.$container, event = ast.isEventDecl(owner);
+    if (ast.isRecordDecl(owner)) { checkMember(f, owner, d); return; }
     const holder = event ? owner.$container : owner;
     const entity = ast.isEntityDecl(holder) ? holder : undefined, aggregate = AstUtils.getContainerOfType(holder, ast.isAggregateDecl);
     if (!ast.isCommandDecl(owner) && !aggregate) { d.error(f, `${f.name}: ${allowed}, not of ${placeOf(owner)}`); return; }
@@ -332,9 +376,11 @@ function checkStored(c: ir.ContextIR, owner: ir.AggregateIR, at: AstNode, d: Dia
 }
 
 /** A row holds a place as its JSON, with what it is on and its sheet beside it; it holds no plan, and nothing sealed. */
-function checkColumns(c: ir.ContextIR, l: ir.ListIR, at: AstNode, d: Diagnostics) {
+function checkColumns(contexts: ir.ContextIR[], c: ir.ContextIR, l: ir.ListIR, at: AstNode, d: Diagnostics) {
     for (const col of l.columns) {
         const t = columnType(c, l, col.name);
+        const inside = t && plansInRecords(t.type, c, contexts).find(x => isPlan(x.type));
+        if (inside) d.error(at, `${l.name}: ${col.name} holds a plan (${inside.name}); a row holds none (its view shows it)`);
         if (!t || !onPlans(t.type)) continue;
         const f = { name: col.name, type: t.type };
         if (isPlan(t.type)) d.error(at, `${l.name}: ${col.name} is a plan; a row holds none (its view shows it)`);
@@ -440,6 +486,22 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
     }
     // the entity whose place is checked is found in the load, by what the caller sends
     for (const x of existingEntities(owner, cmd)) if (writes.some(w => w.entity === x.entity) && !(x.at.kind === 'path' && x.at.head === 'input')) d.error(at, `${cmd.name}: at ${exprText(x.at)}: a ${x.entity.name} that is placed is named by an input`);
+}
+
+/**
+ * A command that the model writes would store a plan or a place in a record as it was sent: pictures that aren't there, sizes that a
+ * request claims, a place on anything. So what brings one is implemented in code; only what is stored already may go on into an event.
+ */
+function checkRecords(contexts: ir.ContextIR[], c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagnostics) {
+    const owner = c.aggregates.find(x => x.name === cmd.aggregate);
+    if (!owner || !written(owner, cmd)) return;
+    const existing = existingEntity(owner, cmd);
+    for (const e of cmd.emits) for (const m of (e.entity ? owner.entities.find(x => x.name === e.entity)?.events : owner.events)?.find(x => x.name === e.event)?.fields ?? []) {
+        const inside = plansInRecords(m.type, c, contexts)[0], value = e.mappings.find(x => x.field === m.name)?.value;
+        if (!inside || !value || (value.kind === 'literal' && value.literal.kind === 'null')) continue;
+        if (value.kind === 'path' && (value.head === existing?.name || owner.fields.some(f => f.name === value.head))) continue;
+        d.error(at, `${cmd.name}: ${e.entity ? `${e.entity}.` : ''}${e.event}.${m.name} may hold ${isPlan(inside.type) ? 'a plan' : 'a place'} (${inside.name}), whose rules are in code, so ${cmd.name} is implemented in code and checks it (${isPlan(inside.type) ? 'PlanCheck.Check' : 'PlaceCheck.Check'}): as the model writes it, it would be stored as it was sent`);
+    }
 }
 
 /** `related X on plan by …` and `<entries> on plan`: the view's record is what their places are on, and the page can tell where each stands. */
