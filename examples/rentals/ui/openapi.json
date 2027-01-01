@@ -17386,7 +17386,8 @@
               "$ref": "#/components/schemas/DentItem"
             }
           }
-        }
+        },
+        "description": "A dent is mended where it is shown: on the drawing, or in the table as long as the model has no drawing."
       },
       "CargoBikesRow": {
         "required": [

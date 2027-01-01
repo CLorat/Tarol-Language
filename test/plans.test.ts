@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareLock, compareUpcasts, loadTexts, lockOf, planEvents } from '@tarol/language';
 import { generateNet, hostSteps } from '@tarol/generator-net';
+import { generateUi } from '@tarol/generator-ui';
 
 /** Buildings, rooms and cameras; trailers whose drawings are their model's, with damages; findings on either. */
 const BUILDING = `aggregate Building { name: String  plan: PlanSheets?  event Opened { name: String }  event Drawn { plan: PlanSheets } }
@@ -414,6 +415,119 @@ view SiteDetails of Site { shows all  related Cameras on plan by room }
         expect(await messages(added(screens), 'warning')).toEqual(['PlaceDamage: no role that may run it can read a view that shows TrailerModel.drawings, so the default form can\'t offer a plan; show the field in a view, grant can read TrailerModel, or give the page yours']);
         // one role that can is enough
         expect(await messages(added(screens.replace('can read Trailer', 'can read Trailer, TrailerModel')), 'warning')).toEqual([]);
+    });
+});
+
+describe('plans and places in the UI manifest', () => {
+    const ui = async (text: string) => { const r = await load(text); expect(r.diagnostics.filter(d => d.severity === 'error').map(d => d.message)).toEqual([]); return generateUi(r.model); };
+    const json = async (text: string) => JSON.parse((await ui(text)).get('tarol-ui.json')!);
+    const own = (aggregate: string, field: string, view: string) => ({ aggregate, field, at: [], views: [view] });
+
+    it('says what a place may be on, the nearest first, and the views a page reads on the way there', async () => {
+        const { places } = (await json(SITES)).plans;
+        expect(places).toEqual({
+            'Camera.place': [
+                { aggregate: 'Room', kind: 'Room', at: [{ field: 'room', views: ['cameraDetails'] }], sheets: own('Room', 'plan', 'roomDetails') },
+                { aggregate: 'Building', kind: 'Building', at: [{ field: 'room', views: ['cameraDetails'] }, { field: 'building', views: ['roomDetails'] }], sheets: own('Building', 'plan', 'buildingDetails') }
+            ],
+            // no view shows what a finding is about, so a page can't get there
+            'Finding.place': [
+                { aggregate: 'Trailer', kind: 'Trailer', at: [{ field: 'trailer', views: [] }], sheets: { aggregate: 'TrailerModel', field: 'drawings', at: [{ field: 'model', views: ['trailerDetails'] }], views: ['trailerModelDetails'] } },
+                { aggregate: 'Room', kind: 'Room', at: [{ field: 'room', views: [] }], sheets: own('Room', 'plan', 'roomDetails') }
+            ],
+            // one aggregate, so a place says no kind
+            'Trailer.damages.place': [
+                { aggregate: 'Trailer', at: [], sheets: { aggregate: 'TrailerModel', field: 'drawings', at: [{ field: 'model', views: ['trailerDetails'] }], views: ['trailerModelDetails'] } }
+            ]
+        });
+    });
+
+    it('starts at the entity where its own field names the thing: the page has that, no view shows it alone', async () => {
+        // the trailer has a room too, which a view shows: it isn't the damage's
+        const { places } = (await json(changed(['  model: TrailerModel\n  entity', '  model: TrailerModel\n  room: Room?\n  entity'], ['    place: PlaceOnPlan? (on this with model.drawings)', '    room: Room?\n    place: PlaceOnPlan? (on this with model.drawings, room)'],
+            ['event Reported creates { what: String ', 'event Reported creates { what: String  room: Room? '], ['{ what: String  place: PlaceOnPlan?  emits Damage.Reported', '{ what: String  room: Room?  emits Damage.Reported'],
+            ['Damage.Reported from input', 'Damage.Reported from input { place <- null }']))).plans;
+        expect(places['Trailer.damages.place'][1]).toEqual({ aggregate: 'Room', kind: 'Room', at: [{ field: 'room', views: [] }], sheets: own('Room', 'plan', 'roomDetails') });
+    });
+
+    it('says which place or plan an input is, and the most sheets, also without a rule', async () => {
+        expect((await json(SITES)).plans.inputs).toEqual({
+            drawBuilding: { plan: { aggregate: 'Building', field: 'plan', max: 50 } },
+            drawModel: { drawings: { aggregate: 'TrailerModel', field: 'drawings', max: 50 } },
+            drawRoom: { plan: { aggregate: 'Room', field: 'plan', max: 12 } },
+            placeCamera: { place: { place: 'Camera.place' } },
+            placeDamage: { place: { place: 'Trailer.damages.place', entry: 'damage' } },
+            placeFinding: { place: { place: 'Finding.place' } },
+            reportDamage: { place: { place: 'Trailer.damages.place' } }
+        });
+    });
+
+    it('finds the field by the event, or by the name where code writes it', async () => {
+        const renamed = changed(['{ place: PlaceOnPlan  skip when input.place == place  emits Placed from input }', '{ spot: PlaceOnPlan  emits Placed { place <- input.spot } }']);
+        expect((await json(renamed)).plans.inputs.placeCamera).toEqual({ spot: { place: 'Camera.place' } });
+        const byHand = added('command HangCameraUp on Camera implemented in code { place: PlaceOnPlan }\ncommand HangCameraThere on Camera implemented in code { spot: PlaceOnPlan }\n');
+        const { inputs } = (await json(byHand)).plans;
+        expect(inputs.hangCameraUp).toEqual({ place: { place: 'Camera.place' } });
+        expect(inputs).not.toHaveProperty('hangCameraThere');
+    });
+
+    it('leaves what a place may be on to the application where its code says it', async () => {
+        const inCode = (await json(changed(['(on room, room.building)', '(rules in code)'], ['related Cameras on plan', 'related Cameras']))).plans;
+        expect(inCode.places['Camera.place']).toBe('code');
+        expect(inCode.inputs.placeCamera).toEqual({ place: { place: 'Camera.place' } });
+    });
+
+    it('says what stands on a view\'s plan, which of the things the view is, and the commands that need no more than the place', async () => {
+        const { reads } = await json(SITES);
+        expect(reads.roomDetails.related).toEqual([{
+            request: 'cameras', column: 'room', label: 'related.RoomDetails.Cameras',
+            plan: { place: 'place', on: 0, things: ['room', 'roomBuilding'], put: 'placeCamera', takeOff: 'takeCameraOff' }
+        }]);
+        expect(reads.trailerDetails.entries).toEqual([{
+            field: 'damages', label: 'entries.TrailerDetails.damages',
+            plan: { place: 'place', on: 0, things: ['id'], name: 'what', put: 'placeDamage', takeOff: 'takeDamageOff', entry: 'damage' }
+        }]);
+        const building = (await json(changed(['view BuildingDetails of Building { shows all }', 'view BuildingDetails of Building { shows all  related Cameras on plan by roomBuilding }']))).reads;
+        expect(building.buildingDetails.related[0].plan.on).toBe(1);
+        // one that asks for more isn't done by a click
+        const more = (await json(changed(['command PlaceCamera on Camera { place', 'command PlaceCamera on Camera { why: String  place']))).reads;
+        expect(more.roomDetails.related[0].plan).toEqual({ place: 'place', on: 0, things: ['room', 'roomBuilding'], takeOff: 'takeCameraOff' });
+        // nor one that names an entity of the camera beside it
+        const beside = (await json(changed(['aggregate Camera {', 'aggregate Camera {\n  entity Note in notes { text: String  event Written creates { text: String }  event Struck deletes { } }'],
+            ['{ place: PlaceOnPlan  skip when input.place == place  emits Placed from input }', '{ note: Guid  place: PlaceOnPlan  emits Placed from input  emits Note.Struck at input.note }']))).reads;
+        expect(beside.roomDetails.related[0].plan).not.toHaveProperty('put');
+    });
+
+    it('says which members are a place, an entity\'s too, and hides the columns a place brings', async () => {
+        const { reads } = await json(SITES);
+        expect([reads.cameraDetails.places, reads.cameras.places, reads.trailerDetails.places]).toEqual([{ place: 'Camera.place' }, { place: 'Camera.place' }, { 'damages.place': 'Trailer.damages.place' }]);
+        expect(reads.cameras.columns).toEqual(['name', 'room', 'roomBuilding', 'place', { name: 'placeOf', hidden: true }, { name: 'placeSheet', hidden: true }]);
+        expect(reads.roomDetails).not.toHaveProperty('places');
+        // a view that doesn't show the place has none
+        expect((await json(changed(['view CameraDetails of Camera { shows all', 'view CameraDetails of Camera { shows name, room']))).reads.cameraDetails).not.toHaveProperty('places');
+    });
+
+    it('a copied id leads to what it names, under the name it has there', async () => {
+        const text = changed(['aggregate Room { name: String  building: Building', 'aggregate Room { name: String  building: Building en "House"']);
+        const files = await ui(text), { reads } = JSON.parse(files.get('tarol-ui.json')!);
+        expect(reads.cameras.references).toEqual({ room: 'Room', roomBuilding: 'Building' });
+        expect(reads.cameras).not.toHaveProperty('copies');
+        expect(files.get('messages.ts')).toContain('"field.Camera.roomBuilding": "House"');
+    });
+
+    it('calls the entities by the view\'s label, on the plan and in the table', async () => {
+        const messages = (await ui(SITES)).get('messages.ts')!;
+        expect(messages).toContain('"entries.TrailerDetails.damages": "Damages"');
+        expect(messages).toContain('"field.Trailer.damages": "Damages"');
+    });
+
+    it('is in the app that a default screen app takes, and only there where the model has one', async () => {
+        const screens = (await ui(SITES)).get('screens.ts')!;
+        expect(screens).toContain('export const plans = {');
+        expect(screens).toContain('hints, plans, errorFields,');
+        const none = await ui('context Sites\naggregate Site { name: String  event Opened { name: String } }\ncommand OpenSite creates Site { name: String  emits Opened from input }\nrole Staff { can execute OpenSite }');
+        expect(JSON.parse(none.get('tarol-ui.json')!)).not.toHaveProperty('plans');
+        expect(none.get('screens.ts')).not.toContain('plans');
     });
 });
 

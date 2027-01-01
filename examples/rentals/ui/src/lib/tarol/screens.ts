@@ -619,7 +619,17 @@ export const reads = {
       {
         request: "pumps",
         column: "area",
-        label: "related.AreaDetails.Pumps"
+        label: "related.AreaDetails.Pumps",
+        plan: {
+          place: "place",
+          on: 0,
+          things: [
+            "area",
+            "areaStation"
+          ],
+          put: "placePump",
+          takeOff: "takePumpOff"
+        }
       }
     ]
   },
@@ -657,6 +667,35 @@ export const reads = {
     title: "code",
     references: {
       model: "BikeModel"
+    },
+    rowActions: [
+      {
+        field: "dents",
+        request: "mendDent",
+        fill: {
+          dent: "id"
+        }
+      }
+    ],
+    entries: [
+      {
+        field: "dents",
+        label: "entries.CargoBikeDetails.dents",
+        plan: {
+          place: "place",
+          on: 0,
+          things: [
+            "id"
+          ],
+          name: "what",
+          put: "placeDent",
+          takeOff: "takeDentOff",
+          entry: "dent"
+        }
+      }
+    ],
+    places: {
+      "dents.place": "CargoBike.dents.place"
     }
   },
   cargoBikes: {
@@ -772,6 +811,9 @@ export const reads = {
     title: "name",
     references: {
       area: "Area"
+    },
+    places: {
+      place: "Pump.place"
     }
   },
   pumps: {
@@ -792,10 +834,11 @@ export const reads = {
       }
     ],
     references: {
-      area: "Area"
+      area: "Area",
+      areaStation: "Station"
     },
-    copies: {
-      areaStation: "area"
+    places: {
+      place: "Pump.place"
     }
   },
   rentalDetails: {
@@ -858,7 +901,17 @@ export const reads = {
       {
         request: "pumps",
         column: "areaStation",
-        label: "related.StationDetails.Pumps"
+        label: "related.StationDetails.Pumps",
+        plan: {
+          place: "place",
+          on: 1,
+          things: [
+            "area",
+            "areaStation"
+          ],
+          put: "placePump",
+          takeOff: "takePumpOff"
+        }
       }
     ]
   },
@@ -1052,6 +1105,120 @@ export const texts = {
   }
 } as const;
 
+/** What each stored place may be on, the nearest first, with the steps and views a page reads there by, and per command which place or plan an input is. */
+export const plans = {
+  places: {
+    "CargoBike.dents.place": [
+      {
+        aggregate: "CargoBike",
+        at: [],
+        sheets: {
+          aggregate: "BikeModel",
+          field: "drawings",
+          at: [
+            {
+              field: "model",
+              views: [
+                "cargoBikeDetails"
+              ]
+            }
+          ],
+          views: [
+            "bikeModelDetails"
+          ]
+        }
+      }
+    ],
+    "Pump.place": [
+      {
+        aggregate: "Area",
+        kind: "Area",
+        at: [
+          {
+            field: "area",
+            views: [
+              "pumpDetails"
+            ]
+          }
+        ],
+        sheets: {
+          aggregate: "Area",
+          field: "plan",
+          at: [],
+          views: [
+            "areaDetails"
+          ]
+        }
+      },
+      {
+        aggregate: "Station",
+        kind: "Station",
+        at: [
+          {
+            field: "area",
+            views: [
+              "pumpDetails"
+            ]
+          },
+          {
+            field: "station",
+            views: [
+              "areaDetails"
+            ]
+          }
+        ],
+        sheets: {
+          aggregate: "Station",
+          field: "plan",
+          at: [],
+          views: [
+            "stationDetails"
+          ]
+        }
+      }
+    ]
+  },
+  inputs: {
+    drawArea: {
+      plan: {
+        aggregate: "Area",
+        field: "plan",
+        max: 50
+      }
+    },
+    drawBikeModel: {
+      drawings: {
+        aggregate: "BikeModel",
+        field: "drawings",
+        max: 6
+      }
+    },
+    drawStation: {
+      plan: {
+        aggregate: "Station",
+        field: "plan",
+        max: 12
+      }
+    },
+    noteDent: {
+      place: {
+        place: "CargoBike.dents.place"
+      }
+    },
+    placeDent: {
+      place: {
+        place: "CargoBike.dents.place",
+        entry: "dent"
+      }
+    },
+    placePump: {
+      place: {
+        place: "Pump.place"
+      }
+    }
+  }
+} as const;
+
 /** The input a coded refusal belongs to (a 409 of a `unique` field the command sets): a form shows the code at that input. */
 export const errorFields = {
   nameDuty: {
@@ -1063,7 +1230,7 @@ export const errorFields = {
 } as const;
 
 /** Everything a default screen app needs from the model: `<ScreenApp app={app} …>` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, scans, texts, errorFields, navigation, actions, may: allows };
+export const app = { screens, reads, pickers, hints, scans, texts, plans, errorFields, navigation, actions, may: allows };
 
 /** Per search document type (a hit's `type` from GET /search): the aggregate whose detail opens it, at the route of its view in `screens`. */
 export const search: Readonly<Record<string, string>> = {

@@ -120,6 +120,7 @@ export interface BuyCargoBike {
   code: string;
 }
 
+/** A dent is mended where it is shown: on the drawing, or in the table as long as the model has no drawing. */
 export interface CargoBikeDetails {
   id: string;
   code: string;

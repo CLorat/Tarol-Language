@@ -177,7 +177,13 @@ command MendDent on CargoBike {
 }
 
 view BikeModelDetails of BikeModel { shows name, drawings  title name }
-view CargoBikeDetails of CargoBike { shows all  dents on plan en "Dents" de "Dellen"  title code }
+/// A dent is mended where it is shown: on the drawing, or in the table as long as the model has no drawing.
+view CargoBikeDetails of CargoBike {
+  shows all
+  dents on plan en "Dents" de "Dellen"
+  on dents: MendDent { dent <- row.id }
+  title code
+}
 list BikeModels of BikeModel { columns name sort default }
 list CargoBikes of CargoBike { columns code sort default, model  filter model }
 

@@ -172,13 +172,32 @@ function columnPath(c: ir.ContextIR, l: ir.ListIR, name: string, seen: string[] 
 const thingColumn = (c: ir.ContextIR, l: ir.ListIR, t: ir.PlaceThingIR): string | undefined =>
     t.path.length === 0 ? 'id' : l.columns.find(x => columnPath(c, l, x.name)?.join('.') === t.path.join('.'))?.name;
 
+/** The input by which a command names the entity it changes. */
+function entityInput(owner: ir.AggregateIR, cmd: ir.CommandIR, entity: ir.EntityIR | undefined): string | undefined {
+    const on = existingEntity(owner, cmd);
+    return on && on.entity === entity && on.at.kind === 'path' && on.at.head === 'input' ? on.at.segments[0] : undefined;
+}
+
+/**
+ * The field that a command's plan or place is stored in, and the input that names its entity. Where the application's code writes it, a
+ * stored one of the same name is the one it means, as for a formatted text.
+ */
+export function storedIn(owner: ir.AggregateIR, cmd: ir.CommandIR, input: ir.FieldIR): { field: ir.FieldIR, entity?: ir.EntityIR, entry?: string } | undefined {
+    if (!onPlans(input.type)) return undefined;
+    if (!written(owner, cmd)) {
+        const field = owner.fields.find(f => f.name === input.name && (isPlan(input.type) ? isPlan : isPlace)(f.type));
+        return field && { field };
+    }
+    const w = planWrites(owner, cmd).find(x => x.input === input), entry = w?.entity && entityInput(owner, cmd, w.entity);
+    return w && { field: w.field, ...(w.entity ? { entity: w.entity } : {}), ...(entry ? { entry } : {}) };
+}
+
 /**
  * The commands that set a stored place and take it off, where they need nothing but the place and the entity's id: what a page can do
  * by a click on the plan. The first of each in the model's order.
  */
 export function placeCommands(c: ir.ContextIR, owner: ir.AggregateIR, field: ir.FieldIR, entity?: ir.EntityIR): Pick<ir.OnPlanIR, 'put' | 'takeOff' | 'entry'> {
-    const input = (e: ir.ExprIR | undefined) => e?.kind === 'path' && e.head === 'input' ? e.segments[0] : undefined;
-    const named = (x: ir.CommandIR) => { const on = existingEntity(owner, x); return on && on.entity === entity ? input(on.at) : undefined; };
+    const named = (x: ir.CommandIR) => entityInput(owner, x, entity);
     const own = c.commands.filter(x => x.aggregate === owner.name && x.kind === 'change' && !x.internal && !x.reactsTo && !x.schedule && written(owner, x) && (!entity || named(x) !== undefined));
     const put = own.find(x => { const w = planWrites(owner, x).find(y => y.field === field && y.entity === entity); return !!w && x.inputs.every(i => i === w.input || i.name === named(x)); });
     const takeOff = own.find(x => x.emits.length === 1 && x.inputs.every(i => i.name === named(x)) && (x.emits[0]!.entity ?? '') === (entity?.name ?? '') && x.emits[0]!.mappings.length === 1
@@ -466,17 +485,26 @@ function wayTo(c: ir.ContextIR, l: ir.ListIR, path: string[]): string {
     return `add ${adds.join(' and ')}`;
 }
 
-/** The fields a form reads to offer a plan: each reference on the way to the thing and on to its sheets, and the sheets. */
-function needed(owner: ir.AggregateIR, t: ir.PlaceThingIR, c: ir.ContextIR, entity?: ir.EntityIR): { aggregate: string, field: string }[] {
-    const needs: { aggregate: string, field: string }[] = [];
+/** A step from a record to what one of its members names: whose member it is (`entity`: a member of the placed entity itself). */
+export interface PlaceStep { aggregate: string, field: string, entity?: ir.EntityIR }
+
+/** The steps from the record with a place to one of its things, and on from there to what stores the sheets. */
+export function stepsTo(c: ir.ContextIR, owner: ir.AggregateIR, t: ir.PlaceThingIR, entity?: ir.EntityIR): { thing: PlaceStep[], sheets: PlaceStep[] } {
+    const steps: PlaceStep[] = [];
     let at = owner;
-    for (const [i, step] of [...t.path, ...t.sheets.path].entries()) {
+    for (const [i, field] of [...t.path, ...t.sheets.path].entries()) {
         const own = i === 0 && t.fromEntity ? entity : undefined;
-        needs.push({ aggregate: at.name, field: own ? own.collection : step });
-        const type = (own ?? at).fields.find(f => f.name === step)?.type;
+        steps.push({ aggregate: at.name, field, ...(own ? { entity: own } : {}) });
+        const type = (own ?? at).fields.find(f => f.name === field)?.type;
         at = c.aggregates.find(x => type?.kind === 'id' && x.name === type.aggregate) ?? at;
     }
-    return [...needs, { aggregate: t.sheets.aggregate, field: t.sheets.field }];
+    return { thing: steps.slice(0, t.path.length), sheets: steps.slice(t.path.length) };
+}
+
+/** The fields a form reads to offer a plan: each reference on the way to the thing and on to its sheets, and the sheets. */
+function needed(owner: ir.AggregateIR, t: ir.PlaceThingIR, c: ir.ContextIR, entity?: ir.EntityIR): { aggregate: string, field: string }[] {
+    const { thing, sheets } = stepsTo(c, owner, t, entity);
+    return [...[...thing, ...sheets].map(x => ({ aggregate: x.aggregate, field: x.entity?.collection ?? x.field })), { aggregate: t.sheets.aggregate, field: t.sheets.field }];
 }
 
 /**

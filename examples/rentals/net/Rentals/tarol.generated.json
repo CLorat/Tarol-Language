@@ -25,7 +25,7 @@
     "CargoBikes/BuyCargoBike.Change.cs": "90b7243e77723e8742434ef6d3774091b18ccdf26ae4583b08f366508b445d72",
     "CargoBikes/CargoBike.Aggregate.cs": "9396a037c3959036accae46ebcca7e194a6fad45df03ee4c0d8f670d7836ccaa",
     "CargoBikes/CargoBike.Events.cs": "b4e4574dadd865e8c88d5a8be76949fe4c8d7f82c5c98a5089566390c0529304",
-    "CargoBikes/CargoBikeDetails.View.cs": "a5780f3ffdd383bef43495b4dcc0e1ac34febcdddd818784b76a33bd8fd094a1",
+    "CargoBikes/CargoBikeDetails.View.cs": "ee064eea0c5f5a83d6e0da9a0d009260f801233d8a253d0889ea9052682dfd5a",
     "CargoBikes/CargoBikesRow.Projection.cs": "ac8898d12dcbede57a322b082523e120e8b2fe51b144e9d35e7ea91560829fab",
     "CargoBikes/Dent.Entity.cs": "c9e1070e196aef7485144e4c63d9ae53fd36201eaf11c9012a5d825902a37a55",
     "CargoBikes/MendDent.Change.cs": "20fe020fdeccd9832934565e23007d5cac353bb46ee3526f97df9fa62b2f7436",
