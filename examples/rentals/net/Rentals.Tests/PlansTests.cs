@@ -12,10 +12,13 @@ using Tarol.Changes;
 using Tarol.Changes.AspNetCore;
 using Tarol.Files;
 using Tarol.Kernel;
+using Tarol.Options;
 using Tarol.Persistence;
+using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Security;
 using Tarol.StronglyTypedId;
+using Tarol.Validations;
 
 namespace Rentals.Tests;
 
@@ -253,6 +256,19 @@ public sealed class PlansTests
         }
 
         Assert.Equal(HttpStatusCode.OK, await town.See(path, kept));
+    }
+
+    /// <summary>What a fact sheet stored before its entries had a drawing and a spot: the lock doesn't see a record's members, so this reads it.</summary>
+    [Fact]
+    public void An_entry_that_was_stored_without_a_plan_and_a_place_has_none()
+    {
+        var codec = new EventCodec(ValueObjectJson.Options(RentalsJson.Default)).Add<FactSheet>();
+
+        var noted = Assert.IsType<FactSheet.Noted>(codec.Decode(FactSheet.StreamType, new EventType("fact_sheet.noted", 1), """{"entries":[{"key":"hint","note":"Back yard"}]}"""u8));
+
+        var entry = Assert.Single(noted.Entries);
+        Assert.Equal("Back yard", entry.Note.ToNullable());
+        Assert.True(entry.Drawing.IsNone && entry.Spot.IsNone);
     }
 
     private sealed class MovableClock : TimeProvider
