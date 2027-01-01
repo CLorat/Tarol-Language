@@ -1037,6 +1037,42 @@ public sealed class RentalsModelTests
         Assert.Equal(InvoiceState.Open, test.Load(invoice).State);
     }
 
+    /// <summary>An invoice is measured by its own ride: the same rider's dearer one, returned too, doesn't raise its limit (D-96).</summary>
+    [Fact]
+    public async Task AnInvoiceIsReducedWithinItsOwnRide()
+    {
+        var tenant = Id<ITenant>.New();
+        var test = ChangeTest.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero), Json, Access).InTenant(tenant);
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome1 = await test.When(new StartRental(new BikeCode("B-14"), null, null), Actor.User("rita"), As("rita", "rider"));
+        Assert.True(outcome1.Result.IsSuccess, $"given StartRental: {outcome1.Result}");
+        var @short = (Id<Rental>)outcome1.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        var outcome2 = await test.When(new ReturnBike(@short), Actor.User("rita"), As("rita", "rider"));
+        Assert.True(outcome2.Result.IsSuccess, $"given ReturnBike: {outcome2.Result}");
+        test.At(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+        var outcome3 = await test.When(new StartRental(new BikeCode("B-15"), null, null), Actor.User("rita"), As("rita", "rider"));
+        Assert.True(outcome3.Result.IsSuccess, $"given StartRental: {outcome3.Result}");
+        var @long = (Id<Rental>)outcome3.Result.GetValueOrThrow().StreamId;
+        test.At(new DateTimeOffset(2026, 11, 2, 18, 0, 0, TimeSpan.Zero));
+        var outcome4 = await test.When(new ReturnBike(@long), Actor.User("rita"), As("rita", "rider"));
+        Assert.True(outcome4.Result.IsSuccess, $"given ReturnBike: {outcome4.Result}");
+        var outcome5 = await test.When(new IssueInvoice(@short, new Euro(6.0m)), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome5.Result.IsSuccess, $"given IssueInvoice: {outcome5.Result}");
+        var invoice = (Id<Invoice>)outcome5.Result.GetValueOrThrow().StreamId;
+        var outcome6 = await test.When(new ReduceInvoice(invoice, new Euro(7.0m)), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome6.Result.TryGetValue(out Violation? violation6), "expected the error MoreThanTheRide");
+        Assert.Equal(InvoiceErrors.MoreThanTheRide, Assert.IsType<Error>(violation6).Code);
+        var outcome7 = await test.When(new ReduceInvoice(invoice, new Euro(4.0m)), Actor.User("staff"), As("staff", "staff"));
+        var reduced7 = Assert.Single(outcome7.Events.OfType<Invoice.Reduced>());
+        Assert.Equal(4.0m, reduced7.Amount.Value);
+        var invoicesRows = ProjectionTest<InvoicesRow>.Over(test.Store);
+        await invoicesRows.CatchUp();
+        var row1 = invoicesRows.Row(invoice.Value, tenant);
+        Assert.NotNull(row1);
+        Assert.Equal(4m, row1.Amount);
+    }
+
     /// <summary>The invoice of a returned bike waits for its reaction; until then there is nothing to pay.</summary>
     [Fact]
     public async Task TheInvoiceFollowsTheReturn()

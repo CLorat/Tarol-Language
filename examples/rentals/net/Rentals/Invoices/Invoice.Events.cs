@@ -11,6 +11,10 @@ public partial class Invoice
         State = InvoiceState.Open;
     }
 
+    /// <summary>The station lowers what it asks, for a ride the bike spoiled.</summary>
+    public sealed record Reduced(Euro Amount) : Event;
+    private void On(Reduced e) => Amount = e.Amount;
+
     public sealed record Settled(bool Paid) : Event;
     private void On(Settled e)
     {

@@ -12,7 +12,7 @@
 1. A frozen state is refused (`frozen in … raises …`), unless the command `unfreezes`.
 2. `skip when <condition>`: success, no event.
 3. `transitions A, B -> C` checks the from-state (`State.NotAllowed` otherwise). `-> C, D`: its `emits … when` pick one.
-4. `let x = expr`: computed once, before the guards; `skip when` can't read it. A guard `x.y != null` makes `x.y` present after it.
+4. `let x = expr`: computed once, before the guards; `skip when` can't read it. A guard `x.y != null` makes `x.y` present after.
 5. `guard name: condition raises E [at field]`, in order. `at field` makes an `invalid` error a field error.
 6. `emits E [when c] { f <- expr }`, in order; `when`: if c holds after the events before it (`else emits F { … }` right after: if not). Map every required event field.
    `emits E from input { … }` fills unmapped fields from same-name inputs.
@@ -21,18 +21,18 @@
 
 | Member | Means |
 |---|---|
-| `reads X at input.x` | `[Read] Id<X>`: X must exist (`X.NotFound`); guards and mappings read `X.field`, `X.state` |
-| `reads X at input.x optional` | X may be missing; no fields |
-| `reads X at input.x` with `x: X?` | none reads nothing, an id must exist; no fields |
+| `reads X at input.x` | X must exist (`X.NotFound`); guards and mappings read `X.field`, `X.state` |
+| `reads X at x` | the X in A's field `x`, not the caller's; A by id or key; one of this, `loads`, a list's guard |
+| … `optional`, or `x: X?` | X may be missing, or none reads nothing; no fields |
 | `loads role: EntryRole by "EntryRoles.Of"` | a loader's value; needs an id or key |
-| `guard g: not any(L where c == this [and …]) raises E` | counts L's rows whose `c` is this one. One per command; not with `creates`, `orStart`, `loads` |
+| `guard g: not any(L where c == this [and …]) raises E` | counts L's rows whose `c` is this one; one, not with `creates`, `orStart` |
 | `does Unlock(input.confirmed, currentUser, now)` | an `extern`/`partial` aggregate's behaviour |
 | `implements IX` | an interface of the change |
 | `command C on A implemented in code` | `public partial Result C(…)`, in your `*.Code.cs`; a moving event needs `{ transitions … }` |
 | `guard g implemented in code raises E` | `private partial bool G(…)` |
 | `reactsTo A.E [after dueAt] { input <- event.x }` | a reaction (host: `.AddReactionWorker()`); `after`: at the event's `DateTime` |
 | `reactsTo Ctx.A.E { a <- event.a }` | another context's published `E`, same project |
-| `reactsTo A.E for each x in event.l [where c] [times n] [numbered i] { f <- x.f }` | a fan-out: a change per element (`times` repeats; `i` from 1); no `after` |
+| `reactsTo A.E for each x in event.l [where c] [times n] [numbered i] { f <- x.f }` | a change per element (`times` repeats; `i` from 1); no `after` |
 | `reactsTo A.E for each x in L where c == event.v [and …] { a <- x.id }` | per row of list `L` (`Ctx.L`) holding the values; no creation |
 | `schedule "0 2 * * *" zone "Europe/Berlin" [perTenant]` | a job: no inputs or HTTP entry |
 
