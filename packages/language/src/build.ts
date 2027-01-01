@@ -2714,9 +2714,26 @@ const questions = (e: ir.ExprIR): Extract<ir.ExprIR, { kind: 'across' }>[] => {
 /** What a command writes when its change can't read by a stored id: the caller names it and a guard compares, or an event carries it. */
 function insteadOfStored(cmd: ir.CommandIR, r: ir.ReadIR): string {
     const field = ir.readField(r)!;
+    // a field that may be empty has nothing to compare with until it is there
+    const compared = `${r.maybe ? `${field} != null and ` : ''}input.${field} == ${field}`;
     return cmd.schedule
         ? `emit an event that carries it (${field} <- ${field}) and read it in a command that reactsTo that event`
-        : `take it as an input and compare it (reads ${r.aggregate} at input.${field}, guard same: input.${field} == ${field} raises …)`;
+        : `take it as an input and compare it (reads ${r.aggregate} at input.${field}, guard same: ${compared} raises …)`;
+}
+
+/** Why a read can't take a part of an input (`at input.room.teacher`), and what to write; undefined: the path itself is wrong. */
+function partOfInput(c: ir.ContextIR, cmd: ir.CommandIR, r: ir.ReadIR, path: Extract<ir.ExprIR, { kind: 'path' }>, resolves: boolean): string | undefined {
+    const [name, member, ...more] = path.segments as [string, string];
+    const own = `(${lowerFirst(r.aggregate)}: ${r.aggregate}, reads ${r.aggregate} at input.${lowerFirst(r.aggregate)})`;
+    const reference = cmd.inputs.find(f => f.name === name)?.type;
+    if (reference?.kind !== 'id') return resolves ? `a read takes its id from an input of its own ${own}` : undefined;
+    const a = reference.context === c.name ? c.aggregates.find(x => x.name === reference.aggregate) : undefined;
+    const field = a && [...a.fields, ...a.derived].find(f => f.name === member);
+    if (a && !field) return undefined;
+    if (!field || more.length > 0) return `a read follows no reference; take the id as an input of its own ${own}`;
+    const there = `${reference.aggregate}.${member}`;
+    return `a read follows no reference; take the id as an input too and compare it (reads ${reference.aggregate} at input.${name}, `
+        + `reads ${r.aggregate} at input.${member}, guard same: ${field.type.optional ? `${there} != null and ` : ''}input.${member} == ${there} raises …)`;
 }
 
 /**
@@ -2751,13 +2768,20 @@ function checkReads(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: A
             continue;
         }
         const found = resolvePath(path, { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' });
+        if (path.head === 'input' && path.segments.length > 1) {
+            const why = partOfInput(c, cmd, r, path, !('error' in found));
+            if (why) { d.error(at, `${what} at ${place}: ${why}`); continue; }
+        }
         if ('error' in found) { d.error(at, `${what} at ${place}: ${found.error}`); continue; }
         if (found.target.kind !== 'input' && found.target.kind !== 'field') {
             d.error(at, `${what} at ${place}: a read takes its id from an input (${input}) or from a field of ${a.name}`);
             continue;
         }
         const t = found.type;
-        if (t.kind !== 'id' || t.aggregate !== r.aggregate || t.context !== r.context) { d.error(at, `${what} at ${place}, which is ${typeText(t)}`); continue; }
+        if (t.kind !== 'id' || t.aggregate !== r.aggregate || t.context !== r.context) {
+            d.error(at, `${what} at ${place}, which is ${t.kind === 'id' && t.aggregate === r.aggregate ? `${t.context}.` : ''}${typeText(t)}`);
+            continue;
+        }
         // an optional id is read when it is there: none reads nothing, an id must exist (Tarol-Net N-21 for an input)
         if (t.optional) r.maybe = true;
         if (found.target.kind === 'input') continue;

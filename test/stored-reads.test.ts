@@ -151,6 +151,16 @@ test AClosedRoom {
         expect((await run(text)).errors).toContain(message);
     });
 
+    it('is refused beside another with a guard that holds for an empty field, and checks as it is written', async () => {
+        const text = (command: string) => model(command, { fields: 'teacher: Teacher?\n  deputy: Teacher? pii' });
+        expect((await run(text(hold('reads Room at room  reads Teacher at teacher')))).errors).toEqual(['HoldLesson reads Teacher at teacher, a field of Lesson: HoldLesson reads the Room at room already, and a change loads one thing beside its Lesson; '
+            + 'take it as an input and compare it (reads Teacher at input.teacher, guard same: teacher != null and input.teacher == teacher raises …)']);
+        for (const field of ['teacher', 'deputy']) {
+            const { root } = await good(text(hold(`${field}: Teacher  reads Room at room  reads Teacher at input.${field}`, { check: `guard same: ${field} != null and input.${field} == ${field} raises RoomClosed` })));
+            expect(root).toMatch(field === 'teacher' ? /if \(!Teacher\.TryGetValue|Teacher\.IsSome|Teacher is/ : /Deputy is/);
+        }
+    });
+
     it('is refused on the tenant\'s one and on one the command may start, with what to write', async () => {
         const desk = (head: string, members: string) => model(hold('reads Room at room'), { more: `aggregate Desk perTenant { room: Room  event Started { }  event Moved { room: Room } }
 aggregate Slot { room: Room  label: String  key room  event Started { room: Room }  event Labelled { label: String } }
@@ -174,6 +184,37 @@ describe('a read at an input', () => {
         ['the input is no reference', hold('room: Guid  reads Room at input.room'), 'HoldLesson reads Room at input.room, which is Guid'],
         ['the input is a list', hold('rooms: List<Room>  reads Room at input.rooms'), 'HoldLesson reads Room at input.rooms, which is List<Room>']
     ])('is refused when %s', async (_, command, message) => expect((await run(model(command))).errors).toContain(message));
+
+    it('follows no reference of the input, and says so', async () => {
+        const text = (command: string, teacher = 'Teacher') => model(command, { more: 'record Place { room: Room }' })
+            .replace('aggregate Room {\n  name: String', `aggregate Room {\n  name: String\n  teacher: ${teacher}`).replace('event Opened { name: String ', `event Opened { name: String  teacher: ${teacher}`)
+            .replace('creates Room { name: String', `creates Room { name: String  teacher: ${teacher}`);
+        const at = 'HoldLesson reads Teacher at input.room.teacher: a read follows no reference; take the id as an input too and compare it ';
+        expect((await run(text(hold('room: Room  reads Teacher at input.room.teacher')))).errors).toEqual([
+            `${at}(reads Room at input.room, reads Teacher at input.teacher, guard same: input.teacher == Room.teacher raises …)`]);
+        expect((await run(text(hold('room: Room  reads Teacher at input.room.teacher'), 'Teacher?'))).errors).toEqual([
+            `${at}(reads Room at input.room, reads Teacher at input.teacher, guard same: Room.teacher != null and input.teacher == Room.teacher raises …)`]);
+        // both of them check as they are written
+        const written = (guard: string) => hold('room: Room  teacher: Teacher  reads Room at input.room  reads Teacher at input.teacher', { check: `guard same: ${guard} raises RoomClosed` });
+        await good(text(written('input.teacher == Room.teacher')));
+        await good(text(written('Room.teacher != null and input.teacher == Room.teacher'), 'Teacher?'));
+        // a field the referred one doesn't have is said as it is
+        expect((await run(text(hold('room: Room  reads Teacher at input.room.boss')))).errors).toEqual(['HoldLesson reads Teacher at input.room.boss: Room has no field boss']);
+        expect((await run(text(hold('room: Room  reads Room at input.room.teacher.room')))).errors).toEqual([
+            'HoldLesson reads Room at input.room.teacher.room: a read follows no reference; take the id as an input of its own (room: Room, reads Room at input.room)']);
+        // a part of an input became the whole input
+        expect((await run(text(hold('place: Place  reads Room at input.place.room')))).errors).toEqual([
+            'HoldLesson reads Room at input.place.room: a read takes its id from an input of its own (room: Room, reads Room at input.room)']);
+    });
+
+    it('is refused when it is the aggregate of that name in another context', async () => {
+        const other = { path: 'people.tarol', text: 'context People\naggregate Room { name: String  event Opened { name: String } }' };
+        const load = async (command: string) => (await loadTexts([{ path: 'school.tarol', text: model(command).replace('  title: String\n  room: Room', '  title: String\n  room: Room\n  hall: People.Room')
+            .replace('room: Room  -> Planned', 'room: Room  hall: People.Room  -> Planned').replace('room: Room  emits Planned', 'room: Room  hall: People.Room  emits Planned') }, other]))
+            .diagnostics.filter(d => d.severity === 'error').map(d => d.message);
+        expect(await load(hold('hall: People.Room  reads Room at input.hall'))).toEqual(['HoldLesson reads Room at input.hall, which is People.Room']);
+        expect(await load(hold('reads Room at hall'))).toEqual(['HoldLesson reads Room at hall, which is People.Room']);
+    });
 });
 
 describe('several reads of one type in code', () => {
@@ -188,7 +229,10 @@ describe('several reads of one type in code', () => {
     it('take one that may be absent only when no other one comes from an input', async () => {
         const { change } = await good(code('there: Room?  reads Room at input.there  reads Room at room'));
         expect(change).toContain('lesson.HoldLesson(There, context.TryRead(out Room? thereAggregateRead) ? thereAggregateRead : null, data, context.Now)');
-        expect((await run(code('here: Room  there: Room?  reads Room at input.here  reads Room at input.there'))).errors).toEqual([
-            'HoldLesson reads Room at input.there, which may be absent, beside another Room: the code receives each of them, so each must be there; make it required']);
+        const beside = 'HoldLesson reads Room at input.there, which may be absent, beside another Room: the code receives each of them, so each must be there; make it required';
+        const members = 'here: Room  there: Room?  reads Room at input.here  reads Room at input.there';
+        expect((await run(code(members))).errors).toEqual([beside]);
+        // a guard in code receives them as well
+        expect((await run(model(hold(members, { check: 'guard open implemented in code raises RoomClosed' })))).errors).toEqual([beside]);
     });
 });
