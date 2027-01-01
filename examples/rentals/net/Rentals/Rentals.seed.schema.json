@@ -249,6 +249,96 @@
             "additionalProperties": false
           },
           {
+            "type": "object",
+            "properties": {
+              "BeginFactSheet": {
+                "type": "object",
+                "properties": {
+                  "station": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Station an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "station"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the FactSheet, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "BeginFactSheet"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "All entries as they are now. Its code checks each plan and place, and the events that keep a plan's pictures are named there too.",
+            "type": "object",
+            "properties": {
+              "WriteFactSheet": {
+                "type": "object",
+                "properties": {
+                  "factSheet": {
+                    "description": "The name of a FactSheet an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "key"
+                      ]
+                    },
+                    "minItems": 0,
+                    "maxItems": 40
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "factSheet"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the FactSheet, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "WriteFactSheet"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "Every returned rental is invoiced; the station staff may issue one by hand too.",
             "type": "object",
             "properties": {

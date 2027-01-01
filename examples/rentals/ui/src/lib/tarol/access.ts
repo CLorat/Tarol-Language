@@ -21,6 +21,9 @@ export const access = {
     staff: "always",
     mechanic: "always"
   },
+  beginFactSheet: {
+    staff: "always"
+  },
   bikeDayView: {
     staff: "always"
   },
@@ -77,6 +80,9 @@ export const access = {
     staff: "always"
   },
   duties: {
+    staff: "always"
+  },
+  factSheetDetails: {
     staff: "always"
   },
   failSafetyCheck: {
@@ -231,6 +237,9 @@ export const access = {
     staff: "always"
   },
   withdrawRepair: {
+    staff: "always"
+  },
+  writeFactSheet: {
     staff: "always"
   },
   writeRepairGuide: {

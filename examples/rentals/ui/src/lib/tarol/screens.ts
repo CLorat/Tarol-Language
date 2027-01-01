@@ -723,6 +723,13 @@ export const reads = {
       "key"
     ]
   },
+  factSheetDetails: {
+    kind: "view",
+    aggregate: "FactSheet",
+    references: {
+      station: "Station"
+    }
+  },
   invoiceDetails: {
     kind: "view",
     aggregate: "Invoice",
