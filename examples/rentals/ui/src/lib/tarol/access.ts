@@ -4,14 +4,44 @@ export const access = {
   accessoryLoans: {
     staff: "always"
   },
+  addArea: {
+    staff: "always"
+  },
   addDutyStep: {
     staff: "always"
   },
   addRepairGuide: {
     mechanic: "always"
   },
+  areaDetails: {
+    staff: "always",
+    mechanic: "always"
+  },
+  areas: {
+    staff: "always",
+    mechanic: "always"
+  },
   bikeDayView: {
     staff: "always"
+  },
+  bikeModelDetails: {
+    staff: "always",
+    mechanic: "always"
+  },
+  bikeModels: {
+    staff: "always",
+    mechanic: "always"
+  },
+  buyCargoBike: {
+    staff: "always"
+  },
+  cargoBikeDetails: {
+    staff: "always",
+    mechanic: "always"
+  },
+  cargoBikes: {
+    staff: "always",
+    mechanic: "always"
   },
   changeDutyStep: {
     staff: "always"
@@ -29,6 +59,15 @@ export const access = {
     staff: "always"
   },
   countRide: {
+    staff: "always"
+  },
+  drawArea: {
+    staff: "always"
+  },
+  drawBikeModel: {
+    staff: "always"
+  },
+  drawStation: {
     staff: "always"
   },
   dropClaim: {
@@ -49,6 +88,9 @@ export const access = {
   finishRepair: {
     mechanic: "when"
   },
+  installPump: {
+    staff: "always"
+  },
   invoiceDetails: {
     staff: "always"
   },
@@ -56,6 +98,12 @@ export const access = {
     staff: "always"
   },
   issueInvoice: {
+    staff: "always"
+  },
+  listBikeModel: {
+    staff: "always"
+  },
+  mendDent: {
     staff: "always"
   },
   myRentals: {
@@ -74,8 +122,28 @@ export const access = {
   nameDuty: {
     staff: "always"
   },
+  noteDent: {
+    staff: "always"
+  },
+  openStation: {
+    staff: "always"
+  },
   passSafetyCheck: {
     mechanic: "when"
+  },
+  placeDent: {
+    staff: "always"
+  },
+  placePump: {
+    staff: "always"
+  },
+  pumpDetails: {
+    staff: "always",
+    mechanic: "always"
+  },
+  pumps: {
+    staff: "always",
+    mechanic: "always"
   },
   reduceInvoice: {
     staff: "always"
@@ -132,11 +200,25 @@ export const access = {
   startWarrantyCase: {
     staff: "always"
   },
+  stationDetails: {
+    staff: "always",
+    mechanic: "always"
+  },
   stationRentals: {
     staff: "always"
   },
+  stations: {
+    staff: "always",
+    mechanic: "always"
+  },
   takeAccessories: {
     rider: "when"
+  },
+  takeDentOff: {
+    staff: "always"
+  },
+  takePumpOff: {
+    staff: "always"
   },
   takeWarrantyClaim: {
     staff: "when"

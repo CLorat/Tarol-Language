@@ -20,6 +20,31 @@
         }
       ]
     },
+    "Rentals/area.added": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "station",
+          "type": "Station",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/area.drawn": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "plan",
+          "type": "PlanSheets",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/bike_day.ride_counted": {
       "version": 1,
       "fields": [
@@ -46,6 +71,70 @@
         {
           "name": "day",
           "type": "Date",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/bike_model.drawn": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "drawings",
+          "type": "PlanSheets",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/bike_model.listed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/cargo_bike.bought": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "code",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "model",
+          "type": "BikeModel",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/cargo_bike.dent.found": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "what",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "place",
+          "type": "PlaceOnPlan?",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/cargo_bike.dent.mended": {
+      "version": 1,
+      "fields": []
+    },
+    "Rentals/cargo_bike.dent.placed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "place",
+          "type": "PlaceOnPlan?",
           "pii": false
         }
       ]
@@ -165,6 +254,32 @@
           "name": "paid",
           "type": "Bool",
           "pii": false
+        }
+      ]
+    },
+    "Rentals/pump.installed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "area",
+          "type": "Area",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/pump.placed": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "place",
+          "type": "PlaceOnPlan?",
+          "pii": false,
+          "kinds": true
         }
       ]
     },
@@ -605,6 +720,26 @@
         }
       ]
     },
+    "Rentals/station.drawn": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "plan",
+          "type": "PlanSheets",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/station.opened": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/warranty_case.dropped": {
       "version": 1,
       "fields": [
@@ -731,6 +866,46 @@
           "type": "Bool",
           "pii": false,
           "derived": "rentalState != Returned"
+        }
+      ]
+    },
+    "Rentals/Areas": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "station",
+          "type": "Station",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/BikeModels": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/CargoBikes": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "code",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "model",
+          "type": "BikeModel",
+          "pii": false
         }
       ]
     },
@@ -920,6 +1095,33 @@
         }
       ]
     },
+    "Rentals/Pumps": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
+        },
+        {
+          "name": "area",
+          "type": "Area",
+          "pii": false
+        },
+        {
+          "name": "place",
+          "type": "PlaceOnPlan?",
+          "pii": false,
+          "kinds": true
+        },
+        {
+          "name": "areaStation",
+          "type": "Station",
+          "pii": false,
+          "copied": "area.station from Areas"
+        }
+      ]
+    },
     "Rentals/RepairGuides": {
       "version": 1,
       "columns": [
@@ -1018,6 +1220,16 @@
           "type": "Bool",
           "pii": false,
           "derived": "state == Returned"
+        }
+      ]
+    },
+    "Rentals/Stations": {
+      "version": 1,
+      "columns": [
+        {
+          "name": "name",
+          "type": "String",
+          "pii": false
         }
       ]
     },

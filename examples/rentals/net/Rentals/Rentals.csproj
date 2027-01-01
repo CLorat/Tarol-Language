@@ -8,6 +8,8 @@
     <PackageReference Include="Tarol.Files" Version="$(TarolVersion)" />
     <!-- a repair guide's text (FormattedText in the model) -->
     <PackageReference Include="Tarol.RichText" Version="$(TarolVersion)" />
+    <!-- the plans of stations, areas and bike models, and what stands on them (PlanSheets, PlaceOnPlan in the model) -->
+    <PackageReference Include="Tarol.Plans" Version="$(TarolVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
   </ItemGroup>
 </Project>

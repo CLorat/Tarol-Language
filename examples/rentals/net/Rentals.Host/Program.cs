@@ -30,7 +30,8 @@ var tarol = builder.Services.AddTarol(Rentals.GeneratedModule.Module.With(new Se
     .UseInMemorySearch()
     .AddFiles()
     .UseInMemoryBlobStore()
-    // the pictures in a repair guide's text: uploaded while it is written, deleted after a week unless an event keeps them (AddRentalsFiles)
+    // the pictures in a repair guide's text and of a plan: uploaded while it is written, deleted after a week unless an event keeps them
+    // (AddRentalsFiles)
     .AddScopedFiles();
 // Not here: .AddReactionWorker(). The browser tests of Tarol-Svelte (apps/screens) issue the invoices by hand; a real host
 // adds it in one process, or the model's reactions never run (tarol generate says so, D-74).
@@ -52,6 +53,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapModules();
 app.MapRepairGuidePictures();
+app.MapPlanPictures();
 app.MapTarolFindings();
 app.MapTarolSearch();
 

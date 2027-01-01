@@ -1,0 +1,191 @@
+context Rentals
+
+/// A station where bikes are rented. Its plan says where things are: a few sheets, each a picture.
+aggregate Station {
+  name: String en "Name" de "Name"
+  /// What the plan allows is said here, once: the server checks it, and the form offers no more.
+  plan: PlanSheets? (max 12) en "Plan" de "Plan"
+
+  event Opened en "Station opened" de "Station eröffnet" { name: String }
+  event Drawn en "Plan changed" de "Plan geändert" { plan: PlanSheets }
+}
+
+/// A part of a station with a plan of its own.
+aggregate Area {
+  name: String en "Name" de "Name"
+  station: Station en "Station" de "Station"
+  plan: PlanSheets? en "Plan" de "Plan"
+
+  event Added en "Area added" de "Bereich angelegt" { name: String  station: Station }
+  event Drawn en "Plan changed" de "Plan geändert" { plan: PlanSheets }
+}
+
+/// An air pump. It stands on the plan of its area, or else on the station's.
+aggregate Pump {
+  name: String en "Name" de "Name"
+  area: Area en "Area" de "Bereich"
+  place: PlaceOnPlan? (on area, area.station) en "Place" de "Ort"
+
+  event Installed en "Pump installed" de "Pumpe aufgestellt" { name: String  area: Area }
+  /// Without a place the pump is taken off the plan.
+  event Placed en "Place changed" de "Ort geändert" { place: PlaceOnPlan? }
+}
+
+command OpenStation creates Station {
+  label en "Open a station" de "Station eröffnen"
+  name: String (length 1..80)
+  emits Opened from input
+}
+
+/// The whole plan as it is now. What is stored already isn't checked again, and the same plan again changes nothing.
+command DrawStation on Station {
+  label en "Change the plan" de "Plan ändern"
+  route PUT "/stations/{station}/plan"
+  plan: PlanSheets
+  skip when input.plan == plan
+  emits Drawn from input
+}
+
+command AddArea creates Area {
+  label en "Add an area" de "Bereich anlegen"
+  name: String (length 1..80)
+  station: Station
+  reads Station at input.station
+  emits Added from input
+}
+
+command DrawArea on Area {
+  label en "Change the plan" de "Plan ändern"
+  route PUT "/areas/{area}/plan"
+  plan: PlanSheets
+  skip when input.plan == plan
+  emits Drawn from input
+}
+
+command InstallPump creates Pump {
+  label en "Install a pump" de "Pumpe aufstellen"
+  name: String (length 1..80)
+  area: Area
+  reads Area at input.area
+  emits Installed from input
+}
+
+/// The place is required: a request that forgets it is refused, it never takes the pump off.
+command PlacePump on Pump {
+  label en "Place on the plan" de "Auf den Plan setzen"
+  route PUT "/pumps/{pump}/place"
+  place: PlaceOnPlan
+  skip when input.place == place
+  emits Placed from input
+}
+
+/// Taking it off is a command of its own.
+command TakePumpOff on Pump {
+  label en "Take off the plan" de "Vom Plan nehmen"
+  route DELETE "/pumps/{pump}/place"
+  skip when place == null
+  emits Placed { place <- null }
+}
+
+view StationDetails of Station { shows name, plan  related Pumps on plan by areaStation en "Pumps" de "Pumpen"  title name }
+view AreaDetails of Area { shows name, station, plan  related Pumps on plan by area en "Pumps" de "Pumpen"  title name }
+view PumpDetails of Pump { shows name, area, place  title name }
+
+list Stations of Station { columns name sort default }
+list Areas of Area { columns name sort default, station  filter station }
+
+/// The place, and the two things it may be on: with them a page tells "on the station's plan" from "no longer on a plan".
+list Pumps of Pump { columns name sort default, area, area.station, place  filter area, areaStation }
+
+/// A kind of cargo bike. Its drawings are those of every bike of the kind.
+aggregate BikeModel {
+  name: String en "Name" de "Name"
+  drawings: PlanSheets? (max 6) en "Drawings" de "Zeichnungen"
+
+  event Listed en "Model listed" de "Modell angelegt" { name: String }
+  event Drawn en "Drawings changed" de "Zeichnungen geändert" { drawings: PlanSheets }
+}
+
+/// One cargo bike. A dent is on this bike, on its model's drawings: the same spot of another bike is another place.
+aggregate CargoBike {
+  code: String en "Code" de "Nummer"
+  model: BikeModel en "Model" de "Modell"
+
+  entity Dent in dents {
+    what: String en "What" de "Was"
+    place: PlaceOnPlan? (on this with model.drawings) en "Place" de "Ort"
+
+    event Found creates en "Dent found" de "Delle gefunden" { what: String  place: PlaceOnPlan? }
+    event Placed en "Dent placed" de "Delle verortet" { place: PlaceOnPlan? }
+    event Mended deletes en "Dent mended" de "Delle behoben" { }
+  }
+
+  event Bought en "Cargo bike bought" de "Lastenrad gekauft" { code: String  model: BikeModel }
+}
+
+command ListBikeModel creates BikeModel {
+  label en "Add a model" de "Modell anlegen"
+  name: String (length 1..80)
+  emits Listed from input
+}
+
+command DrawBikeModel on BikeModel {
+  label en "Change the drawings" de "Zeichnungen ändern"
+  route PUT "/bike-models/{bikeModel}/drawings"
+  drawings: PlanSheets
+  skip when input.drawings == drawings
+  emits Drawn from input
+}
+
+command BuyCargoBike creates CargoBike {
+  label en "Add a cargo bike" de "Lastenrad anlegen"
+  code: String (length 1..20)
+  model: BikeModel
+  reads BikeModel at input.model
+  emits Bought from input
+}
+
+/// A new dent may be given its place at once, or none.
+command NoteDent on CargoBike {
+  label en "Note a dent" de "Delle melden"
+  what: String (length 1..200)
+  place: PlaceOnPlan?
+  emits Dent.Found from input
+}
+
+command PlaceDent on CargoBike {
+  label en "Place on the drawing" de "Auf die Zeichnung setzen"
+  route PUT "/cargo-bikes/{cargoBike}/dents/{dent}/place"
+  dent: Guid
+  place: PlaceOnPlan
+  skip when input.place == dent.place
+  emits Dent.Placed at input.dent { place <- input.place }
+}
+
+command TakeDentOff on CargoBike {
+  label en "Take off the drawing" de "Von der Zeichnung nehmen"
+  route DELETE "/cargo-bikes/{cargoBike}/dents/{dent}/place"
+  dent: Guid
+  skip when dent.place == null
+  emits Dent.Placed at input.dent { place <- null }
+}
+
+command MendDent on CargoBike {
+  label en "Dent mended" de "Delle behoben"
+  dent: Guid
+  emits Dent.Mended at input.dent
+}
+
+view BikeModelDetails of BikeModel { shows name, drawings  title name }
+view CargoBikeDetails of CargoBike { shows all  dents on plan en "Dents" de "Dellen"  title code }
+list BikeModels of BikeModel { columns name sort default }
+list CargoBikes of CargoBike { columns code sort default, model  filter model }
+
+/// A model's test has no word for a plan or a place; the cases with one are in Plans.Tests.cs.
+test APumpThatIsOnNoPlanIsTakenOffOnce {
+  given OpenStation { name <- "North" } by staff -> station
+  given AddArea { name <- "Yard"  station <- station } by staff -> area
+  given InstallPump { name <- "Pump 1"  area <- area } by staff -> pump
+  when TakePumpOff on pump by staff
+  then emits nothing
+}

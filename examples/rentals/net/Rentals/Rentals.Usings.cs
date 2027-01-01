@@ -8,6 +8,7 @@ global using Tarol.Changes.AspNetCore;
 global using Tarol.Files;
 global using Tarol.Options;
 global using Tarol.Persistence;
+global using Tarol.Plans;
 global using Tarol.Primitives;
 global using Tarol.Queries;
 global using Tarol.Results;
