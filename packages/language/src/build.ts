@@ -1447,6 +1447,10 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         // Tarol-Net stores a root's state as one object whose "id", "version" and "schema" are its own (TPRM025)
         if (!a.extern) for (const f of a.fields.filter(f => ['id', 'version', 'schema'].includes(f.name)))
             d.error(at, `${a.name}.${f.name}: the state reserves the name ${f.name}; name the field after what it holds (e.g. profileVersion)`);
+        // a member of a C# class can't have the class's name (CS0542): `aggregate Plan { plan: … }`
+        if (!a.extern) for (const x of [a, ...a.entities, ...a.events, ...a.entities.flatMap(y => y.events)])
+            for (const f of [...x.fields, ...'derived' in x ? x.derived : []]) if (f.name.charAt(0).toUpperCase() + f.name.slice(1) === x.name)
+                d.error(at, `${x === a ? '' : `${a.name}.`}${x.name}.${f.name}: C# takes no member with the name of its own type; rename one of them (${f.name === 'plan' ? 'sheets, for a plan' : `${f.name}Name or ${f.name}Text, for example`})`);
         // a field and an event are both members of the C# aggregate (a property and a nested record): one name, CS0102
         for (const f of [...a.fields, ...a.derived])
             if (a.events.some(e => e.name === f.name.charAt(0).toUpperCase() + f.name.slice(1)))
@@ -1820,6 +1824,8 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
                     const on = cmd.kind !== 'create' && !cmd.key && !c.aggregates.find(x => x.name === cmd.aggregate)?.perTenant;
                     for (const v of s.values) if (!cmd.inputs.some(f => f.name === v.field))
                         d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} has no input ${v.field}${on ? ` (name the ${cmd.aggregate} it changes with on <binding>: given ${s.command} on ${v.binding ?? v.field})` : ''}`);
+                    for (const v of s.values) if (v.literal?.kind === 'null' && cmd.inputs.some(f => f.name === v.field && !f.type.optional))
+                        d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command}.${v.field} is required, so null is no value of it: the request is refused before the command runs`);
                     for (const f of cmd.inputs) if (!f.type.optional && !s.values.some(v => v.field === f.name))
                         d.error(node(ast.isTestDecl, t.name), `${t.name}: ${s.command} needs ${f.name}`);
                 }

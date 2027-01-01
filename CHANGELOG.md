@@ -23,6 +23,7 @@ Needs the Tarol-Net and the Tarol-Svelte of the same version (lockstep): `Tarol.
 - A column copied over a reference that holds an id itself (`area.station`) is in the manifest's `references`, no longer in `copies`: its name is the station's and links to it. It showed an id that linked to
   the area. Its heading is the label of the field it copies.
 - The `at` of an event on an entity must be a required `Guid` input. Any type passed the check before.
+- `tarol check` refuses two things that passed and became C# that doesn't compile: a member named like its own type (`aggregate Plan { plan: … }`), and `null` for a required input in a model's test.
 
 ### Fixed
 

@@ -377,6 +377,19 @@ describe('the checks', () => {
         expect((await messages(text)).join('\n')).toContain(message);
     });
 
+    it('null is no value of a required input in a test, of a place as of a name', async () => {
+        const said = await messages(added('test ACamera {\n  given HangCamera { name <- null  room <- null } -> camera\n  when PlaceCamera { place <- null } on camera\n  then emits nothing\n}'));
+        for (const input of ['HangCamera.name', 'PlaceCamera.place']) expect(said).toContain(`ACamera: ${input} is required, so null is no value of it: the request is refused before the command runs`);
+        expect((await messages(added('test ADamage {\n  given OfferModel { name <- "M" } -> model\n  given BuyTrailer { plate <- "K 1"  model <- model } -> trailer\n  when ReportDamage { what <- "Dent"  place <- null } on trailer\n  then emits Damage.Reported { what <- "Dent" }\n}'))).filter(m => m.startsWith('ADamage'))).toEqual([]);
+    });
+
+    it('a member named like its own type is no C#', async () => {
+        const text = (name: string, field: string) => `context Sites\naggregate ${name} { ${field}: PlanSheets?  event Begun { }  event Drawn { ${field}: PlanSheets } }\ncommand Begin creates ${name} { emits Begun }\ncommand Draw on ${name} { ${field}: PlanSheets  emits Drawn from input }\n`;
+        expect(await messages(text('Plan', 'plan'))).toContain('Plan.plan: C# takes no member with the name of its own type; rename one of them (sheets, for a plan)');
+        expect(await messages(text('Plan', 'sheets'))).toEqual([]);
+        expect(await messages(changed(['entity Damage in damages {\n    what: String', 'entity Damage in damages {\n    what: String\n    damage: String?']))).toContain('Trailer.Damage.damage: C# takes no member with the name of its own type; rename one of them (damageName or damageText, for example)');
+    });
+
     it('a thing of another context', async () => {
         const r = await loadTexts([{ path: 'a.tarol', text: 'context Houses\naggregate Room { name: String  plan: PlanSheets?  event Added { name: String } }\n' },
             { path: 'b.tarol', text: 'context Sites\naggregate Camera { name: String  room: Houses.Room  place: PlaceOnPlan? (on room)  event Hung { name: String  room: Houses.Room } }\n' }]);

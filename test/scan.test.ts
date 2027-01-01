@@ -61,7 +61,7 @@ describe('scan', () => {
     });
 
     it('keeps scan usable as a name', async () => {
-        expect(await errors(model({ extra: 'aggregate Scan { scan: String  event Done { scan: String } }' }))).toEqual([]);
+        expect(await errors(model({ extra: 'aggregate Scanner { scan: String  event Done { scan: String } }' }))).toEqual([]);
     });
 
     it('refuses a format the camera does not know, and one named twice', async () => {
