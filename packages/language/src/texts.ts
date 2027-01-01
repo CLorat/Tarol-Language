@@ -181,7 +181,10 @@ export function checkFormattedTexts(contexts: ir.ContextIR[], files: ast.File[],
         files.filter(f => f.context === context).flatMap(x => x.declarations).find(x => is(x) && (x as { name?: string }).name === name) ?? files[0]!;
     for (const c of contexts) {
         for (const a of c.aggregates) checkStored(c, a, node(ast.isAggregateDecl, c.name, a.name), d);
-        for (const cmd of c.commands) checkCommand(c, cmd, node(ast.isCommandDecl, c.name, cmd.name), d);
+        for (const cmd of c.commands) {
+            checkCommand(c, cmd, node(ast.isCommandDecl, c.name, cmd.name), d);
+            checkCopied(contexts, c, cmd, node(ast.isCommandDecl, c.name, cmd.name), d);
+        }
         for (const l of c.lists) for (const name of new Set([...l.columns.map(x => x.name), ...l.filters])) {
             const t = columnType(c, l, name)?.type;
             if (t && isFormatted(t)) d.error(node(ast.isListDecl, c.name, l.name), `${l.name}: ${name} is a formatted text; a row holds none (its view shows it)`);
@@ -265,4 +268,38 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
     else if (cmd.count) d.error(at, `${why}, and its guard asks a list already; a command loads data or asks a list, not both`);
     else if (storedRead(cmd)) d.error(at, `${why}, and the command reads the ${storedRead(cmd)!.aggregate} its ${a.name} names already; a change loads one thing beside its ${a.name}, so write the text with a command of its own`);
     else if (cmd.key || a.perTenant) d.error(at, `${why}: that needs a ${a.name} found by its id, not by ${cmd.key ? 'a key' : 'its tenant'}; implement it in code`);
+}
+
+/** What the rules of a copied text allow and those of the field it goes into don't, as the model writes it; pictures aside. */
+function beyond(from: ir.TextRulesIR, to: ir.TextRulesIR): string[] {
+    const more = (word: string, had: readonly (string | number)[] = [], has: readonly (string | number)[] = []) =>
+        had.filter(x => !has.includes(x)).map(x => `${word} ${typeof x === 'number' ? x : `"${x}"`}`);
+    return [...more('headings', from.headings, to.headings), ...flags.filter(k => k !== 'images' && from[k] && !to[k]),
+        ...(Object.keys(names) as (keyof typeof names)[]).flatMap(k => more(k, from[k], to[k])),
+        ...to.max !== undefined && !(from.max !== undefined && from.max <= to.max) ? [from.max === undefined ? `more than ${to.max} characters` : `max ${from.max}`] : []];
+}
+
+/**
+ * A reaction has nobody who could write its text anew: what its command refuses, it refuses at every attempt. So a text it copies may
+ * hold nothing that the command's field doesn't allow, and no picture, which belongs to the aggregate it was uploaded for.
+ */
+function checkCopied(contexts: ir.ContextIR[], c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagnostics) {
+    const r = cmd.reactsTo, a = c.aggregates.find(x => x.name === cmd.aggregate);
+    const from = r && contexts.find(x => x.name === (r.context ?? c.name));
+    const source = from?.aggregates.find(x => x.name === r!.aggregate), event = source?.events.find(e => e.name === r!.event);
+    if (!r || !a || !source || !event || !written(a, cmd)) return;
+    // the aggregate that raised the event changes itself: one scope, the pictures are its own
+    const own = from === c && source === a && r.mappings.some(m => m.field === a.name.charAt(0).toLowerCase() + a.name.slice(1)
+        && m.value.kind === 'path' && m.value.head === 'event' && m.value.segments.join('.') === 'stream');
+    for (const m of r.mappings) for (const member of event.fields.filter(f => isFormatted(f.type) && JSON.stringify(m.value).includes(`"head":"event","segments":["${f.name}"]`))) {
+        const rules = setBy(source.fields, event, member.name).map(f => f.text), { sure, none } = showsPictures(rules);
+        const what = `${cmd.name}.${m.field} copies ${source.name}.${event.name}.${member.name}`;
+        const never = `a picture belongs to the ${source.name} it was uploaded for, so ${a.name} can't keep it: the reaction fails at every attempt, and ${cmd.name} never happens`;
+        if (!own && sure) d.error(at, `${what}, whose text may show pictures, and ${never}. Implement ${cmd.name} in code and leave the pictures out`);
+        else if (!own && !none) d.warning(at, `${what}. Where your code lets that text show pictures: ${never}; then implement ${cmd.name} in code and leave them out`);
+        for (const w of textWrites(a, cmd).filter(x => x.input.name === m.field)) {
+            const more = [...new Set(rules.flatMap(x => x && x !== 'code' && w.field.text && w.field.text !== 'code' ? beyond(x, w.field.text) : []))];
+            if (more.length > 0) d.error(at, `${what}, which may hold ${more.join(', ')}; ${w.field.name} of ${w.entity?.name ?? a.name} doesn't allow that, so the reaction fails at every attempt. Allow it there, or implement ${cmd.name} in code`);
+        }
+    }
 }

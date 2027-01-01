@@ -289,6 +289,49 @@ describe('a text that may show no picture any more', () => {
     });
 });
 
+describe('a reaction that copies a text to another aggregate', () => {
+    const copies = ({ from = '(images)', to = '(images)', member = 'text', head = 'command CopyText on Manual', give = 'manual <- event.manual  ', body = 'emits Copied from input' } = {}) => `context Shop
+aggregate Source {
+  text: FormattedText ${from}
+  event Sent { manual: Manual  text: FormattedText }
+}
+aggregate Manual {
+  text: FormattedText ${to}
+  event Started { }
+  event Copied { text: FormattedText }
+}
+command StartManual creates Manual { emits Started }
+${head} { text: FormattedText  reactsTo Source.Sent { ${give}text <- event.${member} }  ${body} }
+role Writer { can execute StartManual }`;
+    const said = async (text: string) => (await load(text)).diagnostics.map(d => `${d.severity}: ${d.message}`);
+
+    it('is refused where the text may show pictures: they belong to the aggregate they were uploaded for', async () => {
+        expect(await said(copies())).toEqual([
+            'error: CopyText.text copies Source.Sent.text, whose text may show pictures, and a picture belongs to the Source it was uploaded for, so Manual can\'t keep it: '
+            + 'the reaction fails at every attempt, and CopyText never happens. Implement CopyText in code and leave the pictures out']);
+        expect(await said(copies({ from: '(rules in code)', to: '(bold)' }))).toEqual([expect.stringMatching(/^warning: CopyText\.text copies Source\.Sent\.text\. Where your code lets that text show pictures: a picture belongs to the Source/)]);
+        expect(await said(copies({ from: '(bold)', to: '(bold)' }))).toEqual([]);
+        expect(await said(copies({ head: 'command CopyText on Manual implemented in code', body: '' }))).toEqual([]);
+    });
+
+    it('is not where an aggregate reacts to its own event: the pictures are its own', async () => {
+        const own = (stream: string) => model({ rules: '(images)', fields: '  sent: FormattedText (images)\n', members: '  event Sent { guide: Guide  sent: FormattedText }\n',
+            extra: `command KeepSent on Guide { sent: FormattedText  reactsTo Guide.TextWritten { guide <- event.${stream}  sent <- event.text }  emits Noted from input }` })
+            .replace('  event Sent { guide: Guide  sent: FormattedText }\n', '  event Noted { sent: FormattedText }\n');
+        expect(await said(own('stream'))).toEqual([]);
+        const other = own('stream').replace('event TextWritten { text: FormattedText }', 'event TextWritten { text: FormattedText  next: Guide? }').replace('guide <- event.stream', 'guide <- event.next');
+        expect((await said(other)).join()).toContain('error: KeepSent.sent copies Guide.TextWritten.text, whose text may show pictures');
+    });
+
+    it('is refused where the text may hold what the other field doesn\'t allow', async () => {
+        const more = async (from: string, to: string) => (await said(copies({ from, to }))).map(x => /which may hold (.*); text of Manual doesn't allow that/.exec(x)?.[1] ?? x);
+        expect(await more('(headings 1..3, lists, bold, targets "guide", "step", max 9000)', '(headings 1..2, bold, targets "guide", max 5000)')).toEqual(['headings 3, lists, targets "step", max 9000']);
+        expect(await more('(bold)', '(bold, max 5000)')).toEqual(['more than 5000 characters']);
+        expect(await more('(bold, max 100)', '(headings 1..3, lists, bold, max 5000)')).toEqual([]);
+        expect(await more('(bold, max 100)', '(bold)')).toEqual([]);
+    });
+});
+
 describe('a formatted text in the UI manifest', () => {
     it('is a kind of field with the rules of what it is stored in, and a view says which members are texts', async () => {
         const { json, screens } = await ui(model());
