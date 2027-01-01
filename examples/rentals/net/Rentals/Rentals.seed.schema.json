@@ -354,6 +354,321 @@
             "additionalProperties": false
           },
           {
+            "type": "object",
+            "properties": {
+              "OpenStation": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Station, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "OpenStation"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "AddArea": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "station": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Station an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "station"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Area, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "AddArea"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "InstallPump": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a Area an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "area"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Pump, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "InstallPump"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "Taking it off is a command of its own.",
+            "type": "object",
+            "properties": {
+              "TakePumpOff": {
+                "type": "object",
+                "properties": {
+                  "pump": {
+                    "description": "The name of a Pump an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "pump"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Pump, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "TakePumpOff"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ListBikeModel": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the BikeModel, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ListBikeModel"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "BuyCargoBike": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name of a BikeModel an earlier step created."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "model"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the CargoBike, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "BuyCargoBike"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "description": "A new dent may be given its place at once, or none.",
+            "type": "object",
+            "properties": {
+              "NoteDent": {
+                "type": "object",
+                "properties": {
+                  "cargoBike": {
+                    "description": "The name of a CargoBike an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "what": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "cargoBike",
+                  "what"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the CargoBike, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "NoteDent"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "TakeDentOff": {
+                "type": "object",
+                "properties": {
+                  "cargoBike": {
+                    "description": "The name of a CargoBike an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dent": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "cargoBike",
+                  "dent"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the CargoBike, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "TakeDentOff"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "MendDent": {
+                "type": "object",
+                "properties": {
+                  "cargoBike": {
+                    "description": "The name of a CargoBike an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dent": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "cargoBike",
+                  "dent"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the CargoBike, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "MendDent"
+            ],
+            "additionalProperties": false
+          },
+          {
             "description": "A rider takes a bike.",
             "type": "object",
             "properties": {

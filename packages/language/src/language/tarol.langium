@@ -158,17 +158,26 @@ EntityMember:
 // pii of child: sealed with the key of the subject the field `child` names ([PersonalData(Subject = …)])
 // extern blocks: List<Block>: in a partial aggregate, a field the hand-written part has
 Field:
-    docs+=DOC* (extern?='extern')? name=Name ':' type=TypeRef ('(' constraints+=Constraint (',' constraints+=Constraint)* ')')?
+    docs+=DOC* (extern?='extern')? name=Name ':' type=TypeRef ('(' (on=PlaceRule | constraints+=Constraint (',' constraints+=Constraint)*) ')')?
     ('=' initial=Literal | '=' initialName=ID)? (pii?='pii' ('of' subject=Name)?)? scan=Scan? labels=Labels?;
+
+// place: PlaceOnPlan? (on room, room.building): on whose plans a stored place may be, nearest first. A thing is a path of references
+// from the record, or `this`; `with` names its sheets where they aren't its one plan: (on trailer with trailer.model.drawings).
+PlaceRule:
+    'on' things+=PlanOwner (',' things+=PlanOwner)*;
+
+PlanOwner:
+    path=Path ('with' sheets=Path)?;
 
 // type = Name [ "<" type ">" ] [ "?" ]; List<T> is the one generic type.
 // FormattedText: a text with headings, lists, tables, links (Tarol.RichText, D-95); its rules stand where it is stored.
+// PlanSheets, PlaceOnPlan: a plan of one or more sheets, and where something is on one (Tarol.Plans); what they allow stands where they are stored.
 // Photo: an image the server stores, kept as a reference (Tarol.Files' FileRef, D-69); a command's input, or optional in state.
 TypeRef:
     (builtin=BuiltinTypeOrUser | ref=[Typeable:QualifiedName] | list?='List' '<' element=TypeRef '>') (optional?='?')?;
 
 BuiltinTypeOrUser returns string:
-    BuiltinType | 'User' | 'Photo' | 'FormattedText';
+    BuiltinType | 'User' | 'Photo' | 'FormattedText' | 'PlanSheets' | 'PlaceOnPlan';
 
 // event Returned { fields } -> Returned: applies its same-name fields to its target's state, then sets the state.
 // In an entity, `creates` makes the event the entity's Created event and `deletes` its Deleted event.
@@ -348,16 +357,21 @@ ViewDecl:
     '{' (members+=ViewMember)* '}';
 
 ViewMember:
-    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl | ViewTitleDecl;
+    RouteDecl | ShowsDecl | LabelDecl | RowActionDecl | RelatedDecl | EntriesOnPlanDecl | ViewTitleDecl;
 
 // title reason: the member the view shows that heads its detail (S-16)
 ViewTitleDecl:
     'title' field=Name;
 
 // related Sensors by linkedAssets en "Sensors": the rows of another list whose reference column, which the list filters,
-// holds this view's record (D-45); the detail shows them below its fields.
+// holds this view's record (D-45); the detail shows them below its fields. `related Cameras on plan by room`: on the record's plan. `plan` is
+// a name that is compared, as a model may call anything so; it stands before `by`, or a row action's `on` after the column would be taken for it.
 RelatedDecl:
-    'related' list=[ListDecl:QualifiedName] 'by' column=Name labels=Labels?;
+    'related' list=[ListDecl:QualifiedName] ('on' plan=ID)? 'by' column=Name labels=Labels?;
+
+// damages on plan en "Damages": the view's entities, which have a place, on the record's plan
+EntriesOnPlanDecl:
+    entries=Name 'on' plan=ID labels=Labels?;
 
 // on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }
 // A command on each row of a list of records the view shows (D-43): `when` a Bool member of the row holds; `<-` fills an

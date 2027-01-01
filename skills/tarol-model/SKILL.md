@@ -22,15 +22,15 @@ before you search for syntax or work around a gap.
 
 ## Index
 
-| Construct | What it says, what it generates | Reference |
+| Construct | What it says | Reference |
 |---|---|---|
 | `context X { tenancy … namespace … routePrefix … partial  seed  term …  setting … }` | options, seed | [files-and-types](reference/files-and-types.md) |
-| `value`, `enum`, `record`, `extern …`, `uses`, `tarol import`, `scan` | types, also of C# | [files-and-types](reference/files-and-types.md) |
+| `value`, `enum`, `record`, `extern …`, `uses`, `tarol import`, `scan` | types | [files-and-types](reference/files-and-types.md) |
 | `aggregate X [perTenant] { fields  states  event … }` | state, events | [aggregates](reference/aggregates.md) |
-| `unique (a, b) ignoring case raises E released in S` | a claimed key | [aggregates](reference/aggregates.md) |
-| `frozen in S raises E` / `command … unfreezes` | refuse S first, with exceptions | [aggregates](reference/aggregates.md) |
+| `unique (a, b) ignoring case raises E released in S` | a key | [aggregates](reference/aggregates.md) |
+| `frozen in S raises E` / `command … unfreezes` | refuse S first | [aggregates](reference/aggregates.md) |
 | `apply`, `add`/`update`/`remove`, `version n` + `upcast` | list changes, versions | [aggregates](reference/aggregates.md) |
-| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities, own roots | [aggregates](reference/aggregates.md) |
+| `key a, b`, `entity`, `invariant`, `retention`, `pii`, `extern`/`partial aggregate` | keys, entities | [aggregates](reference/aggregates.md) |
 | `error E conflict \| forbidden \| notFound \| unprocessable \| invalid \| confirm \| unavailable` | codes and HTTP status | [aggregates](reference/aggregates.md) |
 | `command C creates \| on A [key (…)] [orStart] [internal] [unfreezes]` | the change | [commands](reference/commands.md) |
 | `transitions`, `let x = …`, `guard … raises E [at field]`, `skip when` | checks, in order | [commands](reference/commands.md) |
@@ -40,11 +40,12 @@ before you search for syntax or work around a gap.
 | `operation O implemented in code { … }` | change nothing | [operations](reference/operations.md) |
 | `view V of A { shows … }` | GET by id | [lists](reference/lists.md) |
 | `Photo?` | an image | [photos](reference/photos.md) |
+| `PlanSheets`, `PlaceOnPlan (on …)` | where a thing is | [plans](reference/plans.md) |
 | `FormattedText (…)`, `mark` | headings, lists, links | [formatted-text](reference/formatted-text.md) |
 | `list L of A { columns … sort  filter  forCaller  version n }` | projection, query, copies, rollups | [lists](reference/lists.md) |
 | `role R { can execute … where …  can read … }`, `signIn` | role map, row rules | [access](reference/access.md) |
-| `rule f(x: T) -> U = … { example … }` | functions and their tests | [access](reference/access.md) |
-| `test T { given … when … then … }`, `then reactions` | model tests | [tests](reference/tests.md) |
+| `rule f(x: T) -> U = … { example … }` | functions, tested | [access](reference/access.md) |
+| `test T { given … when … then … }`, `then reactions` | tests | [tests](reference/tests.md) |
 | `task T of A in S { assignee <- f  outcome … }`, `can work T` | work people do | [tasks](reference/tasks.md) |
 | `calendar C { week … }` | working days | [calendars](reference/calendars.md) |
 | `finding c about A x when …` | reports | [findings](reference/findings.md) |
@@ -52,7 +53,7 @@ before you search for syntax or work around a gap.
 | `screen S`, view `title` | UI | [screens](reference/screens.md) |
 | `navigation` | menu | [navigation](reference/navigation.md) |
 | expressions: `any`, `all`, `count`, `sum`, `if … then … else`, `now` | conditions | [expressions](reference/expressions.md) |
-| diagnostics | mistakes, messages | [mistakes](reference/mistakes.md) |
+| diagnostics | messages | [mistakes](reference/mistakes.md) |
 | not sayable | what to do | [cannot-say](reference/cannot-say.md) |
 
 ## Example

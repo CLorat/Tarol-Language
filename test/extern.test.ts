@@ -116,24 +116,24 @@ role Staff { can execute RenameAsset, AddAsset, NameDesk }
 
     it('a generated aggregate started by key needs an event Started with the key fields', async () => {
         const own = `context Fleet {}
-aggregate Day {
+aggregate RideDay {
   key bike, day
   bike: String
   day: Date
   rides: Int
   event Counted { rides: Int }
 }
-command Count on Day key (input.bike, input.day) orStart {
+command Count on RideDay key (input.bike, input.day) orStart {
   bike: String
   day: Date
   emits Counted { rides <- rides + 1 }
 }
 role Staff { can execute Count }
 `;
-        expect((await check(own)).diagnostics).toEqual([expect.stringContaining('starting Day by its key needs an event Started with the key fields (bike, day)')]);
+        expect((await check(own)).diagnostics).toEqual([expect.stringContaining('starting RideDay by its key needs an event Started with the key fields (bike, day)')]);
         const fixed = own.replace('  event Counted', '  event Started { bike: String  day: Date }\n  event Counted');
         const r = await check(fixed);
         expect(r.diagnostics).toEqual([]);
-        expect(r.out!.files.get('Days/Day.Aggregate.cs')).toContain('public static Id<Day> IdOf(string bike, DateOnly day) => Id<Day>.Derive("day", bike, day);');
+        expect(r.out!.files.get('RideDays/RideDay.Aggregate.cs')).toContain('public static Id<RideDay> IdOf(string bike, DateOnly day) => Id<RideDay>.Derive("ride-day", bike, day);');
     });
 });

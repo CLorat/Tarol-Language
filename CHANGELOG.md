@@ -3,13 +3,38 @@
 All notable changes to `@clorat/tarol`, the Tarol language and its generators. The format follows Keep a Changelog; versions
 follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clorat/tarol@X` generates code for Tarol-Net `X`.
 
-## [Unreleased]
-
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
 pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
 (lockstep).
+
+### In 0.8.0-beta.18: plans, and where something is on one
+
+Needs the Tarol-Net and the Tarol-Svelte of the same version (lockstep): `Tarol.Plans` is new there.
+
+#### Added
+
+- `PlanSheets` and `PlaceOnPlan` (Tarol.Plans; D-98): a plan of a few pictures, and where something is on one. What each allows stands at the field that stores it: `plan: PlanSheets? (max 12)`,
+  `place: PlaceOnPlan? (on area, area.station)`, `(on this with model.drawings)` or `(rules in code)`. The command that writes one is checked against what is stored; a place's things are loaded from the
+  state, never from the request, and 400 names the input. Taking something off is a command of its own, so a request that forgets the place can't do it. Call `services.Add<Context>Files()` and
+  `.AddScopedFiles()` in the host, or no plan can be saved; the two endpoints for the pictures are yours. The project references `Tarol.Plans`.
+- A list with a place is filtered by `placeOf` and `placeSheet`. `related Pumps on plan by area` and `dents on plan` in a view: Tarol-Svelte's default page shows them on the record's plan, and who may puts them there.
+- The manifest has `plans`, and `places`, `entries` and `related[].plan` at a read (docs/language.md §10).
+- A view offers a command on a row of an entity, named by its id: `on dents: MendDent { dent <- row.id }`.
+- An event on an entity that is there already: `emits Dent.Placed at input.dent`. Guards, skips and values may read it (`dent.place`), and 404 `Dent.NotFound` when it is gone.
+
+#### Changed
+
+- A column copied over a reference that holds an id itself (`area.station`) is in the manifest's `references`, no longer in `copies`: its name is the station's and links to it. It showed an id that linked to
+  the area. Its heading is the label of the field it copies.
+- The `at` of an event on an entity must be a required `Guid` input. Any type passed the check before.
+- `tarol check` refuses two things that passed and became C# that doesn't compile: a member named like its own type (`aggregate Plan { plan: … }`), and `null` for a required input in a model's test.
+
+#### Fixed
+
+- `emits Damage.Repaired at input.damage` passed `tarol check` and became C# that didn't compile (CS1503).
+- A field with the name of the constant that says what a formatted text allows (`textAllows` beside `text`) became C# that didn't compile (CS0102).
 
 ### In 0.8.0-beta.17: formatted text, and a security fix in `reads … at`
 

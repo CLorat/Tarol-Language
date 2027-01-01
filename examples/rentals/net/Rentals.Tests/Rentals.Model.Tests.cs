@@ -87,6 +87,24 @@ public sealed class RentalsModelTests
         Assert.Equal(Shift.Day, introduced1.Shift);
     }
 
+    /// <summary>A model's test has no word for a plan or a place; the cases with one are in Plans.Tests.cs.</summary>
+    [Fact]
+    public async Task APumpThatIsOnNoPlanIsTakenOffOnce()
+    {
+        var test = ChangeTest.At(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), Json, Access).InTenant(Id<ITenant>.New());
+        var outcome1 = await test.When(new OpenStation("North"), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome1.Result.IsSuccess, $"given OpenStation: {outcome1.Result}");
+        var station = (Id<Station>)outcome1.Result.GetValueOrThrow().StreamId;
+        var outcome2 = await test.When(new AddArea(station, "Yard"), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome2.Result.IsSuccess, $"given AddArea: {outcome2.Result}");
+        var area = (Id<Area>)outcome2.Result.GetValueOrThrow().StreamId;
+        var outcome3 = await test.When(new InstallPump(area, "Pump 1"), Actor.User("staff"), As("staff", "staff"));
+        Assert.True(outcome3.Result.IsSuccess, $"given InstallPump: {outcome3.Result}");
+        var pump = (Id<Pump>)outcome3.Result.GetValueOrThrow().StreamId;
+        var outcome4 = await test.When(new TakePumpOff(pump), Actor.User("staff"), As("staff", "staff"));
+        Assert.Empty(outcome4.Events);
+    }
+
     /// <summary>A test gives a text as its words, one plain paragraph.</summary>
     [Fact]
     public async Task TheTextIsWrittenOnce()

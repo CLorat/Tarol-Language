@@ -13,6 +13,7 @@
 - `invariant name: condition raises E`: checked before each commit.
 - `key a, b` derives the stream id from them (`IdOf`); commands find it with `on A key (input.a, input.b)`.
 - `entity Damage in damages { kind: Kind  event Reported creates { … }  event Removed deletes { } }`: an entity set.
+  `emits Damage.Removed at input.damage`: on that one.
 
 ## Events
 
@@ -24,7 +25,6 @@ An event's fields set the state's of the same name; `-> S` moves the state. Give
   Inside `update`, `add inner { … }` appends to the match's list.
 - Find a list's items by one member (`… where s => s.key == event.key`), in events that set no state field: the log keeps
   items apart (`[AuditItem]`). In a used app raise `AddAudit`'s `a.Version`.
-- `event Started en "Rented" { … }`: its text in the change history.
 - `event E version 2 { … upcast from 1 { fee <- 0  level <- High  tags <- []  a <- event.old  rename when to at } }`: a stored event changes only
   so (`event.old`: as stored; `pii` only to `pii`). Version 3 adds `upcast from 2 { … }`, keeping this one.
 - `upcast from Old 1 { … }` in E: reads the event `Old`, gone from the model, as E's version 1.

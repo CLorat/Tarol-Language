@@ -311,6 +311,264 @@ export const screens = [
       hidden: false
     },
     icon: "book"
+  },
+  {
+    name: "StationsScreen",
+    context: "Rentals",
+    route: "/stations",
+    title: "screen.StationsScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "Stations",
+        request: "stations",
+        aggregate: "Station",
+        route: "/stations"
+      },
+      {
+        kind: "view",
+        operation: "StationDetails",
+        request: "stationDetails",
+        aggregate: "Station",
+        route: "/stations/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "OpenStation",
+        request: "openStation",
+        label: "command.OpenStation",
+        aggregate: "Station",
+        kind: "create"
+      },
+      {
+        operation: "DrawStation",
+        request: "drawStation",
+        label: "command.DrawStation",
+        aggregate: "Station",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "mechanic",
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Stations"
+    }
+  },
+  {
+    name: "AreasScreen",
+    context: "Rentals",
+    route: "/areas",
+    title: "screen.AreasScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "Areas",
+        request: "areas",
+        aggregate: "Area",
+        route: "/areas"
+      },
+      {
+        kind: "view",
+        operation: "AreaDetails",
+        request: "areaDetails",
+        aggregate: "Area",
+        route: "/areas/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "AddArea",
+        request: "addArea",
+        label: "command.AddArea",
+        aggregate: "Area",
+        kind: "create"
+      },
+      {
+        operation: "DrawArea",
+        request: "drawArea",
+        label: "command.DrawArea",
+        aggregate: "Area",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "mechanic",
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Stations"
+    }
+  },
+  {
+    name: "PumpsScreen",
+    context: "Rentals",
+    route: "/pumps",
+    title: "screen.PumpsScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "Pumps",
+        request: "pumps",
+        aggregate: "Pump",
+        route: "/pumps"
+      },
+      {
+        kind: "view",
+        operation: "PumpDetails",
+        request: "pumpDetails",
+        aggregate: "Pump",
+        route: "/pumps/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "InstallPump",
+        request: "installPump",
+        label: "command.InstallPump",
+        aggregate: "Pump",
+        kind: "create"
+      },
+      {
+        operation: "PlacePump",
+        request: "placePump",
+        label: "command.PlacePump",
+        aggregate: "Pump",
+        kind: "change"
+      },
+      {
+        operation: "TakePumpOff",
+        request: "takePumpOff",
+        label: "command.TakePumpOff",
+        aggregate: "Pump",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "mechanic",
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Stations"
+    }
+  },
+  {
+    name: "CargoBikesScreen",
+    context: "Rentals",
+    route: "/cargo-bikes",
+    title: "screen.CargoBikesScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "CargoBikes",
+        request: "cargoBikes",
+        aggregate: "CargoBike",
+        route: "/cargo-bikes"
+      },
+      {
+        kind: "view",
+        operation: "CargoBikeDetails",
+        request: "cargoBikeDetails",
+        aggregate: "CargoBike",
+        route: "/cargo-bikes/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "BuyCargoBike",
+        request: "buyCargoBike",
+        label: "command.BuyCargoBike",
+        aggregate: "CargoBike",
+        kind: "create"
+      },
+      {
+        operation: "NoteDent",
+        request: "noteDent",
+        label: "command.NoteDent",
+        aggregate: "CargoBike",
+        kind: "change"
+      },
+      {
+        operation: "PlaceDent",
+        request: "placeDent",
+        label: "command.PlaceDent",
+        aggregate: "CargoBike",
+        kind: "change"
+      },
+      {
+        operation: "TakeDentOff",
+        request: "takeDentOff",
+        label: "command.TakeDentOff",
+        aggregate: "CargoBike",
+        kind: "change"
+      },
+      {
+        operation: "MendDent",
+        request: "mendDent",
+        label: "command.MendDent",
+        aggregate: "CargoBike",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "mechanic",
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Stations"
+    }
+  },
+  {
+    name: "BikeModelsScreen",
+    context: "Rentals",
+    route: "/bike-models",
+    title: "screen.BikeModelsScreen",
+    reads: [
+      {
+        kind: "list",
+        operation: "BikeModels",
+        request: "bikeModels",
+        aggregate: "BikeModel",
+        route: "/bike-models"
+      },
+      {
+        kind: "view",
+        operation: "BikeModelDetails",
+        request: "bikeModelDetails",
+        aggregate: "BikeModel",
+        route: "/bike-models/:id"
+      }
+    ],
+    actions: [
+      {
+        operation: "ListBikeModel",
+        request: "listBikeModel",
+        label: "command.ListBikeModel",
+        aggregate: "BikeModel",
+        kind: "create"
+      },
+      {
+        operation: "DrawBikeModel",
+        request: "drawBikeModel",
+        label: "command.DrawBikeModel",
+        aggregate: "BikeModel",
+        kind: "change"
+      }
+    ],
+    roles: [
+      "mechanic",
+      "staff"
+    ],
+    navigation: {
+      hidden: false,
+      group: "Stations"
+    }
   }
 ] as const;
 
@@ -350,10 +608,106 @@ export const reads = {
       rentalState: "rental"
     }
   },
+  areaDetails: {
+    kind: "view",
+    aggregate: "Area",
+    title: "name",
+    references: {
+      station: "Station"
+    },
+    related: [
+      {
+        request: "pumps",
+        column: "area",
+        label: "related.AreaDetails.Pumps",
+        plan: {
+          place: "place",
+          on: 0,
+          things: [
+            "area",
+            "areaStation"
+          ],
+          put: "placePump",
+          takeOff: "takePumpOff"
+        }
+      }
+    ]
+  },
+  areas: {
+    kind: "list",
+    aggregate: "Area",
+    columns: [
+      "name",
+      "station"
+    ],
+    references: {
+      station: "Station"
+    }
+  },
   bikeDayView: {
     kind: "view",
     aggregate: "BikeDay",
     title: "summary"
+  },
+  bikeModelDetails: {
+    kind: "view",
+    aggregate: "BikeModel",
+    title: "name"
+  },
+  bikeModels: {
+    kind: "list",
+    aggregate: "BikeModel",
+    columns: [
+      "name"
+    ]
+  },
+  cargoBikeDetails: {
+    kind: "view",
+    aggregate: "CargoBike",
+    title: "code",
+    references: {
+      model: "BikeModel"
+    },
+    rowActions: [
+      {
+        field: "dents",
+        request: "mendDent",
+        fill: {
+          dent: "id"
+        }
+      }
+    ],
+    entries: [
+      {
+        field: "dents",
+        label: "entries.CargoBikeDetails.dents",
+        plan: {
+          place: "place",
+          on: 0,
+          things: [
+            "id"
+          ],
+          name: "what",
+          put: "placeDent",
+          takeOff: "takeDentOff",
+          entry: "dent"
+        }
+      }
+    ],
+    places: {
+      "dents.place": "CargoBike.dents.place"
+    }
+  },
+  cargoBikes: {
+    kind: "list",
+    aggregate: "CargoBike",
+    columns: [
+      "code",
+      "model"
+    ],
+    references: {
+      model: "BikeModel"
+    }
   },
   duties: {
     kind: "list",
@@ -451,6 +805,42 @@ export const reads = {
       "assignee"
     ]
   },
+  pumpDetails: {
+    kind: "view",
+    aggregate: "Pump",
+    title: "name",
+    references: {
+      area: "Area"
+    },
+    places: {
+      place: "Pump.place"
+    }
+  },
+  pumps: {
+    kind: "list",
+    aggregate: "Pump",
+    columns: [
+      "name",
+      "area",
+      "areaStation",
+      "place",
+      {
+        name: "placeOf",
+        hidden: true
+      },
+      {
+        name: "placeSheet",
+        hidden: true
+      }
+    ],
+    references: {
+      area: "Area",
+      areaStation: "Station"
+    },
+    places: {
+      place: "Pump.place"
+    }
+  },
   rentalDetails: {
     kind: "view",
     aggregate: "Rental",
@@ -503,6 +893,28 @@ export const reads = {
       "title"
     ]
   },
+  stationDetails: {
+    kind: "view",
+    aggregate: "Station",
+    title: "name",
+    related: [
+      {
+        request: "pumps",
+        column: "areaStation",
+        label: "related.StationDetails.Pumps",
+        plan: {
+          place: "place",
+          on: 1,
+          things: [
+            "area",
+            "areaStation"
+          ],
+          put: "placePump",
+          takeOff: "takePumpOff"
+        }
+      }
+    ]
+  },
   stationRentals: {
     kind: "list",
     aggregate: "Rental",
@@ -533,6 +945,13 @@ export const reads = {
       "rider"
     ]
   },
+  stations: {
+    kind: "list",
+    aggregate: "Station",
+    columns: [
+      "name"
+    ]
+  },
   warrantyClaimInbox: {
     kind: "list",
     aggregate: "WarrantyClaim",
@@ -556,6 +975,18 @@ export const pickers = {
     list: "accessoryLoans",
     label: "accessory"
   },
+  Area: {
+    list: "areas",
+    label: "name"
+  },
+  BikeModel: {
+    list: "bikeModels",
+    label: "name"
+  },
+  CargoBike: {
+    list: "cargoBikes",
+    label: "code"
+  },
   Duty: {
     list: "duties",
     label: "name"
@@ -565,6 +996,10 @@ export const pickers = {
     label: "rental",
     labelRef: "Rental"
   },
+  Pump: {
+    list: "pumps",
+    label: "name"
+  },
   Rental: {
     list: "stationRentals",
     label: "bike"
@@ -572,6 +1007,10 @@ export const pickers = {
   RepairGuide: {
     list: "repairGuides",
     label: "title"
+  },
+  Station: {
+    list: "stations",
+    label: "name"
   }
 } as const;
 
@@ -666,6 +1105,120 @@ export const texts = {
   }
 } as const;
 
+/** What each stored place may be on, the nearest first, with the steps and views a page reads there by, and per command which place or plan an input is. */
+export const plans = {
+  places: {
+    "CargoBike.dents.place": [
+      {
+        aggregate: "CargoBike",
+        at: [],
+        sheets: {
+          aggregate: "BikeModel",
+          field: "drawings",
+          at: [
+            {
+              field: "model",
+              views: [
+                "cargoBikeDetails"
+              ]
+            }
+          ],
+          views: [
+            "bikeModelDetails"
+          ]
+        }
+      }
+    ],
+    "Pump.place": [
+      {
+        aggregate: "Area",
+        kind: "Area",
+        at: [
+          {
+            field: "area",
+            views: [
+              "pumpDetails"
+            ]
+          }
+        ],
+        sheets: {
+          aggregate: "Area",
+          field: "plan",
+          at: [],
+          views: [
+            "areaDetails"
+          ]
+        }
+      },
+      {
+        aggregate: "Station",
+        kind: "Station",
+        at: [
+          {
+            field: "area",
+            views: [
+              "pumpDetails"
+            ]
+          },
+          {
+            field: "station",
+            views: [
+              "areaDetails"
+            ]
+          }
+        ],
+        sheets: {
+          aggregate: "Station",
+          field: "plan",
+          at: [],
+          views: [
+            "stationDetails"
+          ]
+        }
+      }
+    ]
+  },
+  inputs: {
+    drawArea: {
+      plan: {
+        aggregate: "Area",
+        field: "plan",
+        max: 50
+      }
+    },
+    drawBikeModel: {
+      drawings: {
+        aggregate: "BikeModel",
+        field: "drawings",
+        max: 6
+      }
+    },
+    drawStation: {
+      plan: {
+        aggregate: "Station",
+        field: "plan",
+        max: 12
+      }
+    },
+    noteDent: {
+      place: {
+        place: "CargoBike.dents.place"
+      }
+    },
+    placeDent: {
+      place: {
+        place: "CargoBike.dents.place",
+        entry: "dent"
+      }
+    },
+    placePump: {
+      place: {
+        place: "Pump.place"
+      }
+    }
+  }
+} as const;
+
 /** The input a coded refusal belongs to (a 409 of a `unique` field the command sets): a form shows the code at that input. */
 export const errorFields = {
   nameDuty: {
@@ -677,7 +1230,7 @@ export const errorFields = {
 } as const;
 
 /** Everything a default screen app needs from the model: `<ScreenApp app={app} …>` of @clorat/tarol-components. */
-export const app = { screens, reads, pickers, hints, scans, texts, errorFields, navigation, actions, may: allows };
+export const app = { screens, reads, pickers, hints, scans, texts, plans, errorFields, navigation, actions, may: allows };
 
 /** Per search document type (a hit's `type` from GET /search): the aggregate whose detail opens it, at the route of its view in `screens`. */
 export const search: Readonly<Record<string, string>> = {

@@ -32,6 +32,24 @@ public static class RentalsSeed
             { Members = ["invoice", "amount"], Required = ["invoice", "amount"], References = [new("invoice", "Invoice")] },
         new SeedCommand<SettleInvoice>("SettleInvoice", "Invoice", Json.GetTypeInfo<SettleInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["invoice"], Required = ["invoice"], References = [new("invoice", "Invoice")] },
+        new SeedCommand<OpenStation>("OpenStation", "Station", Json.GetTypeInfo<OpenStation>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["name"], Required = ["name"], Title = "name" },
+        new SeedCommand<AddArea>("AddArea", "Area", Json.GetTypeInfo<AddArea>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["name", "station"], Required = ["name", "station"], References = [new("station", "Station")], Title = "name" },
+        new SeedCommand<InstallPump>("InstallPump", "Pump", Json.GetTypeInfo<InstallPump>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["name", "area"], Required = ["name", "area"], References = [new("area", "Area")], Title = "name" },
+        new SeedCommand<TakePumpOff>("TakePumpOff", "Pump", Json.GetTypeInfo<TakePumpOff>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["pump"], Required = ["pump"], References = [new("pump", "Pump")] },
+        new SeedCommand<ListBikeModel>("ListBikeModel", "BikeModel", Json.GetTypeInfo<ListBikeModel>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["name"], Required = ["name"], Title = "name" },
+        new SeedCommand<BuyCargoBike>("BuyCargoBike", "CargoBike", Json.GetTypeInfo<BuyCargoBike>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["code", "model"], Required = ["code", "model"], References = [new("model", "BikeModel")], Title = "code" },
+        new SeedCommand<NoteDent>("NoteDent", "CargoBike", Json.GetTypeInfo<NoteDent>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["cargoBike", "what"], Required = ["cargoBike", "what"], References = [new("cargoBike", "CargoBike")] },
+        new SeedCommand<TakeDentOff>("TakeDentOff", "CargoBike", Json.GetTypeInfo<TakeDentOff>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["cargoBike", "dent"], Required = ["cargoBike", "dent"], References = [new("cargoBike", "CargoBike")] },
+        new SeedCommand<MendDent>("MendDent", "CargoBike", Json.GetTypeInfo<MendDent>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["cargoBike", "dent"], Required = ["cargoBike", "dent"], References = [new("cargoBike", "CargoBike")] },
         new SeedCommand<StartRental>("StartRental", "Rental", Json.GetTypeInfo<StartRental>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["bike", "note"], Required = ["bike"], Title = "bike" },
         new SeedCommand<ReturnBike>("ReturnBike", "Rental", Json.GetTypeInfo<ReturnBike>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))

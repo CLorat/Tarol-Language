@@ -19,7 +19,7 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<strin
 
     // the model's path roots and keywords a parameter can't be named
     // (the grammar's keywords that are not names, from tarol.langium; a test keeps the list complete)
-    internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal) { "Bool", "DELETE", "Date", "DateTime", "Decimal", "Duration", "FormattedText", "GET", "Guid", "Int", "List", "Long", "PATCH", "POST", "PUT", "Photo", "String", "Text", "Time", "User", "aggregate", "all", "and", "can", "command", "context", "creates", "currentUser", "de", "deletes", "descending", "else", "emits", "en", "entry", "enum", "es", "event", "example", "extern", "false", "forCaller", "forbidden", "fr", "from", "given", "global", "guard", "if", "implemented", "initial", "input", "internal", "invariant", "it", "list", "namespace", "navigation", "nl", "not", "notEmpty", "notFound", "nothing", "now", "null", "ok", "or", "orStart", "partial", "perTenant", "pii", "published", "raises", "reactsTo", "restricted", "retention", "routePrefix", "rule", "screen", "states", "tenancy", "then", "to", "today", "transitions", "true", "unprocessable", "view", "when", "where" };
+    internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal) { "Bool", "DELETE", "Date", "DateTime", "Decimal", "Duration", "FormattedText", "GET", "Guid", "Int", "List", "Long", "PATCH", "POST", "PUT", "Photo", "PlaceOnPlan", "PlanSheets", "String", "Text", "Time", "User", "aggregate", "all", "and", "can", "command", "context", "creates", "currentUser", "de", "deletes", "descending", "else", "emits", "en", "entry", "enum", "es", "event", "example", "extern", "false", "forCaller", "forbidden", "fr", "from", "given", "global", "guard", "if", "implemented", "initial", "input", "internal", "invariant", "it", "list", "namespace", "navigation", "nl", "not", "notEmpty", "notFound", "nothing", "now", "null", "ok", "or", "orStart", "partial", "perTenant", "pii", "published", "raises", "reactsTo", "restricted", "retention", "routePrefix", "rule", "screen", "states", "tenancy", "then", "to", "today", "transitions", "true", "unprocessable", "view", "when", "where" };
 
     private static Dictionary<string, List<BaseTypeDeclarationSyntax>> Index(IEnumerable<SyntaxTree> trees)
     {
@@ -80,8 +80,8 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<strin
         foreach (var p in ps)
         {
             var n = p.Identifier.Text;
-            // the model takes no formatted text in a record: such a record is named without its fields
-            if (p.Type is null || Type(p.Type) is not { } t || t.TrimEnd('?') == "FormattedText" || Param(n) != char.ToLowerInvariant(n[0]) + n[1..]) return "";
+            // the model takes no formatted text, plan or place in a record: such a record is named without its fields
+            if (p.Type is null || Type(p.Type) is not { } t || Alone(t) || Param(n) != char.ToLowerInvariant(n[0]) + n[1..]) return "";
             fields.Add($"{Param(n)}: {t}{Pii(p.AttributeLists)}");
         }
         return " { " + string.Join("  ", fields) + " }";
@@ -171,7 +171,7 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<strin
                 {
                     "Option" when arg is not null => Type(arg) is { } o ? o + "?" : null,
                     "Id" when arg is not null => Named(arg.ToString()),
-                    "List" or "IReadOnlyList" or "IEnumerable" or "EntitySet" when arg is not null => Type(arg) is { } l && l != "FormattedText" ? $"List<{l}>" : null,
+                    "List" or "IReadOnlyList" or "IEnumerable" or "EntitySet" when arg is not null => Type(arg) is { } l && !Alone(l) ? $"List<{l}>" : null,
                     _ => null,
                 };
             case QualifiedNameSyntax q: return Type(q.Right);
@@ -180,12 +180,15 @@ public sealed class Importer(IReadOnlyList<SyntaxTree> trees, IReadOnlySet<strin
                 {
                     "DateTimeOffset" => "DateTime", "DateOnly" => "Date", "TimeOnly" => "Time", "TimeSpan" => "Duration", "Guid" => "Guid",
                     "String" => "String", "Boolean" => "Bool",
-                    "FormattedText" when !_types.ContainsKey("FormattedText") => "FormattedText",   // Tarol.RichText's
+                    var own when Alone(own) && !_types.ContainsKey(own) => own,   // Tarol.RichText's and Tarol.Plans'
                     var other => Named(other),
                 };
             default: return null;
         }
     }
+
+    // the types the model has as a field or a member of an event only: in no list and no record
+    private static bool Alone(string type) => type.TrimEnd('?') is "FormattedText" or "PlanSheets" or "PlaceOnPlan";
 
     private string Named(string name)
     {

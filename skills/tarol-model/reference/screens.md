@@ -34,6 +34,7 @@ A view offers a command on the rows of a list of records it shows:
 `on placements when startConflict: ResolveStartConflict { asset <- row.asset  start choose row.start, row.tmsStart }`.
 `when` names a Bool member (the rows offering it); `<-` fills an input from the row, hidden; `choose` offers the row's
 values as the only choice. The command changes the view's aggregate; every screen showing the view offers it.
+Entities are rows too: `on damages: MendDamage { damage <- row.id }`.
 
 `tab "unlinked" Sensors where openLink = false en "Unlinked sensors"` in a screen: a tab of the list's page with fixed
 filter values (a field the list `filter`s, `=` a literal or a member's name; `and` for more). `related Sensors by linkedAssets

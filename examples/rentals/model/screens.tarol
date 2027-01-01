@@ -53,3 +53,45 @@ screen RepairGuidesScreen {
   actions AddRepairGuide, WriteRepairGuide
   icon "book"
 }
+
+/// The plan of a station with its pumps on it, and below it the plan of each of its areas.
+screen StationsScreen {
+  route "/stations"
+  title en "Stations" de "Stationen"
+  shows Stations, StationDetails
+  actions OpenStation, DrawStation
+  navigation group "Stations"
+}
+
+screen AreasScreen {
+  route "/areas"
+  title en "Areas" de "Bereiche"
+  shows Areas, AreaDetails
+  actions AddArea, DrawArea
+  navigation group "Stations"
+}
+
+screen PumpsScreen {
+  route "/pumps"
+  title en "Pumps" de "Pumpen"
+  shows Pumps, PumpDetails
+  actions InstallPump, PlacePump, TakePumpOff
+  navigation group "Stations"
+}
+
+/// The bikes with the dents on the drawings of their model.
+screen CargoBikesScreen {
+  route "/cargo-bikes"
+  title en "Cargo bikes" de "Lastenräder"
+  shows CargoBikes, CargoBikeDetails
+  actions BuyCargoBike, NoteDent, PlaceDent, TakeDentOff, MendDent
+  navigation group "Stations"
+}
+
+screen BikeModelsScreen {
+  route "/bike-models"
+  title en "Cargo bike models" de "Lastenrad-Modelle"
+  shows BikeModels, BikeModelDetails
+  actions ListBikeModel, DrawBikeModel
+  navigation group "Stations"
+}

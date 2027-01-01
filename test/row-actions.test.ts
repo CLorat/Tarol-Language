@@ -62,4 +62,25 @@ describe('a command on a row', () => {
         expect(await errors('on placements: ResolveStart { start choose row.start, row.note }')).toEqual(["FlowDetails: on placements: Placement.note doesn't fit ResolveStart.start"]);
         expect(await errors('on placements: ResolveStart', 'EnterFlow')).toEqual(["FlowsScreen shows FlowDetails, whose placements offers ResolveStart: add it to the screen's actions"]);
     });
+
+    it('names an entity of the view by its id', async () => {
+        const text = (on: string, plate = '') => `context Garage
+aggregate Car {
+  plate: String
+  entity Dent in dents { what: String  open: Bool  event Found creates { what: String  open: Bool }  event Mended deletes { } }
+  event Bought { plate: String }
+}
+command BuyCar creates Car { plate: String  emits Bought from input }
+command MendDent on Car { dent: Guid  emits Dent.Mended at input.dent }
+view CarDetails of Car { shows all  ${on} }
+view CarPlate of Car { shows plate  ${plate} }
+role Clerk { can execute BuyCar, MendDent  can read Car }`;
+        const of = async (on: string, plate?: string) => { const r = await loadTexts([{ path: 'garage.tarol', text: text(on, plate) }]); return { said: r.diagnostics.map(d => d.message), model: r.model }; };
+        const ok = await of('on dents when open: MendDent { dent <- row.id }');
+        expect(ok.said).toEqual([]);
+        expect(JSON.parse(generateUi(ok.model).get('tarol-ui.json')!).reads.carDetails.rowActions).toEqual([{ field: 'dents', request: 'mendDent', when: 'open', fill: { dent: 'id' } }]);
+        expect((await of('on dents: MendDent { dent <- row.what }')).said).toEqual(["CarDetails: on dents: Dent.what doesn't fit MendDent.dent"]);
+        expect((await of('', 'on dents: MendDent { dent <- row.id }')).said).toEqual(['CarPlate: on dents: the view shows no field dents']);
+        expect((await of('on dents: MendDent { dent <- row.gone }')).said).toEqual(['CarDetails: on dents: Dent has no member gone']);
+    });
 });
