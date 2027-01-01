@@ -259,6 +259,11 @@ export interface PassSafetyCheck {
   repair: IdOfRepair;
 }
 
+/** The staff lowers an open invoice; it never asks for more than its own ride cost. */
+export interface ReduceInvoice {
+  amount: Euro;
+}
+
 /** The rider removes the photo (`photo &lt;- null`: leaving a photo out keeps it). */
 export type RemoveRentalPhoto = object;
 
@@ -741,6 +746,12 @@ export type PassSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" 
 /** The input of PassSafetyCheck. */
 export type PassSafetyCheckInput = PassSafetyCheck;
 
+/** The codes ReduceInvoice answers with, as the backend declares them (x-tarol-errors). */
+export type ReduceInvoiceCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Invoice.MoreThanTheRide" | "Invoice.NotFound" | "Invoice.PaidAlready" | "Rental.NotFound" | "Stream.VersionConflict";
+
+/** The input of ReduceInvoice. */
+export type ReduceInvoiceInput = { readonly invoice: InvoiceId } & ReduceInvoice;
+
 /** The codes RemoveRentalPhoto answers with, as the backend declares them (x-tarol-errors). */
 export type RemoveRentalPhotoCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Rental.BikeOut" | "Rental.NotFound" | "Rental.NotYourRental" | "Stream.VersionConflict";
 
@@ -1222,6 +1233,20 @@ export const shapes = {
         repair: {
           type: "id",
           id: "Repair",
+        },
+      },
+    },
+    reduceInvoice: {
+      kind: "change",
+      params: {
+        invoice: {
+          type: "id",
+          id: "Invoice",
+        },
+      },
+      fields: {
+        amount: {
+          type: "number",
         },
       },
     },
@@ -2161,6 +2186,8 @@ export const requests = {
   nameDuty: (body: NameDutyInput): ChangeRequest<Created<DutyId>> => ({ method: 'POST', path: `/duties`, body }),
   /** POST /safety-checks/pass-safety-check */
   passSafetyCheck: (body: PassSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/pass-safety-check`, body }),
+  /** POST /invoices/{invoice}/reduce-invoice */
+  reduceInvoice: ({ invoice, ...body }: ReduceInvoiceInput): ChangeRequest<Created<InvoiceId> | undefined> => ({ method: 'POST', path: `/invoices/${enc(invoice)}/reduce-invoice`, body }),
   /** POST /rentals/{rental}/remove-rental-photo */
   removeRentalPhoto: ({ rental, ...body }: RemoveRentalPhotoInput): ChangeRequest => ({ method: 'POST', path: `/rentals/${enc(rental)}/remove-rental-photo`, body }),
   /** GET /rentals/{rental} */
@@ -2262,6 +2289,9 @@ export const rules = {
   passSafetyCheck: {
     "repair": [{"rule":"Required","code":"Required"}],
   },
+  reduceInvoice: {
+    "amount": [{"rule":"Required","code":"Required"}, {"rule":"Range","code":"Range","min":0}, {"rule":"Scale","code":"Scale","step":0.01}],
+  },
   reportDamage: {
     "kind": [{"rule":"Required","code":"Required"}],
     "description": [{"rule":"Length","code":"Length","min":1,"max":2000}],
@@ -2330,6 +2360,7 @@ export const errors = {
   myWarrantyClaims: ["Auth.Forbidden", "Projection.Building"],
   nameDuty: ["Auth.Forbidden", "Duty.DutyIsRole", "Duty.DutyTaken", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   passSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
+  reduceInvoice: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Invoice.MoreThanTheRide", "Invoice.NotFound", "Invoice.PaidAlready", "Rental.NotFound", "Stream.VersionConflict"],
   removeRentalPhoto: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Rental.BikeOut", "Rental.NotFound", "Rental.NotYourRental", "Stream.VersionConflict"],
   rentalDetails: ["Auth.Forbidden", "Rental.NotFound", "Rental.NotYourRental"],
   rentalDetailsPhoto: ["Auth.Forbidden", "File.NotFound", "Rental.NotFound", "Rental.NotYourRental"],
@@ -2402,6 +2433,9 @@ export function tarol(client: TarolClient) {
       /** POST /safety-checks/pass-safety-check */
       passSafetyCheck: (input: PassSafetyCheckInput, options?: ChangeOptions): Promise<Result<undefined, PassSafetyCheckCode>> =>
         client.change(requests.passSafetyCheck(input), options) as Promise<Result<undefined, PassSafetyCheckCode>>,
+      /** POST /invoices/{invoice}/reduce-invoice */
+      reduceInvoice: (input: ReduceInvoiceInput, options?: ChangeOptions): Promise<Result<Created<InvoiceId> | undefined, ReduceInvoiceCode>> =>
+        client.change<Created<InvoiceId> | undefined>(requests.reduceInvoice(input), options) as Promise<Result<Created<InvoiceId> | undefined, ReduceInvoiceCode>>,
       /** POST /rentals/{rental}/remove-rental-photo */
       removeRentalPhoto: (input: RemoveRentalPhotoInput, options?: ChangeOptions): Promise<Result<undefined, RemoveRentalPhotoCode>> =>
         client.change(requests.removeRentalPhoto(input), options) as Promise<Result<undefined, RemoveRentalPhotoCode>>,

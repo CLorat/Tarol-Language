@@ -12,6 +12,7 @@ public sealed partial record InvoicesRow(Guid Id, Guid Rental, decimal Amount, I
 {
     public static InvoicesRow Empty(RecordedEvent r) => new(r.StreamId, default, default, InvoiceState.Open);
     public InvoicesRow When(Invoice.Issued e) => this with { Rental = e.Rental.Value, Amount = e.Amount.Value, State = InvoiceState.Open };
+    public InvoicesRow When(Invoice.Reduced e) => this with { Amount = e.Amount.Value };
     public InvoicesRow When(Invoice.Settled e) => this with { State = InvoiceState.Paid };
 
     /// <summary>Whether the row counts in StationRentals.openInvoices (a rollup over Invoices): state == Open.</summary>
