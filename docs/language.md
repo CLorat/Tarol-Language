@@ -641,6 +641,38 @@ none reads nothing, an id must exist (422 `Account.NotFound`; Tarol-Net N-21, 0.
 fields of an `optional` read (it may be missing) and of a read at an optional input (it may be absent), of one of two reads
 of one type (it can't say which), and a bare state name that two reads have (`Team.Retired` says which).
 
+**What the aggregate stores (D-96).** `at` says who names the aggregate that is read. `at input.rental` is the caller's choice: an input
+of the command. `at rental` is a field of the command's own aggregate: the state says which one, and the command has no input for it.
+
+```tarol
+command ReduceInvoice on Invoice {
+  amount: Euro
+  reads Rental at rental
+  guard unpaid: state == Open raises PaidAlready
+  guard withinTheRide: Rental.amountDue != null and input.amount <= Rental.amountDue raises MoreThanTheRide
+  emits Reduced from input
+}
+```
+
+becomes `ReduceInvoice(Id<Invoice> Invoice, Euro Amount) : ILoads<Invoice, Rental>`. Its `Load` loads the invoice, then the rental of
+`existing.Rental`, and answers 422 `Rental.NotFound` when that one is missing; the behaviour receives it as it does any read
+(`Invoice.ReduceInvoice(Euro amount, Rental rental)`).
+
+- A bare name is always the field. Beside an input of the same name `reads Rental at rental` still reads the stored one, and
+  `input.rental` is what the caller sent.
+- At an optional field (`rental: Rental?`) none reads nothing and an id must exist; with `optional` the aggregate may be missing. Both
+  have no fields for a guard, and a hand-written behaviour or guard receives `Rental?`. A derived member that is a reference works as a
+  field does.
+- It works in a command with an HTTP entry, in an `internal` one and in a reaction, when the aggregate is found by its id or by a `key`
+  without `orStart`. A change loads one thing beside its aggregate, so `tarol check` refuses a second stored read, one beside
+  `loads` or a guard that asks a list, and one on a `perTenant` aggregate or with `orStart` (N-63). Reads at inputs and of the tenant's
+  one (`reads Settings`) may stand beside it.
+- What to write where it is refused: take the id as an input and compare it (`reads Rental at input.rental`, `guard same: input.rental ==
+  rental raises …`). A scheduled command has no inputs: let its event carry the id, and read it in a command that reacts to the event.
+- A creating command has no state, so it reads at an input. A reaction maps the event's value to an input first. `at` follows no
+  reference (`at rental.bike`): keep that id in the aggregate too.
+- The OpenAPI document lists a 201 beside the 204, as for every change that loads its aggregate itself; the command never answers it (N-63).
+
 **Guards that ask a list (D-58).** A guard may ask a reverse question about the command's aggregate, `this`: how many rows of
 a list of the context refer to it. The change counts them before it decides (Tarol-Net's reading changes, N-37):
 
@@ -676,7 +708,8 @@ Bool column of the list's row (`ClearSeenRentalNotesSettledWhere`), so the list 
 
 | Member | Generates |
 |---|---|
-| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous |
+| `reads Child at input.child [optional]` | `[Read] Id<Child> Child`: the pipeline loads it and answers `Child.NotFound` when it is missing. The behaviour receives the `Child` only when it reads its fields (a hand-written behaviour always does), as `child`, or `childAggregate` beside an input `child`; two reads of one type come by member (`context.Read<Child>(nameof(Child))`), and then `Child.<field>` is refused as ambiguous. `tarol check` refuses an `at` that is no such input, or one of another type |
+| `reads Child at child [optional]` | the one the aggregate's field `child` names, never an input: `ILoads<T, Child>`, whose `Load` loads the aggregate and then the child (D-96, above) |
 | `reads Settings [optional]` | `[Reads<Settings>]` (`(Optional = true)`): the tenant's perTenant aggregate, without an input; optional: the tenant may not have one yet, the behaviour gets `Settings?`. `tarol check` refuses it for an aggregate that isn't perTenant |
 | `reactsTo Rental.Returned [after dueField] { input <- event.x … }` | `[OnEvent<Rental.Returned>]` factory (a reaction; `after` → `DueAt`); no HTTP entry |
 | `reactsTo Assets.Asset.Created { asset <- event.asset … }` | a reaction to another context's `published` event (D-40), `[OnEvent<global::…>]`; a mapping to the command's aggregate (`asset <- …`) picks the aggregate to change; both contexts share one project (D-41) |

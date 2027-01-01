@@ -1073,3 +1073,16 @@ read. The hole must be in the context's project, so the PDF writer became an int
     Both are refused, with what to do instead.
   - *Personal data is refused*: the row keeps it sealed, so a part of it is never found.
   - *Hidden columns may be searched*: the row carries them anyway (D-91).
+- **D-96 `reads Rental at rental` reads what the aggregate stores, never an input** (2027-01-01, a fault found in use, decided on the owner's
+  standing instruction to follow our recommendations). `tarol check` took a stored field after `at`, and the generator made an input of it
+  (`[Read] Id<Rental> Rental`): the caller could name another rental, and a guard asked about that one.
+  - *Loaded from the state, not refused*: Tarol-Net has a way a person would write, `ILoads<T, TData>`, whose `Load` loads the aggregate and
+    then what it names. Nothing of it reaches the input, the OpenAPI document or a form.
+  - *The name decides, without a new word*: `input.x` is the caller's and a bare `x` the state's in every other expression of a command.
+  - *Refused where such a change can't load it* (a second one, beside `loads` or a counted list, on a `perTenant` aggregate, with `orStart`),
+    with what to write instead. Making it an input there would be the fault again. N-63 asks Tarol-Net for a declared read, which lifts this.
+  - *A missing one is 422 `X.NotFound`*, as for a read at an input.
+  - *The other `at` are checked too*: no such input, one of another type and a path over a reference made an input out of nothing.
+    A bare `Guid` is refused like any other type, as an `operation` does.
+  - *Not chosen*: reading two into a tuple (the generated code would be the first to do so, and N-63 makes it needless); a warning for
+    `reads X at input.x` where the aggregate stores an `x` (moving something to another `x` is exactly that).

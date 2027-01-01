@@ -5,6 +5,28 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+Generate again after the update, and look at every command that says `reads X at x` without `input.`: its input for that id is gone.
+
+#### Security
+
+- `reads Rental at rental`, where `rental` is a field the aggregate stores, reads the rental the state names (D-96). `tarol check` took it,
+  and the generator made it an input of the command (`[Read] Id<Rental> Rental`): whoever sent the command could name another rental, and
+  a guard was asked about that one. The change now loads the aggregate and then the one it names (`ILoads<Invoice, Rental>`), and the
+  input is gone from the request, the OpenAPI document and the typed client. **Until you update**, such a command trusts the caller.
+  `tarol check` refuses it where a change can't load it so (a second one, beside `loads` or a guard that asks a list, on a `perTenant`
+  aggregate, with `orStart`) and says what to write instead.
+
+#### Changed
+
+- `tarol check` refuses a `reads … at` that names nothing a command can read: an input it doesn't have, an input or a field of another type
+  (also a plain `Guid`; make it the reference), a field in a creating command, `event.x`, and a path over a reference (`at room.building`).
+  Each of them became an input of its own.
+
+#### Fixed
+
+- A command or guard `implemented in code` that reads two of one type: the behaviour's parameters had one name twice, and the C# didn't
+  compile (CS0100). They are called by their input (`oldAggregate`, `newAggregate`), a stored one `storedRoom`.
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first

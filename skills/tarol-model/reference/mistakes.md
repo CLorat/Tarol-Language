@@ -19,6 +19,7 @@
 | `frozen … raises E` with E not a conflict | `… a frozen stream is a conflict (error E conflict)` |
 | a guard reading a field of `reads X … optional` | `X is read optional and may be missing; read it without optional to use its fields` |
 | a guard reading a field of X read at `x: X?` | `X is read at an optional input and may be absent; …` |
+| `reads X at input.x` where A stores `x` | no error, but the caller picks the X: `reads X at x` |
 | an aggregate named `System`, `Tarol` or the namespace's first part | `… hides the namespace System …; rename it (SoftwareSystem, for example)` |
 | `then error Retired` when two aggregates declare `Retired` | `Could not resolve reference … name one: <Aggregate>.Retired.` |
 | `unique note raises E` with `note: String?` | `unique note: note is optional; a key's fields are required` |
@@ -28,12 +29,12 @@
 | a list's columns or their start changed | the lock refuses it; raise the list's `version n` |
 | a stored event changed or gone | the lock refuses it; `version n`, `upcast from n-1 { … }`; `upcast from Old 1 { … }` in its successor |
 | an older `upcast` deleted at the next version | `version 1 is stored too; keep how it reads as version 2 (upcast from 1 { … })` |
-| a guard over a list to keep a name unique | no error, but wrong under concurrency: use `unique` |
+| a guard over a list to keep a name unique | no error, but wrong in a race: use `unique` |
 | a reference input to an aggregate with two lists, none `picker` (warning) | `X.y: A and B list Y; say which one a form's picker searches (picker in that list), …` |
-| a figure `by` a text, number or date filter | `S: figure x: f is String; a figure counts by an enum, Bool or reference filter` |
-| `picker` on two lists of one aggregate | `A and B of Y both say picker; keep it on the list a form searches` |
+| a figure `by` a text, number or date filter | `… a figure counts by an enum, Bool or reference filter` |
+| `picker` on two lists of one aggregate | `A and B of Y both say picker; …` |
 | a task's outcome event that stays in the step or needs an unasked field | `task T: outcome O emits E, which needs f: ask for it (outcome O { f: … } by …)` |
-| `can work` on a command or aggregate | `can work X: X is no task (can work names a task, can execute its commands)` |
+| `can work` on a command or aggregate | `can work X: X is no task (…)` |
 
 Generated files carry their hashes in `tarol.generated.json`; `tarol generate` refuses to overwrite one edited by hand.
 Change the model, or write the hole in a file of your own (`*.Code.cs`).
