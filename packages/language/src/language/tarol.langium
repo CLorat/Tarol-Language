@@ -269,6 +269,7 @@ RouteDecl:
     'route' verb=('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE') path=STRING;
 
 // reads Child at input.child: another aggregate, read-only, for the decision ([Read] Id<Child>).
+// reads Child at child: the one the command's aggregate names in its field, never an input (D-96).
 // reads Settings [optional]: the tenant's perTenant aggregate, no input ([Reads<Settings>]); optional: it may not exist yet
 ReadDecl:
     'reads' aggregate=[AggregateDecl:QualifiedName] ('at' path=Path)? (optional?='optional')?;

@@ -77,6 +77,9 @@ export const access = {
   passSafetyCheck: {
     mechanic: "when"
   },
+  reduceInvoice: {
+    staff: "always"
+  },
   removeRentalPhoto: {
     rider: "when"
   },

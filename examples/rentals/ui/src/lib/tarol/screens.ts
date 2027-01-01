@@ -179,6 +179,13 @@ export const screens = [
         kind: "create"
       },
       {
+        operation: "ReduceInvoice",
+        request: "reduceInvoice",
+        label: "command.ReduceInvoice",
+        aggregate: "Invoice",
+        kind: "change"
+      },
+      {
         operation: "SettleInvoice",
         request: "settleInvoice",
         label: "command.SettleInvoice",

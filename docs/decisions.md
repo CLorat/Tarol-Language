@@ -1093,3 +1093,19 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *Not chosen*: rules at the command or the event (said twice, and they drift), new keywords, targets as references to aggregates (one kind of
     target may be several aggregates, or none), a file with the rules beside the model.
   - *The rules aren't in `tarol.lock.json`*: a stored text is never refused because of them.
+- **D-96 `reads Rental at rental` reads what the aggregate stores, never an input** (2027-01-01, a fault found in use, decided on the owner's
+  standing instruction to follow our recommendations). `tarol check` took a stored field after `at`, and the generator made an input of it
+  (`[Read] Id<Rental> Rental`): the caller could name another rental, and a guard asked about that one.
+  - *Loaded from the state, not refused*: Tarol-Net has a way a person would write, `ILoads<T, TData>`, whose `Load` loads the aggregate and
+    then what it names. Nothing of it reaches the input, the OpenAPI document or a form.
+  - *The name decides, without a new word*: `input.x` is the caller's and a bare `x` the state's in every other expression of a command.
+  - *Refused where such a change can't load it* (a second one, beside `loads` or a counted list, on a `perTenant` aggregate, with `orStart`),
+    with what to write instead. Making it an input there would be the fault again. N-63 asks Tarol-Net for a declared read, which lifts this.
+  - *A missing one is 422 `X.NotFound`*, as for a read at an input.
+  - *In a fan-out over a list's rows such a change says its target* (`IChange<Lesson>.Target => Lesson`): without it Tarol-Net keys the change
+    by its place among the rows, and a retry skipped a row once an earlier change had left the filter. Not in a fan-out over a list the event
+    carries: its places never move, and it may name one aggregate twice. N-64 asks Tarol-Net to refuse the missing target.
+  - *The other `at` are checked too*: no such input, one of another type and a path over a reference made an input out of nothing.
+    A bare `Guid` is refused like any other type, as an `operation` does.
+  - *Not chosen*: reading two into a tuple (the generated code would be the first to do so, and N-63 makes it needless); a warning for
+    `reads X at input.x` where the aggregate stores an `x` (moving something to another `x` is exactly that).

@@ -28,6 +28,8 @@ public static class RentalsSeed
             { Members = ["duty", "step"], Required = ["duty", "step"], References = [new("duty", "Duty")] },
         new SeedCommand<IssueInvoice>("IssueInvoice", "Invoice", Json.GetTypeInfo<IssueInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental", "amount"], Required = ["rental", "amount"], References = [new("rental", "Rental")] },
+        new SeedCommand<ReduceInvoice>("ReduceInvoice", "Invoice", Json.GetTypeInfo<ReduceInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["invoice", "amount"], Required = ["invoice", "amount"], References = [new("invoice", "Invoice")] },
         new SeedCommand<SettleInvoice>("SettleInvoice", "Invoice", Json.GetTypeInfo<SettleInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["invoice"], Required = ["invoice"], References = [new("invoice", "Invoice")] },
         new SeedCommand<StartRental>("StartRental", "Rental", Json.GetTypeInfo<StartRental>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))

@@ -5,6 +5,42 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
 
 ## [Unreleased]
 
+Generate again after the update, and look at every command that says `reads X at x` without `input.`: its input for that id is gone.
+
+#### Security
+
+- `reads Rental at rental`, where `rental` is a field the aggregate stores, reads the rental the state names (D-96). `tarol check` took it,
+  and the generator made it an input of the command (`[Read] Id<Rental> Rental`): whoever sent the command could name another rental, and
+  a guard was asked about that one. The change now loads the aggregate and then the one it names (`ILoads<Invoice, Rental>`), and the
+  input is gone from the request, the OpenAPI document and the typed client. **Until you update**, such a command trusts the caller.
+  `tarol check` refuses it where a change can't load it so (a second one, beside `loads` or a guard that asks a list, on a `perTenant`
+  aggregate, with `orStart`) and says what to write instead.
+
+#### Added
+
+- `FormattedText`: a text with headings, lists, tables, links, pictures and styles (Tarol.RichText; D-95). What it allows stands at the field that stores
+  it (`text: FormattedText (headings 1..2, lists, bold, max 5000)`), or `(rules in code)` where the application defines it. A command that the model writes
+  checks a new text against the stored one and answers 400 at the part; what a text names is looked up by a method you write (`KnownTargets`).
+  The project references `Tarol.RichText`. The manifest has the hint `formatted`, `texts` with the rules, and `texts` at a read; the default form
+  doesn't show the editor yet. The editor supports current Chrome and Edge, on desktop and Android; others are not yet tested.
+
+#### Changed
+
+- `tarol check` refuses a `reads … at` that names nothing a command can read: an input it doesn't have, an input or a field of another type
+  (also a plain `Guid`; make it the reference), a field in a creating command, `event.x`, and a path over a reference (`at room.building`,
+  `at input.room.building`), and a part of an input (`at input.place.room`). Each of them became an input of its own.
+
+#### Fixed
+
+- A command or guard `implemented in code` that reads two of one type: the behaviour's parameters had one name twice, and the C# didn't
+  compile (CS0100). They are called by their input (`oldAggregate`, `newAggregate`), a stored one `storedRoom`,
+  and get a number when an input has that name (`storedRoom2`).
+- A fan-out over a list's rows (`reactsTo … for each x in L where …`) whose command loads its aggregate itself (`loads`, `key … orStart`, and
+  now `reads X at x`) could skip a row without a word when it was retried: each change was keyed by its place among the rows, which moves
+  when a change takes its own row out of the filter. It is keyed by its aggregate now. Two rows that name the same aggregate run it once,
+  as in every other fan-out over rows. An event that is half done while you update may run its first rows again.
+- A command with an input called `load` that loads its aggregate itself (`loads`, `key … orStart`) didn't compile (CS0102).
+
 ## [0.8.0]
 
 Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
@@ -41,11 +77,6 @@ Needs the Tarol-Net of the same version (lockstep).
   stays as it was when an event about one of its items sets a field of the aggregate too (`total` beside `line`).
 - `search name, key` in a list: its query reads `?q=` and lists the rows where one of these texts contains it, in upper or lower case (D-94).
   The manifest's read has `"search": ["name", "key"]`, for a box above the list. No new `version` of the list. A list without it stays as it was.
-- `FormattedText`: a text with headings, lists, tables, links, pictures and styles (Tarol.RichText; D-95). What it allows stands at the field that stores
-  it (`text: FormattedText (headings 1..2, lists, bold, max 5000)`), or `(rules in code)` where the application defines it. A command that the model writes
-  checks a new text against the stored one and answers 400 at the part; what a text names is looked up by a method you write (`KnownTargets`).
-  The project references `Tarol.RichText`. The manifest has the hint `formatted`, `texts` with the rules, and `texts` at a read; the default form
-  doesn't show the editor yet. The editor supports current Chrome and Edge, on desktop and Android; others are not yet tested.
 - `mark(text)`: a `String` that changes with a formatted text, for a guard that refuses to save over somebody else's text (D-95).
 
 #### Changed

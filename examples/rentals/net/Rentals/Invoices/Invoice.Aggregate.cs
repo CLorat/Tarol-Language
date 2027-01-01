@@ -19,6 +19,16 @@ public partial class Invoice : AggregateRoot<Invoice>
         return invoice;
     }
 
+    /// <summary>The staff lowers an open invoice; it never asks for more than its own ride cost.</summary>
+    public Result ReduceInvoice(Euro amount, Rental rental)
+    {
+        if (State != InvoiceState.Open)
+            return Error.Conflict(InvoiceErrors.PaidAlready);
+        if (!(rental.AmountDue.IsSome && amount <= rental.AmountDue.GetValueOrThrow()))
+            return Error.Conflict(InvoiceErrors.MoreThanTheRide);
+        return Raise(new Reduced(amount));
+    }
+
     public Result SettleInvoice()
     {
         if (State.RequireTransitionTo(InvoiceState.Paid).TryGetValue(out Violation? notAllowed))

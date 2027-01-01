@@ -3,7 +3,7 @@
 import { AstUtils, type AstNode } from 'langium';
 import * as ast from './language/generated/ast.js';
 import type * as ir from './ir.js';
-import { columnType, typeText } from './ir.js';
+import { columnType, storedRead, typeText } from './ir.js';
 import type { Diagnostics } from './build.js';
 
 export const isFormatted = (t: ir.TypeIR) => t.kind === 'builtin' && t.name === 'FormattedText';
@@ -229,5 +229,6 @@ function checkCommand(c: ir.ContextIR, cmd: ir.CommandIR, at: AstNode, d: Diagno
     if (cmd.kind === 'create') d.error(at, `${why}, and a command that creates ${a.name} loads nothing; create it without the text and write it with a command on ${a.name}`);
     else if (cmd.loads) d.error(at, `${why}, and the command loads ${cmd.loads.name} already; implement it in code`);
     else if (cmd.count) d.error(at, `${why}, and its guard asks a list already; a command loads data or asks a list, not both`);
+    else if (storedRead(cmd)) d.error(at, `${why}, and the command reads the ${storedRead(cmd)!.aggregate} its ${a.name} names already; a change loads one thing beside its ${a.name}, so write the text with a command of its own`);
     else if (cmd.key || a.perTenant) d.error(at, `${why}: that needs a ${a.name} found by its id, not by ${cmd.key ? 'a key' : 'its tenant'}; implement it in code`);
 }

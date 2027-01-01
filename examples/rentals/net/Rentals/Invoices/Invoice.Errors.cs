@@ -6,4 +6,10 @@ public static class InvoiceErrors
 {
     /// <summary>Only a returned rental is invoiced.</summary>
     public const string RentalNotReturned = "Invoice.RentalNotReturned";
+
+    /// <summary>The invoice is paid.</summary>
+    public const string PaidAlready = "Invoice.PaidAlready";
+
+    /// <summary>An invoice never asks for more than its ride.</summary>
+    public const string MoreThanTheRide = "Invoice.MoreThanTheRide";
 }

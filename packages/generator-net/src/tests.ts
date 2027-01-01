@@ -1,6 +1,6 @@
 // Tests from the model: a rule's examples, and each `test` run through Tarol-Net's pipeline (ChangeTest, the real
 // change pipeline on an in-memory store). They live in the context's test project (<Context>.Tests).
-import { columnType, drainedEvent, eventAlias, isFormatted, listColumn, refusedStep, refusingAt, runsReactions, storedEvent, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
+import { columnType, drainedEvent, eventAlias, isFormatted, listColumn, readInput, refusedStep, refusingAt, runsReactions, storedEvent, testEvent, type AggregateIR, type CommandIR, type ContextIR, type FieldIR, type LiteralIR, type TestIR, type TestStepIR, type TestValueIR, type TypeIR } from '@tarol/language';
 import { baseType, camel, csType, literal, local, pascal } from './csharp.js';
 import { HEADER, findingName, isoDuration } from './emit.js';
 
@@ -440,8 +440,8 @@ function changeArgs(cmd: CommandIR, a: AggregateIR, target: string | undefined, 
     bound: Map<string, string>, c: ContextIR, test: string): string[] {
     const args: string[] = [];
     if (cmd.kind !== 'create' && !a.perTenant && !cmd.key) args.push(local(target!));
-    // a read without `at` (a per-tenant aggregate) is no member of the change: it has no input to pass
-    const readNames = cmd.reads.flatMap(r => r.at ? [(r.at as { segments: string[] }).segments[0]] : []);
+    // the tenant's one (no `at`) and one the aggregate's state names are no members of the change: they have no input to pass
+    const readNames = cmd.reads.flatMap(r => readInput(r) ?? []);
     const arg = (f: FieldIR) => {
         const v = values.find(x => x.field === f.name);
         if (!v) {

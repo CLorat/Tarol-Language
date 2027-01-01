@@ -1475,26 +1475,14 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
             if (cmd.inCode) d.error(at, `${cmd.name} is implemented in code on ${a.name}, which is frozen in ${a.frozen.states.join(', ')}; write unfreezes and check the state in your code`);
         }
         const scope0: Scope = { context: c, aggregate: a, inputs: cmd.inputs, creating: true, reads: cmd.reads, loads: cmd.loads };
-        for (const r of cmd.reads) {
-            // an optional input is read as [Read] Option<Id<X>>: none reads nothing, an id must exist (Tarol-Net N-21)
-            // without at: the tenant's one perTenant aggregate (Tarol-Net's [Reads<X>])
-            const read = c.aggregates.find(x => x.name === r.aggregate);
-            if (!r.at) {
-                if (read && !read.perTenant) d.error(at, `${cmd.name} reads ${r.aggregate} without at; only a perTenant aggregate is the tenant's one (reads ${r.aggregate} at input.${lowerFirst(r.aggregate)})`);
-                continue;
-            }
-            const t = typeOf(r.at, scope0);
-            if (!('error' in t) && t.type.optional) r.maybe = true;
-            const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
-            if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does, cmd.lets])))
-                d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
-        }
+        checkReads(c, cmd, a, at, d);
         if (cmd.key) {
             const params = a.extern || a.partial ? a.keyParams : a.key.map(k => ({ name: k, type: a.fields.find(f => f.name === k)?.type ?? { kind: 'builtin', name: 'Guid', optional: false } as ir.TypeIR }));
             if (params.length === 0) d.error(at, `${cmd.name}: ${a.name} has no key (key child, day)`);
             else if (params.length !== cmd.key.length) d.error(at, `${cmd.name}: ${a.name}'s key takes ${params.length} values`);
             else cmd.key.forEach((k, i) => {
-                const t = typeOf(k, scope0);
+                // what the aggregate stores is read after the key has found it
+                const t = typeOf(k, { ...scope0, reads: cmd.reads.filter(r => !ir.readField(r)) });
                 if ('error' in t) d.error(at, `${cmd.name}: key: ${t.error}`);
                 else if (!passable(t.type, params[i]!.type)) d.error(at, `${cmd.name}: key ${params[i]!.name} is ${typeText(params[i]!.type)}, the value is ${typeText(t.type)}`);
             });
@@ -2728,6 +2716,90 @@ const questions = (e: ir.ExprIR): Extract<ir.ExprIR, { kind: 'across' }>[] => {
     }
 };
 
+/** What a command writes when its change can't read by a stored id: the caller names it and a guard compares, or an event carries it. */
+function insteadOfStored(cmd: ir.CommandIR, r: ir.ReadIR): string {
+    const field = ir.readField(r)!;
+    // a field that may be empty has nothing to compare with until it is there
+    const compared = `${r.maybe ? `${field} != null and ` : ''}input.${field} == ${field}`;
+    return cmd.schedule
+        ? `emit an event that carries it (${field} <- ${field}) and read it in a command that reactsTo that event`
+        : `take it as an input and compare it (reads ${r.aggregate} at input.${field}, guard same: ${compared} raises …)`;
+}
+
+/** Why a read can't take a part of an input (`at input.room.teacher`), and what to write; undefined: the path itself is wrong. */
+function partOfInput(c: ir.ContextIR, cmd: ir.CommandIR, r: ir.ReadIR, path: Extract<ir.ExprIR, { kind: 'path' }>, resolves: boolean): string | undefined {
+    const [name, member, ...more] = path.segments as [string, string];
+    const own = `(${lowerFirst(r.aggregate)}: ${r.aggregate}, reads ${r.aggregate} at input.${lowerFirst(r.aggregate)})`;
+    const reference = cmd.inputs.find(f => f.name === name)?.type;
+    if (reference?.kind !== 'id') return resolves ? `a read takes its id from an input of its own ${own}` : undefined;
+    const a = reference.context === c.name ? c.aggregates.find(x => x.name === reference.aggregate) : undefined;
+    const field = a && [...a.fields, ...a.derived].find(f => f.name === member);
+    if (a && !field) return undefined;
+    if (!field || more.length > 0) return `a read follows no reference; take the id as an input of its own ${own}`;
+    const there = `${reference.aggregate}.${member}`;
+    return `a read follows no reference; take the id as an input too and compare it (reads ${reference.aggregate} at input.${name}, `
+        + `reads ${r.aggregate} at input.${member}, guard same: ${field.type.optional ? `${there} != null and ` : ''}input.${member} == ${there} raises …)`;
+}
+
+/**
+ * Where a command finds what it reads: the tenant's one (no `at`), an input (`at input.room`), or a field of the aggregate it
+ * changes (`at room`, D-96). The last is loaded after the aggregate, by the change itself (Tarol-Net's ILoads<T, TData>), so it
+ * goes only where the change can load both: an existing aggregate found by its id or key, one such read, nothing else loaded.
+ */
+function checkReads(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: AstNode, d: Diagnostics) {
+    for (const r of cmd.reads) {
+        const what = `${cmd.name} reads ${r.aggregate}`;
+        const input = `reads ${r.aggregate} at input.${lowerFirst(r.aggregate)}`;
+        const read = c.aggregates.find(x => x.name === r.aggregate);
+        if (!r.at) {
+            if (read && !read.perTenant) d.error(at, `${what} without at; only a perTenant aggregate is the tenant's one (${input})`);
+            continue;
+        }
+        const same = cmd.reads.filter(x => x.aggregate === r.aggregate);
+        if (same.length > 1 && same[0] === r && new RegExp(`"head":"${r.aggregate}"`).test(JSON.stringify([cmd.guards, cmd.emits, cmd.does, cmd.lets])))
+            d.error(at, `${cmd.name} reads ${same.length} ${r.aggregate}s; ${r.aggregate}.<field> can't say which (read them only to check they exist)`);
+        const place = exprText(r.at);
+        // Tarol-Net hands over one of several by its member, and that one has to be there
+        if ((cmd.inCode || cmd.guards.some(g => g.inCode)) && ir.readInput(r) && same.filter(x => !ir.readField(x)).length > 1
+            && (r.optional || cmd.inputs.some(f => f.name === ir.readInput(r) && f.type.optional)))
+            d.error(at, `${what} at ${place}, which may be absent, beside another ${r.aggregate}: the code receives each of them, so each must be there; make it required`);
+        const path = r.at as Extract<ir.ExprIR, { kind: 'path' }>;
+        if (path.head === 'event') {
+            d.error(at, `${what} at ${place}: a read takes its id from an input; map the event's value to one (reactsTo … { ${path.segments[0]} <- ${place} }, reads ${r.aggregate} at input.${path.segments[0]})`);
+            continue;
+        }
+        if (path.head !== 'input' && path.segments.length > 0) {
+            d.error(at, `${what} at ${place}: a read follows no reference; keep the id in ${a.name} (a field ${path.segments.at(-1)}, from an event that carries it) and read at ${path.segments.at(-1)}`);
+            continue;
+        }
+        const found = resolvePath(path, { context: c, aggregate: a, inputs: cmd.inputs, creating: cmd.kind === 'create' });
+        if (path.head === 'input' && path.segments.length > 1) {
+            const why = partOfInput(c, cmd, r, path, !('error' in found));
+            if (why) { d.error(at, `${what} at ${place}: ${why}`); continue; }
+        }
+        if ('error' in found) { d.error(at, `${what} at ${place}: ${found.error}`); continue; }
+        if (found.target.kind !== 'input' && found.target.kind !== 'field') {
+            d.error(at, `${what} at ${place}: a read takes its id from an input (${input}) or from a field of ${a.name}`);
+            continue;
+        }
+        const t = found.type;
+        if (t.kind !== 'id' || t.aggregate !== r.aggregate || t.context !== r.context) {
+            d.error(at, `${what} at ${place}, which is ${t.kind === 'id' && t.aggregate === r.aggregate ? `${t.context}.` : ''}${typeText(t)}`);
+            continue;
+        }
+        // an optional id is read when it is there: none reads nothing, an id must exist (Tarol-Net N-21 for an input)
+        if (t.optional) r.maybe = true;
+        if (found.target.kind === 'input') continue;
+        const stored = ir.storedRead(cmd)!;
+        const why = cmd.kind === 'orStart' ? `${cmd.name} may start its ${a.name} (orStart), which then has no ${place} yet`
+            : a.perTenant && !cmd.key ? `${a.name} is perTenant, and a change loads more only with an aggregate found by its id or key`
+            : cmd.loads ? `${cmd.name} loads ${cmd.loads.name} already, and a change loads one thing beside its ${a.name}`
+            : stored !== r ? `${cmd.name} reads the ${stored.aggregate} at ${ir.readField(stored)} already, and a change loads one thing beside its ${a.name}`
+            : undefined;
+        if (why) d.error(at, `${what} at ${place}, a field of ${a.name}: ${why}; ${insteadOfStored(cmd, r)}`);
+    }
+}
+
 /**
  * A guard's reverse question (D-58): `not any(Components where system == this and state == Active)`. The change counts the rows of
  * the list whose column refers to the command's aggregate before it decides (Tarol-Net N-37), so the command has a stream to ask
@@ -2742,6 +2814,8 @@ function checkCount(c: ir.ContextIR, cmd: ir.CommandIR, a: ir.AggregateIR, at: A
     if (cmd.kind === 'create') { d.error(at, `${what}: a creating command has no ${a.name} yet to ask about; a list refers to existing streams`); return; }
     if (cmd.kind === 'orStart') { d.error(at, `${what}: a command that may start its ${a.name} (orStart) can't ask a list; ask in a command on an existing one`); return; }
     if (cmd.loads) { d.error(at, `${what}: the command loads ${cmd.loads.name} already; a command loads data or asks a list, not both`); return; }
+    const stored = ir.storedRead(cmd);
+    if (stored) { d.error(at, `${what}: the command reads the ${stored.aggregate} that ${a.name}.${ir.readField(stored)} names; a command reads that or asks a list, not both: ${insteadOfStored(cmd, stored)}`); return; }
     const r = reverseQuestion(q, c, 'this', a);
     if ('error' in r) return;                                                                   // reported by the typing
     const name = `${lowerFirst(r.list.name)}Count`;

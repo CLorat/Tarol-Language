@@ -286,6 +286,43 @@
             "additionalProperties": false
           },
           {
+            "description": "The staff lowers an open invoice; it never asks for more than its own ride cost.",
+            "type": "object",
+            "properties": {
+              "ReduceInvoice": {
+                "type": "object",
+                "properties": {
+                  "invoice": {
+                    "description": "The name of a Invoice an earlier step created.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "invoice",
+                  "amount"
+                ]
+              },
+              "as": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A name for the Invoice, for later steps to refer to it by."
+              },
+              "$comment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ReduceInvoice"
+            ],
+            "additionalProperties": false
+          },
+          {
             "type": "object",
             "properties": {
               "SettleInvoice": {

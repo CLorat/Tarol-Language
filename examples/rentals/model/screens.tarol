@@ -24,7 +24,7 @@ screen InvoicesScreen {
   route "/invoices"
   title en "Invoices" de "Rechnungen"
   shows Invoices, InvoiceDetails
-  actions IssueInvoice, SettleInvoice
+  actions IssueInvoice, ReduceInvoice, SettleInvoice
   navigation group "Admin"
   icon "invoice"
 }

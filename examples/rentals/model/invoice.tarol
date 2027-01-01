@@ -13,12 +13,18 @@ aggregate Invoice {
     amount: Euro
     -> Open
   }
+  /// The station lowers what it asks, for a ride the bike spoiled.
+  event Reduced en "Reduced" de "Gemindert" {
+    amount: Euro
+  }
   event Settled {
     paid: Bool
     -> Paid
   }
 
   error RentalNotReturned conflict en "Only a returned rental is invoiced." de "Nur eine zurückgegebene Ausleihe wird abgerechnet."
+  error PaidAlready conflict en "The invoice is paid." de "Die Rechnung ist bezahlt."
+  error MoreThanTheRide conflict en "An invoice never asks for more than its ride." de "Eine Rechnung verlangt nie mehr als ihre Fahrt."
 }
 
 /// Every returned rental is invoiced; the station staff may issue one by hand too.
@@ -37,6 +43,18 @@ command IssueInvoice creates Invoice {
     rental <- input.rental
     amount <- input.amount
   }
+}
+
+// The rental is the one the invoice stores: `at rental`, not `at input.rental`. Who sends the command names the invoice only, so
+// it is never measured by another ride (D-96).
+/// The staff lowers an open invoice; it never asks for more than its own ride cost.
+command ReduceInvoice on Invoice {
+  label en "Reduce the invoice" de "Rechnung mindern"
+  amount: Euro en "Amount" de "Betrag"
+  reads Rental at rental
+  guard unpaid: state == Open raises PaidAlready
+  guard withinTheRide: Rental.amountDue != null and input.amount <= Rental.amountDue raises MoreThanTheRide
+  emits Reduced from input
 }
 
 command SettleInvoice on Invoice {

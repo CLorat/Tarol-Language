@@ -399,6 +399,20 @@ test ARiderDoesNotSettleAnInvoice {
   then state Open of invoice
 }
 
+/// An invoice is measured by its own ride: the same rider's dearer one, returned too, doesn't raise its limit (D-96).
+test AnInvoiceIsReducedWithinItsOwnRide {
+  given StartRental { bike <- "B-14" } by rita at 2026-11-02T10:00 -> short
+  given ReturnBike on short by rita at 2026-11-02T12:00
+  given StartRental { bike <- "B-15" } by rita at 2026-11-02T10:00 -> long
+  given ReturnBike on long by rita at 2026-11-02T18:00
+  given IssueInvoice { rental <- short  amount <- 6 } by staff -> invoice
+  when ReduceInvoice { amount <- 7 } on invoice by staff
+  then error MoreThanTheRide
+  when ReduceInvoice { amount <- 4 } on invoice by staff
+  then emits Reduced { amount <- 4 }
+  then list Invoices row invoice { amount <- 4 }
+}
+
 /// The invoice of a returned bike waits for its reaction; until then there is nothing to pay.
 test TheInvoiceFollowsTheReturn {
   given StartRental { bike <- "B-13" } by rita at 2026-11-02T10:00 -> ride

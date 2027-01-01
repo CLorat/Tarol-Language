@@ -211,12 +211,24 @@ export interface ForEachIR { item: string, list: ExprIR, where?: ExprIR, times?:
 
 export interface RouteIR { verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }
 
-/** `optional`: the aggregate may be missing; `maybe`: the id input is optional, none reads nothing (Tarol-Net N-21). */
+/** `optional`: the aggregate may be missing; `maybe`: the input or field with its id is optional, none reads nothing (Tarol-Net N-21). */
 /** A read of another aggregate: `at` an input, or without one the tenant's perTenant aggregate ([Reads<X>]). */
 /** A working calendar: the model's week (Mon … Sun), zone and region; the tenant's settings live in `aggregate`. */
 export interface CalendarIR { name: string, aggregate: string, week: string[], zone: string, region: string, docs: string[] }
 
 export interface ReadIR { aggregate: string, context: string, at?: ExprIR, optional: boolean, maybe?: boolean }
+
+/** The input a read takes its id from (`reads Room at input.room`); none for the tenant's one and for a stored one. */
+export const readInput = (r: ReadIR): string | undefined => r.at?.kind === 'path' && r.at.head === 'input' ? r.at.segments[0] : undefined;
+
+/**
+ * The field of the command's aggregate a read takes its id from (`reads Room at room`, D-96). It is never an input of the
+ * change: who sends the command doesn't say which one is read.
+ */
+export const readField = (r: ReadIR): string | undefined => r.at?.kind === 'path' && r.at.head !== 'input' ? r.at.head : undefined;
+
+/** The one read of a command whose id its aggregate stores: the change loads it after the aggregate. */
+export const storedRead = (c: CommandIR): ReadIR | undefined => c.reads.find(r => readField(r) !== undefined);
 
 /** `let parsed = parseDraft(draft)`: a value of a command, read by its name; type and pii are set by the checks. */
 export interface LetIR { name: string, value: ExprIR, type?: TypeIR, /** Absent as null (a copy of personal data or a photo). */ pii: boolean, docs: string[] }

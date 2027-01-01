@@ -148,6 +148,16 @@
         }
       ]
     },
+    "Rentals/invoice.reduced": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "amount",
+          "type": "Euro",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/invoice.settled": {
       "version": 1,
       "fields": [
