@@ -3,16 +3,22 @@
 All notable changes to `@clorat/tarol`, the Tarol language and its generators. The format follows Keep a Changelog; versions
 follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clorat/tarol@X` generates code for Tarol-Net `X`.
 
-## [Unreleased]
+## [0.8.0]
 
-### Added
+Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
+pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
+(lockstep).
+
+### In 0.8.0-beta.19: plans and places in a record
+
+#### Added
 
 - `PlanSheets` and `PlaceOnPlan` as members of a record, for an application whose fields are defined at run time: `drawing: PlanSheets? (rules in code)`, `spot: PlaceOnPlan? (rules in code)` (D-99). Nothing
   generated checks them: the command that stores such a record is `implemented in code`, and the pictures' scope, `KeepFiles` and the two endpoints are yours; `tarol generate` names the events. The example's
   `FactSheet.Code.cs` shows all of it. An `extern record` that stood in for one may become a record of the model: remove the C# type, keep
   the members' names, and read a stored event of yours in a test.
 
-### Changed
+#### Changed
 
 - `tarol check` refuses a plan or a place that an aggregate's `Started` requires when a command starts it by its key (`key (…) orStart`). It passed for a plan that is a field (`Started { nr: String  plan: PlanSheets }`) and a
   command `implemented in code`: the plan was stored as it was sent before that code ran, and the code then found it stored already. Leave it out of `Started`, and store the checked one in an event that follows.
@@ -21,16 +27,10 @@ follow SemVer and move in lockstep with Tarol-Net and Tarol-Svelte (D-37): `@clo
   has its upcasters from every version that was stored, and call `RebuildStates<T>()` for these aggregates before the first requests, or their first loads are slower and the sweep of files waits. The name
   `place.kind` of a stored place with a kind stays as it is.
 
-### Fixed
+#### Fixed
 
 - A command whose guard, skip or value reads only a member of an input (`input.spot.row`) became C# that doesn't compile (CS0103): the input was no parameter of the aggregate's method.
 - A place or a plan that is a record's member is an `Option` wherever it is compared, also below an input or in a row.
-
-## [0.8.0]
-
-Tarol is in beta: used by real applications, and the language and what it generates may still change before 1.0. The first
-pre-release is `0.8.0-beta.1`; each pre-release generates code for the Tarol-Net and Tarol-Svelte of its own version
-(lockstep).
 
 ### In 0.8.0-beta.18: plans, and where something is on one
 
