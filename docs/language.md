@@ -365,7 +365,7 @@ The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the g
 `[EventType("rental.marked_overdue", 2)]` on the event.
 
 **What is stored beside the events follows.** An aggregate is loaded from its stored state, and with a new version of one of its events
-that state is read from the events again, through the upcasts (Tarol-Net's N-69, not in 0.8.0-beta.18 yet). So with each new version
+that state is read from the events again, through the upcasts (Tarol-Net's N-69, since 0.8.0-beta.19). So with each new version
 call `RebuildStates<T>()` for the aggregate before the first requests: without it the first loads are slower, and the sweep of files
 deletes nothing for a tenant that has an old state. What else was built from the old value (a list, until its own next `version`, the
 search, a `unique` key) is in Tarol-Net's `docs/migration/persistence.md` §46.
