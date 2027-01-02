@@ -1017,6 +1017,13 @@ function checkOperations(contexts: ir.ContextIR[], files: ast.File[], d: Diagnos
     }
 }
 
+/** The members of a C# class with the class's own name, which it can't have (CS0542): `aggregate Plan { plan: … }`, and a record as well. */
+function ownNamed(x: { name: string; fields: ir.FieldIR[] } & object): { name: string }[] {
+    return [...x.fields, ...'derived' in x ? x.derived as ir.DerivedIR[] : []].filter(f => f.name.charAt(0).toUpperCase() + f.name.slice(1) === x.name);
+}
+const ownNameError = (x: { name: string }, f: { name: string }) =>
+    `${x.name}.${f.name}: C# takes no member with the name of its own type; rename one of them (${f.name === 'plan' ? 'sheets, for a plan' : `${f.name}Name or ${f.name}Text, for example`})`;
+
 /** The first personal data a type holds (`Contact.phone`), through records and lists; an extern record's members aren't known. */
 function personalMember(c: ir.ContextIR, t: ir.TypeIR, seen = new Set<string>()): string | undefined {
     if (t.kind === 'list') return personalMember(c, t.element, seen);
@@ -1041,6 +1048,7 @@ function checkStarts(contexts: ir.ContextIR[], files: ast.File[], d: Diagnostics
 
     /** Why the record at `path` can't be made, or undefined. */
     const unmade = (f: ir.FieldIR, c: ir.ContextIR, path: string, within: ir.RecordIR[]): string | undefined => {
+        if (within.length > 0 && onPlans(f.type) && !f.type.optional) return `${path} is ${ir.isPlan(f.type) ? 'a plan' : 'a place'}, which starts absent; make it optional (${typeText(f.type)}?)`;
         if (f.type.kind !== 'record' || f.type.optional || f.initial) return undefined;
         const name = f.type.name, owner = ir.declaredIn(f.type, c, contexts);
         const r = owner.records.find(x => x.name === name);
@@ -1448,10 +1456,8 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
         // Tarol-Net stores a root's state as one object whose "id", "version" and "schema" are its own (TPRM025)
         if (!a.extern) for (const f of a.fields.filter(f => ['id', 'version', 'schema'].includes(f.name)))
             d.error(at, `${a.name}.${f.name}: the state reserves the name ${f.name}; name the field after what it holds (e.g. profileVersion)`);
-        // a member of a C# class can't have the class's name (CS0542): `aggregate Plan { plan: … }`
         if (!a.extern) for (const x of [a, ...a.entities, ...a.events, ...a.entities.flatMap(y => y.events)])
-            for (const f of [...x.fields, ...'derived' in x ? x.derived : []]) if (f.name.charAt(0).toUpperCase() + f.name.slice(1) === x.name)
-                d.error(at, `${x === a ? '' : `${a.name}.`}${x.name}.${f.name}: C# takes no member with the name of its own type; rename one of them (${f.name === 'plan' ? 'sheets, for a plan' : `${f.name}Name or ${f.name}Text, for example`})`);
+            for (const f of ownNamed(x)) d.error(at, `${x === a ? '' : `${a.name}.`}${ownNameError(x, f)}`);
         // a field and an event are both members of the C# aggregate (a property and a nested record): one name, CS0102
         for (const f of [...a.fields, ...a.derived])
             if (a.events.some(e => e.name === f.name.charAt(0).toUpperCase() + f.name.slice(1)))
@@ -1662,6 +1668,7 @@ function check(c: ir.ContextIR, files: ast.File[], d: Diagnostics) {
     };
     for (const r of c.records) {
         derivedChecks(r.name, r.derived, { context: c, inputs: [], creating: false, record: r });
+        if (!r.extern) for (const f of ownNamed(r)) d.error(node(ast.isRecordDecl, r.name), ownNameError(r, f));
         for (const k of r.checks) {
             const t = typeOf(k.condition, { context: c, inputs: [], creating: false, record: r });
             if ('error' in t) d.error(files[0]!, `${r.name}: check: ${t.error}`);

@@ -702,6 +702,13 @@
         "key"
       ]
     },
+    "factSheetDetails": {
+      "kind": "view",
+      "aggregate": "FactSheet",
+      "references": {
+        "station": "Station"
+      }
+    },
     "invoiceDetails": {
       "kind": "view",
       "aggregate": "Invoice",
@@ -1216,6 +1223,9 @@
       "staff": "always",
       "mechanic": "always"
     },
+    "beginFactSheet": {
+      "staff": "always"
+    },
     "bikeDayView": {
       "staff": "always"
     },
@@ -1272,6 +1282,9 @@
       "staff": "always"
     },
     "duties": {
+      "staff": "always"
+    },
+    "factSheetDetails": {
       "staff": "always"
     },
     "failSafetyCheck": {
@@ -1426,6 +1439,9 @@
       "staff": "always"
     },
     "withdrawRepair": {
+      "staff": "always"
+    },
+    "writeFactSheet": {
       "staff": "always"
     },
     "writeRepairGuide": {

@@ -222,6 +222,26 @@
         }
       ]
     },
+    "Rentals/fact_sheet.begun": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "station",
+          "type": "Station",
+          "pii": false
+        }
+      ]
+    },
+    "Rentals/fact_sheet.noted": {
+      "version": 1,
+      "fields": [
+        {
+          "name": "entries",
+          "type": "List<Entry>",
+          "pii": false
+        }
+      ]
+    },
     "Rentals/invoice.issued": {
       "version": 1,
       "fields": [

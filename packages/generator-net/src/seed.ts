@@ -50,11 +50,15 @@ export function seedTitle(c: ContextIR, a: AggregateIR): string | undefined {
     return candidates.find(n => { const f = n === undefined ? undefined : a.fields.find(x => x.name === n); return !!f && isText(f.type); });
 }
 
+/** Whether a value can't be given without a plan or a place: one itself, and a record (or a list of records) that always has one. */
+const needsPlan = (c: ContextIR, t: TypeIR): boolean => onPlans(t) || (t.kind === 'list' ? needsPlan(c, t.element)
+    : t.kind === 'record' && (c.records.find(r => r.name === t.name)?.fields ?? []).some(f => !f.type.optional && f.type.kind !== 'list' && needsPlan(c, f.type)));
+
 export function seedCommands(c: ContextIR): SeedCommand[] {
     // a seed gives no files (D-69): a command that needs a photo isn't a step, an optional photo is left out (none). A plan is pictures, and a
     // place names a sheet, whose id only a plan has
-    const photo = (f: FieldIR) => (f.type.kind === 'builtin' && f.type.name === 'Photo') || onPlans(f.type);
-    return c.commands.filter(cmd => !cmd.inputs.some(f => photo(f) && !f.type.optional)).map(cmd => {
+    const photo = (f: FieldIR) => (f.type.kind === 'builtin' && f.type.name === 'Photo') || needsPlan(c, f.type);
+    return c.commands.filter(cmd => !cmd.inputs.some(f => photo(f) && !f.type.optional && f.type.kind !== 'list')).map(cmd => {
         const a = c.aggregates.find(x => x.name === cmd.aggregate)!;
         const members: Member[] = [];
         if (cmd.kind !== 'create' && !a.perTenant && !cmd.key)
@@ -235,9 +239,9 @@ function typeSchema(c: ContextIR, t: TypeIR, own: ConstraintIR[], reference?: st
         }
         case 'record': {
             const r = c.records.find(x => x.name === t.name);
-            const properties: Record<string, Schema> = {};
-            for (const f of r?.fields ?? []) properties[jsonName(pascal(f.name))] = typeSchema(c, f.type, f.constraints);
-            const required = (r?.fields ?? []).filter(f => !f.type.optional).map(f => jsonName(pascal(f.name)));
+            const properties: Record<string, Schema> = {}, fields = (r?.fields ?? []).filter(f => !needsPlan(c, f.type));
+            for (const f of fields) properties[jsonName(pascal(f.name))] = typeSchema(c, f.type, f.constraints);
+            const required = fields.filter(f => !f.type.optional).map(f => jsonName(pascal(f.name)));
             s = { type: 'object', properties, additionalProperties: false, ...(required.length > 0 ? { required } : {}) };
             break;
         }

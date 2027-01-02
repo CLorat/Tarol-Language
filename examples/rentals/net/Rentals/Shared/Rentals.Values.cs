@@ -24,5 +24,11 @@ public sealed partial record Location([Length(1, 60), Pattern("^[^ ]")] string S
 /// <summary>A step of a duty, found by its key: its text may change, the key never does.</summary>
 public sealed partial record DutyStep(DutyKey Step, string Text, bool Required) : IValidatable;
 
+/// <summary>
+/// One line of a fact sheet. Which lines there are, and what each holds, a station defines while the application runs: a note, a drawing or a spot.
+/// What a plan or a place in it allows is in that definition, so the model can't say it, and nothing generated checks it.
+/// </summary>
+public sealed partial record Entry([Length(1, 40)] string Key, [Length(1, 200)] Option<string> Note, Option<PlanSheets> Drawing, Option<PlaceOnPlan> Spot) : IValidatable;
+
 /// <summary>A line of a rental's history.</summary>
 public sealed partial record RentalNote(DateTimeOffset At, string Text, bool Seen) : IValidatable;

@@ -4,20 +4,20 @@
   a list's row too. A required record starts with its members'; a value object without one is null.
 - `aggregate A perTenant`: one per tenant; its commands and views take no id.
 - `states S initial, T` becomes `AState` with `[Lifecycle]`; its edges are the commands' `transitions`.
-  `T entry`: a creation may also start in T. `states en "Status" S initial, …` labels the state field.
+  `T entry`: a start too. `states en "Status" S initial, …` labels the state field.
 - `retention 3650 d`: deleted that long after its last event.
-- `unique name ignoring case raises E released in Gone` (or `unique (a, b) …`): a taken key is 409 `E`, checked in the commit.
+- `unique name ignoring case raises E released in Gone` (or `unique (a, b) …`): a taken key is 409 `E` at the commit.
   Its fields: required, single, not `pii`.
 - `frozen in Retired raises E`: commands refuse those states first (409 `E`). One that may run there says
   `command X on A unfreezes` (needed to leave the state, and on `implemented in code`).
-- `invariant name: condition raises E`: checked before each commit.
+- `invariant name: condition raises E`: checked at each commit.
 - `key a, b` derives the stream id from them (`IdOf`); commands find it with `on A key (input.a, input.b)`.
 - `entity Damage in damages { kind: Kind  event Reported creates { … }  event Removed deletes { } }`: an entity set.
   `emits Damage.Removed at input.damage`: on that one.
 
 ## Events
 
-An event's fields set the state's of the same name; `-> S` moves the state. Give each the type and `pii` of its state field.
+Fields set the state's of the same name; `-> S` moves the state. Give each the type and `pii` of its state field.
 
 - `apply field <- expr` sets a field of another name (reads `event.x` and the state before).
 - Record lists: `add history { at <- event.at }`, `add history for each t in event.list { at <- t }`,
@@ -26,9 +26,10 @@ An event's fields set the state's of the same name; `-> S` moves the state. Give
 - Find a list's items by one member (`… where s => s.key == event.key`), in events that set no state field: the log keeps
   items apart (`[AuditItem]`). In a used app raise `AddAudit`'s `a.Version`.
 - `event E version 2 { … upcast from 1 { fee <- 0  level <- High  tags <- []  a <- event.old  rename when to at } }`: a stored event changes only
-  so (`event.old`: as stored; `pii` only to `pii`). Version 3 adds `upcast from 2 { … }`, keeping this one.
-- `upcast from Old 1 { … }` in E: reads the event `Old`, gone from the model, as E's version 1.
-- `upcast from 1 implemented in code`: your `partial void Upcast(JsonObject)`.
+  so (`event.old`: as stored; `pii` only to `pii`). Version 3 adds `upcast from 2 { … }`, keeping this one. After each new one
+  the host runs `RebuildStates<A>()` before it takes requests.
+- `upcast from Old 1 { … }` in E: reads `Old`, gone from the model, as E's version 1.
+- `upcast from 1 implemented in code`: your `Upcast(JsonObject)`.
 - `tarol.lock.json` refuses other changes since `tarol release`.
 
 ## Errors

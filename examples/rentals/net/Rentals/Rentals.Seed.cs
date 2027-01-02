@@ -26,6 +26,10 @@ public static class RentalsSeed
             { Members = ["duty", "step", "text", "required"], Required = ["duty", "step", "text", "required"], References = [new("duty", "Duty")] },
         new SeedCommand<DropDutyStep>("DropDutyStep", "Duty", Json.GetTypeInfo<DropDutyStep>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["duty", "step"], Required = ["duty", "step"], References = [new("duty", "Duty")] },
+        new SeedCommand<BeginFactSheet>("BeginFactSheet", "FactSheet", Json.GetTypeInfo<BeginFactSheet>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["station"], Required = ["station"], References = [new("station", "Station")] },
+        new SeedCommand<WriteFactSheet>("WriteFactSheet", "FactSheet", Json.GetTypeInfo<WriteFactSheet>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
+            { Members = ["factSheet", "entries"], Required = ["factSheet"], Lists = ["entries"], References = [new("factSheet", "FactSheet")] },
         new SeedCommand<IssueInvoice>("IssueInvoice", "Invoice", Json.GetTypeInfo<IssueInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))
             { Members = ["rental", "amount"], Required = ["rental", "amount"], References = [new("rental", "Rental")] },
         new SeedCommand<ReduceInvoice>("ReduceInvoice", "Invoice", Json.GetTypeInfo<ReduceInvoice>(), static (p, c, x, t) => p.Run(c, x, cancellationToken: t))

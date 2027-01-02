@@ -384,7 +384,9 @@ export function expr(e: ExprIR, c: ExprContext, outer = 0): string {
                 // a place or a plan that may be null (an optional input, personal data) beside a stored one: null isn't an Option<T>
                 const sides = [[e.left, lt], [e.right, rt]] as const;
                 if (sides.every(([, t]) => !('error' in t) && onPlans(t.type) && t.type.optional)) {
-                    const option = (x: ExprIR) => !c.nullable && !piiOf(x, c.scope) && !(x.kind === 'path' && x.head === 'input');
+                    // a record's member is an Option wherever the record stands: in an input, in an element of a row's list
+                    const ofParam = (x: ExprIR) => x.kind === 'path' && (() => { const r = resolvePath(x, c.scope); return !('error' in r) && r.target.kind === 'param' && r.members.length > 0; })();
+                    const option = (x: ExprIR) => (!c.nullable || ofParam(x)) && !piiOf(x, c.scope) && !(x.kind === 'path' && x.head === 'input' && x.segments.length === 1);
                     if (sides.some(([x]) => option(x)) && !sides.every(([x]) => option(x)))
                         return wrap(sides.map(([x]) => `${expr(x, c, 7)}${option(x) ? '.ToNullable()' : ''}`).join(` ${e.op} `), p);
                 }

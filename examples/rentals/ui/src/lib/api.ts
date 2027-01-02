@@ -25,6 +25,8 @@ export type BikeModelId = Id<'BikeModel'>;
 export type CargoBikeId = Id<'CargoBike'>;
 /** The id of a Duty (a UUID string). */
 export type DutyId = Id<'Duty'>;
+/** The id of a FactSheet (a UUID string). */
+export type FactSheetId = Id<'FactSheet'>;
 /** The id of a Invoice (a UUID string). */
 export type InvoiceId = Id<'Invoice'>;
 /** The id of a Pump (a UUID string). */
@@ -89,6 +91,10 @@ export interface AreasRow {
   id: string;
   name: string;
   station: string;
+}
+
+export interface BeginFactSheet {
+  station: IdOfStation;
 }
 
 /** The code on the bike's sticker: typed, or scanned from its QR code or barcode (D-68). */
@@ -224,7 +230,24 @@ export interface DutiesRow {
 
 export type DutyKey = string;
 
+/**
+ * One line of a fact sheet. Which lines there are, and what each holds, a station defines while the application runs: a note, a drawing or a spot.
+ * What a plan or a place in it allows is in that definition, so the model can't say it, and nothing generated checks it.
+ */
+export interface Entry {
+  key: string;
+  note: string | null;
+  drawing: PlanSheets | null;
+  spot: PlaceOnPlan | null;
+}
+
 export type Euro = number;
+
+export interface FactSheetDetails {
+  id: string;
+  station: IdOfStation;
+  entries: Entry[];
+}
 
 export interface FailSafetyCheck {
   repair: IdOfRepair;
@@ -590,6 +613,11 @@ export type WarrantyClaimState = "Waiting" | "Open" | "Filed" | "Dropped";
 /** The bike is fine after all. */
 export type WithdrawRepair = object;
 
+/** All entries as they are now. Its code checks each plan and place, and the events that keep a plan's pictures are named there too. */
+export interface WriteFactSheet {
+  entries: Entry[];
+}
+
 /** The text as it is now. The same text again changes nothing. */
 export interface WriteRepairGuide {
   text: FormattedText;
@@ -687,6 +715,12 @@ export type AreasFacets = {
   count: number;
 })[];
 };
+
+/** The codes BeginFactSheet answers with, as the backend declares them (x-tarol-errors). */
+export type BeginFactSheetCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Station.NotFound" | "Stream.VersionConflict";
+
+/** The input of BeginFactSheet. */
+export type BeginFactSheetInput = BeginFactSheet;
 
 /** The codes BikeDayView answers with, as the backend declares them (x-tarol-errors). */
 export type BikeDayViewCode = "Auth.Forbidden" | "BikeDay.NotFound";
@@ -845,6 +879,9 @@ export type DutiesFacets = {
   count: number;
 })[];
 };
+
+/** The codes FactSheetDetails answers with, as the backend declares them (x-tarol-errors). */
+export type FactSheetDetailsCode = "Auth.Forbidden" | "FactSheet.NotFound";
 
 /** The codes FailSafetyCheck answers with, as the backend declares them (x-tarol-errors). */
 export type FailSafetyCheckCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "SafetyCheck.NotFound" | "SafetyCheck.NotYourSafetyCheck" | "SafetyCheck.SafetyCheckClosed" | "SafetyCheckState.NotAllowed" | "Stream.VersionConflict";
@@ -1437,6 +1474,12 @@ export type WithdrawRepairCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" |
 /** The input of WithdrawRepair. */
 export type WithdrawRepairInput = { readonly repair: RepairId } & WithdrawRepair;
 
+/** The codes WriteFactSheet answers with, as the backend declares them (x-tarol-errors). */
+export type WriteFactSheetCode = "Auth.Forbidden" | "FactSheet.NotFound" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "Stream.VersionConflict";
+
+/** The input of WriteFactSheet. */
+export type WriteFactSheetInput = { readonly factSheet: FactSheetId } & WriteFactSheet;
+
 /** The codes WriteRepairGuide answers with, as the backend declares them (x-tarol-errors). */
 export type WriteRepairGuideCode = "Auth.Forbidden" | "Idempotency.DuplicateKey" | "Idempotency.KeyReused" | "RepairGuide.NotFound" | "RepairGuide.TextChanged" | "Stream.VersionConflict";
 
@@ -1498,6 +1541,16 @@ export const shapes = {
       fields: {
         title: {
           type: "text",
+        },
+      },
+    },
+    beginFactSheet: {
+      kind: "creation",
+      params: {},
+      fields: {
+        station: {
+          type: "id",
+          id: "Station",
         },
       },
     },
@@ -2059,6 +2112,41 @@ export const shapes = {
       },
       fields: {},
     },
+    writeFactSheet: {
+      kind: "change",
+      params: {
+        factSheet: {
+          type: "id",
+          id: "FactSheet",
+        },
+      },
+      fields: {
+        entries: {
+          type: "list",
+          of: {
+            type: "record",
+            record: "Entry",
+            fields: {
+              key: {
+                type: "text",
+              },
+              note: {
+                type: "text",
+                nullable: true,
+              },
+              drawing: {
+                type: "plan",
+                nullable: true,
+              },
+              spot: {
+                type: "place",
+                nullable: true,
+              },
+            },
+          },
+        },
+      },
+    },
     writeRepairGuide: {
       kind: "change",
       params: {
@@ -2344,6 +2432,48 @@ export const shapes = {
       },
       sort: ["Name"],
       facets: ["shift"],
+    },
+    factSheetDetails: {
+      kind: "view",
+      params: {
+        factSheet: {
+          type: "id",
+          id: "FactSheet",
+        },
+      },
+      fields: {
+        id: {
+          type: "uuid",
+        },
+        station: {
+          type: "id",
+          id: "Station",
+        },
+        entries: {
+          type: "list",
+          of: {
+            type: "record",
+            record: "Entry",
+            fields: {
+              key: {
+                type: "text",
+              },
+              note: {
+                type: "text",
+                nullable: true,
+              },
+              drawing: {
+                type: "plan",
+                nullable: true,
+              },
+              spot: {
+                type: "place",
+                nullable: true,
+              },
+            },
+          },
+        },
+      },
     },
     invoiceDetails: {
       kind: "view",
@@ -3113,6 +3243,8 @@ export const requests = {
   areaDetails: ({ area }: { readonly area: AreaId }): ReadRequest => ({ path: `/areas/${enc(area)}`, subject: area, stream: "Area" }),
   /** GET /areas */
   areas: (query: AreasQuery = {}): ReadRequest => ({ path: `/areas`, query }),
+  /** POST /fact-sheets */
+  beginFactSheet: (body: BeginFactSheetInput): ChangeRequest<Created<FactSheetId>> => ({ method: 'POST', path: `/fact-sheets`, body }),
   /** GET /bike-days/{bikeDay} */
   bikeDayView: ({ bikeDay }: { readonly bikeDay: BikeDayId }): ReadRequest => ({ path: `/bike-days/${enc(bikeDay)}`, subject: bikeDay, stream: "BikeDay" }),
   /** GET /bike-models/{bikeModel} */
@@ -3149,6 +3281,8 @@ export const requests = {
   dropDutyStep: ({ duty, ...body }: DropDutyStepInput): ChangeRequest => ({ method: 'POST', path: `/duties/${enc(duty)}/drop-duty-step`, body }),
   /** GET /duties */
   duties: (query: DutiesQuery = {}): ReadRequest => ({ path: `/duties`, query }),
+  /** GET /fact-sheets/{factSheet} */
+  factSheetDetails: ({ factSheet }: { readonly factSheet: FactSheetId }): ReadRequest => ({ path: `/fact-sheets/${enc(factSheet)}`, subject: factSheet, stream: "FactSheet" }),
   /** POST /safety-checks/fail-safety-check */
   failSafetyCheck: (body: FailSafetyCheckInput): ChangeRequest => ({ method: 'POST', path: `/safety-checks/fail-safety-check`, body }),
   /** POST /warranty-claims/file-claim */
@@ -3247,6 +3381,8 @@ export const requests = {
   warrantyClaimInbox: (query: WarrantyClaimInboxQuery = {}): ReadRequest => ({ path: `/warranty-claim-inbox`, query }),
   /** POST /repairs/{repair}/withdraw-repair */
   withdrawRepair: ({ repair, ...body }: WithdrawRepairInput): ChangeRequest => ({ method: 'POST', path: `/repairs/${enc(repair)}/withdraw-repair`, body }),
+  /** PUT /fact-sheets/{factSheet}/entries */
+  writeFactSheet: ({ factSheet, ...body }: WriteFactSheetInput): ChangeRequest => ({ method: 'PUT', path: `/fact-sheets/${enc(factSheet)}/entries`, body }),
   /** POST /repair-guides/{repairGuide}/write-repair-guide */
   writeRepairGuide: ({ repairGuide, ...body }: WriteRepairGuideInput): ChangeRequest<Created<RepairGuideId> | undefined> => ({ method: 'POST', path: `/repair-guides/${enc(repairGuide)}/write-repair-guide`, body }),
 };
@@ -3264,6 +3400,9 @@ export const rules = {
   },
   addRepairGuide: {
     "title": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":200}],
+  },
+  beginFactSheet: {
+    "station": [{"rule":"Required","code":"Required"}],
   },
   buyCargoBike: {
     "model": [{"rule":"Required","code":"Required"}],
@@ -3380,6 +3519,11 @@ export const rules = {
   takeWarrantyClaim: {
     "warrantyCase": [{"rule":"Required","code":"Required"}],
   },
+  writeFactSheet: {
+    "entries": [{"rule":"Required","code":"Required"}, {"rule":"Count","code":"Count","min":0,"max":40}],
+    "entries[].key": [{"rule":"Required","code":"Required"}, {"rule":"Length","code":"Length","min":1,"max":40}],
+    "entries[].note": [{"rule":"Length","code":"Length","min":1,"max":200}],
+  },
   writeRepairGuide: {
     "text": [{"rule":"Required","code":"Required"}],
     "startedFrom": [{"rule":"Required","code":"Required"}],
@@ -3410,6 +3554,7 @@ export const errors = {
   addRepairGuide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   areaDetails: ["Area.NotFound", "Auth.Forbidden"],
   areas: ["Auth.Forbidden", "Projection.Building"],
+  beginFactSheet: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Station.NotFound", "Stream.VersionConflict"],
   bikeDayView: ["Auth.Forbidden", "BikeDay.NotFound"],
   bikeModelDetails: ["Auth.Forbidden", "BikeModel.NotFound"],
   bikeModels: ["Auth.Forbidden", "Projection.Building"],
@@ -3428,6 +3573,7 @@ export const errors = {
   dropClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   dropDutyStep: ["Auth.Forbidden", "Duty.DutyTaken", "Duty.NotFound", "Duty.StepUnknown", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   duties: ["Auth.Forbidden", "Projection.Building"],
+  factSheetDetails: ["Auth.Forbidden", "FactSheet.NotFound"],
   failSafetyCheck: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "SafetyCheck.NotFound", "SafetyCheck.NotYourSafetyCheck", "SafetyCheck.SafetyCheckClosed", "SafetyCheckState.NotAllowed", "Stream.VersionConflict"],
   fileClaim: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict", "WarrantyClaim.NotFound", "WarrantyClaim.NotYourWarrantyClaim", "WarrantyClaim.WarrantyClaimClosed", "WarrantyClaimState.NotAllowed"],
   finishRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairWork.NotFound", "RepairWork.NotYourRepairWork", "RepairWork.RepairWorkClosed", "RepairWorkState.NotAllowed", "Stream.VersionConflict"],
@@ -3477,6 +3623,7 @@ export const errors = {
   tarolSearch: ["Search.Building", "Auth.Forbidden", "Tenant.NotFound"],
   warrantyClaimInbox: ["Auth.Forbidden", "Projection.Building"],
   withdrawRepair: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Repair.NotFound", "RepairState.NotAllowed", "Stream.VersionConflict"],
+  writeFactSheet: ["Auth.Forbidden", "FactSheet.NotFound", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "Stream.VersionConflict"],
   writeRepairGuide: ["Auth.Forbidden", "Idempotency.DuplicateKey", "Idempotency.KeyReused", "RepairGuide.NotFound", "RepairGuide.TextChanged", "Stream.VersionConflict"],
 } as const;
 
@@ -3493,6 +3640,9 @@ export function tarol(client: TarolClient) {
       /** POST /repair-guides */
       addRepairGuide: (input: AddRepairGuideInput, options?: ChangeOptions): Promise<Result<Created<RepairGuideId>, AddRepairGuideCode>> =>
         client.change<Created<RepairGuideId>>(requests.addRepairGuide(input), options) as Promise<Result<Created<RepairGuideId>, AddRepairGuideCode>>,
+      /** POST /fact-sheets */
+      beginFactSheet: (input: BeginFactSheetInput, options?: ChangeOptions): Promise<Result<Created<FactSheetId>, BeginFactSheetCode>> =>
+        client.change<Created<FactSheetId>>(requests.beginFactSheet(input), options) as Promise<Result<Created<FactSheetId>, BeginFactSheetCode>>,
       /** POST /cargo-bikes */
       buyCargoBike: (input: BuyCargoBikeInput, options?: ChangeOptions): Promise<Result<Created<CargoBikeId>, BuyCargoBikeCode>> =>
         client.change<Created<CargoBikeId>>(requests.buyCargoBike(input), options) as Promise<Result<Created<CargoBikeId>, BuyCargoBikeCode>>,
@@ -3613,6 +3763,9 @@ export function tarol(client: TarolClient) {
       /** POST /repairs/{repair}/withdraw-repair */
       withdrawRepair: (input: WithdrawRepairInput, options?: ChangeOptions): Promise<Result<undefined, WithdrawRepairCode>> =>
         client.change(requests.withdrawRepair(input), options) as Promise<Result<undefined, WithdrawRepairCode>>,
+      /** PUT /fact-sheets/{factSheet}/entries */
+      writeFactSheet: (input: WriteFactSheetInput, options?: ChangeOptions): Promise<Result<undefined, WriteFactSheetCode>> =>
+        client.change(requests.writeFactSheet(input), options) as Promise<Result<undefined, WriteFactSheetCode>>,
       /** POST /repair-guides/{repairGuide}/write-repair-guide */
       writeRepairGuide: (input: WriteRepairGuideInput, options?: ChangeOptions): Promise<Result<Created<RepairGuideId> | undefined, WriteRepairGuideCode>> =>
         client.change<Created<RepairGuideId> | undefined>(requests.writeRepairGuide(input), options) as Promise<Result<Created<RepairGuideId> | undefined, WriteRepairGuideCode>>,
@@ -3662,6 +3815,11 @@ export function tarol(client: TarolClient) {
       duties: (query?: DutiesQuery, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<Page<DutiesRow, DutiesFacets>, DutiesCode>> => {
         const r = requests.duties(query);
         return client.read<Page<DutiesRow, DutiesFacets>>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<Page<DutiesRow, DutiesFacets>, DutiesCode>>;
+      },
+      /** GET /fact-sheets/{factSheet} */
+      factSheetDetails: (p: { readonly factSheet: FactSheetId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<FactSheetDetails, FactSheetDetailsCode>> => {
+        const r = requests.factSheetDetails(p);
+        return client.read<FactSheetDetails>(r.path, r.query ? { ...options, query: r.query } : options) as Promise<Result<FactSheetDetails, FactSheetDetailsCode>>;
       },
       /** GET /invoices/{invoice} */
       invoiceDetails: (p: { readonly invoice: InvoiceId }, options: Omit<ReadOptions, 'query'> = {}): Promise<Result<InvoiceDetails, InvoiceDetailsCode>> => {

@@ -364,6 +364,12 @@ default, an enum's first member).
 The upcast generates an `IEventUpcaster` marked `[Upcasts<Rental>]`, which the generated module registers (Tarol-Net N-18), and
 `[EventType("rental.marked_overdue", 2)]` on the event.
 
+**What is stored beside the events follows.** An aggregate is loaded from its stored state, and with a new version of one of its events
+that state is read from the events again, through the upcasts (Tarol-Net's N-69, not in 0.8.0-beta.18 yet). So with each new version
+call `RebuildStates<T>()` for the aggregate before the first requests: without it the first loads are slower, and the sweep of files
+deletes nothing for a tenant that has an old state. What else was built from the old value (a list, until its own next `version`, the
+search, a `unique` key) is in Tarol-Net's `docs/migration/persistence.md` §46.
+
 **Every older version keeps its upcast.** What version 1 stored is still in the store when the event reaches version 3, so the
 next change adds a block and deletes none:
 
@@ -1556,6 +1562,7 @@ Expressions appear in guards, invariants, `where`, rule formulas and mappings.
 | `FormattedText`, `FormattedText?` | `FormattedText` (starts as `FormattedText.Empty`), `FormattedText?` (Tarol.RichText) | none (refused as a column) |
 | `PlanSheets?` | `Option<PlanSheets>` (Tarol.Plans) | none (refused as a column) |
 | `PlaceOnPlan?` | `Option<PlaceOnPlan>` (Tarol.Plans) | `PlaceOnPlan?`, and two columns to filter by: `<Place>Of`, `<Place>Sheet` |
+| either in a record, `(rules in code)` | the same, as the record's property | a record with a place: `Option<PlaceOnPlan>` in it; with a plan: none (refused as a column) |
 
 **Photos** (D-69). `Photo` is an image the server stores (Tarol.Files: checked, hashed, encrypted with the tenant's key) and
 the state keeps a reference to, Tarol.Files' `FileRef`, never the bytes. A command's input is uploaded by the client; the field
@@ -1733,13 +1740,33 @@ list Pumps of Pump { columns name sort default, area, area.station, place }
   `@clorat/tarol-components`'s.
 - **The lock** holds the type and whether a place says a `kind`. A released place without a kind can't get a second aggregate in `on …`
   unless the event gets a new version whose upcast, in code, gives the place its member `kind`, and the list a new version; `max` and the rest of `on …` may change in any release.
-  A record's stored state is then read from its events again by itself: a place with a kind has another name in it (`[StateName("place.kind")]`).
+  A record's stored state is then read from its events again by itself, as for every new version of an event (§3). A place with a kind also has another name in it,
+  `[StateName("place.kind")]`, from when the versions didn't count; the name stays (D-98).
 - **Personal data**: `place: PlaceOnPlan? (on home) pii` (after `on …`) is sealed like any other value, so no list or plan shows it. Its event says `pii` too, the command's input doesn't: that one is required.
   With `pii of guest` the event carries the guest on beside it: `emits Put from input { guest <- guest }`. An `extern` aggregate keeps its pictures itself (`KeepFiles`).
 - **The project** references `Tarol.Plans`.
-- **`tarol check` refuses** a plan or a place in a `List<…>`, a record, an operation, a task's outcome, a rule; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
+- **In a record** (D-99), for an application whose fields are defined at run time: what such a value allows is in the field's definition, so the model can't say it, and `(rules in code)` is the
+  one rule there. The record stands wherever one may: in an event, a state, an entity, a command, an operation, a list, another record.
+
+  ```tarol
+  record Entry { key: String  note: String?  drawing: PlanSheets? (rules in code)  spot: PlaceOnPlan? (rules in code) }
+  aggregate FactSheet { station: Station  entries: List<Entry>  event Noted { entries: List<Entry> } }
+  command WriteFactSheet on FactSheet implemented in code { entries: List<Entry> (count 0..40) }
+  ```
+
+  Nothing generated checks it, and that is the application's to do, as the example's `FactSheet.Code.cs` does it: `PlanCheck.Check` with the new pictures the store knows, `PlaceCheck.Check` with the plans
+  the place may be on, the checked plan stored in place of the one that was sent, an error's path that leads to the value (`entries[1].spot`). The command reads the store with a partial of its own
+  (`IReads<FactSheet, RentalsPlanFiles, …>`; the reader `<Context>PlanFiles` is generated only beside a plan that is a field). Also its own: the pictures' scope, `KeepFiles` for each event that may hold
+  such a plan (`tarol generate` names them; without it the pictures of a saved plan are gone after a week) and the two endpoints. The UI manifest says nothing of either, the OpenAPI document has both types.
+  A command that stores such a record is therefore `implemented in code`, unless it only takes on what is stored or puts `null` there. Where such a command starts its
+  aggregate (`key (…) orStart`), `Started` requires none: it would be stored as it was sent before the code runs, which then finds it stored already. A task's outcome holds none either, as the model writes what it
+  stores. A list shows no record with a plan (one with a place is fine), a seed leaves both out, and the whole command stays within 64 KiB. Personal data is the member that holds the record, not the place in it.
+- **An `extern record`** may name both without a rule, and its commands, columns and findings are held to the same: its C# can't ask the file store. Named without its members (as `tarol import` writes one
+  with a plan or a place), nothing is known of them, and they are the C#'s own matter.
+- **The lock doesn't see a record's members**, only its name. A record that is stored already may get an optional plan or place (what was stored has none), never a required one; read a stored event in a test.
+- **`tarol check` refuses** a plan or a place in a `List<…>`, an operation, a rule (as a member of a record each may hold one), and a task's outcome, also in a record; a plan in an entity, a list or a finding; a sort, key, `unique`, `searchable` or `title` by one;
   what a place is on that has no plan, has two without `with`, or belongs to another context; the rules on an event or input; an optional input that would remove what is stored; a plan or
-  a place given when its aggregate is made; a command that sets the room and the place on it at once, sets two places, gives two entities one place, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
+  a place given when its aggregate is made, also by the `Started` of a key (`orStart`); a command that sets the room and the place on it at once, sets two places, gives two entities one place, or loads something beside it (`reads`, `loads`, a guard that asks a list); and one in a model test.
 
 ## 13. What the generator owns
 
@@ -2103,7 +2130,8 @@ Planned, in the order of `docs/roadmap.md`:
 - a formatted text (D-95) as personal data, its words in the search, its rules for a text of an entity that is there already, and what a text
   names looked up on a creation or with services: each is refused with what to do instead (§12);
 - a place or a plan given when its aggregate is made, the thing and the place on it changed at once, several places in one command, own sheets or else those of the type, the spot itself in
-  an expression, and a plan or a place in a model test or a seed (D-98, §12); the two endpoints of a plan's pictures;
+  an expression, and a plan or a place in a model test or a seed (D-98, §12); the two endpoints of a plan's pictures; what a plan or a place in a record allows, and which events keep its
+  pictures (D-99);
 - a reference input found by a scanned key (`to: Bin scan by code`), and a screen that opens the record a scan names (D-68).
 
 ## 18. What to use when

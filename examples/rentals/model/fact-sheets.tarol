@@ -1,0 +1,35 @@
+context Rentals
+
+/// One line of a fact sheet. Which lines there are, and what each holds, a station defines while the application runs: a note, a drawing or a spot.
+/// What a plan or a place in it allows is in that definition, so the model can't say it, and nothing generated checks it.
+record Entry {
+  key: String (length 1..40)
+  note: String? (length 1..200)
+  drawing: PlanSheets? (rules in code) en "Drawing" de "Zeichnung"
+  spot: PlaceOnPlan? (rules in code) en "Spot" de "Stelle"
+}
+
+/// What a station notes about itself, in lines of its own.
+aggregate FactSheet {
+  station: Station en "Station" de "Station"
+  entries: List<Entry> en "Entries" de "Einträge"
+
+  event Begun en "Fact sheet begun" de "Datenblatt begonnen" { station: Station }
+  event Noted en "Noted" de "Notiert" { entries: List<Entry> }
+}
+
+command BeginFactSheet creates FactSheet {
+  label en "Begin a fact sheet" de "Datenblatt beginnen"
+  station: Station
+  reads Station at input.station
+  emits Begun from input
+}
+
+/// All entries as they are now. Its code checks each plan and place, and the events that keep a plan's pictures are named there too.
+command WriteFactSheet on FactSheet implemented in code {
+  label en "Write down" de "Aufschreiben"
+  route PUT "/fact-sheets/{factSheet}/entries"
+  entries: List<Entry> (count 0..40)
+}
+
+view FactSheetDetails of FactSheet { shows all }

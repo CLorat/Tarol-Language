@@ -1142,8 +1142,10 @@ read. The hole must be in the context's project, so the PDF writer became an int
     buttons and two names in the history. Optional only where the record of a place is made with it.
   - *The things come from the state, never from the request*, and are loaded only for a new place. One that is gone is left out (`Place.NotHere`), no 500.
   - *`kind` only where the things are of several aggregates*, and the lock notes it: a stored place without the kind would count nowhere after a second aggregate came, so that
-    is a new version of the event with an upcast in code. A record is read from its stored state, which no upcast reaches as long as its fields stay the same, so the field has another
-    name there once the place has a kind (`[StateName]`), until Tarol-Net's schema of a state says it (N-69).
+    is a new version of the event with an upcast in code. A record is read from its stored state, which no upcast reached as long as its fields stay the same, so the field has another
+    name there once the place has a kind (`[StateName]`). Tarol-Net's schema of a state now says it for every event (N-69), so the name is no longer needed. It stays for now, as it is in the states of
+    0.8.0-beta.18. Another name would have each such record read from its events again, and the sweep of files wait for that. Where a place had its kind from the event's version 1, that is for nothing.
+    Where the kind came with version 2 or above, N-69 has these states read again once anyway: there dropping the name costs nothing more in the release that brings N-69, and only in that one.
   - *One place, one record.* A command may change two entities, but its place goes to one of them, and is checked against that one's stored place and things.
   - *`related Pumps on plan by area`, not `… by area on plan`*: a row action may follow (`on dents: …`), and the `on` after the column would be taken for it. `plan` is no keyword, and
     always that word, whatever the field is called.
@@ -1158,3 +1160,18 @@ read. The hole must be in the context's project, so the PDF writer became an int
   - *One warning only*: a form for a place that nobody who may use it can read the plan for. More of them would fire for models that are meant so.
   - *Accepted*: who may place something learns which sheets and things exist, and a sheet's proportions.
   - *Not yet*: a place given when its aggregate is made (N-61), a word for one in the model's tests (L10), and the drawings for who may read the thing but not its type (L9).
+- **D-99 A plan and a place are members of a record, with `(rules in code)` as the one rule** (2027-01-01, on the owner's standing instruction to follow our recommendations). An application
+  whose fields are defined at run time stores the value of any of them in one record. D-98 refused that, so the record had to be an `extern` one, written in C# with its JSON and its rules.
+  - *The rule is written although there is no other.* Every other plan and place of a model is checked by what is generated. Who reads the record must see that this one isn't, and who writes it must
+    have thought of it. `max` and `on …` are refused: a record doesn't say what it is stored with, and a number there would promise a check that nobody makes.
+  - *Nor does `Started` require one where a command starts its aggregate by its key*, a plain plan or place included: it is stored as it was sent before the command's code runs, and that code, which
+    compares with what is stored, would find it there and ask nothing. A task's outcome holds none, because the model writes its command and the event that follows.
+  - *A command that stores one is `implemented in code`*, as with a text whose rules are in code. As the model writes it, it would store the size that a request claims for a picture, and a place on
+    anything. What is stored already may be taken on, and `null` stored.
+  - *No half of the file store is generated.* Which events may hold a plan is known, and `tarol generate` names them; the scope isn't, and a `KeepFiles` with a scope the application doesn't use would
+    look right and keep nothing.
+  - *The manifest says nothing of them*, so the default pages offer neither. The OpenAPI document has both types, so the typed client has them too.
+  - *No row holds a plan*, also inside a record: a list would load up to 64 KiB for each row. One with a place may be shown; `placeOf` and `placeSheet` exist for a place that is a field only.
+  - *An `extern record` needs no rule, and one that names a plan or a place is held to the same*: its C# may check the value itself, but not ask the file store. `tarol import` still names such a
+    record without its members, so that importing again doesn't refuse a model that passed; who wants the checks writes the members.
+  - *Not chosen*: `List<PlanSheets>` (a record in the list says which is which). The language has no map, so none of them either.

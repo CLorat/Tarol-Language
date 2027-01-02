@@ -63,4 +63,18 @@ describe('optional values in C#', () => {
     it("compares a record's member in a finding's row as an Option", async () => {
         expect((await files()).get('Sensors/SensorSilent.Finding.cs')).toContain('Links.Any(l => l.Until.IsNone)');
     });
+
+    it("hands an input to the aggregate when only its member is read", async () => {
+        const text = `context Yard
+record Spot { row: Int  note: String? }
+aggregate Cart { name: String  row: Int?  event Bought { name: String }  event Named { name: String } }
+command BuyCart creates Cart internal { name: String  emits Bought from input }
+command NameCart on Cart internal { name: String  spot: Spot  skip when input.spot.row == 0  emits Named from input }
+`;
+        const r = await loadTexts([{ path: 'yard.tarol', text }]);
+        expect(r.diagnostics.map(d => d.message)).toEqual([]);
+        const cart = generateNet(r.model).get('Yard')!.files;
+        expect(cart.get('Carts/Cart.Aggregate.cs')).toContain('public Result NameCart(string name, Spot spot)');
+        expect(cart.get('Carts/NameCart.Change.cs')).toContain('cart.NameCart(Name, Spot)');
+    });
 });

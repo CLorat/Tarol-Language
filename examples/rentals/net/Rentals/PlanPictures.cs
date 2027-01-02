@@ -15,6 +15,8 @@ public static class PlanPictures
         app.MapPlanPictures<Station>("/stations/{id}/plan/pictures", RentalsFiles.PlanScopeOf, static id => new DrawStation(id, PlanSheets.Empty));
         app.MapPlanPictures<Area>("/areas/{id}/plan/pictures", RentalsFiles.PlanScopeOf, static id => new DrawArea(id, PlanSheets.Empty));
         app.MapPlanPictures<BikeModel>("/bike-models/{id}/drawings/pictures", RentalsFiles.PlanScopeOf, static id => new DrawBikeModel(id, PlanSheets.Empty));
+        // the plans in a fact sheet's entries: nothing of theirs is generated, so their scope is hand-written too
+        app.MapPlanPictures<FactSheet>("/fact-sheets/{id}/entries/pictures", FactSheet.PicturesOf, static id => new WriteFactSheet(id, []));
     }
 
     private static void MapPlanPictures<T>(this IEndpointRouteBuilder app, string route, Func<Id<T>, string> scopeOf, Func<Id<T>, IChange<T>> change)

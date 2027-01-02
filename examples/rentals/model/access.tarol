@@ -16,8 +16,9 @@ role StationStaff claim "staff" en "Station staff" de "Stationspersonal" {
   can execute NameDuty, AddDutyStep, ChangeDutyStep, DropDutyStep
   can execute OpenStation, DrawStation, AddArea, DrawArea, InstallPump, PlacePump, TakePumpOff
   can execute ListBikeModel, DrawBikeModel, BuyCargoBike, NoteDent, PlaceDent, TakeDentOff, MendDent
+  can execute BeginFactSheet, WriteFactSheet
   can read Rental, Invoice, RentalSettings, BikeDay, AccessoryLoan, Repair, WarrantyCase, Duty
-  can read Station, Area, Pump, BikeModel, CargoBike
+  can read Station, Area, Pump, BikeModel, CargoBike, FactSheet
   can work WarrantyClaim
 }
 

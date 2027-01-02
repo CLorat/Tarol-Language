@@ -12,10 +12,13 @@ using Tarol.Changes;
 using Tarol.Changes.AspNetCore;
 using Tarol.Files;
 using Tarol.Kernel;
+using Tarol.Options;
 using Tarol.Persistence;
+using Tarol.Primitives;
 using Tarol.Queries;
 using Tarol.Security;
 using Tarol.StronglyTypedId;
+using Tarol.Validations;
 
 namespace Rentals.Tests;
 
@@ -202,6 +205,72 @@ public sealed class PlansTests
         Assert.Null((await town.Get($"/stations/{station}"))["plan"]);
     }
 
+    /// <summary>An entry whose kind is known at run time only: one record for all, with a plan or a place in it.</summary>
+    private static string Entries(params string[] entries) => $$"""{"entries":[{{string.Join(',', entries)}}]}""";
+
+    private static string Drawn(string picture, string more = "") => $$"""{"key":"yard",{{Plan("drawing", Sheet(Ground, "Ground", picture, more))[1..]}}""";
+
+    private static string Spot(string of, string sheet = Ground) => $$$"""{"key":"meter","spot":{"of":"{{{of}}}","sheet":"{{{sheet}}}","x":100,"y":100}}""";
+
+    [Fact]
+    public async Task A_plan_and_a_place_in_a_record_are_checked_by_the_applications_code()
+    {
+        await using var town = await Town.Open();
+        var (sheet, twin) = (await town.FactSheet(), await town.FactSheet());
+        var path = $"/fact-sheets/{sheet}/entries";
+        var picture = await town.Upload(path);
+
+        // a size that somebody made up: what is stored is the checked plan
+        await town.Ok(HttpMethod.Put, path, Entries("""{"key":"hint","note":"Back yard"}""", Drawn(picture, ",\"width\":9,\"height\":9"), Spot(sheet)));
+
+        var entries = (await town.Get($"/fact-sheets/{sheet}"))["entries"]!.AsArray();
+        Assert.Equal("Back yard", (string)entries[0]!["note"]!);
+        Assert.Null(entries[0]!["drawing"]);
+        Assert.Equal((400, 300), ((int)entries[1]!["drawing"]!["sheets"]![0]!["picture"]!["width"]!, (int)entries[1]!["drawing"]!["sheets"]![0]!["picture"]!["height"]!));
+        Assert.Equal((sheet, Ground, 100), ((string)entries[2]!["spot"]!["of"]!, (string)entries[2]!["spot"]!["sheet"]!, (int)entries[2]!["spot"]!["x"]!));
+
+        // the same again changes nothing: the records are compared with their plans and places
+        var version = await town.Version($"/fact-sheets/{sheet}");
+        await town.Ok(HttpMethod.Put, path, Entries("""{"key":"hint","note":"Back yard"}""", Drawn(picture), Spot(sheet)));
+        Assert.Equal(version, await town.Version($"/fact-sheets/{sheet}"));
+
+        Assert.Equal("Plan.PictureUnknown", await town.Refused(HttpMethod.Put, $"/fact-sheets/{twin}/entries", Entries(Drawn(picture)), $"entries[0].drawing.{Ground}"));
+        Assert.Equal("Place.NotHere", await town.Refused(HttpMethod.Put, path, Entries(Drawn(picture), Spot(twin)), "entries[1].spot"));
+        Assert.Equal("Place.SheetGone", await town.Refused(HttpMethod.Put, path, Entries(Drawn(picture), Spot(sheet, Other)), "entries[1].spot"));
+    }
+
+    [Fact]
+    public async Task The_application_says_which_events_keep_the_pictures_of_a_plan_in_a_record()
+    {
+        await using var town = await Town.Open();
+        var sheet = await town.FactSheet();
+        var path = $"/fact-sheets/{sheet}/entries";
+        var (kept, left) = (await town.Upload(path), await town.Upload(path));
+        await town.Ok(HttpMethod.Put, path, Entries(Drawn(kept)));
+
+        town.Clock.Ahead = TimeSpan.FromDays(8);
+        for (var tries = 0; await town.See(path, left) == HttpStatusCode.OK; tries++)
+        {
+            Assert.True(tries < 500);
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await town.See(path, kept));
+    }
+
+    /// <summary>What a fact sheet stored before its entries had a drawing and a spot: the lock doesn't see a record's members, so this reads it.</summary>
+    [Fact]
+    public void An_entry_that_was_stored_without_a_plan_and_a_place_has_none()
+    {
+        var codec = new EventCodec(ValueObjectJson.Options(RentalsJson.Default)).Add<FactSheet>();
+
+        var noted = Assert.IsType<FactSheet.Noted>(codec.Decode(FactSheet.StreamType, new EventType("fact_sheet.noted", 1), """{"entries":[{"key":"hint","note":"Back yard"}]}"""u8));
+
+        var entry = Assert.Single(noted.Entries);
+        Assert.Equal("Back yard", entry.Note.ToNullable());
+        Assert.True(entry.Drawing.IsNone && entry.Spot.IsNone);
+    }
+
     private sealed class MovableClock : TimeProvider
     {
         public TimeSpan Ahead { get; set; }
@@ -233,7 +302,7 @@ public sealed class PlansTests
                 .AddProjections(p => p.AddModules());
             builder.Services.AddRentalsRules();
             if (keeps)
-                builder.Services.AddRentalsFiles();
+                builder.Services.AddRentalsFiles().AddFactSheetFiles();
             else
                 builder.Services.KeepFiles<Station, Station.Opened>(static (_, _) => []);   // some module keeps files: the host starts
             builder.Services.AddAuthentication();
@@ -262,6 +331,9 @@ public sealed class PlansTests
             await Ok(HttpMethod.Put, $"/areas/{area}/plan", Plan("plan", Sheet(Yard, "Yard", await Upload($"/areas/{area}/plan"))));
             return (station, area, await Add("/pumps", $$"""{"name":"Pump 1","area":"{{area}}"}"""));
         }
+
+        /// <summary>The fact sheet of a new station, with nothing in it.</summary>
+        public async Task<string> FactSheet() => await Add("/fact-sheets", $$"""{"station":"{{await Add("/stations", """{"name":"North"}""")}}"}""");
 
         private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content, string role)
         {
